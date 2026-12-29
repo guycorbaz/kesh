@@ -51,9 +51,10 @@ use kesh_db::repositories::{
     invoice_settlements, journal_entries, letterings, projects,
     reconciliation as reconciliation_repo, reconciliation_rules, vat_transfert,
 };
+use kesh_qrbill::validation::{KeshQrrKind, QrrReading, read_qrr};
 use kesh_reconciliation::{
     MatchScore, ReconciliationError, SplitDetail, build_journal_entry_for_counterparty,
-    build_split_journal_entry, carries_kesh_qrr, propose_matches, rule_matches,
+    build_split_journal_entry, carries_kesh_qrr, propose_matches, reference_lue, rule_matches,
     validate_split_balance, with_account_lock,
 };
 use rust_decimal::Decimal;
@@ -177,27 +178,72 @@ pub struct AlreadyBooked {
     pub provider_posted_count: usize,
 }
 
-/// Story 30-1b (#686, AC-b5) — l'avis d'une ligne qui ne propose rien. Un
-/// seul code : `supplier_invoice_in_payment_batch` — une facture fournisseur
-/// validée (`open`) au montant **exact** du débit est engagée dans un lot de paiement
-/// en cours **sur ce compte** ; proposer une autre facture (ou une règle)
-/// risquerait de régler deux fois une même dépense.
+/// L'avis d'une ligne qui ne propose rien ; `code` dit lequel.
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProposalNotice {
-    /// Le code de l'avis (`supplier_invoice_in_payment_batch`).
-    pub code: &'static str,
-    pub supplier_invoice_id: i64,
-    /// Le numéro de la facture chez le fournisseur ; nullable (l'écran affiche
-    /// alors `#id`).
-    pub supplier_invoice_number: Option<String>,
-    /// Story 33-1b (#926) — le numéro interne, que dit l'avis.
-    pub internal_number: Option<String>,
-    pub payment_batch_id: i64,
+#[serde(
+    tag = "code",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum ProposalNotice {
+    /// Story 30-1b (#686, AC-b5) — une facture fournisseur validée (`open`) au
+    /// montant **exact** du débit est engagée dans un lot de paiement en cours
+    /// **sur ce compte** ; proposer une autre facture (ou une règle) risquerait de
+    /// régler deux fois une même dépense.
+    SupplierInvoiceInPaymentBatch {
+        supplier_invoice_id: i64,
+        /// Le numéro de la facture chez le fournisseur ; nullable (l'écran affiche
+        /// alors `#id`).
+        supplier_invoice_number: Option<String>,
+        /// Story 33-1b (#926) — le numéro interne, que dit l'avis.
+        internal_number: Option<String>,
+        payment_batch_id: i64,
+    },
+    /// Story 120-1 (#2092) — la référence QR du crédit désigne une facture client
+    /// de la société : aucune règle ne s'applique. Posé seulement s'il ne reste
+    /// aucune candidate, qu'une règle ait été écartée ou non.
+    InvoiceDesignatedByReference(FactureDesignee),
 }
 
-/// Le code de l'unique [`ProposalNotice`] (Story 30-1b).
-pub const NOTICE_SUPPLIER_INVOICE_IN_PAYMENT_BATCH: &str = "supplier_invoice_in_payment_batch";
+/// La facture que désigne la référence QR d'un crédit ([`facture_designee`],
+/// Story 120-1) : les champs de l'avis **et** du refus de la règle.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FactureDesignee {
+    pub invoice_id: i64,
+    /// `None` pour un brouillon jamais validé (l'écran affiche alors `#id`).
+    pub invoice_number: Option<String>,
+    pub invoice_state: EtatFactureDesignee,
+}
+
+/// L'état de la facture désignée, tel que l'écran le dit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EtatFactureDesignee {
+    /// Validée, non soldée.
+    Open,
+    /// Soldée, par des règlements ou par *Solder le reste*.
+    Paid,
+    Draft,
+    Cancelled,
+}
+
+impl From<Invoice> for FactureDesignee {
+    fn from(f: Invoice) -> Self {
+        let invoice_state = match f.status.as_str() {
+            // Une facture annulée peut garder son `paid_at` : l'annulation l'emporte.
+            "cancelled" => EtatFactureDesignee::Cancelled,
+            "draft" => EtatFactureDesignee::Draft,
+            _ if f.paid_at.is_some() => EtatFactureDesignee::Paid,
+            _ => EtatFactureDesignee::Open,
+        };
+        Self {
+            invoice_id: f.id,
+            invoice_number: f.invoice_number,
+            invoice_state,
+        }
+    }
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -633,6 +679,8 @@ enum TxDocuments {
         /// proposés si l'identité les désigne ([`designates_rent`]).
         underpaid_rents: UnderpaidRents,
         slightly_overpaid: Vec<UnpaidInvoiceCandidate>,
+        /// Story 120-1 — la facture que désigne la référence QR, candidate ou non.
+        designee: Option<FactureDesignee>,
     },
     /// Un **débit** : les factures fournisseur candidates, celles qui masquent
     /// la règle, et la facture du lot en cours sur le compte (AC-b3).
@@ -684,10 +732,11 @@ fn client_triples(
 /// moins ? Son montant ne dit rien : il faut la référence QR ou le numéro complet
 /// (`1.0`), ou le nom du payeur, ferme ou douteux. La note de référence `0.5`
 /// (quatre caractères communs en tête) ne suffit pas : deux factures de la même
-/// année les partagent. Et le nom ne suffit plus si `kesh_qrr` : la référence QR de Kesh
-/// que porte le paiement désigne alors un autre document (art. 86 CO).
-fn designates_rent(s: &MatchScore, kesh_qrr: bool) -> bool {
-    s.reference_score == 1.0 || (s.contact_score > 0.0 && !kesh_qrr)
+/// année les partagent. Et le nom ne suffit plus si `names_a_document` : la référence QR
+/// que porte le paiement, de Kesh ou d'une facture émise ailleurs que Kesh connaît
+/// ([`facture_designee`]), désigne alors un autre document (art. 86 CO).
+fn designates_rent(s: &MatchScore, names_a_document: bool) -> bool {
+    s.reference_score == 1.0 || (s.contact_score > 0.0 && !names_a_document)
 }
 
 /// Story 116-2a (AC-3) — l'identité est-elle **ferme** : référence complète, ou nom
@@ -760,32 +809,41 @@ enum RuleMask {
     /// Crédit — une facture client que le paiement dépasse de 1 à 5 centimes,
     /// et qui porte un indice (raison `invoice_slightly_overpaid`, Story 29-6).
     InvoiceSlightlyOverpaid { invoice_id: i64 },
+    /// Crédit — la référence QR du paiement désigne une facture de la société,
+    /// candidate ou non, quel que soit son état (raison
+    /// `invoice_designated_by_reference`, Story 120-1, #2092).
+    InvoiceDesignated(FactureDesignee),
 }
 
 /// **Le** critère, partagé par la proposition (`get_proposals`) et
-/// l'acceptation d'une règle (`accept_one_rule`), des trois cas où une
+/// l'acceptation d'une règle (`accept_one_rule`), des quatre cas où une
 /// facture défend la règle (Story 30-1b, AC-b17, DRY). Pure : l'appelant
 /// fournit ce qu'il a lu — la facture du lot du compte, les notes des
 /// candidates fournisseur, les notes des factures client que le paiement
 /// dépasse de quelques centimes (non vide ⇔ indice : leur score de montant
-/// est nul, AC-b17).
+/// est nul, AC-b17), la facture que désigne la référence QR
+/// ([`facture_designee`], Story 120-1). Celle-ci est jugée **en dernier** : les
+/// raisons plus anciennes gardent leur priorité.
 ///
 /// ⚠️ **Inventaire clos de ce que l'acceptation ne rejoue pas** (P5, F6),
 /// propre à la proposition : côté client, le masquage par une facture
 /// **candidate** (`has_strong_invoice_match`) — comportement d'avant la
-/// story, gardé pour ne rien retirer à un client existant ; côté
+/// story, gardé pour ne rien retirer à un client existant, sauf si la
+/// référence QR la désigne : ce cas est rejoué (Story 120-1) ; côté
 /// fournisseur, la facture presque au montant portant un indice, la facture
 /// exacte hors fenêtre portant un indice, la facture exacte dans un lot d'un
 /// **autre** compte portant un indice, et la liste masquante pleine. De même,
 /// côté client, le **loyer payé en moins** (Story 116-2a, AC-3) : ni celui qui
 /// passe devant la règle, ni la lecture coupée (`rentsTruncated`) ne font
 /// refuser une règle — un virement du locataire peut n'avoir rien à voir avec
-/// son loyer, et l'utilisateur l'a choisie. Ni
-/// l'une ni l'autre ne lit les factures **payées** (L1, #671).
+/// son loyer, et l'utilisateur l'a choisie ; sauf, ici encore, si la référence QR
+/// désigne ce loyer. Hors la facture désignée par la référence QR, ni l'une ni
+/// l'autre ne lit les factures **payées** (L1, #671).
 fn rule_mask_for(
     account_batch: Option<&SupplierInvoiceInAccountBatch>,
     supplier_matches: &[kesh_reconciliation::MatchProposal],
     overpaid_matches: &[kesh_reconciliation::MatchProposal],
+    designee: Option<&FactureDesignee>,
 ) -> Option<RuleMask> {
     if let Some(held) = account_batch {
         return Some(RuleMask::PaymentBatch {
@@ -803,6 +861,51 @@ fn rule_mask_for(
         .map(|mp| RuleMask::InvoiceSlightlyOverpaid {
             invoice_id: mp.document_id,
         })
+        .or_else(|| designee.cloned().map(RuleMask::InvoiceDesignated))
+}
+
+/// La facture client que désigne la **référence QR** d'un crédit (Story 120-1,
+/// #2092), candidate ou non, quel que soit son état : une seule lecture pour la
+/// proposition (`get_proposals`) et l'acceptation d'une règle ([`load_rule_mask`]).
+/// L'appelant écarte les cartes de crédit, où aucune facture client ne se règle.
+///
+/// `None` pour un débit (sa référence est celle du fournisseur), un montant nul,
+/// une devise, ou une valeur lue ([`reference_lue`]) qui n'est pas une QRR valide :
+/// aucune requête n'est alors faite. Sinon, dans l'ordre de la notation :
+/// 1. une facture émise hors de Kesh dont l'original porte cette QRR ;
+/// 2. la facture dont la QRR de Kesh, de type facture et de **cette** société,
+///    porte l'identifiant. Pour une autre société, `None` : Kesh n'en dit rien.
+async fn facture_designee(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bt: &BankTransaction,
+) -> Result<Option<FactureDesignee>, DbError> {
+    if bt.currency != "CHF" || bt.amount <= Decimal::ZERO {
+        return Ok(None);
+    }
+    let valeur = reference_lue(bt);
+    let lecture = read_qrr(valeur);
+    if lecture == QrrReading::NotAQrr {
+        return Ok(None);
+    }
+    let qrr: String = valeur.chars().filter(|c| !c.is_whitespace()).collect();
+    let externe =
+        reconciliation_repo::find_invoice_by_external_qrr(&mut *conn, company_id, &qrr).await?;
+    if let Some(facture) = externe {
+        return Ok(Some(facture.into()));
+    }
+    let QrrReading::Kesh(q) = lecture else {
+        return Ok(None);
+    };
+    if q.kind != KeshQrrKind::Invoice || i64::try_from(q.company_id) != Ok(company_id) {
+        return Ok(None);
+    }
+    let Ok(id) = i64::try_from(q.document_id) else {
+        return Ok(None);
+    };
+    let facture =
+        reconciliation_repo::find_invoice_by_id_for_company(&mut *conn, company_id, id).await?;
+    Ok(facture.map(FactureDesignee::from))
 }
 
 /// Le refus `RECONCILIATION_RULE_MASKED` d'une règle défendue (AC-b17).
@@ -826,6 +929,12 @@ fn rule_masked_failed_proposal(bank_transaction_id: i64, mask: &RuleMask) -> Fai
             "reason": "invoice_slightly_overpaid",
             "invoiceId": invoice_id,
         }),
+        RuleMask::InvoiceDesignated(facture) => serde_json::json!({
+            "reason": "invoice_designated_by_reference",
+            "invoiceId": facture.invoice_id,
+            "invoiceNumber": facture.invoice_number,
+            "invoiceState": facture.invoice_state,
+        }),
     };
     FailedProposal {
         bank_transaction_id,
@@ -840,7 +949,8 @@ fn rule_masked_failed_proposal(bank_transaction_id: i64, mask: &RuleMask) -> Fai
 /// la facture du lot du compte et les candidates fournisseur de la fenêtre
 /// (notées avec la même carte de contacts, `find_contacts_by_ids_chunked`) ;
 /// pour un crédit, les factures client que le paiement dépasse de 1 à 5
-/// centimes, **sauf sur une carte de crédit** (aucune facture client ne s'y
+/// centimes et celle que désigne sa référence QR (Story 120-1), **sauf sur une
+/// carte de crédit** (aucune facture client ne s'y
 /// règle, Story 111-9). Un lot ou une facture commis après la naissance de la vue de la
 /// transaction du lot ne sont pas vus : même tolérance que la proposition.
 async fn load_rule_mask(
@@ -862,7 +972,7 @@ async fn load_rule_mask(
         )
         .await?;
         if account_batch.is_some() {
-            return Ok(rule_mask_for(account_batch.as_ref(), &[], &[]));
+            return Ok(rule_mask_for(account_batch.as_ref(), &[], &[], None));
         }
         let candidates = reconciliation_repo::find_open_supplier_invoices_for_window(
             &mut **tx,
@@ -875,7 +985,7 @@ async fn load_rule_mask(
         let contacts =
             reconciliation_repo::find_contacts_by_ids_chunked(tx, company_id, &ids).await?;
         let matches = propose_matches(bt, &supplier_triples(&candidates, &contacts));
-        return Ok(rule_mask_for(None, &matches, &[]));
+        return Ok(rule_mask_for(None, &matches, &[], None));
     }
     // Story 111-9 (#1033, revue P1 R1) — une carte de crédit ne règle aucune
     // facture client : une facture légèrement trop payée n'y défend pas la
@@ -896,7 +1006,8 @@ async fn load_rule_mask(
     let ids: Vec<i64> = overpaid.iter().map(|c| c.invoice.contact_id).collect();
     let contacts = reconciliation_repo::find_contacts_by_ids_chunked(tx, company_id, &ids).await?;
     let matches = propose_matches(bt, &client_triples(&overpaid, &contacts, bt.amount));
-    Ok(rule_mask_for(None, &[], &matches))
+    let designee = facture_designee(tx, company_id, bt).await?;
+    Ok(rule_mask_for(None, &[], &matches, designee.as_ref()))
 }
 
 #[derive(Debug, Serialize)]
@@ -1762,6 +1873,24 @@ pub async fn get_proposals(
             .iter()
             .any(|t| t.currency == "CHF" && t.amount > Decimal::ZERO)
         && reconciliation_repo::has_open_rent(&state.pool, current_user.company_id).await?;
+    // Story 120-1 (#2092) — la facture que désigne la référence QR de chaque crédit,
+    // candidate ou non : elle écarte la règle. Lue ici, sur une seule connexion rendue
+    // avant le Pass 2, car la notation (Pass 4) est synchrone ; même sans règle active,
+    // car l'avis se pose aussi. Aucune requête pour un crédit sans QRR. Jamais sur une
+    // carte de crédit, comme à l'acceptation (`load_rule_mask`).
+    let mut designees: HashMap<i64, FactureDesignee> = HashMap::new();
+    if !carte && !transactions.is_empty() {
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
+        for tx in &transactions {
+            if let Some(f) = facture_designee(&mut conn, current_user.company_id, tx).await? {
+                designees.insert(tx.id, f);
+            }
+        }
+    }
     for tx in transactions {
         // A6-2 Pass 6 — currency tx-side guard (mono-CHF v0.1, cf. L38).
         // Skip transactions non-CHF. Défense en profondeur : depuis la
@@ -1894,12 +2023,14 @@ pub async fn get_proposals(
                 distinct_contact_ids.insert(cand.invoice.contact_id);
             }
         }
+        let designee = designees.remove(&tx.id);
         tx_candidates.push((
             tx,
             TxDocuments::Client {
                 candidates,
                 underpaid_rents,
                 slightly_overpaid,
+                designee,
             },
         ));
     }
@@ -2044,6 +2175,8 @@ pub async fn get_proposals(
             // `rule_mask_for`, AC-b17 ; les autres sont propres à la proposition).
             let mut rule_masked = false;
             let mut rents_truncated = false;
+            // Story 120-1 — la facture que désigne la référence QR (un crédit).
+            let mut facture_de_la_reference: Option<FactureDesignee> = None;
             match documents {
                 TxDocuments::Nothing => {}
                 TxDocuments::Supplier {
@@ -2054,8 +2187,7 @@ pub async fn get_proposals(
                     if let Some(held) = account_batch {
                         // AC-b5, première ligne : ni candidate, ni règle — la
                         // sûreté prime sur la commodité. La raison est dite.
-                        notice = Some(ProposalNotice {
-                            code: NOTICE_SUPPLIER_INVOICE_IN_PAYMENT_BATCH,
+                        notice = Some(ProposalNotice::SupplierInvoiceInPaymentBatch {
                             supplier_invoice_id: held.supplier_invoice_id,
                             supplier_invoice_number: held.supplier_invoice_number,
                             internal_number: held.internal_number,
@@ -2066,7 +2198,7 @@ pub async fn get_proposals(
                             &tx,
                             &supplier_triples(&supplier_invoices, &contacts_map),
                         );
-                        rule_masked = rule_mask_for(None, &matches, &[]).is_some();
+                        rule_masked = rule_mask_for(None, &matches, &[], None).is_some();
                         // Les masquantes non candidates : la liste pleine
                         // masque par prudence ; sinon, un indice (référence
                         // ou fournisseur) suffit — jamais le montant seul.
@@ -2134,6 +2266,7 @@ pub async fn get_proposals(
                     candidates: mut candidate_invoices,
                     underpaid_rents,
                     slightly_overpaid,
+                    designee,
                 } => {
                     // Story 116-2a (AC-3) — les deux lectures dans **un seul**
                     // appel : un même ordre (score, puis imputation) pour un loyer
@@ -2146,11 +2279,13 @@ pub async fn get_proposals(
                         &tx,
                         &client_triples(&candidate_invoices, &contacts_map, tx.amount),
                     );
-                    let kesh_qrr = carries_kesh_qrr(&tx);
+                    // La référence QR dit déjà ce que le débiteur paie : une QRR de Kesh, ou
+                    // celle de l'original d'une facture émise ailleurs (Story 120-1).
+                    let names_a_document = carries_kesh_qrr(&tx);
                     let window = InvoiceDateWindow::for_transaction(&tx);
                     match_proposals.retain(|mp| {
                         !underpaid_ids.contains(&mp.document_id)
-                            || designates_rent(&mp.score, kesh_qrr)
+                            || designates_rent(&mp.score, names_a_document)
                     });
                     rents_truncated = underpaid_rents.truncated
                         && !match_proposals
@@ -2165,6 +2300,9 @@ pub async fn get_proposals(
                     // correspondance », rien n'est passé en produit. Les deux
                     // critères passent par `rule_mask_for` (Story 30-1b) ; seul le
                     // second est rejoué à l'acceptation d'une règle (AC-b17).
+                    // Story 120-1 (#2092) — la facture que désigne la référence QR,
+                    // candidate ou non, écarte la règle, et elle seule : les autres
+                    // candidates restent. Rejoué aussi à l'acceptation.
                     let overpaid_matches = propose_matches(
                         &tx,
                         &client_triples(&slightly_overpaid, &contacts_map, tx.amount),
@@ -2173,7 +2311,8 @@ pub async fn get_proposals(
                     // comme la liste masquante pleine d'un débit.
                     rule_masked = rents_truncated
                         || has_strong_invoice_match(&match_proposals)
-                        || rule_mask_for(None, &[], &overpaid_matches).is_some();
+                        || rule_mask_for(None, &[], &overpaid_matches, designee.as_ref()).is_some();
+                    facture_de_la_reference = designee;
 
                     candidates = match_proposals
                         .into_iter()
@@ -2319,6 +2458,13 @@ pub async fn get_proposals(
                     &tx,
                     &vat_payables,
                 ));
+            }
+
+            // Story 120-1 (#2092, D4) — l'avis de la facture désignée, une fois toutes
+            // les candidates connues et seulement s'il n'en reste aucune : une `notice`
+            // va toujours de pair avec `candidates` vide.
+            if candidates.is_empty() && notice.is_none() {
+                notice = facture_de_la_reference.map(ProposalNotice::InvoiceDesignatedByReference);
             }
 
             // Story 29-3 (#527) — la priorité écrite, DERNIER geste sur
@@ -5739,9 +5885,10 @@ async fn accept_one_rule(
     // d'API direct, ou un écran chargé avant la saisie de la facture dans un
     // autre onglet, l'accepterait et compterait la charge (ou le produit)
     // deux fois. Lectures ordinaires, mêmes fonctions que `get_proposals`
-    // (`load_rule_mask`, `rule_mask_for`), avant toute écriture. Trois cas
+    // (`load_rule_mask`, `rule_mask_for`), avant toute écriture. Quatre cas
     // seulement : `payment_batch`, `invoice_candidate` (débit),
-    // `invoice_slightly_overpaid` (crédit). Le geste attendu est de traiter la
+    // `invoice_slightly_overpaid`, `invoice_designated_by_reference` (crédit ;
+    // la seconde, Story 120-1). Le geste attendu est de traiter la
     // facture (l'accepter, ou rattacher la transaction à son règlement) ;
     // `POST /reconciliation/manual` ou l'éclatement ne conviennent qu'à une
     // transaction qui ne règle aucune facture saisie. ⚠️ Changement de contrat
@@ -10201,5 +10348,106 @@ mod row_review_tests {
         assert_eq!(amount_to_settle(d(100), d(20), d(110)), d(100));
         assert_eq!(amount_to_settle(d(100), d(20), d(100)), d(100));
         assert_eq!(amount_to_settle(d(100), d(0), d(100)), d(100));
+    }
+}
+
+#[cfg(test)]
+mod rule_mask_tests {
+    //! Story 120-1 (#2092) — la facture désignée par la référence QR : la priorité
+    //! des raisons, l'état, et le JSON des deux avis. Codes et clés écrits en dur.
+    use super::*;
+
+    fn designee() -> FactureDesignee {
+        FactureDesignee {
+            invoice_id: 7,
+            invoice_number: Some("F-7".into()),
+            invoice_state: EtatFactureDesignee::Open,
+        }
+    }
+
+    fn note(document_id: i64) -> kesh_reconciliation::MatchProposal {
+        kesh_reconciliation::MatchProposal {
+            bank_transaction_id: 9,
+            document_id,
+            score: MatchScore {
+                total: 0.5,
+                amount_score: 1.0,
+                reference_score: 0.0,
+                contact_score: 0.0,
+            },
+        }
+    }
+
+    #[test]
+    fn the_designated_invoice_is_judged_last() {
+        let d = designee();
+        assert_eq!(rule_mask_for(None, &[], &[], None), None);
+        assert_eq!(
+            rule_mask_for(None, &[], &[], Some(&d)),
+            Some(RuleMask::InvoiceDesignated(d.clone()))
+        );
+        assert_eq!(
+            rule_mask_for(None, &[], &[note(3)], Some(&d)),
+            Some(RuleMask::InvoiceSlightlyOverpaid { invoice_id: 3 })
+        );
+        assert_eq!(
+            rule_mask_for(None, &[note(4)], &[], Some(&d)),
+            Some(RuleMask::InvoiceCandidate {
+                supplier_invoice_id: 4
+            })
+        );
+    }
+
+    #[test]
+    fn the_refusal_names_the_designated_invoice() {
+        let f = rule_masked_failed_proposal(9, &RuleMask::InvoiceDesignated(designee()));
+        assert_eq!(f.bank_transaction_id, 9);
+        assert_eq!(f.error_code, "RECONCILIATION_RULE_MASKED");
+        assert_eq!(
+            f.details,
+            Some(serde_json::json!({
+                "reason": "invoice_designated_by_reference",
+                "invoiceId": 7,
+                "invoiceNumber": "F-7",
+                "invoiceState": "open",
+            }))
+        );
+    }
+
+    /// AC-6 — le texte JSON de l'avis du lot est celui d'avant la story, ordre des
+    /// champs compris ; AC-5 — celui de l'avis neuf.
+    #[test]
+    fn the_json_of_both_notices_is_fixed() {
+        let lot = ProposalNotice::SupplierInvoiceInPaymentBatch {
+            supplier_invoice_id: 5,
+            supplier_invoice_number: None,
+            internal_number: Some("FF-5".into()),
+            payment_batch_id: 12,
+        };
+        assert_eq!(
+            serde_json::to_string(&lot).unwrap(),
+            r#"{"code":"supplier_invoice_in_payment_batch","supplierInvoiceId":5,"supplierInvoiceNumber":null,"internalNumber":"FF-5","paymentBatchId":12}"#
+        );
+        for (etat, nom) in [
+            (EtatFactureDesignee::Open, "open"),
+            (EtatFactureDesignee::Paid, "paid"),
+            (EtatFactureDesignee::Draft, "draft"),
+            (EtatFactureDesignee::Cancelled, "cancelled"),
+        ] {
+            let avis = ProposalNotice::InvoiceDesignatedByReference(FactureDesignee {
+                invoice_id: 7,
+                invoice_number: None,
+                invoice_state: etat,
+            });
+            assert_eq!(
+                serde_json::to_value(&avis).unwrap(),
+                serde_json::json!({
+                    "code": "invoice_designated_by_reference",
+                    "invoiceId": 7,
+                    "invoiceNumber": null,
+                    "invoiceState": nom,
+                })
+            );
+        }
     }
 }

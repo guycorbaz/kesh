@@ -28,6 +28,7 @@ pré-remplit IBAN, référence et montant depuis une image de la QR-facture.
 Une ligne dont le taux n'est pas en vigueur à cette date le garde, marqué \emph{(non valide au
 15.06.2026)}, mention répétée en rouge sous le champ~: Kesh ne le change pas et \textbf{ne le refuse pas} --- le serveur ne contrôle pas
 encore le taux des factures fournisseur. Vérifiez-le avant d'enregistrer.
+Pour un achat sans TVA, choisissez \emph{Sans TVA}.
 
 \textbf{Depuis la version~0.17.0, l'enregistrement crée un brouillon.} Le bouton
 \emph{Enregistrer le brouillon} enregistre la facture \textbf{sans rien passer au journal} et
@@ -37,6 +38,7 @@ fournisseur au crédit). Saisissez, puis validez~: voir \S\ref{sec:brouillon-fou
 créer la facture d'un document reçu dans le dossier d'import, voir
 \S\ref{sec:import-factures}~: la même saisie s'y fait à côté du document. Depuis la
 version~0.20.0, l'enregistrement refuse une facture déjà saisie (\S\ref{sec:doublons-fournisseur}).
+Sur la fiche, chaque ligne montre son compte de charge~; un clic ouvre le grand livre de ce compte.
 
 \paragraph{Les doublons.}\label{sec:doublons-fournisseur} Depuis la version~0.20.0, Kesh
 \textbf{refuse d'enregistrer deux fois la même facture fournisseur}. Il compare la facture aux
@@ -567,7 +569,9 @@ brouillon, joindre ou détacher son document. La fiche relit alors la facture et
 encadré, que l'issue n'est pas connue~: vérifiez ce que montre la fiche relue avant de réessayer.
 Si la relecture elle-même échoue, l'encadré le dit~: rechargez la page avant de réessayer. Un second
 envoi ne s'écrit pas deux fois~: la facture --- ou son document --- a changé entre-temps, Kesh le
-refuse, et la fiche relit la facture pour montrer ce qui est écrit. \textbf{Pendant la saisie},
+refuse, et la fiche relit la facture pour montrer ce qui est écrit. Si un geste est refusé parce que la facture
+a changé d'état entre-temps, la fiche la relit et le dit. Pendant qu'un geste s'enregistre, les
+boutons des autres sont inactifs. \textbf{Pendant la saisie},
 depuis la version~0.20.0~: si la réponse se perd pendant l'\textbf{enregistrement} d'une facture,
 le formulaire \textbf{se fige}, garde votre saisie et dit que l'enregistrement a \textbf{peut-être
 abouti}~; un lien ouvre, dans un nouvel onglet, la liste des factures du fournisseur. Vérifiez si
@@ -822,6 +826,7 @@ Chaque facture y est atteignable, si ancienne soit-elle. Cliquer une ligne, ou l
 au bout de la ligne, ouvre la facture~; au clavier, \emph{Tab} atteint l'icône, \emph{Entrée} ouvre.
 La liste n'est jamais limitée à un exercice~: elle montre les factures de tous les exercices (les brouillons, notamment, que le contrôle de clôture signale). % R505
 Le choix des cases se garde dans l'adresse de la page~: le retour arrière du navigateur et le rechargement le retrouvent, et le lien se partage (\texttt{/supplier-invoices?status=draft,open}). Les anciens liens (\texttt{?status=draft}, \texttt{?cancelled=1}) fonctionnent toujours. % R503
+La recherche compte 128 caractères au plus.
 Un lien \emph{Statuts par défaut} apparaît dès que le choix n'est pas celui d'ouverture~; il y revient et garde la recherche et le tri. Cocher ou décocher ramène à la première page. % R504
 Une liste filtrée sans facture le dit dans un cadre à bord pointillé («~Aucune facture «~Brouillon~».~» pour un seul statut, «~Aucune facture ne correspond aux statuts choisis.~» pour plusieurs).
 Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1704
@@ -1164,12 +1169,16 @@ Un fichier déjà importé ou refusé est \textbf{déplacé dans le sous-dossier
 \texttt{failed/}} du dossier d'import, sous un nom suffixé de huit caractères
 (\texttt{facture\_1a2b3c4d.pdf} pour \texttt{facture.pdf}), pour que deux fichiers
 homonymes ne s'écrasent pas~; sa ligne donne ce nom. Kesh ne vide jamais ce
-sous-dossier~: \textbf{supprimez-y les fichiers à la main} une fois la raison lue. Quand
+sous-dossier~: \textbf{supprimez-y les fichiers à la main} une fois la raison lue, sauf
+ceux que le rapport dit de garder. Il le dit quand la copie enregistrée d'un document déjà importé manque ou est altérée, quand
+Kesh n'a pas pu lire ou enregistrer le fichier,
+ou l'a importé alors que le disque signalait une erreur~: votre fichier peut être la seule
+copie sûre. Faites contrôler ses droits d'accès et le dossier des documents. Quand
 la limite de fichiers par import est atteinte, le rapport le dit~: relancez l'import pour
 traiter le reste.
 
-Dès qu'un fichier n'est pas importé (déjà importé, refusé ou non traité), ou que la
-limite est atteinte, une \textbf{notification d'avertissement} le signale, et le cadre du
+Dès qu'un fichier n'est pas importé (déjà importé, refusé ou non traité), qu'un fichier
+importé est à garder dans \texttt{failed/}, ou que la limite est atteinte, une \textbf{notification d'avertissement} le signale, et le cadre du
 rapport est bordé d'orange~; sinon, si des documents ont été importés, une notification
 confirme leur nombre (un import qui ne trouve aucun fichier n'en affiche pas). \textbf{Le rapport n'est pas
 conservé}~: il disparaît en quittant la page, notez ce qui doit l'être avant.
@@ -1201,9 +1210,14 @@ Quatre gestes par document~:
           lecture seule. Kesh ne vérifie pas qu'une pièce est sans danger~; une pièce téléchargée s'ouvre
           sous la protection de votre poste.} L'aperçu peut omettre un élément du PDF, ou une page
           numérisée, ou remplacer une police~: l'original fait foi. Pour chercher, copier ou imprimer dans un PDF, ou vérifier
-          un champ de formulaire, passez par \emph{Télécharger}~: vous recevez l'original. Un document dont le fichier n'a pas été restauré
-          (sauvegarde, voir plus bas) l'est dit.
-    \item[Télécharger] enregistre le fichier sous son nom d'origine --- utile pour une
+          un champ de formulaire, passez par \emph{Télécharger}~: vous recevez l'original.
+          Si le fichier d'un document manque ou n'est plus celui
+          d'origine, Kesh ne l'affiche pas et le dit~; un administrateur peut le recopier depuis une
+          sauvegarde. Si vous avez encore l'original~: détachez le document de sa facture s'il y est
+          joint, retirez-le de la liste, redéposez l'original (\emph{Retirer de la liste},
+          ci-dessous), puis joignez de nouveau le document à sa facture.
+    \item[Télécharger] enregistre le fichier sous son nom d'origine, sans les caractères que Kesh en
+          retire (\S\ref{sec:nom-du-fichier-recu}) --- utile pour une
           image, qui ne s'enregistre pas depuis l'aperçu.
     \item[Créer une facture] ouvre la page de saisie \textbf{à côté du document}~: l'aperçu
           à gauche, le formulaire à droite (l'un sous l'autre sur un écran étroit). Le
@@ -1213,7 +1227,10 @@ Quatre gestes par document~:
           le fait revenir dans la liste~; s'il n'avait aucune QR-facture exploitable, Kesh
           le relit alors. Pour le redéposer, \emph{Téléchargez}-le d'abord~: une fois retiré,
           il ne se télécharge plus depuis la liste. Un fichier redéposé \emph{sans} l'avoir
-          retiré est refusé comme doublon, sans être relu.
+          retiré est refusé comme doublon, sans être relu. Si le fichier enregistré par Kesh
+          manquait ou était altéré, redéposer le document retiré le rétablit. Si Kesh n'y
+          parvient pas, le document reste hors de la liste et le rapport dit de garder votre
+          fichier~: redéposez-le une fois le dossier des documents réparé.
 \end{description}
 Le document d'une facture créée reste consultable depuis la fiche de la facture et depuis
 ses écritures (voir \emph{Le document d'une facture}, plus bas).
@@ -1356,8 +1373,8 @@ document.
 \end{keshwarning}
 
 Le détail d'une \textbf{écriture} d'achat ou de règlement d'une facture fournisseur qui a un
-document montre « Facture fournisseur \emph{numéro interne} », lien vers la fiche, et \emph{Voir le
-document}. Un règlement annulé n'est plus rattaché à la facture, pas plus que celui d'une
+document montre « Facture fournisseur \emph{numéro interne} », lien vers la fiche~; le
+document s'ouvre sous \emph{Pièces justificatives}. Un règlement annulé n'est plus rattaché à la facture, pas plus que celui d'une
 facture payée puis annulée~: son écriture ne montre plus le document. L'écriture d'achat
 d'une facture annulée, elle, le montre toujours.
 
@@ -1374,8 +1391,8 @@ tant qu'aucune facture n'en est créée et qu'il n'est pas retiré de la liste.
 documents}~: leur fichier voyage avec la sauvegarde et revient à la restauration
 (\href{https://github.com/guycorbaz/kesh/issues/503}{\#503}). Une sauvegarde faite
 \textbf{avant} la 0.15.0 n'en contient que la trace, pas le fichier : restaurée par une
-0.15.x sur une autre machine, un document dont le fichier manque répond « Le document n'a
-pas été restauré » ; la 0.16.0, elle, ne l'importe plus (le manuel administrateur dit
+0.15.x sur une autre machine, le fichier du document manque, et Kesh le dit (\emph{Aperçu}, plus
+haut) ; la 0.16.0, elle, ne l'importe plus (le manuel administrateur dit
 pourquoi). Avec une telle sauvegarde, ou une sauvegarde de la base par un dump, le
 dossier des documents (\texttt{KESH\_DOCUMENTS\_DIR}) se sauvegarde à part, comme le décrit
 le manuel administrateur.

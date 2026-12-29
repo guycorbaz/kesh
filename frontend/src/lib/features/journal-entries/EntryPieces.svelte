@@ -273,11 +273,11 @@
 		<ul class="divide-y divide-border border-y border-border" data-testid="entry-pieces-list">
 			{#each phase.documents as doc (keyOf(doc))}
 				{@const key = keyOf(doc)}
-				{@const name = entryDocumentItemLabel(doc)}
+				{@const name = isolateName(entryDocumentItemLabel(doc))}
 				{@const opened = openKey === key}
 				<li class="space-y-2 py-2" data-testid="entry-pieces-item-{key}">
 					<div class="flex items-center gap-2">
-						<span class="min-w-0 flex-1 text-sm wrap-anywhere">{isolateName(name)}</span>
+						<span class="min-w-0 flex-1 text-sm wrap-anywhere">{name}</span>
 						<Button
 							variant="outline"
 							size="sm"
@@ -299,7 +299,7 @@
 								disabled={!canDelete}
 								aria-describedby={!canDelete && phrases.remove ? deleteReasonId : undefined}
 								aria-label={i18nMsg('journal-entries-pieces-delete-named', 'Effacer : { $file }', {
-									file: entryDocumentFileName(doc),
+									file: isolateName(entryDocumentFileName(doc)),
 								})}
 								data-testid="entry-pieces-delete-{key}"
 								onclick={(e: MouseEvent) =>

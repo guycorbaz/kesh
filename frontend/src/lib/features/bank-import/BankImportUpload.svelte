@@ -34,6 +34,7 @@
 	import BankProfileSelector from './BankProfileSelector.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	// v0172-correctifs (#880) : dates en forme suisse, horodatage à l'heure de Zurich.
 	import { formatSwissDate, formatSwissDateTime } from '$lib/features/reports/reports.api';
 	import {
@@ -570,7 +571,7 @@
 							data-testid="warning-duplicate-file-existing-link"
 							class="underline"
 						>
-							{preview.warnings.duplicateFile.existingFilename}
+							{isolateName(preview.warnings.duplicateFile.existingFilename)}
 						</a>
 						— {formatSwissDateTime(preview.warnings.duplicateFile.existingImportedAt)}
 					</p>

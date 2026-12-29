@@ -704,6 +704,16 @@ describe('AC 6 — le mode « compléter »', () => {
 		expect(screen.queryByTestId('opening-balances-complete-unavailable')).toBeNull();
 	});
 
+	// Story 120-8 (#1326) — la variante par défaut, l'autre face de `TODAY`.
+	it('premier jour de l’ouverture : variante OPENING_DAY', async () => {
+		getStatusMock.mockResolvedValue(completableStatus());
+		render(Page);
+		const date = await screen.findByTestId('opening-balances-complete-date');
+		expect(date.getAttribute('data-kind')).toBe('OPENING_DAY');
+		expect(date.textContent).toContain('faisait partie de l’ouverture');
+		expect(date.textContent).toContain('01.01.2026');
+	});
+
 	it('date du jour (régularisation) : variante TODAY', async () => {
 		getStatusMock.mockResolvedValue(
 			completableStatus({ complementDate: '2026-10-06', complementDateKind: 'TODAY' })
@@ -1076,6 +1086,22 @@ describe('37-3b — soldes en devise (AC-1)', () => {
 		// Corps : 2000 puis 1022 (ordre de la grille) — rang 2 = la ligne USD.
 		const msg = await screen.findByTestId('opening-balances-row-refusal-1022');
 		expect(msg.textContent).toContain('Rechargez la page');
+	});
+
+	// Story 120-8 (#1326) — le compte en devise n'est que dans le complément : sans
+	// lui, `load()` demanderait le cours pour la grille et l'assertion serait vraie
+	// quelle que soit la date retenue par le complément.
+	it('complément daté du premier jour : cours proposé à la veille', async () => {
+		fetchAccountsMock.mockResolvedValue([ASSET, RETAINED, LIABILITY]);
+		lookupRateMock.mockImplementation(lookupOk('0.8846'));
+		getStatusMock.mockResolvedValue(
+			completableStatus({
+				completableAccounts: [{ id: 20, number: '1022', name: 'Banque USD', accountType: 'Asset', currency: 'USD' }],
+			}),
+		);
+		render(Page);
+		await screen.findByTestId('opening-balances-complete');
+		await waitFor(() => expect(lookupRateMock).toHaveBeenCalledWith('USD', '2025-12-31', 'day'));
 	});
 
 	it('complément : corps avec la devise du compte ; refus MULTI_CURRENCY_DISABLED affiché', async () => {

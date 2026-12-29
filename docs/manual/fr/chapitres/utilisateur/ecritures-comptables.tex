@@ -18,7 +18,7 @@ Pour chaque ligne :
 
 \begin{itemize}
     \item \textbf{Compte} : sélection dans le plan comptable.
-    \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. Le champ refusé prend une bordure et un halo rouges et reste aligné à droite~; un lecteur d'écran l'annonce « invalide » et lit ce message. Chaque champ de montant est annoncé « Débit, ligne~N » ou « Crédit, ligne~N » (suivi de la devise pour une ligne en devise). L'Assistant TVA applique la même règle à son montant et à la TVA facturée, avec les mêmes messages, et signale en outre un montant qui s'arrondit à 0.00 au centime.
+    \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise~; les espaces avant et après le montant sont ignorées. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. Le champ refusé prend une bordure et un halo rouges et reste aligné à droite~; un lecteur d'écran l'annonce « invalide » et lit ce message. Chaque champ de montant est annoncé « Débit, ligne~N » ou « Crédit, ligne~N » (suivi de la devise pour une ligne en devise). L'Assistant TVA applique la même règle à son montant et à la TVA facturée, avec les mêmes messages, et signale en outre un montant qui s'arrondit à 0.00 au centime.
     \item \textbf{Description ligne} : précision supplémentaire (optionnel).
 \end{itemize}
 
@@ -530,6 +530,14 @@ déjà joint à l'écriture n'y est pas joint deux fois~; Kesh le dit. Toute éc
 pièces, y compris celle d'une facture, d'un règlement ou d'un décompte. À l'enregistrement d'une
 écriture saisie, la notification offre pendant dix secondes le lien \emph{Joindre une pièce}.
 
+\paragraph{Le nom du fichier.}\label{sec:nom-du-fichier-recu} Kesh retire du nom d'une pièce jointe, d'une
+pièce du dépôt d'un décompte de TVA, d'un relevé importé et d'un document fournisseur les caractères
+invisibles et ceux qui changent le sens de lecture~: ils ne peuvent plus servir à cacher sa vraie extension. Les signes \texttt{/} et
+\texttt{\textbackslash} deviennent \texttt{\_}, et un nom de plus de 255~octets est raccourci. Il
+garde alors son extension, sauf si elle dépasse 16~octets ou si le relevé vient d'un ZIP de Wise. S'il
+ne reste rien du nom d'une pièce jointe ou d'une pièce du dépôt, il devient \texttt{piece}, suivi d'une
+extension tirée du contenu.
+
 \paragraph{Dans un exercice clôturé ou une période verrouillée.} \textbf{Joindre reste permis,
 effacer est refusé}. Le bloc le dit avant le premier envoi, avec la raison~: «~Une pièce jointe à
 cette écriture ne peut pas être effacée~:~\ldots~». Vérifiez donc le fichier avant de l'envoyer~:
@@ -832,6 +840,8 @@ garantie~: c'est réservé à un \emph{administrateur}, un \textbf{motif est obl
 l'opération est inscrite au journal d'audit --- exactement comme la réouverture d'un exercice
 clôturé.
 \end{keshtip}
+
+Si Kesh ne peut pas lire ce réglage, la liste des écritures et la fiche d'une écriture le disent et offrent \emph{Réessayer}. Si la fiche avait déjà lu le verrou, elle garde la date lue. Sinon, celle d'une réévaluation de change n'offre pas \emph{Supprimer}. % #2134
 
 Si vous verrouillez pendant qu'une modification de la société est relue après un refus, l'écran peut continuer d'afficher l'ancien verrou~; la borne est pourtant posée~: rechargez la page pour la voir.
 

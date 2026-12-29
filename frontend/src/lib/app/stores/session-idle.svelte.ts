@@ -400,6 +400,9 @@ async function sendHeartbeat(idleMs: number, previousReported: number, gen: numb
 async function closeSession(): Promise<void> {
 	if (closing) return;
 	closing = true;
+	// Story 120-5b (#903) — dès maintenant, et jusqu'à la page de connexion : un 401
+	// reçu pendant l'attente ci-dessous mènerait sinon à « session expirée ».
+	authState.idleClosing = true;
 	const n = minutes;
 	sessionIdle.stop();
 	const controller = new AbortController();
@@ -460,6 +463,7 @@ export const sessionIdle = {
 		const gen = generation;
 		running = true;
 		closing = false;
+		authState.idleClosing = false; // Story 120-5b (#903)
 		shared = probeStorage();
 		// La mémoire ne sert que de repli (et de copie) : elle repart vide.
 		memory.clear();

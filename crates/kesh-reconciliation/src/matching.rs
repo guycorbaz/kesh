@@ -139,18 +139,13 @@ impl<'a> PaymentTexts<'a> {
     /// Prépare les textes de `tx` : lit la QRR du champ retenu et normalise les
     /// autres, à faire une fois avant de noter les candidates.
     pub fn of(tx: &'a BankTransaction) -> Self {
-        let (reference, eid, tid) = (
-            tx.reference.as_deref(),
-            tx.end_to_end_id.as_deref(),
-            tx.transaction_id.as_deref(),
-        );
-        let retained = coalesce(reference, eid, tid);
+        let retained = reference_lue(tx);
         let payer = tx.counterparty_name.as_deref().unwrap_or("");
         let texts = [
             tx.details.as_str(),
-            reference.unwrap_or(""),
-            eid.unwrap_or(""),
-            tid.unwrap_or(""),
+            tx.reference.as_deref().unwrap_or(""),
+            tx.end_to_end_id.as_deref().unwrap_or(""),
+            tx.transaction_id.as_deref().unwrap_or(""),
         ];
         Self {
             retained,
@@ -521,12 +516,7 @@ pub fn propose_matches<D: MatchableDocument>(
 /// note de référence n'est pas `1.0` n'est pas celle-là, ce que la note `0.0`, qui vaut
 /// aussi pour l'absence de référence, ne dit pas.
 pub fn carries_kesh_qrr(tx: &BankTransaction) -> bool {
-    let retained = coalesce(
-        tx.reference.as_deref(),
-        tx.end_to_end_id.as_deref(),
-        tx.transaction_id.as_deref(),
-    );
-    matches!(read_qrr(retained), QrrReading::Kesh(_))
+    matches!(read_qrr(reference_lue(tx)), QrrReading::Kesh(_))
 }
 
 fn amount_score(tx_amount: rust_decimal::Decimal, amount_to_settle: rust_decimal::Decimal) -> f64 {
@@ -776,6 +766,20 @@ fn coalesce<'a>(a: Option<&'a str>, b: Option<&'a str>, c: Option<&'a str>) -> &
         .unwrap_or("")
 }
 
+/// La valeur de la transaction où se lit la référence d'une facture : `reference`, à
+/// défaut `end_to_end_id`, à défaut `transaction_id` (un texte fait de blancs ne compte
+/// pas), `""` sans aucun des trois.
+///
+/// Publique depuis la Story 120-1 (#2092) : la facture que désigne une référence QR se
+/// cherche dans la valeur même que lit la notation ([`MatchableDocument`]).
+pub fn reference_lue(tx: &BankTransaction) -> &str {
+    coalesce(
+        tx.reference.as_deref(),
+        tx.end_to_end_id.as_deref(),
+        tx.transaction_id.as_deref(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -949,6 +953,22 @@ mod tests {
         let proposals = propose_matches(&tx, &[cand(invoice, None)]);
         assert_eq!(proposals.len(), 1);
         assert!((proposals[0].score.reference_score - 1.0).abs() < 1e-10);
+    }
+
+    /// Story 120-1 (AC-2) — la valeur lue : le premier texte non blanc, dans l'ordre
+    /// référence, `end_to_end_id`, `transaction_id`.
+    #[test]
+    fn reference_lue_reads_the_first_non_blank_text() {
+        let mut tx = make_tx(dec!(1), Some("REF"), None);
+        tx.end_to_end_id = Some("E2E".to_string());
+        tx.transaction_id = Some("TID".to_string());
+        assert_eq!(reference_lue(&tx), "REF");
+        tx.reference = Some("  ".to_string());
+        assert_eq!(reference_lue(&tx), "E2E");
+        tx.end_to_end_id = None;
+        assert_eq!(reference_lue(&tx), "TID");
+        tx.transaction_id = None;
+        assert_eq!(reference_lue(&tx), "");
     }
 
     /// AC #34 + L28 — contact substring bidirectionnel.
@@ -1284,8 +1304,8 @@ mod tests {
 
     use kesh_db::entities::SupplierInvoice;
 
-    /// Une facture fournisseur ouverte de `total` (TTC), du fournisseur 60,
-    /// datée du 2026-05-10 sans échéance.
+    /// Une facture fournisseur validée, non encore réglée (état `open`), de
+    /// `total` (TTC), du fournisseur 60, datée du 2026-05-10 sans échéance.
     fn make_supplier_invoice(
         id: i64,
         total: Decimal,

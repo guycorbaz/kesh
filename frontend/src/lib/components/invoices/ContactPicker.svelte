@@ -27,6 +27,7 @@
 		/** Le contact retenu ; son identifiant et son nom suffisent. */
 		selected: Pick<ContactResponse, 'id' | 'name'> | null;
 		onSelect: (c: ContactResponse) => void;
+		/** Par défaut « Rechercher un contact… », choisi au rendu : il suit la langue. */
 		placeholder?: string;
 		/**
 		 * D4 (C-v0190c-22, décision de Guy du 2026-11-17) — un brouillon NON BLANC
@@ -58,7 +59,7 @@
 	let {
 		selected,
 		onSelect,
-		placeholder = 'Rechercher un contact…',
+		placeholder = undefined,
 		keepDraftOnBlur = false,
 		onDraftChange = undefined,
 		id = undefined,
@@ -352,7 +353,8 @@
 		}}
 		onblur={onBlur}
 		onkeydown={onKeydown}
-		{placeholder}
+		placeholder={placeholder ??
+			i18nMsg('invoice-contact-picker-placeholder', 'Rechercher un contact…')}
 		aria-expanded={open}
 		aria-controls={listboxId}
 		aria-activedescendant={open && !searching && highlighted >= 0 && results[highlighted]

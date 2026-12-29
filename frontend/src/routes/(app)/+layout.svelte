@@ -2,13 +2,14 @@
 	import { Separator } from '$lib/components/ui/separator';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
 	import { modeState, toggleMode } from '$lib/app/stores/mode.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { onboardingState } from '$lib/features/onboarding/onboarding.svelte';
 	import { showIncompleteBanner } from '$lib/features/onboarding/onboarding-screens';
 	import AppBrand from '$lib/shared/components/AppBrand.svelte';
 	import { companyIdentity } from '$lib/app/stores/company-identity.svelte';
+	import { providerMenu } from '$lib/features/bank-accounts/provider-menu.svelte';
+	import type { ConfigurableProvider } from '$lib/features/bank-accounts/provider';
 	import { watchTabTitle } from '$lib/shared/utils/tab-title';
 	import { untrack } from 'svelte';
 	import DemoBanner from '$lib/shared/components/DemoBanner.svelte';
@@ -17,8 +18,7 @@
 	import BackupScheduleBanner from '$lib/features/admin-backup/BackupScheduleBanner.svelte';
 	import ClientNumberIssuesBanner from '$lib/features/contacts/ClientNumberIssuesBanner.svelte';
 	import ExchangeRateNoticesBanner from '$lib/features/exchange-rates/ExchangeRateNoticesBanner.svelte';
-	import { Search, LogOut, User, Settings, ChevronDown } from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
+	import { LogOut, User, Settings, ChevronDown } from '@lucide/svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { userRoleLabel } from '$lib/shared/utils/role-label';
 	import { appVersion } from '$lib/shared/utils/app-version.svelte';
@@ -28,27 +28,26 @@
 	// Story 56-3 (AC-9, D12) — le dialogue des modifications non enregistrées, monté une fois.
 	import UnsavedChangesDialog from '$lib/shared/navigation/UnsavedChangesDialog.svelte';
 	import {
+		entreeCourante,
 		readOpenChoice,
 		resolveOpenGroup,
 		writeOpenChoice,
 		type SidebarTouch,
 	} from '$lib/shared/utils/sidebar-accordion';
 
-	type NavItem =
+	type NavItem = (
 		| { i18nKey: string; fallback: string; href: string }
-		| { label: string; href: string };
+		| { label: string; href: string }
+	) & {
+		/** Entrée du Comptable et de l'Administrateur, gardée à sa place dans `items` (#2176). */
+		comptable?: true;
+		/** Page d'un prestataire : n'est offerte que si la société a un compte chez lui (#1888). */
+		provider?: ConfigurableProvider;
+	};
 
 	let { children } = $props();
 
 	installReturnScroll();
-
-	let searchToastShown = false;
-	function handleSearchFocus() {
-		if (!searchToastShown) {
-			toast.info(i18nMsg('search-coming-soon', 'Recherche bientôt disponible'));
-			searchToastShown = true;
-		}
-	}
 
 	function handleKeydown(e: KeyboardEvent) {
 		if ((e.ctrlKey || e.metaKey) && e.key === 's') {
@@ -79,6 +78,24 @@
 	});
 
 	let isAdmin = $derived(authState.currentUser?.role === 'Admin');
+	// #1888 — les comptes de prestataires, lus pour le Comptable et l'Administrateur. La clé est un
+	// texte : `login()` pose un objet `currentUser` neuf à chaque renouvellement de session, et un
+	// `$derived` primitif inchangé ne propage pas. Un autre utilisateur (donc peut-être une autre
+	// société) la change : le nettoyage vide le magasin avant la relecture.
+	const providerMenuKey = $derived.by(() => {
+		const user = authState.currentUser;
+		return user && (user.role === 'Admin' || user.role === 'Comptable')
+			? `${user.userId}:${user.role}`
+			: null;
+	});
+	$effect(() => {
+		if (providerMenuKey === null) return;
+		untrack(() => {
+			void providerMenu.load();
+		});
+		return () => providerMenu.clear();
+	});
+
 	// Story 14-4 — entrées Comptable+ (miroir RBAC local `canModify()` du plan
 	// comptable) : Consultation ne voit pas l'entrée (403 backend = filet).
 	let isComptablePlus = $derived(
@@ -98,8 +115,17 @@
 	// vingt entrées. Les trois clés `nav-quotidien` / `nav-mensuel` / `nav-administration`
 	// **existaient déjà, traduites dans les quatre catalogues** : elles étaient écrites et
 	// jamais câblées. (Story 23-3b, site 6.)
-	// `requires` : le groupe ne se montre que si la société a ce réglage (story 80-6, AC-15).
-	const navGroups: Array<{ key: string; i18nKey: string; fallback: string; requires?: 'leases'; items: NavItem[]; comptableOnly?: NavItem[]; adminOnly?: NavItem[] }> = [
+	type NavGroup = {
+		key: string;
+		i18nKey: string;
+		fallback: string;
+		/** Le groupe ne se montre que si la société a ce réglage (story 80-6, AC-15). */
+		requires?: 'leases';
+		items: NavItem[];
+		comptableOnly?: NavItem[];
+		adminOnly?: NavItem[];
+	};
+	const navGroups: NavGroup[] = [
 		{
 			key: 'quotidien',
 			i18nKey: 'nav-quotidien',
@@ -146,7 +172,7 @@
 			// traduits par la story 23-3b — la note qui reportait l'i18n « à v0.2 » est levée.)
 			items: [
 				{ i18nKey: 'nav-journal-entries', fallback: 'Écritures', href: '/journal-entries' },
-				{ i18nKey: 'nav-reconciliation', fallback: 'Réconciliation', href: '/reconciliation' },
+				{ i18nKey: 'nav-reconciliation', fallback: 'Réconciliation', href: '/reconciliation', comptable: true },
 				// Story 15-1c-i (#518) — l'écran des postes ouverts (lettrage).
 				{ i18nKey: 'nav-open-items', fallback: 'Postes ouverts', href: '/open-items' },
 				{ i18nKey: 'nav-reports', fallback: 'Rapports', href: '/reports' },
@@ -155,15 +181,13 @@
 				// Story 87-4 (AC-13) — l'échéancier de la TVA, tous rôles.
 				{ i18nKey: 'nav-vat-calendar', fallback: 'Échéancier TVA', href: '/vat/calendar' },
 			],
-			// Story 38-11d (AC-3) — la page PayPal, Comptable et plus (la revue et
-			// l'acceptation le sont, 38-11c2) ; toujours visible pour ces rôles : la page
-			// dit « aucun compte PayPal » quand il n'y en a pas.
-			// Story 40-7d (AC-2) — la page Stripe, à côté, mêmes rôles et même règle ;
-			// Story 39-11d (AC-2) — la page Wise, de même.
+			// Story 38-11d (AC-3), 39-11d (AC-2) et 40-7d (AC-2) — les pages de PayPal, Wise et Stripe,
+			// Comptable et plus (la revue et l'acceptation le sont, 38-11c2). Story 120-5a (#1888) :
+			// chacune seulement si la société a un compte de ce prestataire non archivé, clos compris.
 			comptableOnly: [
-				{ i18nKey: 'nav-paypal', fallback: 'PayPal', href: '/reconciliation/paypal' },
-				{ i18nKey: 'nav-wise', fallback: 'Wise', href: '/reconciliation/wise' },
-				{ i18nKey: 'nav-stripe', fallback: 'Stripe', href: '/reconciliation/stripe' },
+				{ i18nKey: 'nav-paypal', fallback: 'PayPal', href: '/reconciliation/paypal', provider: 'paypal' },
+				{ i18nKey: 'nav-wise', fallback: 'Wise', href: '/reconciliation/wise', provider: 'wise' },
+				{ i18nKey: 'nav-stripe', fallback: 'Stripe', href: '/reconciliation/stripe', provider: 'stripe' },
 			],
 		},
 		// Story 80-6, lot A (refs #223) — tout ce qui touche aux loyers et aux baux, pour tout rôle
@@ -266,6 +290,10 @@
 	const shownGroups = $derived(navGroups.filter((g) => g.requires !== 'leases' || companyIdentity.managesLeases));
 
 	function getItemLabel(item: NavItem): string {
+		// #2205 — qui ne peut que lire les relevés ne se voit pas proposer d'en importer.
+		if (item.href === '/bank-import' && !isComptablePlus) {
+			return i18nMsg('nav-bank-statements', 'Relevés bancaires');
+		}
 		if ('i18nKey' in item) {
 			return i18nMsg(item.i18nKey, item.fallback);
 		}
@@ -279,22 +307,34 @@
 
 	// Story 66-2 (#852, #959) — menu en accordéon : un seul groupe déplié à la fois. La logique
 	// (choix de l'ouvert, stockage, ancien format) est pure et vit dans `sidebar-accordion.ts`.
-	// Groupe contenant la route active (dépliage d'office, jamais persisté : sinon l'utilisateur
-	// ne pourrait plus cacher le groupe de sa route fréquente, #424). Égalité exacte du chemin.
-	function findGroupKeyForPath(pathname: string): string | null {
-		for (const g of navGroups) {
-			const allItems = [...g.items, ...(g.comptableOnly ?? []), ...(g.adminOnly ?? [])];
-			if (allItems.some((it) => it.href === pathname)) {
-				return g.key;
-			}
-		}
-		return null;
+	/** Les entrées qu'un groupe offre au rôle : le rendu et la page courante lisent la même liste. */
+	function entreesVisibles(group: NavGroup): NavItem[] {
+		return [
+			...group.items.filter((item) => !item.comptable || isComptablePlus),
+			...(isComptablePlus
+				? (group.comptableOnly ?? []).filter((item) => !item.provider || providerMenu.shows(item.provider))
+				: []),
+			...(isAdmin ? (group.adminOnly ?? []) : []),
+		];
 	}
 
 	// `pathname` seul, dérivé : SvelteKit pose un nouvel objet `URL` à chaque navigation, même
 	// quand seule la query change ; un `$derived` primitif inchangé ne propage pas, donc un
 	// changement de query (`/reports?…`) ne remet pas le geste à zéro.
 	const pathname = $derived(page.url.pathname);
+
+	/** L'entrée de la page courante, ou de la page dont elle est la fille (#1881). */
+	const courante = $derived(
+		entreeCourante(
+			navGroups.flatMap((g) => entreesVisibles(g).map((item) => item.href)),
+			pathname,
+		),
+	);
+	// Le groupe de cette entrée se déplie d'office, sans être persisté : sinon l'utilisateur ne
+	// pourrait plus cacher le groupe de sa page fréquente (#424).
+	const landing = $derived(
+		navGroups.find((g) => entreesVisibles(g).some((item) => item.href === courante))?.key ?? null,
+	);
 
 	/** Miroir du stockage : modifié par un clic seulement (avec l'écriture). */
 	let choice = $state<string | null>(readOpenChoice(navGroups.map((g) => g.key)));
@@ -311,7 +351,7 @@
 		resolveOpenGroup({
 			touched,
 			pathname,
-			landing: findGroupKeyForPath(pathname),
+			landing,
 			choice,
 		}),
 	);
@@ -353,18 +393,6 @@
 	>
 		<!-- Logo et nom de la comptabilité ouverte (#1582) -->
 		<AppBrand name={companyIdentity.name} />
-
-		<!-- Zone recherche -->
-		<div class="relative ml-4 flex-1 max-w-md">
-			<Search class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
-			<Input
-				type="search"
-				placeholder={i18nMsg('layout-search-placeholder', 'Rechercher…')}
-				class="pl-10"
-				readonly
-				onfocus={handleSearchFocus}
-			/>
-		</div>
 
 		<div class="ml-auto flex items-center" style="gap: var(--kesh-gap);">
 			<!-- Menu profil -->
@@ -464,46 +492,19 @@
 					</button>
 					<div id={`nav-group-${group.key}-list`} hidden={openGroup !== group.key}>
 					<ul class="flex flex-col mt-1" style="gap: 2px;">
-						{#each group.items as item}
+						{#each entreesVisibles(group) as item (item.href)}
 							<li>
 								<a
 									href={item.href}
 									data-testid={navTestid(item.href)}
-									class="flex items-center rounded-md px-3 text-sm text-text hover:bg-primary-light/10 hover:text-primary transition-colors"
+									aria-current={item.href !== courante ? undefined : item.href === pathname ? 'page' : 'true'}
+									class="flex items-center rounded-md px-3 text-sm text-text hover:bg-primary-light/10 hover:text-primary transition-colors aria-[current]:bg-primary-light/10 aria-[current]:font-semibold aria-[current]:text-primary"
 									style="min-height: var(--kesh-target-min-height);"
 								>
 									{getItemLabel(item)}
 								</a>
 							</li>
 						{/each}
-						{#if group.comptableOnly && isComptablePlus}
-							{#each group.comptableOnly as item}
-								<li>
-									<a
-										href={item.href}
-										data-testid={navTestid(item.href)}
-										class="flex items-center rounded-md px-3 text-sm text-text hover:bg-primary-light/10 hover:text-primary transition-colors"
-										style="min-height: var(--kesh-target-min-height);"
-									>
-										{getItemLabel(item)}
-									</a>
-								</li>
-							{/each}
-						{/if}
-						{#if group.adminOnly && isAdmin}
-							{#each group.adminOnly as item}
-								<li>
-									<a
-										href={item.href}
-										data-testid={navTestid(item.href)}
-										class="flex items-center rounded-md px-3 text-sm text-text hover:bg-primary-light/10 hover:text-primary transition-colors"
-										style="min-height: var(--kesh-target-min-height);"
-									>
-										{getItemLabel(item)}
-									</a>
-								</li>
-							{/each}
-						{/if}
 					</ul>
 					</div>
 				</div>

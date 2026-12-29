@@ -947,9 +947,23 @@
 					data-testid="fiscal-year-reopen-motif"
 					bind:value={reopenMotif}
 					rows="3"
-					maxlength={REOPEN_MOTIF_MAX}
+					aria-invalid={reopenMotif.trim() !== '' && reopenClientError !== ''}
+					aria-describedby={reopenMotif.trim() !== '' && reopenClientError !== ''
+						? 'fy-reopen-motif-error'
+						: undefined}
 					class="w-full rounded-md border border-border bg-background px-2 py-1 text-sm"
 				></textarea>
+				<!-- #1340 : le refus du motif trop long se lit ici ; le motif vide reste muet. -->
+				{#if reopenMotif.trim() !== '' && reopenClientError !== ''}
+					<p
+						id="fy-reopen-motif-error"
+						class="mt-1 text-sm text-red-600"
+						role="alert"
+						data-testid="fiscal-year-reopen-motif-error"
+					>
+						{reopenClientError}
+					</p>
+				{/if}
 			</div>
 			{#if reopenError}
 				<p class="text-sm text-red-600" role="alert">{reopenError}</p>

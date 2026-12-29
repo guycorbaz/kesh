@@ -49,7 +49,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use chrono::{NaiveDate, NaiveDateTime};
 use kesh_core::accounting::freezes::{EtatEcriture, Gel, Gesture, gels_from_facts, writer_refusal};
-use kesh_core::text::is_hidden_in_line;
 use kesh_db::entities::DocumentMeta;
 use kesh_db::entities::audit_log::NewAuditLogEntry;
 use kesh_db::entities::journal_entry_document::JournalEntryDocument;
@@ -64,7 +63,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::{MySql, Transaction};
 
 use crate::AppState;
-use crate::document_storage::{self, ReadDocumentError, detect_signature, mime_for_ext};
+use crate::document_storage::{
+    self, ReadDocumentError, detect_signature, mime_for_ext, nom_de_la_piece,
+};
 use crate::errors::{AppError, MotifGelPiece, MotifPieceInvalide};
 use crate::middleware::auth::CurrentUser;
 use crate::retry::retry_app_on_deadlock;
@@ -82,9 +83,6 @@ pub(crate) const ENVELOPE_BYTES: usize = 64 * 1024;
 
 /// Le nombre de pièces qu'une écriture peut porter.
 pub const MAX_PER_ENTRY: i64 = 50;
-
-/// Au-delà, ce qui suit le dernier point d'un nom n'est pas une extension.
-const EXTENSION_MAX_BYTES: usize = 16;
 
 /// Les tours d'un effacement dont la pièce change d'écriture entre la lecture et
 /// les verrous.
@@ -151,41 +149,6 @@ pub(crate) async fn lire_le_formulaire(
         return Err(trop_grande());
     }
     Ok(fichier)
-}
-
-/// Le nom affiché : caractères de contrôle, invisibles et de sens d'écriture
-/// retirés ([`is_hidden_in_line`]), `/` et `\` remplacés par `_`, rogné, au plus
-/// [`FILENAME_MAX_BYTES`] octets **en gardant l'extension**, coupé entre deux
-/// caractères ; vide ou fait de points et de séparateurs, `piece.<ext>` ; réduit à une extension,
-/// `piece` la précède. Jamais un chemin : il ne sert qu'à
-/// l'affichage et au téléchargement.
-pub(crate) fn nom_de_la_piece(brut: Option<&str>, ext: &str) -> String {
-    let propre: String = brut
-        .unwrap_or("")
-        .chars()
-        .filter(|c| !is_hidden_in_line(*c))
-        .collect();
-    let propre = propre.trim();
-    // Avant le remplacement : un nom de séparateurs seuls ne dit rien.
-    let vide = propre.chars().all(|c| matches!(c, '.' | '/' | '\\'));
-    let propre = propre.replace(['/', '\\'], "_");
-    let propre = if vide {
-        format!("piece.{ext}")
-    } else if propre.rfind('.') == Some(0) {
-        format!("piece{propre}")
-    } else {
-        propre
-    };
-    if propre.len() <= FILENAME_MAX_BYTES {
-        return propre;
-    }
-    match propre.rfind('.') {
-        Some(i) if propre.len() - i - 1 <= EXTENSION_MAX_BYTES => {
-            let (base, extension) = propre.split_at(i);
-            truncate_bytes(base, FILENAME_MAX_BYTES - extension.len()) + extension
-        }
-        _ => truncate_bytes(&propre, FILENAME_MAX_BYTES),
-    }
 }
 
 /// Le corps d'`attach`.
@@ -812,73 +775,6 @@ pub async fn delete_document(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// AC3 — le nom : contrôles retirés, 255 octets au plus, extension gardée,
-    /// coupé entre deux caractères, repli. Tue M4 (`truncate_bytes` sur le nom
-    /// entier).
-    #[test]
-    fn le_nom_garde_son_extension_et_ne_depasse_pas_255_octets() {
-        assert_eq!(nom_de_la_piece(Some("re\u{7}çu\n.pdf"), "pdf"), "reçu.pdf");
-        assert_eq!(nom_de_la_piece(Some("  reçu.pdf  "), "pdf"), "reçu.pdf");
-        assert_eq!(nom_de_la_piece(None, "bin"), "piece.bin");
-        for vide in [
-            "",
-            "   ",
-            "\t\t",
-            "\u{1}\u{2}",
-            " \u{a0}\t",
-            "\u{200B}",
-            ".",
-            " .. ",
-        ] {
-            assert_eq!(nom_de_la_piece(Some(vide), "png"), "piece.png", "{vide:?}");
-        }
-
-        // Rien que l'extension.
-        assert_eq!(nom_de_la_piece(Some("\u{200B}.pdf"), "pdf"), "piece.pdf");
-        assert_eq!(nom_de_la_piece(Some("  .pdf"), "bin"), "piece.pdf");
-
-        // Sens d'écriture et invisibles : le nom affiché dit la vraie extension.
-        assert_eq!(
-            nom_de_la_piece(Some("facture\u{202E}fdp\u{2066}.\u{200B}exe"), "bin"),
-            "facturefdp.exe"
-        );
-
-        // Séparateurs de chemin : le nom n'en porte aucun, où qu'ils soient.
-        for (brut, attendu) in [
-            ("../dossier/reçu.pdf", ".._dossier_reçu.pdf"),
-            (r"C:\scans\reçu.pdf", "C:_scans_reçu.pdf"),
-            ("reçu.pdf/", "reçu.pdf_"),
-            ("/", "piece.pdf"),
-            (r"\\", "piece.pdf"),
-            ("../", "piece.pdf"),
-        ] {
-            assert_eq!(nom_de_la_piece(Some(brut), "pdf"), attendu, "{brut:?}");
-        }
-
-        // 300 octets accentués : 148 « é » (296 octets) et « .pdf ».
-        let long = format!("{}.pdf", "é".repeat(148));
-        assert_eq!(long.len(), 300);
-        let coupe = nom_de_la_piece(Some(&long), "pdf");
-        // 251 octets restent au nom : 125 « é », coupés entre deux caractères.
-        assert_eq!(coupe, format!("{}.pdf", "é".repeat(125)));
-
-        // Ce qui suit le point dépasse 16 octets : pas une extension.
-        let sans = format!("a.{}", "b".repeat(300));
-        let coupe = nom_de_la_piece(Some(&sans), "bin");
-        assert_eq!(coupe, format!("a.{}", "b".repeat(253)));
-        assert_eq!(coupe.len(), FILENAME_MAX_BYTES);
-
-        // Les deux côtés de la borne de 16 octets.
-        let seize = format!("{}.{}", "n".repeat(300), "x".repeat(16));
-        assert!(nom_de_la_piece(Some(&seize), "bin").ends_with(&format!(".{}", "x".repeat(16))));
-        let dix_sept = format!("{}.{}", "n".repeat(300), "x".repeat(17));
-        assert_eq!(nom_de_la_piece(Some(&dix_sept), "bin"), "n".repeat(255));
-
-        // À la borne, le nom reste entier.
-        let juste = format!("{}.pdf", "n".repeat(251));
-        assert_eq!(nom_de_la_piece(Some(&juste), "pdf"), juste);
-    }
 
     /// Les bornes sont celles que la documentation annonce.
     #[test]

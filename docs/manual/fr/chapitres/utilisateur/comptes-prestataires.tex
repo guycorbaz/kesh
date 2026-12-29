@@ -2,7 +2,7 @@
 \section{Comptes PayPal, Stripe et Wise}\label{sec:comptes-prestataires}
 \keshdebuttroisparties
 
-PayPal, Stripe et Wise sont des \textbf{prestataires de paiement}. Chacun a sa page dans le menu \emph{Mensuel}. Les quatre premières sections valent pour les trois. Les suivantes disent ce qui est propre à chacun.
+PayPal, Stripe et Wise sont des \textbf{prestataires de paiement}. Chacun a sa page dans le menu \emph{Mensuel}, dès que vous avez déclaré un compte chez lui. Les quatre premières sections valent pour les trois. Les suivantes disent ce qui est propre à chacun.
 
 %%── 1 ──
 \subsection{Déclarer un compte PayPal, Stripe ou Wise}\label{sec:prestataire-declarer}
@@ -29,8 +29,8 @@ Répétez ces étapes pour chaque devise~:
 \keshregles
 
 \begin{itemize}
-    \item Le \emph{Comptable} et l'\emph{Administrateur} voient les trois pages. Le rôle \emph{Consultation} ne les voit pas. % R003
-    \item Sans compte déclaré, la page le dit et mène à \emph{Comptes bancaires}. % R004
+    \item Le \emph{Comptable} et l'\emph{Administrateur} voient la page d'un prestataire au menu \emph{Mensuel} si la société a chez lui un compte non archivé, même clos. Le rôle \emph{Consultation} ne la voit pas. Un compte déclaré ailleurs (autre onglet, autre utilisateur, API) ne paraît au menu qu'au prochain chargement de Kesh ou à l'ouverture de \emph{Comptes bancaires}. % R003
+    \item Si Kesh n'a pas pu lire les comptes bancaires, les trois pages paraissent. Ouverte par son adresse sans compte non archivé, une page le dit et mène à \emph{Comptes bancaires}. Avec plusieurs comptes, la page s'ouvre de préférence sur un compte ouvert. % R004
     \item Le libellé tient sur une ligne et compte 1 à 120 caractères, sans caractère invisible~; le refus nomme le caractère et sa place. La casse et les accents ne distinguent pas deux libellés. Le champ propose ceux que vous avez déjà saisis. % R005
     \item Chez un prestataire, un libellé n'a qu'un compte bancaire non archivé par devise. % R006
     \item Un compte bancaire sert à un seul prestataire~: cocher une case décoche les deux autres. % R007
@@ -41,6 +41,7 @@ Répétez ces étapes pour chaque devise~:
     \item Le solde d'ouverture se saisit ici pour un compte lié en CHF. En devise, passez-le par une écriture (\S\ref{sec:ecritures-devise}). % R012
     \item La liste des comptes bancaires montre une ligne comme «~PayPal · PayPal boutique · EUR~». % R013
     \item Dès la première transaction, le prestataire, le libellé et le compte lié ne changent plus. Avant, ils se changent par \emph{Modifier}. % R014
+    \item Gardez le compte lié d'un solde, même si vous supprimez tous ses relevés. Sur un autre compte, Kesh ne reconnaîtrait plus les écritures déjà passées. Il proposerait de nouveau leurs transactions. % R2290
     \item Le compte de frais et le compte de versement restent modifiables. % R015
     \item Avant de traiter une conversion entre deux devises étrangères, réglez le compte de conversion (\S\ref{sec:multi-devises-comptes}). % R016
     \item Sur un compte bancaire clos, Kesh refuse l'import et l'acceptation. Rouvrez-le d'abord (\S\ref{sec:clore-compte-bancaire}). % R017
@@ -99,7 +100,7 @@ Pour une ligne \emph{À examiner} qui n'a pas encore d'écriture~:
     \item La revue montre les transactions en attente datées dans l'exercice choisi. La page propose l'exercice en cours. % R023
     \item Rien n'est coché d'avance. Une proposition que vous n'acceptez pas revient à la revue suivante. % R024
     \item Kesh traite les propositions dans l'ordre des dates, par lots de 500 au plus. % R025
-    \item Un refus ne bloque pas les autres propositions. Le compte rendu en donne la raison. % R026
+    \item Un refus ne bloque pas les autres propositions. Le compte rendu désigne chaque refus (date, montant, nom, identifiant) et en donne la raison. % R026
     \item L'écriture va au journal \emph{Banque}, à la date de la transaction. % R027
     \item Les comptes rendus de l'import et de l'acceptation s'effacent quand vous changez de compte ou d'exercice. % R028
     \item Le lien \emph{Écriture manuelle} d'une ligne ouvre la liste des écritures. % R029
@@ -177,7 +178,7 @@ Ce motif passe avant tous les autres. Kesh refuse aussi l'acceptation, sans rien
 
 \begin{itemize}
     \item PayPal~: «~TXN~» ou «~transaction~», un espace, puis l'identifiant de la transaction, par exemple «~Commande 12 TXN 0TEST00000000012A~». Sans ce mot, ou collé à lui, il n'est pas lu. Pour des frais, mettez l'identifiant du paiement~: Kesh distingue les deux par le montant et le sens. % R049
-    \item Stripe~: pour un versement, l'identifiant qui commence par \texttt{po\_}, par exemple «~Versement po\_1Exemple~». Pour une charge ou ses frais, celui qui commence par \texttt{ch\_} ou \texttt{py\_}, par exemple «~Frais ch\_3Exemple~». Respectez les majuscules. Celui qui commence par \texttt{txn\_} n'est pas lu. Une autre ligne n'en a aucun que Kesh reconnaisse. % R050
+    \item Stripe~: pour un versement, l'identifiant qui commence par \texttt{po\_}, par exemple «~Versement po\_1Exemple~». Pour une charge ou ses frais, celui qui commence par \texttt{ch\_} ou \texttt{py\_}, par exemple «~Frais ch\_3Exemple~». Respectez les majuscules. Celui qui commence par \texttt{txn\_} n'est pas lu. Les frais d'un versement portent son \texttt{po\_}. Une autre ligne n'en a aucun que Kesh reconnaisse. % R050
     \item Wise~: l'identifiant entier, début compris, par exemple «~Repas CARD-90000001~» ou «~Frais FEE-CARD-90000001~». % R051
     \item L'acceptation met elle-même cet identifiant au libellé. % R052
     \item Deux transactions du même montant ne se confondent donc pas~: seule celle que l'écriture nomme est déjà comptabilisée. % R053
@@ -199,7 +200,7 @@ Ce motif passe avant tous les autres. Kesh refuse aussi l'acceptation, sans rien
     \item Paiement par carte converti passé en une écriture~: elle n'accepte que l'une des lignes. Annulez ce rapprochement, puis acceptez le paiement entier. % R055e
     \item La même transaction importée sur deux comptes bancaires d'un même compte du plan~: la seconde ligne reste \emph{À examiner}. N'écrivez rien. % R055f
     \item Retrait dont la banque a déduit des frais, passé en une écriture déjà rapprochée à la banque~: la ligne du prestataire ne s'y rattache pas. Elle reste \emph{À examiner}. Les livres sont justes~: n'écrivez rien. % R055g
-    \item Une écriture sans identifiant, rapprochée de l'autre compte seulement, vaut par prudence pour toute transaction du même montant sur ce solde. Un identifiant d'une autre nature, comme celui d'une carte ou d'une charge, ne compte pas. Dans ce cas, \emph{Déjà comptabilisée} est une supposition, tirée du montant. Ouvrez \emph{Écriture déjà passée}, puis contrôlez la date et le libellé. Si c'est l'écriture d'une autre transaction, rattachez-y d'abord celle-ci, puis rechargez la page. % R056
+    \item Une écriture sans identifiant, rapprochée de l'autre compte seulement, vaut par prudence pour toute transaction du même montant sur ce solde. Un identifiant d'une autre nature, comme celui d'une carte ou d'une charge, ne compte pas. Dans ce cas, \emph{Déjà comptabilisée} est une supposition, tirée du montant. Ouvrez \emph{Écriture déjà passée}, puis contrôlez la date et le libellé. Si c'est l'écriture d'une autre transaction, rattachez-y d'abord celle-ci, puis rechargez la page. Exception chez Stripe~: pour les frais d'une charge ou d'un paiement, une écriture qui porte un identifiant de charge (\texttt{ch\_}), de paiement (\texttt{py\_}) ou de versement (\texttt{po\_}) ne vaut pas par prudence. % R056
     \item Si l'une de ces transactions n'a jamais été écrite, passez son écriture à la main. % R057
     \item Si vous avez rattaché la mauvaise transaction, annulez d'abord ce rapprochement. Si l'autre compte reste rapproché de l'écriture, seul le lien se retire~: rattachez alors la bonne. Sinon, Kesh contre-passe l'écriture, même une vente de la boutique~: repassez-la. % R058
 \end{itemize}
@@ -735,7 +736,7 @@ Un achat coûte 80.00 CHF. Wise prend 50.00 CHF sur un solde et 32.00 EUR sur l'
 \begin{itemize}
     \item La charge prend le montant du commerçant en CHF. Chaque solde est crédité de sa part. % R219
     \item Les frais du paiement vont au compte de frais de leur solde. % R220
-    \item La différence de change va au compte de perte ou de gain de la société (\S\ref{sec:multi-devises-comptes}). % R221
+    \item La différence de change va au compte de perte ou de gain de la société (\S\ref{sec:multi-devises-comptes}). L'arrondi de la conversion des frais, d'un centime au plus par solde, en fait partie. % R221
     \item Une ligne en CHF importée après l'acceptation de la part en devise se propose seule, par la règle. Rien n'est compté deux fois. % R222
 \end{itemize}
 

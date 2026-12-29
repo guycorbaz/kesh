@@ -182,8 +182,8 @@
 //!   restent hors de l'extracteur, angle mort assumé et du même ordre que celui de
 //!   l'audit (`GET /invoices/{id}/pdf`, `GET /leases/invoices/pdf` et
 //!   `GET /leases/invoices/pdf/contents`, plus bas).
-//! - **(vi)** **soixante-trois routes `SansEcritureAuJournal` sont rejouées quand
-//!   même** (Story 87-5a : + 3, `vat_instalments::create_vat_instalment`,
+//! - **(vi)** **des routes `SansEcritureAuJournal` sont rejouées quand même**
+//!   (Story 87-5a : + 3, `vat_instalments::create_vat_instalment`,
 //!   `::update_vat_instalment` et `::delete_vat_instalment`, enveloppe
 //!   `AppError`, opérations `vat_instalments::create`, `::update`, `::delete` —
 //!   leur transaction prend la sentinelle de la société puis la ligne
@@ -483,6 +483,19 @@
 //!   un interblocage levé dans un élément remonte avant tout
 //!   `ROLLBACK TO SAVEPOINT` et rejoue tout le lot — **preuve dynamique** :
 //!   `interblocage_rejoue`, `account_vat_defaults_e2e.rs`.
+//!   Et — Story 120-9 (#1701) — cinq routes rejouées que ce point ne nommait
+//!   pas : `stripe_imports::create` (opération `stripe_imports::create`, par
+//!   `provider_imports::import_lines`) ; les deux téléchargements,
+//!   `paypal_downloads::create` et `stripe_downloads::create`, rejoués dans leur
+//!   tâche de fond par le même cœur (opérations `paypal_downloads::import` et
+//!   `stripe_downloads::import`) ; `accounts::archive_account` (enveloppe
+//!   `AppError`, opération `accounts::archive`) et
+//!   `vat_codes::delete_vat_code` (opération `vat_codes::delete`).
+//!   Les appelantes d'enveloppe qui ne sont pas au registre sont tenues par
+//!   [`les_appelantes_d_enveloppe_hors_registre_sont_ecrites`].
+//!
+//!   Les décomptes qui suivent sont des **relevés datés** : aucun n'est le
+//!   total présent.
 //!
 //!   **Décompte : quarante** à la Story 82-3a (le 2026-12-05, additionné et non
 //!   recompté en entier : les trente-neuf de la Story 88-1a, plus le lot des
@@ -2054,6 +2067,120 @@ fn the_envelope_visitor_sees_calls_and_only_calls() {
     assert!(
         handler_appelle_une_enveloppe("fn cassé( {", "x").is_err(),
         "un source que syn ne parse pas est une erreur"
+    );
+}
+
+/// Les fonctions de `src/` qui appellent une enveloppe de rejeu (ou la
+/// primitive) **sans être un handler du registre** : [`Appelantes::relever`]
+/// les accumule sous la forme `module::fonction`. Les modules `#[cfg(test)]`
+/// sont sautés.
+struct Appelantes<'a> {
+    module: &'a str,
+    trouvees: &'a mut BTreeSet<String>,
+}
+
+impl Appelantes<'_> {
+    fn relever(&mut self, nom: &syn::Ident, corps: &syn::Block) {
+        use syn::visit::Visit;
+        let mut visiteur = ChercheEnveloppe {
+            trouve: false,
+            accepte_primitive: true,
+        };
+        visiteur.visit_block(corps);
+        if visiteur.trouve {
+            self.trouvees.insert(format!("{}::{nom}", self.module));
+        }
+    }
+}
+
+impl<'ast> syn::visit::Visit<'ast> for Appelantes<'_> {
+    fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+        self.relever(&node.sig.ident, &node.block);
+        syn::visit::visit_item_fn(self, node);
+    }
+
+    fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
+        self.relever(&node.sig.ident, &node.block);
+        syn::visit::visit_impl_item_fn(self, node);
+    }
+
+    fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+        let de_test = node.attrs.iter().any(|a| {
+            a.path().is_ident("cfg")
+                && a.parse_args::<syn::Ident>()
+                    .is_ok_and(|condition| condition == "test")
+        });
+        if !de_test {
+            syn::visit::visit_item_mod(self, node);
+        }
+    }
+}
+
+/// Story 120-9 (#1701) — les fonctions de `src/routes/` et de
+/// `src/exchange_rates/recuperation.rs` qui appellent une enveloppe de rejeu
+/// sans être un handler du registre sont **écrites ici**, chacune avec ses
+/// routes : une appelante neuve, ou une enveloppe retirée d'une appelante,
+/// fait rougir ce test.
+///
+/// ⚠️ Angles morts : une route neuve qui délègue à une appelante déjà listée,
+/// une enveloppe hors de ces sources (`kesh-seed`), et un handler enveloppé
+/// dans son propre corps que le point (vi) omettrait de nommer.
+#[test]
+fn les_appelantes_d_enveloppe_hors_registre_sont_ecrites() {
+    use syn::visit::Visit;
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut fichiers = vec![src.join("exchange_rates/recuperation.rs")];
+    let mut repertoires = vec![src.join("routes")];
+    while let Some(repertoire) = repertoires.pop() {
+        for entree in std::fs::read_dir(&repertoire).expect("répertoire des routes") {
+            let chemin = entree.expect("entrée").path();
+            if chemin.is_dir() {
+                repertoires.push(chemin);
+            } else if chemin.extension().is_some_and(|e| e == "rs") {
+                fichiers.push(chemin);
+            }
+        }
+    }
+    let mut trouvees = BTreeSet::new();
+    for chemin in &fichiers {
+        let source = std::fs::read_to_string(chemin).expect("source lisible");
+        let fichier = syn::parse_file(&source)
+            .unwrap_or_else(|e| panic!("{} non analysable : {e}", chemin.display()));
+        let module = chemin
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .expect("nom de module");
+        Appelantes {
+            module,
+            trouvees: &mut trouvees,
+        }
+        .visit_file(&fichier);
+    }
+    for (_, identite, ..) in LIB_ROUTES.iter().chain(TEST_ENDPOINT_ROUTES) {
+        trouvees.remove(*identite);
+    }
+    let ecrites: BTreeSet<String> = [
+        // `POST /accounts/groups` (`accounts::apply_groups`).
+        "accounts::apply_groups_checked",
+        // `POST` des avis de cours (`exchange_rates::acknowledge_notices`).
+        "exchange_rates::acquitter",
+        // `GET /payment-batches/{id}/pain001` : route de lecture, hors registre.
+        "payment_batches::get_payment_batch_pain001",
+        // `POST /paypal-imports`, `/wise-imports`, `/stripe-imports`, et la
+        // tâche de fond de `/paypal-downloads` et `/stripe-downloads`.
+        "provider_imports::import_lines",
+        // La récupération des cours (`exchange_rates::fetch_rates`) et la
+        // copie dans la table de la société.
+        "recuperation::copier_pour",
+        "recuperation::ecrire",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    assert_eq!(
+        trouvees, ecrites,
+        "⛔ les appelantes d'enveloppe hors registre ont changé : nommer la route \
+         au point (vi) de l'en-tête et corriger la liste"
     );
 }
 

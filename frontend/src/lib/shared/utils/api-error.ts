@@ -27,3 +27,11 @@ export function isApiError(err: unknown): err is ApiError {
 		typeof (err as ApiError).status === 'number'
 	);
 }
+
+/**
+ * Story 120-5b (#2288) — code posé par le client quand le renouvellement de la session n'a pas
+ * répondu à temps (`status: 0`). Distinct de `TIMEOUT` à dessein : `TIMEOUT` veut dire « l'opération
+ * a pu aboutir » ; ici, la requête a reçu un 401, donc **rien n'a été exécuté** et la saisie reste.
+ * Il ne vient jamais du serveur.
+ */
+export const SESSION_RENEWAL_TIMEOUT = 'SESSION_RENEWAL_TIMEOUT';

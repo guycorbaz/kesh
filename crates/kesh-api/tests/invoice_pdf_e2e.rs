@@ -591,6 +591,122 @@ async fn credit_note_pdf_long_designation_prints_whole_text(pool: MySqlPool) {
     );
 }
 
+/// Pose la langue de correspondance du contact (`None` : héritée) et celle des documents de la
+/// société ; l'installation reste en français (`test_config`).
+async fn poser_langues(
+    pool: &MySqlPool,
+    contact_id: i64,
+    client: Option<&str>,
+    company_id: i64,
+    documents: &str,
+) {
+    sqlx::query("UPDATE contacts SET language = ? WHERE id = ?")
+        .bind(client)
+        .bind(contact_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE companies SET instance_language = ? WHERE id = ?")
+        .bind(documents)
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// `GET /credit-notes/{id}/pdf` d'un avoir de la facture aux lignes `lignes`, aux langues
+/// données : le statut et le corps.
+async fn pdf_d_avoir_aux_langues(
+    pool: &MySqlPool,
+    client: Option<&str>,
+    documents: &str,
+    lignes: Vec<NewInvoiceLine>,
+) -> (u16, Vec<u8>) {
+    let (admin_id, company_id) = seed_base(pool).await;
+    let contact_id = seed_contact(pool, company_id, admin_id, true).await;
+    seed_primary_bank(pool, company_id, true).await;
+    poser_langues(pool, contact_id, client, company_id, documents).await;
+    let invoice_id =
+        seed_validated_invoice_with(pool, company_id, contact_id, admin_id, lignes).await;
+    let avoir_id = avoir_de(pool, company_id, admin_id, invoice_id).await;
+
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/credit-notes/{avoir_id}/pdf")))
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    let statut = resp.status().as_u16();
+    (statut, resp.bytes().await.unwrap().to_vec())
+}
+
+/// Les textes imprimés d'un PDF, joints.
+fn texte_imprime(pdf: &[u8]) -> String {
+    kesh_qrbill::empreinte::textes(pdf)
+        .into_iter()
+        .map(|(_, _, t)| t)
+        .collect::<Vec<_>>()
+        .join("|")
+}
+
+/// Story 120-4b (#859) — client en allemand, installation en français : l'avoir est en allemand.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn credit_note_pdf_follows_client_language(pool: MySqlPool) {
+    let (statut, pdf) =
+        pdf_d_avoir_aux_langues(&pool, Some("DE"), "FR", vec![ligne_designee("Forfait")]).await;
+    assert_eq!(statut, 200);
+    let texte = texte_imprime(&pdf);
+    assert!(texte.contains("Gutschrift"), "{texte}");
+    assert!(texte.contains("Gutschriftnummer"), "{texte}");
+    assert!(!texte.to_lowercase().contains("avoir"), "{texte}");
+}
+
+/// Story 120-4b (#859) — client sans langue : celle des documents de la société, non celle de
+/// l'installation.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn credit_note_pdf_falls_back_to_company_document_language(pool: MySqlPool) {
+    let (statut, pdf) =
+        pdf_d_avoir_aux_langues(&pool, None, "IT", vec![ligne_designee("Forfait")]).await;
+    assert_eq!(statut, 200);
+    let texte = texte_imprime(&pdf);
+    assert!(texte.contains("Nota di credito"), "{texte}");
+    assert!(!texte.to_lowercase().contains("avoir"), "{texte}");
+}
+
+/// Témoin (#859) — client et société en français : « Avoir ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn credit_note_pdf_in_french_for_a_french_client(pool: MySqlPool) {
+    let (statut, pdf) =
+        pdf_d_avoir_aux_langues(&pool, Some("FR"), "FR", vec![ligne_designee("Forfait")]).await;
+    assert_eq!(statut, 200);
+    let texte = texte_imprime(&pdf);
+    assert!(texte.contains("Avoir"), "{texte}");
+    assert!(texte.contains("N° d'avoir"), "{texte}");
+}
+
+/// Témoin (#859) — un refus s'adresse à l'utilisateur : il reste dans la langue de
+/// l'installation, même pour un client en allemand.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn credit_note_pdf_refusal_keeps_installation_language(pool: MySqlPool) {
+    let (statut, corps) = pdf_d_avoir_aux_langues(
+        &pool,
+        Some("DE"),
+        "FR",
+        vec![ligne_designee(&format!("x{}x", "\n".repeat(44)))],
+    )
+    .await;
+    assert_eq!(statut, 400);
+    let corps: serde_json::Value = serde_json::from_slice(&corps).unwrap();
+    assert_eq!(corps["error"]["code"], "INVOICE_TOO_MANY_LINES_FOR_PDF");
+    assert_eq!(
+        corps["error"]["message"],
+        "Une ligne de ce document est trop longue pour tenir sur une page ; le PDF ne peut pas être produit."
+    );
+}
+
 /// Un avoir tiré de la facture `invoice_id`, par le dépôt ; rend son identifiant.
 async fn avoir_de(pool: &MySqlPool, company_id: i64, admin_id: i64, invoice_id: i64) -> i64 {
     credit_notes::create_credit_note(
@@ -1360,7 +1476,12 @@ async fn pdf_200(app: &TestApp, token: &str, chemin: &str) -> Vec<u8> {
 /// Vérifie le commentaire sur le PDF : à `x = 20` mm, seul à sa hauteur, sans « 0.00 » ni
 /// « % » ni texte aux colonnes chiffrées.
 fn assert_commentaire_pleine_largeur(pdf: &[u8]) {
-    let textes = kesh_qrbill::empreinte::textes(pdf);
+    // Montants ramenés à l'abscisse de leur colonne (120-6b, #1423) : alignés à droite, ils
+    // laisseraient la garde des colonnes vraie à vide.
+    let textes = kesh_qrbill::empreinte::textes(&kesh_qrbill::fixtures::montants_ramenes_a_gauche(
+        pdf,
+        kesh_qrbill::fixtures::EN_TETES_FRANCAIS,
+    ));
     let (x, y, _) = textes
         .iter()
         .find(|(_, _, t)| t == COMMENTAIRE)

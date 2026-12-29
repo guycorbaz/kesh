@@ -306,3 +306,69 @@ describe('multi-devises', () => {
 		);
 	});
 });
+
+// #2134 — la société non lue se dit, au lieu de passer pour une société au franc seul.
+describe('réglages de la société non lus (#2134)', () => {
+	const AVIS = 'accounts-company-load-error';
+
+	beforeEach(() => {
+		fetchAccountsMock.mockResolvedValue([CHF, GAIN, OTHER, account({ currency: 'USD', fxGainAccountId: 68, fxLossAccountId: 69 })]);
+	});
+
+	it('échec : l’avis au-dessus de l’arborescence, qui reste ; Réessayer réussit : l’avis part, la devise paraît', async () => {
+		fetchCompanyCurrentMock.mockRejectedValueOnce(new Error('réseau')).mockResolvedValue(company(true));
+		render(Page);
+		const avis = await screen.findByTestId(AVIS);
+		const table = await screen.findByTestId('account-table');
+		expect(avis.getAttribute('role')).toBe('alert');
+		expect(avis.textContent).toContain('les champs de devise ne sont pas affichés');
+		expect(avis.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(screen.queryByTestId('account-row-1021-currency')).toBeNull();
+
+		await fireEvent.click(screen.getByTestId('accounts-company-retry'));
+		expect((await screen.findByTestId('account-row-1021-currency')).textContent?.trim()).toBe('USD');
+		expect(screen.queryByTestId(AVIS)).toBeNull();
+		// Seule la société est relue.
+		expect(fetchAccountsMock).toHaveBeenCalledTimes(1);
+	});
+
+	// Mutation : retirer la comparaison de `companySeq`.
+	it('deux Réessayer : la réponse tardive du premier n’écrase pas celle du second', async () => {
+		let echouer: (e: unknown) => void = () => {};
+		fetchCompanyCurrentMock
+			.mockRejectedValueOnce(new Error('réseau'))
+			.mockReturnValueOnce(new Promise((_, rej) => (echouer = rej)))
+			.mockResolvedValue(company(true));
+		render(Page);
+		const reessayer = await screen.findByTestId('accounts-company-retry');
+		await fireEvent.click(reessayer);
+		await fireEvent.click(reessayer);
+		await screen.findByTestId('account-row-1021-currency');
+		echouer(new Error('tardif'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(screen.getByTestId('account-row-1021-currency')).toBeTruthy();
+		expect(screen.queryByTestId(AVIS)).toBeNull();
+	});
+
+	// Garde (vert avant comme après) : le serveur garde la devise d'un compte dont la clé est absente.
+	it('renommer un compte en devise sans la société : ni devise ni comptes de différence envoyés', async () => {
+		fetchCompanyCurrentMock.mockRejectedValue(new Error('réseau'));
+		render(Page);
+		await openEdit('1021');
+		await fireEvent.input(screen.getByLabelText('Nom'), { target: { value: 'Banque en dollars' } });
+		await fireEvent.click(screen.getByTestId('account-edit-dialog-submit'));
+		await waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1));
+		const body = updateAccountMock.mock.calls[0][1] as Record<string, unknown>;
+		expect(body.name).toBe('Banque en dollars');
+		for (const cle of ['currency', 'fxGainAccountId', 'fxLossAccountId']) expect(body).not.toHaveProperty(cle);
+	});
+
+	it('témoin : une société lue au franc seul n’affiche aucun avis', async () => {
+		fetchCompanyCurrentMock.mockResolvedValue(company(false));
+		render(Page);
+		await screen.findByTestId('account-row-6500-edit-button');
+		await waitFor(() => expect(fetchCompanyCurrentMock).toHaveBeenCalled());
+		await new Promise((r) => setTimeout(r, 0));
+		expect(screen.queryByTestId(AVIS)).toBeNull();
+	});
+});

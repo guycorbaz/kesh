@@ -10,7 +10,15 @@
 	import { reminderFailureText } from './reminder-error-label';
 	import type { SendReminderBatchResponse } from './reminders.types';
 
-	let { report }: { report: SendReminderBatchResponse } = $props();
+	type Props = {
+		report: SendReminderBatchResponse;
+		/**
+		 * Story 120-6a (#2292) — identifiant → numéro affiché des factures envoyées. Une facture absente
+		 * se lit `#<identifiant>`.
+		 */
+		labels?: ReadonlyMap<number, string>;
+	};
+	let { report, labels }: Props = $props();
 </script>
 
 <div class="mb-4 rounded border border-border p-4" data-testid="reminder-batch-report">
@@ -27,7 +35,7 @@
 			<ul class="mt-1 space-y-1 text-sm">
 				{#each report.failed as f (f.invoiceId)}
 					<li class="text-destructive" data-testid="reminder-batch-failed-row">
-						<span class="font-mono">#{f.invoiceId}</span> — {reminderFailureText(f)}
+						<span class="font-mono whitespace-nowrap">{labels?.get(f.invoiceId) ?? `#${f.invoiceId}`}</span> — {reminderFailureText(f)}
 					</li>
 				{/each}
 			</ul>

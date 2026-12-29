@@ -1879,29 +1879,66 @@
 						     taux, compte ni total ; la cellule de suppression reste. -->
 						<tr class="border-b border-border align-top" data-testid="invoice-line-comment-row">
 							<td class="py-2 pr-2" colspan={LINE_TABLE_COLUMNS - 1}>
-								<textarea
-									rows="2"
-									bind:value={line.description}
-									placeholder={i18nMsg(
-										'invoice-line-comment-placeholder',
-										'Texte imprimé sur toute la largeur de la facture, sans montant',
-									)}
-									aria-label={i18nMsg('invoice-line-comment-aria', 'Commentaire — ligne { $n }', {
-										n: i + 1,
-									})}
-									data-testid="invoice-line-comment"
-									class="border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
-								></textarea>
+								{#if line.lineType === 'heading'}
+									<!-- Story 120-3 (#1465) : un titre de section n'est pas un commentaire. Le serveur
+									     refuse encore ce type : la ligne se lit, la phrase dit de la supprimer. -->
+									<textarea
+										rows="2"
+										readonly
+										value={line.description}
+										aria-label={i18nMsg('invoice-line-heading-aria', 'Titre de section — ligne { $n }', {
+											n: i + 1,
+										})}
+										aria-describedby="invoice-line-{i}-heading-hint"
+										data-testid="invoice-line-heading"
+										class="border-input bg-muted w-full rounded-md border px-3 py-2 text-sm"
+									></textarea>
+									<p
+										id="invoice-line-{i}-heading-hint"
+										class="mt-1 text-xs text-destructive"
+										data-testid="invoice-line-heading-unsupported"
+									>
+										{i18nMsg(
+											'invoice-line-heading-unsupported',
+											'Kesh ne sait pas encore enregistrer un titre de section : supprimez cette ligne.',
+										)}
+									</p>
+								{:else}
+									<textarea
+										rows="2"
+										bind:value={line.description}
+										placeholder={i18nMsg(
+											'invoice-line-comment-placeholder',
+											'Texte imprimé sur toute la largeur de la facture, sans montant',
+										)}
+										aria-label={i18nMsg('invoice-line-comment-aria', 'Commentaire — ligne { $n }', {
+											n: i + 1,
+										})}
+										data-testid="invoice-line-comment"
+										class="border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
+									></textarea>
+								{/if}
 							</td>
 							<td class="py-2">{#if !deLoyer}{@render actionsDeLigne(line, i)}{/if}</td>
 						</tr>
 					{:else}
 					<tr class="border-b border-border align-top">
 						<td class="py-2 pr-2">
-							<Input type="text" bind:value={line.description} />
+							<!-- Story 120-3 (#2047) : l'en-tête de colonne ne nomme pas un champ. -->
+							<Input
+								type="text"
+								bind:value={line.description}
+								aria-label={i18nMsg('invoice-line-description-label', 'Description, ligne { $n }', { n: i + 1 })}
+							/>
 						</td>
 						<td class="py-2 pr-2">
-							<Input type="text" inputmode="decimal" bind:value={line.quantity} disabled={deLoyer} />
+							<Input
+								type="text"
+								inputmode="decimal"
+								bind:value={line.quantity}
+								disabled={deLoyer}
+								aria-label={i18nMsg('invoice-line-quantity-label', 'Quantité, ligne { $n }', { n: i + 1 })}
+							/>
 						</td>
 						<td class="py-2 pr-2">
 							<Input
@@ -1909,6 +1946,7 @@
 								inputmode="decimal"
 								bind:value={line.unitPrice}
 								class={unitPriceProblem(line.unitPrice) ? 'border-destructive' : undefined}
+								aria-label={i18nMsg('invoice-line-unit-price-label', 'Prix unitaire, ligne { $n }', { n: i + 1 })}
 							/>
 						</td>
 						{#if showVatColumn}
@@ -2090,7 +2128,7 @@
 							>
 								{i18nMsg(
 									'journal-entry-form-amount-unreadable',
-									'Montant illisible : chiffres, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
+									'Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
 								)}
 							</td>
 						</tr>

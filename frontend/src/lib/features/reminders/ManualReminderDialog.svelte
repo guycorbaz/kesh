@@ -149,7 +149,10 @@
 <Dialog.Root {open} {onOpenChange}>
 	<!-- 118-2 (#2155) : pendant l'opération, ni Échap, ni un clic au dehors, ni la croix ne ferment :
 	     un refus certain se lit dans cette fenêtre. `onOpenChange` ne peut pas la retenir. -->
+	<!-- 120-6a (#2293) : bornée à la hauteur de l'écran, comme l'envoi d'un rappel ; seuls le texte et
+	     les champs défilent, le titre, les messages et les boutons restent visibles. -->
 	<Dialog.Content
+		class="flex max-h-[calc(100dvh-2rem)] flex-col"
 		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
 		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
 		showCloseButton={!submitting}
@@ -160,74 +163,85 @@
 				{i18nMsg('reminders-manual-title', 'Enregistrer un rappel manuel')} — <span class="whitespace-nowrap">{invoiceLabel}</span>
 			</Dialog.Title>
 		</Dialog.Header>
-		<p class="text-sm text-text-muted">
-			{i18nMsg(
-				'reminders-manual-body',
-				'Enregistrez un rappel déjà envoyé hors Kesh (courrier, recommandé). Aucun e-mail ne sera envoyé.',
-			)}
-		</p>
+		<!-- `-mx-1 px-1` : le défilement ne rogne pas l'anneau de focus des champs. -->
+		<div class="-mx-1 mt-2 min-h-0 space-y-3 overflow-y-auto px-1 pb-1">
+			<p class="text-sm text-text-muted">
+				{i18nMsg(
+					'reminders-manual-body',
+					'Enregistrez un rappel déjà envoyé hors Kesh (courrier, recommandé). Aucun e-mail ne sera envoyé.',
+				)}
+			</p>
+			<div>
+				<label class="mb-1 block text-xs text-text-muted" for="{uid}-level">
+					{i18nMsg('reminders-manual-level-label', 'Niveau de rappel')}
+				</label>
+				<select
+					id="{uid}-level"
+					data-testid="manual-reminder-level"
+					bind:value={level}
+					disabled={submitting}
+					class="h-9 rounded-md border border-border bg-background px-2 text-sm disabled:opacity-50"
+				>
+					{#each levelOptions as n (n)}
+						<option value={n}>{i18nMsg('reminders-level-name', 'Rappel { $level }', { level: n })}</option>
+					{/each}
+				</select>
+			</div>
 
-		<div class="mt-3">
-			<label class="mb-1 block text-xs text-text-muted" for="{uid}-level">
-				{i18nMsg('reminders-manual-level-label', 'Niveau de rappel')}
-			</label>
-			<select
-				id="{uid}-level"
-				data-testid="manual-reminder-level"
-				bind:value={level}
-				class="h-9 rounded-md border border-border bg-background px-2 text-sm"
-			>
-				{#each levelOptions as n (n)}
-					<option value={n}>{i18nMsg('reminders-level-name', 'Rappel { $level }', { level: n })}</option>
-				{/each}
-			</select>
-		</div>
+			{#if currentLevelFee !== null}
+				<!-- Story 67-1b (#401, AC 4) : les frais de ce rappel, de 0 aux frais du niveau. -->
+				<div>
+					<label class="mb-1 block text-xs text-text-muted" for="{uid}-fee">
+						{i18nMsg('reminders-fee-label', 'Frais de ce rappel (CHF)')}
+					</label>
+					<Input
+						id="{uid}-fee"
+						type="text"
+						inputmode="decimal"
+						class={feeError ? 'w-32 border-destructive' : 'w-32'}
+						bind:value={fee}
+						disabled={submitting}
+						aria-invalid={!!feeError}
+						data-testid="manual-reminder-fee"
+					/>
+					<p class="mt-1 text-xs text-text-muted">
+						{i18nMsg('reminders-manual-fee-help', 'De 0 aux frais du niveau ({ $max }).', {
+							max: currentLevelFee,
+						})}
+					</p>
+					{#if feeError}
+						<p class="mt-1 text-xs text-error" role="alert" data-testid="manual-reminder-fee-error">
+							{feeError}
+						</p>
+					{/if}
+				</div>
+			{/if}
 
-		{#if currentLevelFee !== null}
-			<!-- Story 67-1b (#401, AC 4) : les frais de ce rappel, de 0 aux frais du niveau. -->
-			<div class="mt-3">
-				<label class="mb-1 block text-xs text-text-muted" for="{uid}-fee">
-					{i18nMsg('reminders-fee-label', 'Frais de ce rappel (CHF)')}
+			<div>
+				<label class="mb-1 block text-xs text-text-muted" for="{uid}-date">
+					{i18nMsg('reminders-manual-date-label', "Date d'envoi")}
 				</label>
 				<Input
-					id="{uid}-fee"
-					type="text"
-					inputmode="decimal"
-					class={feeError ? 'w-32 border-destructive' : 'w-32'}
-					bind:value={fee}
-					aria-invalid={!!feeError}
-					data-testid="manual-reminder-fee"
+					id="{uid}-date"
+					type="date"
+					bind:value={sentAt}
+					max={todayIso()}
+					disabled={submitting}
 				/>
-				<p class="mt-1 text-xs text-text-muted">
-					{i18nMsg('reminders-manual-fee-help', 'De 0 aux frais du niveau ({ $max }).', {
-						max: currentLevelFee,
-					})}
-				</p>
-				{#if feeError}
-					<p class="mt-1 text-xs text-error" role="alert" data-testid="manual-reminder-fee-error">
-						{feeError}
-					</p>
-				{/if}
 			</div>
-		{/if}
 
-		<div class="mt-3">
-			<label class="mb-1 block text-xs text-text-muted" for="{uid}-date">
-				{i18nMsg('reminders-manual-date-label', "Date d'envoi")}
-			</label>
-			<Input id="{uid}-date" type="date" bind:value={sentAt} max={todayIso()} />
-		</div>
-
-		<div class="mt-3">
-			<label class="mb-1 block text-xs text-text-muted" for="{uid}-note">
-				{i18nMsg('reminders-manual-note-label', 'Note (facultatif)')}
-			</label>
-			<textarea
-				id="{uid}-note"
-				bind:value={note}
-				rows="2"
-				class="w-full rounded-md border border-border bg-background px-2 py-1 text-sm"
-			></textarea>
+			<div>
+				<label class="mb-1 block text-xs text-text-muted" for="{uid}-note">
+					{i18nMsg('reminders-manual-note-label', 'Note (facultatif)')}
+				</label>
+				<textarea
+					id="{uid}-note"
+					bind:value={note}
+					disabled={submitting}
+					rows="2"
+					class="w-full rounded-md border border-border bg-background px-2 py-1 text-sm disabled:opacity-50"
+				></textarea>
+			</div>
 		</div>
 
 		{#if clientError}

@@ -14,6 +14,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { triggerDownload } from '$lib/shared/utils/download';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { ZOOMS } from './pdf-geometry';
 	import PdfPage from './PdfPage.svelte';
 	import type { PdfFile, PdfOpening, PdfRefusal } from './pdf-reader';
@@ -186,7 +187,7 @@
 			tabindex="0"
 			role="region"
 			aria-label={i18nMsg('imported-supplier-invoices-preview-region', 'Aperçu de { $file }, lecture seule', {
-				file: fileName,
+				file: isolateName(fileName),
 			})}
 			data-testid="pdf-preview-pages"
 		>

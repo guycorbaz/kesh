@@ -27,6 +27,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { attachOriginalPdf } from './invoices.api';
@@ -253,7 +254,7 @@
 					{i18nMsg('invoices-original-pdf-choose', 'Choisir le PDF')}
 				</Button>
 				<span id="original-pdf-file" class="min-w-0 wrap-anywhere" aria-live="polite" data-testid="original-pdf-file">
-					{file?.name ?? i18nMsg('invoices-original-pdf-no-file', 'Aucun fichier choisi')}
+					{file ? isolateName(file.name) : i18nMsg('invoices-original-pdf-no-file', 'Aucun fichier choisi')}
 				</span>
 			</div>
 		{/if}

@@ -33,7 +33,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { integerOf, type NumberInputValue } from '$lib/shared/utils/number-input';
-	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
+	import { isUnknownOutcomeOrUnreadable } from '$lib/shared/utils/unknown-outcome';
 	import {
 		BACKUP_FAILURE_STATUSES,
 		BACKUP_INTERVAL_HOURS,
@@ -239,7 +239,7 @@
 			applyState(await runBackupNow());
 			await loadBackups();
 		} catch (err) {
-			if (!isApiError(err) || isUnknownOutcome(err)) {
+			if (isUnknownOutcomeOrUnreadable(err)) {
 				// La réponse n'est pas parvenue (ou ne se lit pas) : la sauvegarde a
 				// peut-être été écrite, ou s'écrit encore.
 				runError = i18nMsg(
@@ -254,7 +254,7 @@
 				);
 				// Un 5xx est une réponse du serveur, mais l'archive a pu être écrite
 				// (#725, partie 2) ; un 4xx est un refus : rien n'a été écrit.
-				if (err.status >= 500) await reread();
+				if (isApiError(err) && err.status >= 500) await reread();
 			}
 		} finally {
 			running = false;

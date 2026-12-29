@@ -387,7 +387,7 @@ describe('ReconciliationProposals — refus du serveur lisibles (Story 15-5b, AC
 		mockApi.getProposals.mockRejectedValueOnce(apiError('Chargement impossible.'));
 		const { findByTestId } = render(ReconciliationProposals, { bankAccountId: 17 });
 		const error = await findByTestId('reconciliation-error');
-		expect(error.textContent).toBe('Chargement impossible.');
+		expect(error.querySelector('p')?.textContent?.trim()).toBe('Chargement impossible.');
 	});
 
 	it("affiche le message d'un ApiError à l'acceptation", async () => {
@@ -401,8 +401,8 @@ describe('ReconciliationProposals — refus du serveur lisibles (Story 15-5b, AC
 		});
 		await fireEvent.click(await findByTestId('tx-checkbox'));
 		await fireEvent.click(getByTestId('reconciliation-accept-btn'));
-		const error = await findByTestId('reconciliation-error');
-		expect(error.textContent).toBe('Acceptation impossible.');
+		const error = await findByTestId('reconciliation-gesture-error');
+		expect(error.querySelector('p')?.textContent?.trim()).toBe('Acceptation impossible.');
 	});
 
 	it("affiche le message d'un ApiError au rejet", async () => {
@@ -416,8 +416,8 @@ describe('ReconciliationProposals — refus du serveur lisibles (Story 15-5b, AC
 		});
 		await fireEvent.click(await findByTestId('tx-checkbox'));
 		await fireEvent.click(getByTestId('reconciliation-reject-btn'));
-		const error = await findByTestId('reconciliation-error');
-		expect(error.textContent).toBe('Rejet impossible.');
+		const error = await findByTestId('reconciliation-gesture-error');
+		expect(error.querySelector('p')?.textContent?.trim()).toBe('Rejet impossible.');
 	});
 });
 
@@ -705,7 +705,9 @@ describe('ReconciliationProposals — compte de la banque passé à la modale (S
 		await vi.waitFor(() => expect(mockBankAccounts.listBankAccounts).toHaveBeenCalled());
 		await new Promise((r) => setTimeout(r, 0));
 		const value = stub.getAttribute('data-bank-ledger-account-id');
-		const errorShown = queryByTestId('reconciliation-error') !== null;
+		const errorShown =
+			queryByTestId('reconciliation-error') !== null ||
+			queryByTestId('reconciliation-gesture-error') !== null;
 		unmount();
 		return { value, errorShown };
 	}
@@ -1014,6 +1016,7 @@ describe('ReconciliationProposals — une ligne sans proposition se rejette (Sto
 		await fireEvent.click(getByTestId('reconciliation-accept-btn'));
 
 		expect(queryByTestId('reconciliation-error')).toBeNull();
+		expect(queryByTestId('reconciliation-gesture-error')).toBeNull();
 		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
 		expect(queryAllByTestId('tx-checkbox')).toHaveLength(1);
 	});
@@ -1660,6 +1663,107 @@ describe('ReconciliationProposals — factures fournisseur (Story 30-1b)', () =>
 				?.slice(cle.length + 3);
 			expect(valeur, cle).toBeDefined();
 			expect(source).toContain(`'${valeur}'`);
+		}
+	});
+});
+
+// ============================================================
+// Story 120-1 (#2092) — la référence QR désigne une facture : la règle est écartée, l'avis le dit
+// ============================================================
+
+type EtatDesignee = 'open' | 'paid' | 'draft' | 'cancelled';
+
+/** Une ligne de crédit sans candidate, dont la référence QR désigne la facture 88. */
+function designatedRow(
+	bankTransactionId: number,
+	invoiceState: EtatDesignee,
+	invoiceNumber: string | null,
+): GetProposalsResponse['proposals'][number] {
+	return {
+		...makeProposalWithoutCandidate(bankTransactionId),
+		notice: { code: 'invoice_designated_by_reference', invoiceId: 88, invoiceNumber, invoiceState },
+	};
+}
+
+describe('ReconciliationProposals — facture désignée par la référence QR (Story 120-1)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it.each([
+		['open', 'encore ouverte'],
+		['paid', 'déjà payée'],
+		['cancelled', 'annulée'],
+		['draft', 'qui est un brouillon'],
+	] as const)('état %s : l’avis dit le fait et l’état, sans diagnostic', async (etat, contenu) => {
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [designatedRow(5, etat, 'F-2026-0088')],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		const notice = await view.findByTestId('proposal-notice');
+		expect(notice.getAttribute('data-notice-code')).toBe('invoice_designated_by_reference');
+		const texte = notice.textContent ?? '';
+		expect(texte).toContain(`facture F-2026-0088, ${contenu}`);
+		expect(texte).toContain('aucune règle d’affectation');
+		// D4 : ni diagnostic ni numéro de compte (le manuel porte les gestes).
+		expect(texte).not.toContain('deux fois');
+		expect(texte.replace('F-2026-0088', '')).not.toMatch(/\d{4}/);
+		// Une facture ouverte ou en brouillon n'est pas « déjà au journal » par ce paiement.
+		expect(texte.includes('déjà au journal')).toBe(etat === 'paid' || etat === 'cancelled');
+
+		const lien = within(notice).getByTestId('proposal-notice-invoice-link');
+		expect(lien.getAttribute('href')).toBe('/invoices/88');
+		expect(lien.textContent?.trim()).toBe('Ouvrir la facture');
+		expect(view.queryByText('Aucune correspondance')).toBeNull();
+
+		// Texte explicatif (décision de Guy du 2026-12-28) : le même pour les quatre états. Il dit
+		// ce que cela signifie et où regarder ; le renvoi au manuel ne s'écrit qu'une fois.
+		const explication = within(notice).getByTestId('proposal-notice-explanation').textContent ?? '';
+		expect(explication).toContain('concerne peut-être cette facture.');
+		expect(explication).toContain('sans tenir compte de la facture');
+		expect(explication).toContain('chapitre « Réconciliation bancaire »');
+		expect(texte.split('manuel').length - 1).toBe(1);
+	});
+
+	it('sans numéro, l’avis cite #id ; les quatre gestes restent actifs, Accepter grisé', async () => {
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [designatedRow(5, 'draft', null)],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		const notice = await view.findByTestId('proposal-notice');
+		expect(notice.textContent).toContain('facture #88,');
+		for (const id of [
+			'manual-match-button',
+			'split-button',
+			'link-settlement-button',
+			'group-settlement-button',
+		]) {
+			expect(view.getByTestId(id).hasAttribute('disabled'), id).toBe(false);
+		}
+		await fireEvent.click(view.getByTestId('tx-checkbox'));
+		expect(view.getByTestId('reconciliation-accept-btn').hasAttribute('disabled')).toBe(true);
+	});
+
+	it('les replis égalent le catalogue fr-CH', () => {
+		const texte = readFileSync(
+			join('../crates/kesh-i18n/locales', 'fr-CH', 'messages.ftl'),
+			'utf-8',
+		);
+		const source = readFileSync(
+			join('src/lib/features/reconciliation', 'ReconciliationProposals.svelte'),
+			'utf-8',
+		);
+		for (const fin of ['open', 'paid', 'cancelled', 'draft', 'link', 'explanation']) {
+			const cle = `reconciliation-labels-notice-invoice-designated-${fin}`;
+			const valeur = texte
+				.split('\n')
+				.find((l) => l.startsWith(`${cle} = `))
+				?.slice(cle.length + 3);
+			expect(valeur, cle).toBeDefined();
+			expect(source, cle).toContain(`'${cle}'`);
+			expect(source, cle).toContain(`'${valeur}'`);
 		}
 	});
 });
@@ -2898,6 +3002,7 @@ describe('ReconciliationProposals — paiement d’un décompte de TVA (Story tv
 		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
 		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
 		expect(view.queryByTestId('reconciliation-error')).toBeNull();
+		expect(view.queryByTestId('reconciliation-gesture-error')).toBeNull();
 	});
 
 	// Revue de code P1 (L3) — une candidate `vat_liability` sans son objet : genre connu, ligne
@@ -3190,6 +3295,13 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		return view.findByTestId('gap-panel');
 	}
 
+	/** L'aide du compte de l'écart : ce que désigne l'`aria-describedby` de son champ, ou `null`. */
+	function aideDuCompte(panneau: HTMLElement): HTMLElement | null {
+		const champ = panneau.querySelector('input[aria-autocomplete="list"]');
+		const id = champ?.getAttribute('aria-describedby');
+		return id ? document.getElementById(id) : null;
+	}
+
 	async function confirmer(view: V): Promise<void> {
 		const b = (await view.findByTestId('gap-panel-confirm')) as HTMLButtonElement;
 		await waitFor(() => expect(b.disabled).toBe(false));
@@ -3247,6 +3359,7 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		await fireEvent.click(accepter(view));
 		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
 		expect(view.queryByTestId('reconciliation-error')).toBeNull();
+		expect(view.queryByTestId('reconciliation-gesture-error')).toBeNull();
 		expect((view.getByTestId('reconciliation-reject-btn') as HTMLButtonElement).disabled).toBe(false);
 		// Kesh ne décoche rien de lui-même (M19).
 		expect((within(rangee(view, 1)).getByTestId('tx-checkbox') as HTMLInputElement).checked).toBe(true);
@@ -3303,7 +3416,7 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		// Le panneau ouvert, la ligne garde sa marque : seul Confirmer la retire (M15).
 		expect(within(rangee(view, 1)).getByTestId('proposal-gap-mark')).toBeTruthy();
 		await waitFor(() =>
-			expect(texte(within(panneau).getByTestId('gap-panel-hint'))).toBe(
+			expect(texte(aideDuCompte(panneau))).toBe(
 				'Compte proposé par Kesh ; vous pouvez le changer.',
 			),
 		);
@@ -3364,7 +3477,7 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		await fireEvent.input(champ, { target: { value: '6900' } });
 		const option = (await view.findAllByRole('option')).find((o) => o.textContent?.includes('6900'));
 		await fireEvent.mouseDown(option as HTMLElement);
-		await waitFor(() => expect(within(panneau).queryByTestId('gap-panel-hint')).toBeNull());
+		await waitFor(() => expect(aideDuCompte(panneau)).toBeNull());
 		await confirmer(view);
 		await cocher(view, 1);
 		await fireEvent.click(accepter(view));
@@ -4584,5 +4697,99 @@ describe('ReconciliationProposals — loyers ambigus (Story 116-2b)', () => {
 			'Les paiements sélectionnés pour Marc Rossi, loyer 01.12.2026 – 28.12.2026,',
 			'Les paiements sélectionnés pour Anna Müller, loyer 01.12.2026 – 28.12.2026,',
 		]);
+	});
+});
+
+// Story 120-6a (#2279) — un geste en échec ne remplace plus la liste : elle reste, avec la sélection,
+// et l'erreur se lit au-dessus. Une lecture en échec, elle, tient la place de la liste et se relit.
+describe('ReconciliationProposals — un échec garde la liste (120-6a, #2279)', () => {
+	const panne = { code: 'NETWORK_ERROR', status: 0, message: 'Serveur injoignable.' };
+	const deuxLignes = () =>
+		({
+			proposals: [makeProposalWithCandidate(1, 101, 1.0), makeProposalWithCandidate(2, 102, 1.0)],
+			hasMore: false,
+		}) satisfies GetProposalsResponse;
+
+	beforeEach(() => vi.clearAllMocks());
+	afterEach(() => cleanup());
+
+	const coches = (view: { getAllByTestId: (id: string) => HTMLElement[] }) =>
+		(view.getAllByTestId('tx-checkbox') as HTMLInputElement[]).map((c) => c.checked);
+
+	it.each([
+		['Accepter', 'reconciliation-accept-btn', mockApi.acceptProposals],
+		['Rejeter', 'reconciliation-reject-btn', mockApi.rejectProposals],
+	] as const)('%s en échec : lignes et coche restent, l’erreur est au-dessus', async (_nom, bouton, appel) => {
+		mockApi.getProposals.mockResolvedValue(deuxLignes());
+		(appel as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(panne);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await fireEvent.click((await view.findAllByTestId('tx-checkbox'))[1]);
+		await fireEvent.click(view.getByTestId(bouton));
+
+		const avis = await view.findByTestId('reconciliation-gesture-error');
+		expect(avis.textContent).toContain('Serveur injoignable.');
+		expect(avis.getAttribute('role')).toBe('alert');
+		expect(view.getAllByTestId('reconciliation-row')).toHaveLength(2);
+		expect(coches(view)).toEqual([false, true]);
+		expect(view.queryByTestId('reconciliation-error')).toBeNull();
+		expect(
+			avis.compareDocumentPosition(view.getByTestId('reconciliation-table')) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		// Rien n'est relu de soi-même : une relecture viderait la sélection.
+		expect(mockApi.getProposals).toHaveBeenCalledTimes(1);
+		expect((view.getByTestId(bouton) as HTMLButtonElement).disabled).toBe(false);
+	});
+
+	it('le geste recommencé efface l’erreur dès son départ, et part avec la même sélection', async () => {
+		mockApi.getProposals.mockResolvedValue(deuxLignes());
+		mockApi.rejectProposals.mockRejectedValueOnce(panne);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await fireEvent.click((await view.findAllByTestId('tx-checkbox'))[1]);
+		await fireEvent.click(view.getByTestId('reconciliation-reject-btn'));
+		await view.findByTestId('reconciliation-gesture-error');
+
+		let finir!: (r: RejectResponse) => void;
+		mockApi.rejectProposals.mockImplementationOnce(() => new Promise((res) => (finir = res)));
+		await fireEvent.click(view.getByTestId('reconciliation-reject-btn'));
+		await waitFor(() => expect(view.queryByTestId('reconciliation-gesture-error')).toBeNull());
+		expect(mockApi.rejectProposals.mock.calls[1]).toEqual([17, [2]]);
+		finir({ rejected: [{ bankTransactionId: 2, rejectedAt: '2026-05-15T00:00:00Z' }], failed: [] });
+		await view.findByTestId('reconciliation-success');
+		expect(view.queryByTestId('reconciliation-gesture-error')).toBeNull();
+	});
+
+	it('une relecture (succès d’une modale) efface l’erreur du geste', async () => {
+		mockApi.getProposals.mockResolvedValue(deuxLignes());
+		mockApi.acceptProposals.mockRejectedValueOnce(panne);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await fireEvent.click((await view.findAllByTestId('tx-checkbox'))[0]);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		await view.findByTestId('reconciliation-gesture-error');
+		await fireEvent.click(view.getAllByTestId('manual-match-button')[0]);
+		await fireEvent.click(await view.findByTestId('stub-modal-success'));
+		await waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(view.queryByTestId('reconciliation-gesture-error')).toBeNull());
+	});
+
+	it('une lecture en échec offre Réessayer, qui rend la liste', async () => {
+		mockApi.getProposals.mockRejectedValueOnce(panne).mockResolvedValue(deuxLignes());
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		const avis = await view.findByTestId('reconciliation-error');
+		expect(avis.textContent).toContain('Serveur injoignable.');
+		expect(view.queryByTestId('reconciliation-table')).toBeNull();
+		await fireEvent.click(within(avis).getByRole('button', { name: 'Réessayer' }));
+		expect(await view.findAllByTestId('reconciliation-row')).toHaveLength(2);
+		expect(view.queryByTestId('reconciliation-error')).toBeNull();
+		expect(mockApi.getProposals).toHaveBeenCalledTimes(2);
+	});
+
+	it('Consultation : le serveur refuse la lecture ; l’erreur se lit, sans Réessayer', async () => {
+		authState.login({ userId: '1', username: 'u', role: 'Consultation', expiresIn: 900 }, { broadcast: false });
+		mockApi.getProposals.mockRejectedValue({ code: 'FORBIDDEN', message: 'Accès refusé.', status: 403 });
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		const avis = await view.findByTestId('reconciliation-error');
+		expect(avis.textContent).toContain('Accès refusé.');
+		expect(within(avis).queryByRole('button')).toBeNull();
 	});
 });

@@ -847,6 +847,89 @@ async fn concordance_des_quatre_rapports_en_devise(pool: MySqlPool) {
     assert_eq!((g, t), (i, i), "compte de résultat");
 }
 
+/// Story 120-8 (#1301) — une **charge** en devise mouvementée dans les deux sens
+/// garde le signe de sa nature (débit − crédit), en devise comme en francs, sur
+/// les trois rapports.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn charge_en_devise_mouvementee_dans_les_deux_sens(pool: MySqlPool) {
+    let j = jeu(&pool).await;
+    let charge = compte(
+        &pool,
+        j.s.company_id,
+        "4200",
+        "Charges USD",
+        "Expense",
+        "USD",
+    )
+    .await;
+    let banque = j.s.accounts["1100"];
+    poser(
+        &pool,
+        &j.s,
+        j.fy2026,
+        ymd(2026, 3, 1),
+        "charge en USD",
+        vec![
+            debit(
+                charge,
+                dec!(91.00),
+                fx(dec!(100), dec!(0.91), RateProvenance::Manual),
+            ),
+            credit(banque, dec!(91.00), None),
+        ],
+    )
+    .await;
+    poser(
+        &pool,
+        &j.s,
+        j.fy2026,
+        ymd(2026, 3, 2),
+        "avoir en USD",
+        vec![
+            debit(banque, dec!(18.20), None),
+            credit(
+                charge,
+                dec!(18.20),
+                fx(dec!(20), dec!(0.91), RateProvenance::Manual),
+            ),
+        ],
+    )
+    .await;
+    let p = fy2026(&j);
+
+    let is_ = generate_income_statement(&pool, j.s.company_id, &p)
+        .await
+        .unwrap();
+    let i = is_
+        .expenses
+        .iter()
+        .find(|a| a.account_id == charge)
+        .expect("charge listée au compte de résultat");
+    assert_eq!(
+        (i.balance, i.balance_currency),
+        (dec!(72.80), Some(dec!(80))),
+        "compte de résultat"
+    );
+
+    let tb = generate_trial_balance(&pool, j.s.company_id, &p)
+        .await
+        .unwrap();
+    let t = tb.rows.iter().find(|r| r.account_id == charge).unwrap();
+    assert_eq!(
+        (t.closing_balance, t.closing_currency),
+        (dec!(72.80), Some(dec!(80))),
+        "balance"
+    );
+
+    let gl = ledger(&pool, &j, ymd(2026, 1, 1), ymd(2026, 12, 31), None, 0, None).await;
+    let g = section(&gl, charge);
+    assert_eq!(
+        (g.closing, g.closing_currency),
+        (dec!(72.80), Some(dec!(80))),
+        "grand livre"
+    );
+}
+
 /// T3 — la devise est celle du compte : le compte EUR à deux lignes (`afc` et
 /// `manual`) donne la paire attendue ; une ligne en devise posée par SQL direct
 /// sur un compte CHF n'apparaît dans aucun champ en devise des cinq rapports.

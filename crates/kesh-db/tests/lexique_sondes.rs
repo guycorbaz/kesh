@@ -332,6 +332,12 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
             "mod period_lock_tests",
             FormeItem::ModAvecCorps,
         ),
+        // Story 120-1 : la facture désignée par la référence QR (#2092).
+        (
+            "kesh-api/src/routes/reconciliation.rs",
+            "mod rule_mask_tests",
+            FormeItem::ModAvecCorps,
+        ),
         (
             "kesh-api/src/routes/reconciliation.rs",
             "mod row_review_tests",

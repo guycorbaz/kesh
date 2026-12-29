@@ -5053,3 +5053,69 @@ async fn compte_sans_iban_archive_ou_clos_garde_son_refus_d_abord(pool: MySqlPoo
         }
     }
 }
+
+// =========================================================================
+// Story 120-7a (#2284) — le nom d'un relevé ne cache pas son extension
+// =========================================================================
+
+/// `(filename de l'import, filename de sa trace)` pour l'import `id`.
+async fn noms_enregistres(pool: &MySqlPool, id: i64) -> (String, Value) {
+    let nom: String = sqlx::query_scalar("SELECT filename FROM bank_imports WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE entity_type = 'bank_imports' AND entity_id = ? \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    (nom, details["filename"].clone())
+}
+
+/// Le même relevé, sous trois noms : le caractère de sens d'écriture est retiré,
+/// un nom sans rien de visible prend le repli de la route, un nom ordinaire
+/// (accents, espaces, ponctuation) ne change pas. Colonne et trace.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_nom_du_releve_se_lit_dans_l_ordre_de_ses_caracteres(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    for (envoye, attendu) in [
+        ("releve\u{202E}lmx.xml", "relevelmx.xml"),
+        ("\u{200B}", "upload.xml"),
+        ("Relevé n° 12 — été (2).xml", "Relevé n° 12 — été (2).xml"),
+    ] {
+        let (status, body) = post_form(
+            &app,
+            &s.jwt,
+            "/api/v1/bank-imports",
+            build_multipart_with_text_fields(
+                read_fixture("v04_minimal.xml"),
+                envoye,
+                s.bank_account_id,
+                &[("confirmDuplicateFile", "true".into())],
+            ),
+        )
+        .await;
+        assert_eq!(status, 201, "{envoye:?} : {body}");
+        let (nom, trace) = noms_enregistres(&pool, body["id"].as_i64().unwrap()).await;
+        assert_eq!(nom, attendu, "{envoye:?}");
+        assert_eq!(trace, attendu, "{envoye:?}");
+    }
+}
+
+/// Le nom choisit le profil et le format : un nom ordinaire accentué est
+/// reconnu comme avant, un nom trompeur l'est sur ce qui se lit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_nom_nettoye_choisit_le_profil_du_releve(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let profile_id = post_ubs_profile(&app, &s.jwt, "UBS auto", "negative", 9).await;
+    set_filename_pattern(&pool, profile_id, r"^relevé été.*\.csv$").await;
+    for nom in ["relevé été 2026.csv", "relevé \u{202E}été 2026.csv"] {
+        auto_preview_fingerprint(&app, &s, nom, profile_id).await;
+    }
+}

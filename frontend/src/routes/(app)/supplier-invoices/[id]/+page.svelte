@@ -53,6 +53,7 @@
 	import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 	import { bankAccountOptionLabel } from '$lib/features/bank-accounts/format';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import {
 		withoutForeignCurrency,
 		type AccountResponse,
@@ -94,6 +95,7 @@
 	import { untrack } from 'svelte';
 	import { Amount } from '$lib/components/ui/amount';
 	import { i18nLocale } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
 	import { parTdfn } from '$lib/features/vat-settings/tdfn-method';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
@@ -198,6 +200,14 @@
 
 	let bankAccounts = $state<BankAccountSummary[]>([]);
 	let accounts = $state<AccountResponse[]>([]);
+	/** #1649 — tous les comptes, archivés compris : les libellés des comptes de charge des lignes. */
+	let tousLesComptes = $state<AccountResponse[]>([]);
+
+	/** « numéro — nom » du compte d'une ligne ; `#id` s'il n'est pas trouvé. */
+	function libelleDuCompte(accountId: number): string {
+		const a = tousLesComptes.find((x) => x.id === accountId);
+		return a ? `${a.number} — ${a.name}` : `#${accountId}`;
+	}
 	/** Story 15-6b : tous les comptes bancaires liés ont été écartés (liés au compte créanciers). */
 	let noEligibleBankAccount = $state(false);
 	let projects = $state<ProjectResponse[]>([]);
@@ -223,14 +233,12 @@
 	let canManage = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
 	);
-	let cancellingSettlement = $state(false);
 	// ⛔ Le refus s'affiche ICI, jamais dans `errorMsg` : celui-ci remplace toute
 	// la fiche.
 	let settlementCancelError = $state('');
 
 	// Story 25-3-c (#454) — annuler la facture, même payée. ⛔ Même règle : le
 	// refus s'affiche localement, jamais dans `errorMsg`.
-	let cancelling = $state(false);
 	let cancelError = $state('');
 
 	// Story v017-4b (#849, AC-22) — valider, repasser en brouillon, supprimer le brouillon.
@@ -239,12 +247,10 @@
 	// dans `errorMsg`.
 	const isAdmin = $derived(authState.currentUser?.role === 'Admin');
 	let validateOpen = $state(false);
-	let validating = $state(false);
 	let validateError = $state('');
 	/** Story 87-1b (AC-8, V3) — le code du refus rendu sous le bouton, effacé avec le message. */
 	let validateErrorCode = $state<string | null>(null);
 	let unvalidateOpen = $state(false);
-	let unvalidating = $state(false);
 	let unvalidateError = $state('');
 	/**
 	 * Story 48-12b (table B, F4) — le refus de doublon du repassage en brouillon d'une
@@ -254,7 +260,6 @@
 	 */
 	let duplicateRefusal = $state<{ refusal: DuplicateRefusal; version: number } | null>(null);
 	let deleteOpen = $state(false);
-	let deleting = $state(false);
 	let deleteError = $state('');
 
 	// Story 30-2c (AC18, AC20, AC24) — le document de la facture : aperçu, sélecteur
@@ -262,7 +267,6 @@
 	// jamais dans `errorMsg`.
 	let showPreview = $state(false);
 	let showPicker = $state(false);
-	let detaching = $state(false);
 	let detachError = $state('');
 	/** Lecture STABLE du document pour l'aperçu (une closure par rendu relirait). */
 	const loadSourceDocument = () => fetchSupplierInvoiceSourceDocument(id);
@@ -277,20 +281,28 @@
 	 *   lieu (le défaut que la revue P1 de la 33-6 a corrigé côté client) ;
 	 * - `refused-reread-failed` (revue P3, B-3 = E-2) : le serveur a **refusé** le geste —
 	 *   l'issue est connue —, mais la relecture qui suivait ce refus d'écran périmé a échoué ;
-	 *   l'encadré dit seulement que la facture n'a pas pu être relue, et de recharger.
+	 *   l'encadré dit seulement que la facture n'a pas pu être relue, et de recharger ;
+	 * - `changed` (#1019) : un refus de *Payer*, d'*Annuler le règlement* ou d'*Annuler* a
+	 *   été effacé parce que la facture relue a changé de statut ; l'encadré le dit.
 	 *
 	 * Pas d'état bloquant (contrairement au règlement client) : chacun des sept gestes
 	 * est gardé par le statut, la version ou l'état du document (joindre, détacher), si
 	 * bien qu'un second envoi est refusé sans rien écrire deux fois — et ce refus relit la
 	 * facture (`reloadAfterStaleRefusal`, `isStaleDocumentRefusal`). L'encadré disparaît
-	 * au geste suivant (`clearCycleErrors`) ou à une relecture réussie lancée par la page.
+	 * au geste suivant (`clearCycleErrors`) ou à une relecture réussie lancée par la page. Les
+	 * gestes ne se chevauchent pas (`unSeulGeste`, #1018).
 	 */
-	let cycleOutcome = $state<'known' | 'verify' | 'reread-failed' | 'refused-reread-failed'>(
-		'known',
-	);
+	type Issue = 'verify' | 'reread-failed' | 'refused-reread-failed' | 'changed';
+	let cycleOutcome = $state<'known' | Issue>('known');
 
 	/** Le texte de l'encadré (AC-8, deux avis selon la relecture ; revue P3, un troisième). */
-	function unknownOutcomeText(kind: 'verify' | 'reread-failed' | 'refused-reread-failed'): string {
+	function unknownOutcomeText(kind: Issue): string {
+		if (kind === 'changed') {
+			return i18nMsg(
+				'supplier-invoices-changed-meanwhile',
+				'La facture a été modifiée entre-temps : voici son état actuel.',
+			);
+		}
 		if (kind === 'verify') {
 			return i18nMsg(
 				'supplier-invoices-unknown-outcome',
@@ -337,6 +349,25 @@
 		invoice = await getSupplierInvoice(id);
 	}
 
+	/**
+	 * #1018 — **un seul geste à la fois** : tant qu'un geste qui écrit, ou la relecture qui le
+	 * suit, est en vol, les boutons des autres sont désactivés et un second appel ne part pas.
+	 * Aucune réponse ne peut ainsi en croiser une autre. La navigation et la lecture du document
+	 * restent libres ; les requêtes ont le délai du client API, qui libère la fiche. Angle mort :
+	 * ce délai cesse aux en-têtes, un corps de réponse qui ne finit pas garde la fiche occupée.
+	 */
+	let gesteEnVol = $state(false);
+
+	async function unSeulGeste(geste: () => Promise<void>) {
+		if (gesteEnVol) return;
+		gesteEnVol = true;
+		try {
+			await geste();
+		} finally {
+			gesteEnVol = false;
+		}
+	}
+
 	onMount(async () => {
 		// Story 85-7b (AC-12) : les avertissements que le formulaire a retenus pour cette facture (une
 		// fois ; un rechargement de la page les efface, limite de 85-4b).
@@ -345,7 +376,7 @@
 			const [, banks, accts, projs] = await Promise.all([
 				load(),
 				listBankAccounts(),
-				fetchAccounts(),
+				fetchAccounts(true), // #1649 : archivés compris, pour les libellés des lignes
 				listProjects(true), // inclut les archivés pour résoudre le nom d'un projet tagué puis archivé
 			]);
 			// Story 15-6b (#474, AC8) — le compte créanciers n'est jamais une
@@ -353,7 +384,10 @@
 			// « payée » sans paiement. Les ids se calculent sur la liste REÇUE,
 			// avant le filtre `active && postable` ; la garde serveur reste
 			// l'autorité.
-			const payableIds = accountIdsWithRole(accts, 'Payable');
+			// #1649 : le menu du règlement écarte d'abord les archivés — la liste d'avant.
+			tousLesComptes = accts;
+			const actifs = accts.filter((a) => a.active);
+			const payableIds = accountIdsWithRole(actifs, 'Payable');
 			// Story 38-11d (AC-1) — ni un compte de prestataire (PayPal) : le serveur refuse ce
 			// paiement (409 BANK_ACCOUNT_IS_PROVIDER, 38-11b AC-3 a).
 			const linked = withoutProviders(banks).filter((b) => b.journalAccountId !== null);
@@ -363,7 +397,7 @@
 			noEligibleBankAccount = bankAccounts.length === 0 && linked.length > bankAccounts.length;
 			// Story 37-3b (AC-4) : ni compte en devise (le règlement passe en CHF).
 			accounts = withoutAccountIds(
-				withoutForeignCurrency(accts).filter((a) => a.active && a.postable), // 14-3b : compte posté
+				withoutForeignCurrency(actifs).filter((a) => a.postable), // 14-3b : compte posté
 				payableIds,
 			);
 			projects = projs;
@@ -375,41 +409,43 @@
 	});
 
 	async function pay() {
-		// Revue P2 (B2-2 = A2-2 = E2-1) : un geste qui change le statut périme les refus du
-		// cycle, rendus hors des blocs de statut — dès le clic, contrôle des champs compris.
-		clearRefusals();
-		if (settlementType === 'bank_transfer' && !payBankAccountId) {
-			payError = i18nMsg('supplier-invoices-pay-err-bank', 'Sélectionnez un compte bancaire.');
-			return;
-		}
-		if (settlementType === 'internal_account' && !payAccountId) {
-			payError = i18nMsg('supplier-invoices-pay-err-account', 'Sélectionnez un compte.');
-			return;
-		}
-		// Revue P3 de la 34-8 (B-2) : l'encadré d'issue, lui, après les contrôles des champs —
-		// un champ manquant ne l'efface pas sans qu'aucun envoi ait eu lieu.
-		cycleOutcome = 'known';
-		paying = true;
-		try {
-			invoice = await paySupplierInvoice(id, {
-				settlementType,
-				bankAccountId:
-					settlementType === 'bank_transfer' ? (payBankAccountId ?? undefined) : undefined,
-				accountId: settlementType === 'internal_account' ? (payAccountId ?? undefined) : undefined,
-				paymentDate,
-			});
-		} catch (err) {
-			// Story 34-8 (AC-8) : une réponse perdue n'est plus muette — relecture et avis.
-			// Ce qui reste est une `ApiError` : `isSettlementOutcomeUnknown` rend vrai pour
-			// toute autre erreur (revue P1 de la 34-8, B-2 : le repli était inatteignable).
-			if (await rereadAfterUnknownOutcome(err)) return;
-			if (isApiError(err)) payError = err.message;
-			// Revue P2 de la 34-8 (E-1) : un refus qui dit l'écran périmé — la facture payée
-			// par un envoi précédent dont la réponse s'était perdue — relit la facture.
-			await reloadAfterStaleRefusal(err);
-		} finally {
-			paying = false;
-		}
+		await unSeulGeste(async () => {
+			// Revue P2 (B2-2 = A2-2 = E2-1) : un geste qui change le statut périme les refus du
+			// cycle, rendus hors des blocs de statut — dès le clic, contrôle des champs compris.
+			clearRefusals();
+			if (settlementType === 'bank_transfer' && !payBankAccountId) {
+				payError = i18nMsg('supplier-invoices-pay-err-bank', 'Sélectionnez un compte bancaire.');
+				return;
+			}
+			if (settlementType === 'internal_account' && !payAccountId) {
+				payError = i18nMsg('supplier-invoices-pay-err-account', 'Sélectionnez un compte.');
+				return;
+			}
+			// Revue P3 de la 34-8 (B-2) : l'encadré d'issue, lui, après les contrôles des champs —
+			// un champ manquant ne l'efface pas sans qu'aucun envoi ait eu lieu.
+			cycleOutcome = 'known';
+			paying = true;
+			try {
+				invoice = await paySupplierInvoice(id, {
+					settlementType,
+					bankAccountId:
+						settlementType === 'bank_transfer' ? (payBankAccountId ?? undefined) : undefined,
+					accountId: settlementType === 'internal_account' ? (payAccountId ?? undefined) : undefined,
+					paymentDate,
+				});
+			} catch (err) {
+				// Story 34-8 (AC-8) : une réponse perdue n'est plus muette — relecture et avis.
+				// Ce qui reste est une `ApiError` : `isSettlementOutcomeUnknown` rend vrai pour
+				// toute autre erreur (revue P1 de la 34-8, B-2 : le repli était inatteignable).
+				if (await rereadAfterUnknownOutcome(err)) return;
+				if (isApiError(err)) payError = err.message;
+				// Revue P2 de la 34-8 (E-1) : un refus qui dit l'écran périmé — la facture payée
+				// par un envoi précédent dont la réponse s'était perdue — relit la facture.
+				await reloadAfterStaleRefusal(err);
+			} finally {
+				paying = false;
+			}
+		});
 	}
 
 	/** Le texte de base de la confirmation de l'annulation du règlement (Story 25-3-a-2). */
@@ -445,7 +481,7 @@
 	 * le bouton. Hors du champ, le geste d'aujourd'hui, sans consigne de lot.
 	 */
 	async function cancelSettlement() {
-		if (!invoice) return;
+		if (!invoice || gesteEnVol) return;
 		settlementCancelError = '';
 		if (invoice.status === 'paid' && invoice.heldByConfirmedBatchId !== null) {
 			heldSettlementCancelOpen = true;
@@ -457,34 +493,33 @@
 
 	/** Le geste lui-même, une fois confirmé (par `confirm` ou par le dialogue à case). */
 	async function doCancelSettlement() {
-		heldSettlementCancelOpen = false;
-		clearCycleErrors(); // revue P2 (B2-2 = A2-2 = E2-1)
-		cancellingSettlement = true;
-		try {
-			const res = await cancelSupplierInvoiceSettlement(id);
-			invoice = res.invoice;
-			// Story 87-6c (AC-5) : les avertissements de l'annulation (le différé remis après la transition,
-			// un par côté), au bandeau de la fiche jusqu'au geste suivant — patron de la fiche client.
-			retenir(clePiece('supplier-invoice', id), res.warnings ?? []);
-			warnings = prendre(clePiece('supplier-invoice', id));
-			notifySuccess(
-				i18nMsg(
-					'supplier-invoices-settlement-cancelled',
-					"Règlement annulé : l'écriture inverse a été passée et la facture est de nouveau validée, à payer.",
-				),
-			);
-		} catch (err) {
-			// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
-			if (await rereadAfterUnknownOutcome(err)) return;
-			// Revue P1 de la 63-1 (L4) : un verrou posé entre la lecture et le clic se dit comme la fiche.
-			if (isApiError(err))
-				settlementCancelError = cancelRefusalMessage(err, (through) =>
-					supplierSettlementCancelMessage('PERIOD_LOCKED', through),
+		await unSeulGeste(async () => {
+			heldSettlementCancelOpen = false;
+			clearCycleErrors(); // revue P2 (B2-2 = A2-2 = E2-1)
+			try {
+				const res = await cancelSupplierInvoiceSettlement(id);
+				invoice = res.invoice;
+				// Story 87-6c (AC-5) : les avertissements de l'annulation (le différé remis après la transition,
+				// un par côté), au bandeau de la fiche jusqu'au geste suivant — patron de la fiche client.
+				retenir(clePiece('supplier-invoice', id), res.warnings ?? []);
+				warnings = prendre(clePiece('supplier-invoice', id));
+				notifySuccess(
+					i18nMsg(
+						'supplier-invoices-settlement-cancelled',
+						"Règlement annulé : l'écriture inverse a été passée et la facture est de nouveau validée, à payer.",
+					),
 				);
-			await reloadAfterStaleRefusal(err); // revue P2 (E-1)
-		} finally {
-			cancellingSettlement = false;
-		}
+			} catch (err) {
+				// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
+				if (await rereadAfterUnknownOutcome(err)) return;
+				// Revue P1 de la 63-1 (L4) : un verrou posé entre la lecture et le clic se dit comme la fiche.
+				if (isApiError(err))
+					settlementCancelError = cancelRefusalMessage(err, (through) =>
+						supplierSettlementCancelMessage('PERIOD_LOCKED', through),
+					);
+				await reloadAfterStaleRefusal(err); // revue P2 (E-1)
+			}
+		});
 	}
 
 	/**
@@ -493,7 +528,7 @@
 	 * livre, détaché — un paiement sans facture.
 	 */
 	async function cancel() {
-		if (!invoice) return;
+		if (!invoice || gesteEnVol) return;
 		cancelError = '';
 		let message = i18nMsg(
 			'supplier-invoices-cancel-confirm',
@@ -508,27 +543,26 @@
 				);
 		}
 		if (!confirm(message)) return;
-		clearCycleErrors(); // revue P2 (B2-2 = A2-2 = E2-1)
-		cancelling = true;
-		try {
-			invoice = await cancelSupplierInvoice(id);
-			notifySuccess(
-				i18nMsg(
-					'supplier-invoices-cancelled',
-					"Facture annulée : l'écriture inverse de l'achat a été passée au grand livre.",
-				),
-			);
-		} catch (err) {
-			// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
-			if (await rereadAfterUnknownOutcome(err)) return;
-			if (isApiError(err))
-				cancelError = cancelRefusalMessage(err, (through) =>
-					supplierInvoiceCancelMessage('PERIOD_LOCKED', through),
+		await unSeulGeste(async () => {
+			clearCycleErrors(); // revue P2 (B2-2 = A2-2 = E2-1)
+			try {
+				invoice = await cancelSupplierInvoice(id);
+				notifySuccess(
+					i18nMsg(
+						'supplier-invoices-cancelled',
+						"Facture annulée : l'écriture inverse de l'achat a été passée au grand livre.",
+					),
 				);
-			await reloadAfterStaleRefusal(err); // revue P2 (E-1)
-		} finally {
-			cancelling = false;
-		}
+			} catch (err) {
+				// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
+				if (await rereadAfterUnknownOutcome(err)) return;
+				if (isApiError(err))
+					cancelError = cancelRefusalMessage(err, (through) =>
+						supplierInvoiceCancelMessage('PERIOD_LOCKED', through),
+					);
+				await reloadAfterStaleRefusal(err); // revue P2 (E-1)
+			}
+		});
 	}
 
 	/** Un refus qui dit l'écran périmé : la facture a changé depuis sa lecture. */
@@ -644,44 +678,43 @@
 	 * serveur (patron de la fiche client) ; un refus d'écran périmé relit la facture.
 	 */
 	async function confirmValidate() {
-		if (!invoice || validating) return;
-		validating = true;
-		clearCycleErrors();
-		validateRefusal = null;
-		try {
-			const validee = await validateSupplierInvoice(invoice.id, invoice.version);
-			// Story 85-7b (AC-12) : les avertissements de la validation, retenus puis pris pour le
-			// bandeau (un `GET` ne les rend pas).
-			retenir(clePiece('supplier-invoice', validee.id), validee.warnings as DocumentWarning[] | undefined);
-			invoice = validee;
-			warnings = prendre(clePiece('supplier-invoice', validee.id));
-			validateOpen = false;
-			notifySuccess(
-				i18nMsg(
-					'supplier-invoices-validated',
-					"Facture validée : l'écriture d'achat a été passée au journal.",
-				),
-			);
-		} catch (err) {
-			// Story 85-7b (AC-14) : un refus dont l'écran lit les détails (`VAT_CODE_REQUIRED`, taux à
-			// la date, ligne nommée) laisse le dialogue ouvert et s'y montre ; tout autre refus le
-			// ferme, message au bandeau ; issue inconnue et version périmée : traitement d'avant.
-			const refus = lireRefusDeValidation(err, invoice.lines);
-			if (refus?.keepOpen && !isSettlementOutcomeUnknown(err)) {
-				validateRefusal = refus;
-				return;
+		await unSeulGeste(async () => {
+			if (!invoice) return;
+			clearCycleErrors();
+			validateRefusal = null;
+			try {
+				const validee = await validateSupplierInvoice(invoice.id, invoice.version);
+				// Story 85-7b (AC-12) : les avertissements de la validation, retenus puis pris pour le
+				// bandeau (un `GET` ne les rend pas).
+				retenir(clePiece('supplier-invoice', validee.id), validee.warnings as DocumentWarning[] | undefined);
+				invoice = validee;
+				warnings = prendre(clePiece('supplier-invoice', validee.id));
+				validateOpen = false;
+				notifySuccess(
+					i18nMsg(
+						'supplier-invoices-validated',
+						"Facture validée : l'écriture d'achat a été passée au journal.",
+					),
+				);
+			} catch (err) {
+				// Story 85-7b (AC-14) : un refus dont l'écran lit les détails (`VAT_CODE_REQUIRED`, taux à
+				// la date, ligne nommée) laisse le dialogue ouvert et s'y montre ; tout autre refus le
+				// ferme, message au bandeau ; issue inconnue et version périmée : traitement d'avant.
+				const refus = lireRefusDeValidation(err, invoice.lines);
+				if (refus?.keepOpen && !isSettlementOutcomeUnknown(err)) {
+					validateRefusal = refus;
+					return;
+				}
+				validateOpen = false;
+				// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
+				if (await rereadAfterUnknownOutcome(err)) return;
+				if (isApiError(err)) {
+					validateError = err.message;
+					validateErrorCode = err.code;
+				}
+				await reloadAfterStaleRefusal(err); // revue P2 (E-1)
 			}
-			validateOpen = false;
-			// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
-			if (await rereadAfterUnknownOutcome(err)) return;
-			if (isApiError(err)) {
-				validateError = err.message;
-				validateErrorCode = err.code;
-			}
-			await reloadAfterStaleRefusal(err); // revue P2 (E-1)
-		} finally {
-			validating = false;
-		}
+		});
 	}
 
 	/**
@@ -725,61 +758,60 @@
 	 * (`supplierInvoiceUnvalidateMessage`, AC-25, AC-8), à partir de `details`.
 	 */
 	async function confirmUnvalidate(confirmNotDuplicate?: boolean) {
-		if (!invoice || unvalidating) return;
-		unvalidating = true;
-		clearCycleErrors();
-		const wasCancelled = invoice.status === 'cancelled';
-		const version = invoice.version;
-		try {
-			// Story 48-12b (règle du drapeau, V4-1, V5-1) — testé par `=== true`, jamais par
-			// sa vérité ; sans drapeau, l'appel ne porte PAS de troisième argument.
-			invoice =
-				confirmNotDuplicate === true
-					? await unvalidateSupplierInvoice(invoice.id, version, true)
-					: await unvalidateSupplierInvoice(invoice.id, version);
-			unvalidateOpen = false;
-			notifySuccess(
-				wasCancelled
-					? i18nMsg(
-							'supplier-invoices-unvalidated-cancelled',
-							"Facture repassée en brouillon : son écriture d'achat et sa contre-passation ont été supprimées.",
-						)
-					: i18nMsg(
-							'supplier-invoices-unvalidated',
-							"Facture repassée en brouillon : son écriture d'achat a été supprimée.",
-						),
-			);
-		} catch (err) {
-			unvalidateOpen = false;
-			// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
-			if (await rereadAfterUnknownOutcome(err)) return;
-			// Story 48-12b (table B, F4, F6) — les deux codes de doublon sont interceptés
-			// AVANT `supplierInvoiceUnvalidateMessage` (sa liste compte treize codes depuis la Story 88-1b) : lisibles,
-			// l'avis F4 ; sans `details` lisibles, le message du serveur (F6).
-			const dup = readDuplicateRefusal(err);
-			if (dup !== null) {
-				duplicateRefusal = { refusal: dup, version };
-			} else if (
-				isApiError(err) &&
-				((SUPPLIER_DUPLICATE_CODES as readonly string[]).includes(err.code) ||
-					// Story 84-2 (AC-10) — un décompte de TVA déposé : le message du
-					// serveur nomme le décompte et sa période.
-					err.code === 'VAT_RETURN_FROZEN' ||
-					err.code === 'VAT_PERIOD_FILED')
-			) {
-				unvalidateError = err.message;
-			} else if (isApiError(err)) {
-				// `details` : le lot, la transaction, l'écriture de paiement (AC-8) ; ou,
-				// revue P1 (E-4), le nom de l'exercice postérieur clos.
-				unvalidateError = supplierInvoiceUnvalidateMessage(
-					err.code,
-					(err.details as SupplierInvoiceUnvalidateDetails | undefined) ?? null,
+		await unSeulGeste(async () => {
+			if (!invoice) return;
+			clearCycleErrors();
+			const wasCancelled = invoice.status === 'cancelled';
+			const version = invoice.version;
+			try {
+				// Story 48-12b (règle du drapeau, V4-1, V5-1) — testé par `=== true`, jamais par
+				// sa vérité ; sans drapeau, l'appel ne porte PAS de troisième argument.
+				invoice =
+					confirmNotDuplicate === true
+						? await unvalidateSupplierInvoice(invoice.id, version, true)
+						: await unvalidateSupplierInvoice(invoice.id, version);
+				unvalidateOpen = false;
+				notifySuccess(
+					wasCancelled
+						? i18nMsg(
+								'supplier-invoices-unvalidated-cancelled',
+								"Facture repassée en brouillon : son écriture d'achat et sa contre-passation ont été supprimées.",
+							)
+						: i18nMsg(
+								'supplier-invoices-unvalidated',
+								"Facture repassée en brouillon : son écriture d'achat a été supprimée.",
+							),
 				);
+			} catch (err) {
+				unvalidateOpen = false;
+				// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
+				if (await rereadAfterUnknownOutcome(err)) return;
+				// Story 48-12b (table B, F4, F6) — les deux codes de doublon sont interceptés
+				// AVANT `supplierInvoiceUnvalidateMessage` (sa liste compte treize codes depuis la Story 88-1b) : lisibles,
+				// l'avis F4 ; sans `details` lisibles, le message du serveur (F6).
+				const dup = readDuplicateRefusal(err);
+				if (dup !== null) {
+					duplicateRefusal = { refusal: dup, version };
+				} else if (
+					isApiError(err) &&
+					((SUPPLIER_DUPLICATE_CODES as readonly string[]).includes(err.code) ||
+						// Story 84-2 (AC-10) — un décompte de TVA déposé : le message du
+						// serveur nomme le décompte et sa période.
+						err.code === 'VAT_RETURN_FROZEN' ||
+						err.code === 'VAT_PERIOD_FILED')
+				) {
+					unvalidateError = err.message;
+				} else if (isApiError(err)) {
+					// `details` : le lot, la transaction, l'écriture de paiement (AC-8) ; ou,
+					// revue P1 (E-4), le nom de l'exercice postérieur clos.
+					unvalidateError = supplierInvoiceUnvalidateMessage(
+						err.code,
+						(err.details as SupplierInvoiceUnvalidateDetails | undefined) ?? null,
+					);
+				}
+				await reloadAfterStaleRefusal(err); // revue P2 (E-1)
 			}
-			await reloadAfterStaleRefusal(err); // revue P2 (E-1)
-		} finally {
-			unvalidating = false;
-		}
+		});
 	}
 
 	/**
@@ -787,21 +819,20 @@
 	 * liste. Son document éventuel redevient « à traiter » (serveur).
 	 */
 	async function confirmDelete() {
-		if (!invoice || deleting) return;
-		deleting = true;
-		clearCycleErrors();
-		try {
-			await deleteSupplierInvoice(invoice.id);
-			deleteOpen = false;
-			notifySuccess(i18nMsg('supplier-invoices-deleted', 'Brouillon supprimé.'));
-			await goto('/supplier-invoices');
-		} catch (err) {
-			deleteOpen = false;
-			deleteError = isApiError(err) ? err.message : i18nMsg('common-error', 'Erreur inattendue');
-			if (isStaleState(err)) await reloadAfterRefusal();
-		} finally {
-			deleting = false;
-		}
+		await unSeulGeste(async () => {
+			if (!invoice) return;
+			clearCycleErrors();
+			try {
+				await deleteSupplierInvoice(invoice.id);
+				deleteOpen = false;
+				notifySuccess(i18nMsg('supplier-invoices-deleted', 'Brouillon supprimé.'));
+				await goto('/supplier-invoices');
+			} catch (err) {
+				deleteOpen = false;
+				deleteError = isApiError(err) ? err.message : i18nMsg('common-error', 'Erreur inattendue');
+				if (isStaleState(err)) await reloadAfterRefusal();
+			}
+		});
 	}
 
 	/**
@@ -823,7 +854,11 @@
 			invoice = await getSupplierInvoice(id, { retry: false });
 			// Story 48-12b (relevé D, D6) — l'avis F4 ne survit à aucune relecture.
 			clearDuplicateRefusal();
-			cycleOutcome = 'known';
+			// #1019 : un refus affiché que le changement de statut va effacer ne disparaît pas
+			// sans un mot. Les trois refus se lisent AVANT `clearBlockErrors`.
+			const refusAffiche =
+				payError !== '' || settlementCancelError !== '' || cancelError !== '';
+			cycleOutcome = invoice.status !== statusBefore && refusAffiche ? 'changed' : 'known';
 			// Revue P3 de la 34-8 (A-1 = B-1 = E-1) : quand le statut a changé, les blocs de
 			// statut ont changé avec lui, et les refus rendus dedans n'ont plus d'objet — gardés,
 			// ils reparaîtraient, faux, au bloc rouvert. Revue P4 ciblée (C-1) : **seulement**
@@ -856,58 +891,60 @@
 	 *   l'encadré `reread-failed` dit de recharger la page.
 	 */
 	async function attach(importedSupplierInvoiceId: number) {
-		// Story 48-12b (relevé D, D4) — joindre efface l'avis F4, dès le début.
-		clearDuplicateRefusal();
-		cycleOutcome = 'known';
-		try {
-			invoice = await attachSourceDocument(id, importedSupplierInvoiceId);
-		} catch (err) {
-			if (isSettlementOutcomeUnknown(err)) {
-				if (!(await reloadAfterRefusal())) {
-					showPicker = false;
-					cycleOutcome = 'reread-failed';
-					return;
-				}
-				if (invoice?.sourceDocument) {
-					showPicker = false;
-					showPreview = false;
-					detachError = '';
-					cycleOutcome = 'verify';
-					return;
-				}
-				const unknown: ApiError = {
-					code: isApiError(err) ? err.code : 'UNKNOWN_OUTCOME',
-					status: isApiError(err) ? err.status : 0,
-					message: unknownOutcomeText('verify'),
-				};
-				throw unknown;
-			}
-			if (isStaleDocumentRefusal(err)) {
-				await reloadAfterRefusal();
-				if (invoice?.sourceDocument) {
-					showPicker = false;
-					// La facture relue montre un document : un message de
-					// détachement antérieur serait faux sous lui (revue P2, T1).
-					detachError = '';
-					// Revue P2 de la 34-8 (B-4) : si c'est CE document, le refus vient d'un
-					// envoi précédent dont la réponse s'était perdue — le rattachement est
-					// fait, et le dire « déjà traité » annoncerait un échec.
-					if (invoice.sourceDocument.importedSupplierInvoiceId === importedSupplierInvoiceId) {
-						notifySuccess(
-							i18nMsg('supplier-invoices-doc-attached', 'Document joint à la facture.'),
-						);
-					} else {
-						notifyWarning(err.message);
+		await unSeulGeste(async () => {
+			// Story 48-12b (relevé D, D4) — joindre efface l'avis F4, dès le début.
+			clearDuplicateRefusal();
+			cycleOutcome = 'known';
+			try {
+				invoice = await attachSourceDocument(id, importedSupplierInvoiceId);
+			} catch (err) {
+				if (isSettlementOutcomeUnknown(err)) {
+					if (!(await reloadAfterRefusal())) {
+						showPicker = false;
+						cycleOutcome = 'reread-failed';
+						return;
 					}
-					return;
+					if (invoice?.sourceDocument) {
+						showPicker = false;
+						showPreview = false;
+						detachError = '';
+						cycleOutcome = 'verify';
+						return;
+					}
+					const unknown: ApiError = {
+						code: isApiError(err) ? err.code : 'UNKNOWN_OUTCOME',
+						status: isApiError(err) ? err.status : 0,
+						message: unknownOutcomeText('verify'),
+					};
+					throw unknown;
 				}
+				if (isStaleDocumentRefusal(err)) {
+					await reloadAfterRefusal();
+					if (invoice?.sourceDocument) {
+						showPicker = false;
+						// La facture relue montre un document : un message de
+						// détachement antérieur serait faux sous lui (revue P2, T1).
+						detachError = '';
+						// Revue P2 de la 34-8 (B-4) : si c'est CE document, le refus vient d'un
+						// envoi précédent dont la réponse s'était perdue — le rattachement est
+						// fait, et le dire « déjà traité » annoncerait un échec.
+						if (invoice.sourceDocument.importedSupplierInvoiceId === importedSupplierInvoiceId) {
+							notifySuccess(
+								i18nMsg('supplier-invoices-doc-attached', 'Document joint à la facture.'),
+							);
+						} else {
+							notifyWarning(err.message);
+						}
+						return;
+					}
+				}
+				throw err;
 			}
-			throw err;
-		}
-		showPicker = false;
-		showPreview = false;
-		detachError = '';
-		notifySuccess(i18nMsg('supplier-invoices-doc-attached', 'Document joint à la facture.'));
+			showPicker = false;
+			showPreview = false;
+			detachError = '';
+			notifySuccess(i18nMsg('supplier-invoices-doc-attached', 'Document joint à la facture.'));
+		});
 	}
 
 	/**
@@ -919,8 +956,8 @@
 	 */
 	async function detach() {
 		// Garde du double clic : sous jsdom, un second clic est parti malgré
-		// `disabled={detaching}` (revue P1) ; la garde ne dépend pas du rendu.
-		if (detaching) return;
+		// `disabled={gesteEnVol}` (revue P1) ; la garde ne dépend pas du rendu.
+		if (gesteEnVol) return;
 		if (
 			!confirm(
 				i18nMsg(
@@ -930,39 +967,38 @@
 			)
 		)
 			return;
-		// Revue P3 de la 34-8 (B-2) et P4 ciblée (C-2) : après la confirmation — une boîte
-		// annulée n'efface ni l'encadré d'une issue inconnue, ni le refus d'avant.
-		detachError = '';
-		// Story 48-12b (relevé D, D5) — après la confirmation, jamais par une boîte annulée.
-		clearDuplicateRefusal();
-		cycleOutcome = 'known';
-		detaching = true;
-		try {
-			invoice = await detachSourceDocument(id);
-			showPreview = false;
-			notifySuccess(
-				i18nMsg(
-					'supplier-invoices-doc-detached',
-					'Document détaché : il est de nouveau dans les documents à traiter.',
-				),
-			);
-		} catch (err) {
-			// Story 34-8 (AC-8) : une réponse perdue relit la facture, sans « Erreur
-			// inattendue » ; l'aperçu se ferme, la facture relue dit si le document est parti.
-			if (isSettlementOutcomeUnknown(err)) {
+		await unSeulGeste(async () => {
+			// Revue P3 de la 34-8 (B-2) et P4 ciblée (C-2) : après la confirmation — une boîte
+			// annulée n'efface ni l'encadré d'une issue inconnue, ni le refus d'avant.
+			detachError = '';
+			// Story 48-12b (relevé D, D5) — après la confirmation, jamais par une boîte annulée.
+			clearDuplicateRefusal();
+			cycleOutcome = 'known';
+			try {
+				invoice = await detachSourceDocument(id);
 				showPreview = false;
-				await rereadAfterUnknownOutcome(err);
-				return;
+				notifySuccess(
+					i18nMsg(
+						'supplier-invoices-doc-detached',
+						'Document détaché : il est de nouveau dans les documents à traiter.',
+					),
+				);
+			} catch (err) {
+				// Story 34-8 (AC-8) : une réponse perdue relit la facture, sans « Erreur
+				// inattendue » ; l'aperçu se ferme, la facture relue dit si le document est parti.
+				if (isSettlementOutcomeUnknown(err)) {
+					showPreview = false;
+					await rereadAfterUnknownOutcome(err);
+					return;
+				}
+				// Ce qui reste est une `ApiError` (revue P2 de la 34-8, B-2 = A-2).
+				if (isApiError(err)) detachError = err.message;
+				if (isStaleDocumentRefusal(err)) {
+					showPreview = false;
+					await reloadAfterRefusal();
+				}
 			}
-			// Ce qui reste est une `ApiError` (revue P2 de la 34-8, B-2 = A-2).
-			if (isApiError(err)) detachError = err.message;
-			if (isStaleDocumentRefusal(err)) {
-				showPreview = false;
-				await reloadAfterRefusal();
-			}
-		} finally {
-			detaching = false;
-		}
+		});
 	}
 
 	/**
@@ -979,7 +1015,7 @@
 					i18nMsg('imported-supplier-invoices-no-source-doc', 'Cette facture n’a pas de document.'),
 				);
 			} else if (isApiError(err) && err.code === 'SOURCE_DOCUMENT_GONE') {
-				notifyWarning(i18nMsg('imported-supplier-invoices-source-doc-gone', 'Le document n’a pas été restauré.'));
+				notifyWarning(i18nMsg('imported-supplier-invoices-source-doc-gone', 'Le fichier de ce document manque ou n’est plus celui d’origine : un administrateur peut le recopier depuis une sauvegarde.'));
 			} else {
 				notifyError(
 					(isApiError(err) && err.message) ||
@@ -1116,7 +1152,7 @@
 					</a>
 					<Button
 						data-testid="supplier-invoice-validate"
-						disabled={validating}
+						disabled={gesteEnVol}
 						onclick={() => {
 							validateRefusal = null;
 							validateOpen = true;
@@ -1128,7 +1164,7 @@
 						<Button
 							variant="destructive"
 							data-testid="supplier-invoice-delete"
-							disabled={deleting}
+							disabled={gesteEnVol}
 							onclick={() => (deleteOpen = true)}
 						>
 							{i18nMsg('supplier-invoices-delete-draft', 'Supprimer le brouillon')}
@@ -1162,7 +1198,7 @@
 				<Button
 					variant="outline"
 					data-testid="supplier-invoice-unvalidate"
-					disabled={unvalidating}
+					disabled={gesteEnVol}
 					onclick={requestUnvalidate}
 				>
 					{i18nMsg('supplier-invoices-unvalidate', 'Repasser en brouillon')}
@@ -1214,7 +1250,7 @@
 					<Button
 						variant="destructive"
 						data-testid="supplier-invoice-unvalidate-anyway"
-						disabled={unvalidating}
+						disabled={gesteEnVol}
 						onclick={() => confirmUnvalidate(true)}
 					>
 						{i18nMsg('supplier-invoices-unvalidate-anyway', 'Repasser en brouillon malgré tout')}
@@ -1244,7 +1280,7 @@
 		<div class="mb-6 space-y-2" data-testid="supplier-invoice-document">
 			<p class="text-sm">
 				<span class="text-text-muted">{i18nMsg('supplier-invoices-doc-label', 'Document :')}</span>
-				<span data-testid="supplier-invoice-document-name">{invoice.sourceDocument.originalFilename}</span>
+				<span data-testid="supplier-invoice-document-name">{isolateName(invoice.sourceDocument.originalFilename)}</span>
 			</p>
 			<div class="flex flex-wrap gap-2">
 				<button
@@ -1268,7 +1304,7 @@
 					<button
 						class="rounded border px-4 py-2 text-sm text-destructive disabled:opacity-60"
 						data-testid="supplier-invoice-detach"
-						disabled={detaching}
+						disabled={gesteEnVol}
 						onclick={detach}
 					>
 						{i18nMsg('supplier-invoices-doc-detach', 'Détacher le document')}
@@ -1289,12 +1325,14 @@
 			<AttachDocumentPicker
 				invoiceTotal={invoice.totalAmount}
 				onAttach={attach}
+				disabled={gesteEnVol}
 				onClose={() => (showPicker = false)}
 			/>
 		{:else}
 			<button
-				class="mb-6 inline-block rounded border px-4 py-2 text-sm text-primary"
+				class="mb-6 inline-block rounded border px-4 py-2 text-sm text-primary disabled:opacity-60"
 				data-testid="supplier-invoice-attach"
+				disabled={gesteEnVol}
 				onclick={() => (showPicker = true)}
 			>
 				{i18nMsg('supplier-invoices-doc-attach', 'Joindre un document')}
@@ -1318,6 +1356,9 @@
 		<thead>
 			<tr class="border-b text-left text-text-muted">
 				<th scope="col" class="py-2">{i18nMsg('supplier-invoices-line-desc', 'Description')}</th>
+				<th scope="col" class="py-2"
+					>{i18nMsg('supplier-invoices-line-account-label', 'Compte de charge')}</th
+				>
 				<th scope="col" class="py-2 text-right">{i18nMsg('supplier-invoices-col-qty', 'Qté')}</th>
 				<th scope="col" class="py-2 text-right">
 					{invoice.pricesIncludeVat
@@ -1350,6 +1391,16 @@
 								})}
 							</span>
 						{/if}
+					</td>
+					<!-- #1649 — le compte de charge, lien vers son grand livre à la date de la pièce. -->
+					<!-- Le nom passe à la ligne : coupé, il ne se lirait pas, le `title` du lien disant autre chose. -->
+					<td class="max-w-[16rem] break-words py-2" data-testid="supplier-invoice-detail-line-account">
+						<AccountLink
+							accountId={line.expenseAccountId}
+							label={libelleDuCompte(line.expenseAccountId)}
+							entryId={invoice.purchaseJournalEntryId}
+							at={{ date: invoice.invoiceDate }}
+						/>
 					</td>
 					<!-- Story v0171 (#866) : la quantité lisible, `1.0000` → `1`. -->
 					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-quantity"
@@ -1397,7 +1448,7 @@
 		<!-- Revue P1 L3 (charte TA11) : la ligne de total en gras, montants par `Amount strong`. -->
 		<tfoot class="text-sm font-semibold">
 			<tr>
-				<td colspan={showVatColumn ? 5 : 4} class="py-2 text-right">{i18nMsg('supplier-invoices-detail-totals', 'Totaux')}</td>
+				<td colspan={showVatColumn ? 6 : 5} class="py-2 text-right">{i18nMsg('supplier-invoices-detail-totals', 'Totaux')}</td>
 				<td class="py-2 text-right" data-testid="supplier-total-net"><Amount value={formatExactAmount(totauxFiche.net)} strong /></td>
 				<td class="py-2 text-right" data-testid="supplier-total-vat"><Amount value={formatExactAmount(totauxFiche.vat)} strong /></td>
 				<td class="py-2 text-right" data-testid="supplier-total-gross"><Amount value={formatExactAmount(invoice.totalAmount)} strong /></td>
@@ -1405,9 +1456,9 @@
 			<!-- Revue P1 M5 (AC-2) : les parts seulement avec la colonne *Code* ; Story 86-4b (AC-7) : ni
 			     en TDFN, où la pièce entière va à la charge. -->
 			{#if showVatColumn && !enTdfn}
-				<!-- La colonne *Code* est rendue : huit colonnes. -->
+				<!-- La colonne *Code* est rendue : neuf colonnes. -->
 				<tr class="text-xs font-normal text-text-muted">
-					<td colspan={8} class="py-1 text-right">
+					<td colspan={9} class="py-1 text-right">
 						<span data-testid="supplier-total-deductible">
 							{i18nMsg('supplier-invoices-total-deductible', 'TVA déductible : { $amount }', {
 								amount: formatExactAmount(totauxFiche.deductibleVat),
@@ -1514,10 +1565,10 @@
 
 			<div class="flex gap-2">
 				<button
-					class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground"
+					class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-60"
 					data-testid="supplier-invoice-pay-submit"
 					onclick={pay}
-					disabled={paying}
+					disabled={gesteEnVol}
 				>
 					{paying ? '…' : i18nMsg('supplier-invoices-pay-submit', 'Payer')}
 				</button>
@@ -1543,10 +1594,10 @@
 			{#if invoice.settlementCancellable === true}
 				{#if canManage}
 					<button
-						class="rounded border px-4 py-2 text-sm text-destructive"
+						class="rounded border px-4 py-2 text-sm text-destructive disabled:opacity-60"
 						data-testid="supplier-invoice-settlement-cancel"
 						onclick={cancelSettlement}
-						disabled={cancellingSettlement}
+						disabled={gesteEnVol}
 					>
 						{i18nMsg('supplier-invoices-settlement-cancel-button', 'Annuler le règlement')}
 					</button>
@@ -1592,10 +1643,10 @@
 			{#if invoice.cancellable === true}
 				{#if canManage}
 					<button
-						class="rounded border px-4 py-2 text-sm text-destructive"
+						class="rounded border px-4 py-2 text-sm text-destructive disabled:opacity-60"
 						data-testid="supplier-invoice-cancel"
 						onclick={cancel}
-						disabled={cancelling}
+						disabled={gesteEnVol}
 					>
 						{i18nMsg('supplier-invoices-cancel', 'Annuler la facture')}
 					</button>
@@ -1694,7 +1745,7 @@
 					{i18nMsg('supplier-invoices-validate-edit', 'Modifier la facture')}
 				</Button>
 			{/if}
-			<Button data-testid="supplier-invoice-validate-confirm" disabled={validating} onclick={confirmValidate}>
+			<Button data-testid="supplier-invoice-validate-confirm" disabled={gesteEnVol} onclick={confirmValidate}>
 				{i18nMsg('supplier-invoices-validate', 'Valider')}
 			</Button>
 		</Dialog.Footer>
@@ -1739,7 +1790,7 @@
 			<Button
 				variant="destructive"
 				data-testid="supplier-invoice-unvalidate-confirm"
-				disabled={unvalidating}
+				disabled={gesteEnVol}
 				onclick={() => confirmUnvalidate(false)}
 			>
 				{i18nMsg('supplier-invoices-unvalidate', 'Repasser en brouillon')}
@@ -1775,7 +1826,7 @@
 			<Button
 				variant="destructive"
 				data-testid="supplier-invoice-delete-confirm"
-				disabled={deleting}
+				disabled={gesteEnVol}
 				onclick={confirmDelete}
 			>
 				{i18nMsg('supplier-invoices-delete-draft', 'Supprimer le brouillon')}
@@ -1800,7 +1851,7 @@
 			'J’ai vérifié dans mon e-banking qu’aucun virement de cette facture n’a été exécuté.',
 		)}
 		confirmLabel={i18nMsg('supplier-invoices-settlement-cancel-button', 'Annuler le règlement')}
-		busy={cancellingSettlement}
+		busy={gesteEnVol}
 		onConfirm={() => void doCancelSettlement()}
 		onCancel={() => (heldSettlementCancelOpen = false)}
 	/>

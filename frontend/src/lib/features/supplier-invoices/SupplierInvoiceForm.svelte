@@ -639,6 +639,15 @@
 	 * lignes incomplètes, serveur).
 	 */
 	let amountError = $state('');
+	/**
+	 * #1214 — à qui est le refus de montant : le montant attendu, ou la ligne de ce `_uid`. Seule
+	 * la saisie du champ ou de la ligne en cause l'efface.
+	 */
+	let amountErrorOwner = $state<'expected' | number | null>(null);
+
+	function clearAmountError(owner: 'expected' | number) {
+		if (amountErrorOwner === owner) amountError = '';
+	}
 	let ibanError = $state('');
 	let referenceError = $state('');
 	/**
@@ -683,6 +692,8 @@
 		fLines = fLines.filter((l) => l._uid !== uid);
 		ratesMarked = ratesMarked.filter((u) => u !== uid);
 		if (lineServerError?.uid === uid) lineServerError = null;
+		// #1214 : les numéros cités par un refus de ligne ne valent plus.
+		if (typeof amountErrorOwner === 'number') amountError = '';
 	}
 
 	/** Ajoute le contact à la liste s'il n'y est pas, puis le sélectionne. */
@@ -831,12 +842,14 @@
 		// signalé sous son champ, il bloque l'envoi, avant les lignes.
 		if (expectedAmountProblem !== null) {
 			amountError = amountEntryMessage(expectedAmountProblem, 4);
+			amountErrorOwner = 'expected';
 			return;
 		}
 		// Story 36-18a (#1159, D6) — la première ligne au prix ambigu ou illisible, nommée,
 		// AVANT `linesInvalid` : son message dit comment écrire le prix.
 		const priceProblem = firstLineUnitPriceProblem(fLines);
 		if (priceProblem !== null) {
+			amountErrorOwner = fLines[priceProblem.index]._uid;
 			amountError =
 				priceProblem.problem === 'ambiguous'
 					? i18nMsg(
@@ -861,7 +874,9 @@
 		// Story v017-3b (#687, C-v017-3-19) — APRÈS `linesInvalid` : une ligne à la fois
 		// incomplète et sous le centime reçoit le message générique. Le bouton n'est pas
 		// désactivé : le refus se dit au clic, avec sa cause.
-		if (firstLineNotInCentimes(fLines) !== null) {
+		const sousLeCentime = firstLineNotInCentimes(fLines);
+		if (sousLeCentime !== null) {
+			amountErrorOwner = fLines[sousLeCentime.index]._uid;
 			// Story 36-18a (revue P3, R1) — un refus de montant : la correction du prix le lève,
 			// comme le marqueur vivant de la ligne ; il s'efface donc à la saisie du prix.
 			amountError = i18nMsg(
@@ -874,6 +889,7 @@
 		// signalée sous la ligne, elle bloque l'envoi (le serveur la refuserait).
 		const tvaFautive = fLines.findIndex((l) => vatAmountProblem(l, codesDeLaDate, pricesIncludeVat) !== null);
 		if (tvaFautive !== -1) {
+			amountErrorOwner = fLines[tvaFautive]._uid;
 			amountError = i18nMsg(
 				'supplier-invoices-err-line-vat-amount',
 				'Ligne { $line } : corrigez la TVA facturée, ou videz le champ pour retenir la TVA attendue.',
@@ -1512,8 +1528,8 @@
 				{/if}
 				<!-- Story 36-18a (#1172, D3, D7) — un montant ambigu ou illisible : bordure,
 				     `aria-invalid`, et le message sous le champ, qu'il nomme. Revue P1 (A1), P2 (R3) :
-				     la saisie efface le refus de MONTANT de l'envoi précédent (`amountError`, ici et au
-				     prix des lignes), qui contredirait sinon le message sous le champ — jamais un autre
+				     la saisie efface le refus de MONTANT de l'envoi précédent quand il porte sur ce champ
+				     (#1214 ; `amountError`, ici et dans les lignes), qui contredirait sinon le message sous le champ — jamais un autre
 				     refus. -->
 				<input
 					class="mt-1 w-full rounded border px-2 py-1"
@@ -1525,7 +1541,7 @@
 						? `supplier-invoice-expected-amount-${expectedAmountProblem}`
 						: undefined}
 					bind:value={fExpectedAmount}
-					oninput={() => (amountError = '')}
+					oninput={() => clearAmountError('expected')}
 				/>
 				{#if expectedAmountProblem !== null}
 					<span
@@ -1587,7 +1603,7 @@
 				onRemove={() => removeLine(line._uid)}
 				onAccountChange={(id) => onAccountChange(line, id)}
 				onChooseCode={(id) => chooseCode(line, id)}
-				onAmountInput={() => (amountError = '')}
+				onAmountInput={() => clearAmountError(line._uid)}
 			/>
 		{/each}
 		<div class="flex flex-wrap gap-4">

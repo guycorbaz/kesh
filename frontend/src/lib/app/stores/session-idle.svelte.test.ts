@@ -16,11 +16,19 @@ vi.mock('$lib/shared/utils/api-client', () => ({
 const clearSessionMock = vi.fn();
 /** Story 36-5 — le maintien de restauration, réglé par le test (seul membre lu par le module). */
 const restoreHoldState = { value: false };
+/** Story 120-5b — le drapeau de fermeture pour inactivité, posé et levé par le module. */
+const idleClosingState = { value: false };
 vi.mock('$lib/app/stores/auth.svelte', () => ({
 	authState: {
 		clearSession: (...a: unknown[]) => clearSessionMock(...a),
 		get restoreHold() {
 			return restoreHoldState.value;
+		},
+		get idleClosing() {
+			return idleClosingState.value;
+		},
+		set idleClosing(v: boolean) {
+			idleClosingState.value = v;
 		},
 	},
 }));
@@ -68,6 +76,7 @@ beforeEach(() => {
 	getMock.mockReset();
 	clearSessionMock.mockReset();
 	restoreHoldState.value = false;
+	idleClosingState.value = false;
 	replaceMock = vi.fn();
 	Object.defineProperty(window, 'location', {
 		value: { ...originalLocation, replace: replaceMock },
@@ -944,5 +953,35 @@ describe('session-idle — sous maintien de restauration (Story 36-5, AC3 (b))',
 		await advance(0);
 		expect(clearSessionMock).toHaveBeenCalledWith({ broadcast: false });
 		expect(replaceMock).toHaveBeenCalledWith('/login?reason=idle&minutes=2');
+	});
+});
+
+describe('session-idle — la fermeture en cours est signalée (Story 120-5b, #903)', () => {
+	it('posé dès le début, avant la réponse de la déconnexion ; gardé après l’effacement ; levé par start()', async () => {
+		let resoudre: (v: unknown) => void = () => {};
+		fetchMock.mockReturnValue(new Promise((r) => (resoudre = r)));
+		startAtLogin();
+		await advance(W - 1_000);
+		expect(idleClosingState.value).toBe(false);
+		await advance(1_000);
+		// La déconnexion est partie, sans réponse : c'est l'intervalle de la course.
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(replaceMock).not.toHaveBeenCalled();
+		expect(idleClosingState.value).toBe(true);
+
+		resoudre({ ok: true, status: 204 });
+		await advance(0);
+		expect(replaceMock).toHaveBeenCalledWith('/login?reason=idle&minutes=2');
+		// Entre l'effacement et le chargement de la page de connexion, la course existe encore.
+		expect(idleClosingState.value).toBe(true);
+
+		startAtLogin();
+		expect(idleClosingState.value).toBe(false);
+	});
+
+	it('stop() seul (déconnexion ordinaire) ne le pose pas', () => {
+		startAtLogin();
+		sessionIdle.stop();
+		expect(idleClosingState.value).toBe(false);
 	});
 });

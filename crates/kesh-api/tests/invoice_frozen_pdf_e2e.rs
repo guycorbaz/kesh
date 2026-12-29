@@ -640,6 +640,11 @@ async fn un_fichier_fige_supprime_repond_410(pool: MySqlPool) {
         message.contains("refiger"),
         "le remède du refigeage est proposé"
     );
+    // Story 120-7c (#2317) — la restauration n'est pas ordonnée à tous.
+    assert!(
+        message.contains("Un administrateur peut le restaurer"),
+        "{message}"
+    );
     // Jamais régénéré en silence.
     assert!(!frozen_file(&app, &inv).exists());
 }

@@ -49,14 +49,23 @@
 		if (open) note = '';
 	});
 
+	// #1340 : compté en caractères, comme le serveur, sur le texte envoyé (rogné).
+	const tooLong = $derived([...note.trim()].length > PAUSE_NOTE_MAX);
+
 	function handleConfirm() {
-		if (submitting) return;
+		if (submitting || tooLong) return;
 		onConfirm(note.trim() || null);
 	}
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content>
+	<!-- Story 120-3 (#2276) : pendant l'envoi, ni Échap, ni un clic au dehors, ni la croix ne
+	     ferment : un échec se lit dans cette fenêtre. `onOpenChange` ne peut pas la retenir. -->
+	<Dialog.Content
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{i18nMsg('reminders-pause-title', 'Suspendre les rappels')} — {invoiceLabel}
@@ -77,10 +86,22 @@
 				id="{uid}-note"
 				data-testid="dunning-pause-note"
 				bind:value={note}
+				disabled={submitting}
 				rows="2"
-				maxlength={PAUSE_NOTE_MAX}
+				aria-invalid={tooLong}
+				aria-describedby={tooLong ? `${uid}-note-error` : undefined}
 				class="w-full rounded-md border border-border bg-background px-2 py-1 text-sm"
 			></textarea>
+			{#if tooLong}
+				<p
+					id="{uid}-note-error"
+					class="mt-1 text-sm text-destructive"
+					role="alert"
+					data-testid="dunning-pause-note-too-long"
+				>
+					{i18nMsg('reminders-pause-note-too-long', 'Le motif est trop long (500 caractères maximum).')}
+				</p>
+			{/if}
 		</div>
 
 		{#if errorMsg}
@@ -93,7 +114,7 @@
 			<Button variant="outline" onclick={() => onOpenChange(false)} disabled={submitting}>
 				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
-			<Button onclick={handleConfirm} disabled={submitting} data-testid="dunning-pause-confirm">
+			<Button onclick={handleConfirm} disabled={submitting || tooLong} data-testid="dunning-pause-confirm">
 				{submitting
 					? i18nMsg('reminders-pause-submitting', 'Suspension…')
 					: i18nMsg('reminders-pause-confirm', 'Suspendre')}

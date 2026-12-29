@@ -9,7 +9,7 @@
 // ⚠️ `i18nMsg` rend le repli : les assertions portent sur le texte français.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, cleanup, within } from '@testing-library/svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
 import type {
 	EditPermission,
@@ -204,7 +204,7 @@ function span(tr: Element): number {
 async function renderEntry(e: JournalEntryDetailResponse) {
 	getJournalEntryMock.mockResolvedValue(e);
 	const r = render(Page);
-	await waitFor(() => expect(screen.getByText(`Écriture n°${e.entryNumber}`)).toBeTruthy());
+	await waitFor(() => expect(screen.getByText(`Écriture n° ${e.entryNumber}`)).toBeTruthy());
 	return r;
 }
 
@@ -542,7 +542,7 @@ async function navigateToEntry5() {
 		entry({ id: 5, entryNumber: 10, description: 'Loyer' })
 	);
 	pageState.params.id = '5';
-	await waitFor(() => expect(screen.getByText('Écriture n°10')).toBeTruthy());
+	await waitFor(() => expect(screen.getByText('Écriture n° 10')).toBeTruthy());
 	await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
@@ -596,7 +596,7 @@ describe('fiche d’écriture — revue de code P1 de la 29-1b', () => {
 		await waitFor(() => expect(screen.getByTestId('delete-entry-confirm')).toBeTruthy());
 		getJournalEntryMock.mockResolvedValue(entry());
 		pageState.params.id = '7';
-		await waitFor(() => expect(screen.getByText('Écriture n°12')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 12')).toBeTruthy());
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(screen.queryByTestId('delete-entry-confirm')).toBeNull();
 		expect(screen.queryByRole('dialog')).toBeNull();
@@ -684,19 +684,30 @@ describe('fiche d’écriture — le document de la facture fournisseur (30-2c, 
 		originalFilename: 'facture-44.png'
 	};
 
-	it('achat ou règlement d’une facture à document : le lien vers la facture et « Voir le document », qui lit le document de CETTE facture', async () => {
-		vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:doc');
-		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-		fetchSupplierDocMock.mockResolvedValue(new Blob(['x'], { type: 'image/png' }));
+	it('achat ou règlement d’une facture à document : le lien vers la facture, et aucun aperçu dans ce bloc (120-7c, #2285)', async () => {
 		await renderEntry(entry({ sourceDocument: DOC }));
 		const link = screen.getByTestId('entry-supplier-invoice-link');
 		// Story 33-1b (#926) : le numéro interne, non celui du fournisseur.
 		expect(link.textContent?.trim()).toBe('Facture fournisseur FF-2026-044');
 		expect(link.getAttribute('href')).toBe('/supplier-invoices/44');
-		await fireEvent.click(screen.getByTestId('entry-source-document-view'));
-		expect(await screen.findByTestId('document-preview-image')).toBeTruthy();
-		expect(fetchSupplierDocMock).toHaveBeenCalledWith(44);
 		expect(keysAsked.has('journal-entries-supplier-invoice-link')).toBe(true);
+		// Le document s'ouvre par *Pièces justificatives*, et par là seulement.
+		expect(screen.queryByTestId('entry-source-document-view')).toBeNull();
+		expect(screen.getByTestId('entry-source-document').querySelector('button')).toBeNull();
+		expect(fetchSupplierDocMock).not.toHaveBeenCalled();
+	});
+
+	it('le document s’ouvre par « Pièces justificatives », qui lit celui de CETTE facture', async () => {
+		vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:doc');
+		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+		fetchSupplierDocMock.mockResolvedValue(new Blob(['x'], { type: 'image/png' }));
+		fetchEntryDocumentsMock.mockResolvedValueOnce([
+			{ kind: 'supplierDocument', id: 44, number: 'FF-2026-044', fileName: 'facture-44.png' }
+		]);
+		await renderEntry(entry({ sourceDocument: DOC }));
+		await fireEvent.click(await screen.findByTestId('entry-pieces-view-supplierDocument-44'));
+		expect(await screen.findByTestId('document-preview-image')).toBeTruthy();
+		expect(fetchSupplierDocMock).toHaveBeenCalledExactlyOnceWith(44);
 		vi.restoreAllMocks();
 	});
 
@@ -713,22 +724,6 @@ describe('fiche d’écriture — le document de la facture fournisseur (30-2c, 
 		await renderEntry(entry());
 		expect(screen.queryByTestId('entry-source-document')).toBeNull();
 		expect(fetchSupplierDocMock).not.toHaveBeenCalled();
-	});
-
-	it('naviguer vers une autre écriture referme l’aperçu', async () => {
-		vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:doc');
-		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-		fetchSupplierDocMock.mockResolvedValue(new Blob(['x'], { type: 'image/png' }));
-		await renderEntry(entry({ sourceDocument: DOC }));
-		await fireEvent.click(screen.getByTestId('entry-source-document-view'));
-		expect(await screen.findByTestId('document-preview')).toBeTruthy();
-		getJournalEntryMock.mockResolvedValue(
-			entry({ id: 5, entryNumber: 10, sourceDocument: { ...DOC, supplierInvoiceId: 45 } })
-		);
-		pageState.params.id = '5';
-		await waitFor(() => expect(screen.getByText('Écriture n°10')).toBeTruthy());
-		expect(screen.queryByTestId('document-preview')).toBeNull();
-		vi.restoreAllMocks();
 	});
 });
 
@@ -882,7 +877,7 @@ describe('fiche d’écriture — la ligne surlignée à l’arrivée (56-5, AC-
 		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
 		pageState.params.id = '5';
 		pageState.url = new URL('http://localhost/journal-entries/5');
-		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 3')).toBeTruthy());
 		// Le cadre suivant ne vient jamais : seul le premier rendu est observé.
 		vi.stubGlobal('requestAnimationFrame', () => 0);
 		vi.stubGlobal('cancelAnimationFrame', () => undefined);
@@ -1041,7 +1036,7 @@ describe('fiche d’écriture — toujours la vue (56-5, AC-7, R-3)', () => {
 		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
 		pageState.params.id = '5';
 		pageState.url = new URL('http://localhost/journal-entries/5');
-		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 3')).toBeTruthy());
 		// Mutation : `editing` non remis à faux → le formulaire de l'écriture 5, rouge.
 		expect(screen.getByTestId('edit-entry')).toBeTruthy();
 		expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
@@ -1061,7 +1056,7 @@ describe('fiche d’écriture — toujours la vue (56-5, AC-7, R-3)', () => {
 		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
 		pageState.params.id = '5';
 		pageState.url = new URL('http://localhost/journal-entries/5');
-		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 3')).toBeTruthy());
 		resoudre([]);
 		await new Promise((r) => setTimeout(r, 10));
 		// Mutation : `editing = true` posé sans contrôle à la reprise → le formulaire de l'écriture 5, rouge.
@@ -1469,7 +1464,7 @@ describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', (
 		expect(await screen.findByTestId('line-attributes-dialog')).toBeTruthy();
 		getJournalEntryMock.mockResolvedValue({ ...verrouillee(), id: 8, entryNumber: 13 });
 		pageState.params.id = '8';
-		await waitFor(() => expect(screen.getByText('Écriture n°13')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 13')).toBeTruthy());
 		expect(screen.queryByTestId('line-attributes-dialog')).toBeNull();
 	});
 
@@ -1904,7 +1899,7 @@ describe('fiche d’écriture — pièces justificatives (41-5)', () => {
 // par le catalogue. `keysAsked` est un `Set` de module jamais vidé, et le formulaire d'édition demande
 // les mêmes clés : le test le vide avant son rendu et reste en lecture (aucun clic sur `edit-entry`).
 describe('fiche d’écriture — libellés traduits (114-6, #1778)', () => {
-	it('les quatre en-têtes et les cinq voisins demandent leur clé ; la cellule « Total » reste en dur', async () => {
+	it('les quatre en-têtes, les cinq voisins et la cellule « Total » demandent leur clé', async () => {
 		const e = entry();
 		e.lines[0].projectId = 3;
 		keysAsked.clear();
@@ -1919,12 +1914,246 @@ describe('fiche d’écriture — libellés traduits (114-6, #1778)', () => {
 			'common-loading',
 			'journal-entries-col-date',
 			'journal-entries-col-journal',
-			'journal-entries-col-description'
+			'journal-entries-col-description',
+			// #2224 : la ligne des sommes a sa clé propre.
+			'journal-entry-detail-total-row'
 		]) {
 			expect(keysAsked.has(key), key).toBe(true);
 		}
-		// Q6 : `journal-entries-col-total` vaut « Betrag » en de-CH ; la ligne des sommes reste en dur (#2224).
+		// `journal-entries-col-total` vaut « Betrag » en de-CH : elle ne convient pas à la ligne des sommes.
 		expect(keysAsked.has('journal-entries-col-total')).toBe(false);
 		expect(screen.queryByTestId('journal-entry-fields')).toBeNull();
+	});
+
+	// #2231 — le titre, dans la page et dans l'onglet, et les deux refus de lecture.
+	it('titre de la fiche et de l’onglet, à la lecture comme en modification : la clé, et le numéro sans séparateur', async () => {
+		const { fetchCompanyCurrent } = await import('$lib/features/settings/settings.api');
+		const { getInvoiceSettings } = await import('$lib/features/invoices/invoices.api');
+		vi.mocked(fetchCompanyCurrent).mockResolvedValue({ company: { booksLockedThrough: null } } as never);
+		vi.mocked(getInvoiceSettings).mockResolvedValue({ defaultVatRecoverableAccountId: null } as never);
+		keysAsked.clear();
+		await renderEntry(entry({ entryNumber: 12345 }));
+		expect(keysAsked.has('journal-entry-detail-title')).toBe(true);
+		expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Écriture n° 12345');
+		await waitFor(() => expect(document.title).toBe('Écriture n° 12345 — Kesh'));
+		await fireEvent.click(screen.getByTestId('edit-entry'));
+		await waitFor(() => expect(screen.queryByTestId('edit-entry')).toBeNull());
+		expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Écriture n° 12345');
+	});
+
+	it('identifiant invalide : la phrase et le titre demandent leur clé, rien n’est lu', async () => {
+		keysAsked.clear();
+		getJournalEntryMock.mockClear();
+		pageState.params.id = 'abc';
+		render(Page);
+		await waitFor(() => expect(screen.getByText("Identifiant d'écriture invalide")).toBeTruthy());
+		expect(keysAsked.has('journal-entry-detail-invalid-id')).toBe(true);
+		expect(keysAsked.has('journal-entry-detail-title-unknown')).toBe(true);
+		expect(document.title).toBe('Écriture — Kesh');
+		expect(getJournalEntryMock).not.toHaveBeenCalled();
+	});
+
+	it('lecture en échec sans message du serveur : la phrase demande sa clé', async () => {
+		keysAsked.clear();
+		getJournalEntryMock.mockRejectedValue(new Error('réseau'));
+		render(Page);
+		await waitFor(() => expect(screen.getByText("Erreur de chargement de l'écriture")).toBeTruthy());
+		expect(keysAsked.has('journal-entry-detail-load-error')).toBe(true);
+	});
+});
+
+// #1848 — *Contre-passer* et *Supprimer* se confirment dans la fenêtre commune (`Dialog`).
+describe('fiche d’écriture — les deux fenêtres de confirmation (#1848)', () => {
+	const FENETRES = [
+		{
+			nom: 'Contre-passer',
+			bouton: 'reverse-entry',
+			confirmer: 'reverse-entry-confirm',
+			titre: 'Contre-passer cette écriture ?'
+		},
+		{
+			nom: 'Supprimer',
+			bouton: 'delete-entry',
+			confirmer: 'delete-entry-confirm',
+			titre: "Supprimer l'écriture n° 12 ?"
+		}
+	];
+	const fenetre = () => screen.queryByRole('dialog');
+
+	async function ouvrir(f: (typeof FENETRES)[number]) {
+		await renderEntry(entry());
+		const bouton = screen.getByTestId(f.bouton);
+		// `fireEvent.click` ne donne pas le focus : sans ce geste, il n'y aurait rien à rendre.
+		bouton.focus();
+		await fireEvent.click(bouton);
+		// Le nom accessible de la fenêtre est son titre.
+		const dialogue = await screen.findByRole('dialog', { name: f.titre });
+		await waitFor(() => expect(dialogue.contains(document.activeElement)).toBe(true));
+		return { bouton, dialogue };
+	}
+
+	/** Un clic sur le fond : `pointerdown` hors du contenu, jugé 10 ms plus tard (bits-ui). */
+	async function cliquerACote() {
+		const fond = document.querySelector('[data-slot="dialog-overlay"]') ?? document.body;
+		await new Promise((r) => setTimeout(r, 20));
+		await fireEvent.pointerDown(fond, { button: 0, pointerType: 'mouse', clientX: 400, clientY: 400 });
+		await fireEvent.pointerUp(fond, { button: 0, pointerType: 'mouse', clientX: 400, clientY: 400 });
+	}
+
+	async function serveur() {
+		const { deleteJournalEntry } = await import('$lib/features/journal-entries/journal-entries.api');
+		return { effacer: vi.mocked(deleteJournalEntry), contrePasser: reverseTodayMock };
+	}
+
+	const FERMETURES: [string, (d: HTMLElement) => Promise<unknown>][] = [
+		['Échap', (d) => fireEvent.keyDown(d, { key: 'Escape' })],
+		['la croix', (d) => fireEvent.click(within(d).getByRole('button', { name: 'Fermer' }))],
+		['un clic à côté', () => cliquerACote()]
+	];
+
+	for (const f of FENETRES) {
+		it.each(FERMETURES)(`« ${f.nom} » : %s ferme sans rien envoyer, et le focus revient au bouton`, async (_n, fermer) => {
+			const { effacer, contrePasser } = await serveur();
+			effacer.mockClear();
+			contrePasser.mockClear();
+			const { bouton, dialogue } = await ouvrir(f);
+			await fermer(dialogue);
+			await waitFor(() => expect(fenetre()).toBeNull());
+			await waitFor(() => expect(document.activeElement).toBe(bouton));
+			expect(effacer).not.toHaveBeenCalled();
+			expect(contrePasser).not.toHaveBeenCalled();
+			// Rouverte : l'état dérivé a bien été remis.
+			await fireEvent.click(bouton);
+			expect(await screen.findByRole('dialog', { name: f.titre })).toBeTruthy();
+		});
+
+		// Mutation : retirer les deux `…Behavior` ou `showCloseButton`. Le témoin (hors envoi, chacun ferme) est
+		// le cas précédent.
+		it(`« ${f.nom} » pendant l'envoi : ni Échap ni un clic à côté ne ferment, et la croix n'est plus là`, async () => {
+			const { effacer, contrePasser } = await serveur();
+			let finir: () => void = () => {};
+			const enVol = new Promise<void>((r) => (finir = r));
+			effacer.mockReturnValueOnce(enVol as never);
+			contrePasser.mockReturnValueOnce(enVol.then(() => ({ id: 99 })));
+			const { dialogue } = await ouvrir(f);
+			const confirmer = screen.getByTestId(f.confirmer) as HTMLButtonElement;
+			await fireEvent.click(confirmer);
+			await waitFor(() => expect(confirmer.disabled).toBe(true));
+			expect(within(dialogue).queryByRole('button', { name: 'Fermer' })).toBeNull();
+			await fireEvent.keyDown(dialogue, { key: 'Escape' });
+			await cliquerACote();
+			await new Promise((r) => setTimeout(r, 50));
+			expect(fenetre()).toBe(dialogue);
+			finir();
+			await waitFor(() => expect(fenetre()).toBeNull());
+			// Le simulacre rendu une seule fois l'a été ici, non dans un test suivant.
+			expect(f.nom === 'Supprimer' ? effacer : contrePasser).toHaveBeenCalled();
+			effacer.mockReset();
+			contrePasser.mockReset();
+		});
+	}
+});
+
+// #2134 — la fiche lit elle aussi la société : sans l'avis, *Supprimer* manquait à une réévaluation sans que
+// rien ne le dise.
+describe('fiche d’écriture — réglages de la société non lus (#2134)', () => {
+	const AVIS = 'journal-entry-company-load-error';
+	const reevaluation = () =>
+		entry({
+			modifiable: false,
+			modificationBlockedBy: 'ENTRY_IS_FX_REVALUATION',
+			lines: [line({ id: 1 }), line({ id: 2, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 2 })]
+		});
+
+	async function societe() {
+		const { fetchCompanyCurrent } = await import('$lib/features/settings/settings.api');
+		const m = vi.mocked(fetchCompanyCurrent);
+		m.mockReset();
+		m.mockResolvedValue({ company: { booksLockedThrough: null } } as never);
+		return m;
+	}
+
+	it('échec : l’avis, et la fiche reste ; Réessayer réussit : l’avis part, *Supprimer* paraît sur une réévaluation', async () => {
+		const m = await societe();
+		m.mockRejectedValueOnce(new Error('réseau'));
+		await renderEntry(reevaluation());
+		const avis = await screen.findByTestId(AVIS);
+		expect(avis.getAttribute('role')).toBe('alert');
+		expect(avis.textContent).toContain('il ne peut pas dire si les livres sont verrouillés');
+		expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
+		expect(screen.queryByTestId('delete-entry')).toBeNull();
+
+		const lectures = getJournalEntryMock.mock.calls.length;
+		await fireEvent.click(screen.getByTestId('journal-entry-company-retry'));
+		expect(await screen.findByTestId('delete-entry')).toBeTruthy();
+		expect(screen.queryByTestId(AVIS)).toBeNull();
+		// Seule la société est relue.
+		expect(getJournalEntryMock.mock.calls.length).toBe(lectures);
+	});
+
+	// Mutation : retirer la comparaison de `companySeq`.
+	it('deux Réessayer : la réponse tardive du premier n’écrase pas celle du second', async () => {
+		let echouer: (e: unknown) => void = () => {};
+		const m = await societe();
+		m.mockRejectedValueOnce(new Error('réseau')).mockReturnValueOnce(
+			new Promise((_, rej) => (echouer = rej)) as never
+		);
+		await renderEntry(reevaluation());
+		const reessayer = await screen.findByTestId('journal-entry-company-retry');
+		await fireEvent.click(reessayer);
+		await fireEvent.click(reessayer);
+		await screen.findByTestId('delete-entry');
+		echouer(new Error('tardif'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(screen.getByTestId('delete-entry')).toBeTruthy();
+		expect(screen.queryByTestId(AVIS)).toBeNull();
+	});
+
+	// Revue P2 (L1) — la saisie suit la borne de la page : une seule lecture de référence.
+	const VERROU = { company: { booksLockedThrough: '2026-01-31' } } as never;
+	async function modifier() {
+		const { getInvoiceSettings } = await import('$lib/features/invoices/invoices.api');
+		vi.mocked(getInvoiceSettings).mockResolvedValue({ defaultVatRecoverableAccountId: null } as never);
+		await fireEvent.click(screen.getByTestId('edit-entry'));
+		await waitFor(() => expect(screen.queryByTestId('edit-entry')).toBeNull());
+		return document.querySelector<HTMLInputElement>('input[type="date"]')!;
+	}
+
+	it('verrou lu par la fiche, lecture de *Modifier* en échec : l’avis, et la borne lue tient au champ de date', async () => {
+		const m = await societe();
+		m.mockResolvedValueOnce(VERROU);
+		await renderEntry(entry());
+		await waitFor(() => expect(m).toHaveBeenCalledTimes(1));
+		await new Promise((r) => setTimeout(r, 0));
+		m.mockRejectedValueOnce(new Error('réseau'));
+		const date = await modifier();
+		expect(m).toHaveBeenCalledTimes(2);
+		expect(await screen.findByTestId(AVIS)).toBeTruthy();
+		expect(date.min).toBe('2026-02-01');
+	});
+
+	it('les deux lectures en échec, puis Réessayer pendant la saisie : la borne arrive au champ, la saisie reste', async () => {
+		const m = await societe();
+		m.mockRejectedValueOnce(new Error('réseau')).mockRejectedValueOnce(new Error('réseau'));
+		m.mockResolvedValue(VERROU);
+		await renderEntry(entry());
+		await screen.findByTestId(AVIS);
+		const date = await modifier();
+		expect(screen.getByTestId(AVIS)).toBeTruthy();
+		expect(date.min).toBe('');
+		const libelle = document.getElementById('entry-description') as HTMLInputElement;
+		await fireEvent.input(libelle, { target: { value: 'Libellé en cours' } });
+
+		await fireEvent.click(screen.getByTestId('journal-entry-company-retry'));
+		await waitFor(() => expect(screen.queryByTestId(AVIS)).toBeNull());
+		await waitFor(() => expect(date.min).toBe('2026-02-01'));
+		expect((document.getElementById('entry-description') as HTMLInputElement).value).toBe('Libellé en cours');
+	});
+
+	it('témoin : la société lue, aucun avis', async () => {
+		await societe();
+		await renderEntry(reevaluation());
+		await screen.findByTestId('delete-entry');
+		expect(screen.queryByTestId(AVIS)).toBeNull();
 	});
 });

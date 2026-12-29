@@ -12,6 +12,7 @@
 	 */
 	import DocumentPreview from '$lib/features/imported-supplier-invoices/DocumentPreview.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import {
 		entryDocumentErrorMessage,
 		entryDocumentFileName,
@@ -74,7 +75,7 @@
 						class:bg-gray-100={selected}
 						aria-current={selected ? 'true' : undefined}
 						data-testid="entry-documents-item-{doc.kind}-{doc.id}"
-						onclick={() => choose(doc)}>{entryDocumentItemLabel(doc)}</button
+						onclick={() => choose(doc)}>{isolateName(entryDocumentItemLabel(doc))}</button
 					>
 				</li>
 			{/each}

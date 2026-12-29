@@ -6,7 +6,7 @@
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/svelte';
+import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
@@ -50,6 +50,7 @@ vi.mock('$lib/features/reminders/reminders.api', () => ({
 }));
 
 import Page from './+page.svelte';
+import { listReminders, sendReminderBatch } from '$lib/features/reminders/reminders.api';
 import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
 
 afterEach(() => {
@@ -84,5 +85,49 @@ describe('relances — dates (v0171)', () => {
 			'dernier le 15.04.2026',
 		);
 		expect(container.textContent).not.toContain('2026-04-15');
+	});
+});
+
+// Story 120-6a (#2292) — le compte rendu d'un lot nomme la facture par son numéro, jamais par son
+// identifiant interne ; le numéro est relevé avant la relecture, car la facture peut quitter la liste.
+describe('relances — le compte rendu du lot nomme les factures (120-6a, #2292)', () => {
+	const facture = (invoiceId: number, invoiceNumber: string | null) => ({
+		invoiceId,
+		invoiceNumber,
+		dueDate: '2026-03-31',
+		currentLevel: 1,
+		nextLevel: 2,
+		terminal: false,
+		lastReminderAt: null,
+	});
+	const liste = (...invoices: ReturnType<typeof facture>[]) => ({
+		groups: [{ contactId: 1, contactName: 'Client Démo SA', hasEmail: true, invoices }],
+	});
+
+	async function lot(refusee: ReturnType<typeof facture>) {
+		vi.mocked(listReminders)
+			.mockResolvedValueOnce(liste(facture(1, 'F-2026-0001'), refusee) as never)
+			// La facture refusée a quitté la liste relue.
+			.mockResolvedValueOnce(liste(facture(1, 'F-2026-0001')) as never);
+		vi.mocked(sendReminderBatch).mockResolvedValueOnce({
+			accepted: [{ invoiceId: 1, reminderId: 9, levelNumber: 2 }],
+			failed: [{ invoiceId: refusee.invoiceId, errorCode: 'INVOICE_NOT_PDF_READY', details: null }],
+		} as never);
+		const view = render(Page);
+		for (const c of await view.findAllByTestId('reminder-batch-checkbox')) await fireEvent.click(c);
+		await fireEvent.click(view.getByTestId('reminder-batch-send'));
+		await waitFor(() => expect(view.getAllByTestId('reminder-row')).toHaveLength(1));
+		return (view.getByTestId('reminder-batch-failed-row').textContent ?? '')
+			.replace(/\s+/g, ' ')
+			.trim();
+	}
+
+	it('la ligne porte le numéro, même si la facture a quitté la liste relue', async () => {
+		const ligne = await lot(facture(2, 'F-2026-0002'));
+		expect(ligne).toBe('F-2026-0002 — Facture non imprimable en PDF');
+	});
+
+	it('une facture sans numéro garde « #2 », comme dans la liste', async () => {
+		expect(await lot(facture(2, null))).toBe('#2 — Facture non imprimable en PDF');
 	});
 });

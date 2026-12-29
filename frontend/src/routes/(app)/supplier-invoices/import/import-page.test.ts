@@ -47,6 +47,7 @@ vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
 }));
 
 import Page from './+page.svelte';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 function row(over: Partial<ImportedSupplierInvoice>): ImportedSupplierInvoice {
 	return {
@@ -388,6 +389,80 @@ describe('le rapport d’import nomme chaque fichier (Story 34-9)', () => {
 		for (const r of rows) expect(r.querySelector('a')).toBeNull();
 	});
 
+	// Story 120-7c (revues P1 et P3, L3) : le fichier déposé est peut-être la seule copie saine ;
+	// l'écran ne doit pas dire de le supprimer.
+	it('fichier impossible à lire ou à enregistrer : le rapport dit de garder le fichier, pas de le supprimer', async () => {
+		listImportedMock.mockResolvedValue([]);
+		const { getAllByTestId } = await importer(
+			rapport({
+				failed: [
+					{
+						fileName: 'garder.png',
+						errorCode: 'FILE_READ_ERROR',
+						details: { keepFile: true, movedTo: 'garder_1a2b3c4d.png' },
+					},
+					{
+						fileName: 'texte.png',
+						errorCode: 'UNSUPPORTED_FILE_TYPE',
+						details: { movedTo: 'texte_1a2b3c4d.png' },
+					},
+				],
+			}),
+		);
+		const rows = getAllByTestId('inbox-import-file-row');
+		expect(rows[0].textContent).toMatch(/n’a pas pu lire ou enregistrer ce fichier\. Gardez-le/);
+		expect(rows[0].textContent).toMatch(/garder_1a2b3c4d\.png/);
+		expect(rows[0].textContent).not.toMatch(/supprimez-le|Lecture du fichier impossible/);
+		// Témoin : un refus dû au fichier lui-même garde son texte.
+		expect(rows[1].textContent).toMatch(/supprimez-le à la main/);
+	});
+
+	it('doublon d’un document abîmé : le rapport dit de garder le fichier et comment rétablir', async () => {
+		listImportedMock.mockResolvedValue([]);
+		const { getAllByTestId } = await importer(
+			rapport({
+				failed: [
+					{
+						fileName: 'd.png',
+						errorCode: 'DUPLICATE',
+						details: {
+							existingDocumentId: 9,
+							existingStatus: 'completed',
+							supplierInvoiceId: 42,
+							keepFile: true,
+							movedTo: 'd_1a2b3c4d.png',
+						},
+					},
+				],
+			}),
+		);
+		const [ligne] = getAllByTestId('inbox-import-file-row');
+		expect(ligne.textContent).toMatch(/Déjà importé/);
+		expect(ligne.querySelector('a')?.getAttribute('href')).toBe('/supplier-invoices/42');
+		expect(ligne.textContent).toMatch(/Votre fichier est sain : gardez-le/);
+		expect(ligne.textContent).toMatch(/d_1a2b3c4d\.png/);
+		expect(ligne.textContent).toMatch(/redéposez votre fichier, puis joignez de nouveau/);
+		expect(ligne.textContent).not.toMatch(/supprimez-le/);
+	});
+
+	it('importé, mais fichier gardé dans failed/ : la ligne le dit, avec un avertissement', async () => {
+		listImportedMock.mockResolvedValue([]);
+		const { panel, getAllByTestId } = await importer(
+			rapport({
+				accepted: [
+					{ importedSupplierInvoiceId: 1, fileName: 'a.png', qr: 'present', movedTo: 'a_1a2b3c4d.png' },
+				],
+			}),
+		);
+		const [ligne] = getAllByTestId('inbox-import-file-row');
+		expect(ligne.getAttribute('data-state')).toBe('imported');
+		expect(ligne.textContent).toMatch(/Votre fichier est sain : gardez-le/);
+		expect(ligne.textContent).toMatch(/a_1a2b3c4d\.png/);
+		expect(panel.className).toMatch(/border-warning/);
+		expect(notifyWarning).toHaveBeenCalledTimes(1);
+		expect(notifySuccess).not.toHaveBeenCalled();
+	});
+
 	it('fichier disparu pendant l’import : ligne « non traité » avec son motif', async () => {
 		listImportedMock.mockResolvedValue([]);
 		const { getAllByTestId } = await importer(
@@ -656,4 +731,29 @@ describe('les textes du rapport d’import aux catalogues (Story 34-9)', () => {
 			}
 		});
 	}
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('Documents à traiter — nom trompeur (Story 120-7a, #2284)', () => {
+	it('la ligne du document et chaque ligne du rapport (mutation : `isolateName` retiré)', async () => {
+		listImportedMock.mockResolvedValue([row({ originalFilename: NOM_TROMPEUR })]);
+		const r = NOM_TROMPEUR;
+		triggerMock.mockResolvedValue({
+			accepted: [{ importedSupplierInvoiceId: 1, fileName: r, qr: 'present' }],
+			failed: [
+				{ fileName: r, errorCode: 'FILE_TOO_LARGE', details: { byteSize: 30, maxBytes: 10, movedTo: `rangé-${r}` } },
+			],
+			warnings: [],
+			skipped: [{ fileName: r, reason: 'UNSTABLE' }],
+			truncatedAt: null,
+		} satisfies InboxImportReport);
+		const vue = render(Page);
+		expectNomLisible((await vue.findByTestId('imported-file-name')).textContent);
+		await fireEvent.click(await vue.findByTestId('inbox-import-trigger'));
+		await vue.findByTestId('inbox-import-report');
+		const lignes = vue.getAllByTestId('inbox-import-file-row');
+		expect(lignes).toHaveLength(3);
+		for (const l of lignes) expectNomLisible(l.textContent);
+		expect(lignes.map((l) => l.textContent).join('')).toContain('rangé-facturefdp.exe');
+	});
 });

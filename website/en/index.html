@@ -44,7 +44,7 @@
 					<p class="lead">Kesh keeps your books in double entry, issues your invoices with a QR-bill and follows your bank. You install it on your own server, which keeps your books.</p>
 					<div class="actions">
 						<a class="btn btn-primary btn-stack" href="install.html"><span>Install Kesh</span><small>in under 10 minutes</small></a>
-						<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.31.0/kesh-brochure-en-0.31.0.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Brochure</a>
+						<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.32.0/kesh-brochure-en-0.32.0.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Brochure</a>
 					</div>
 					<p class="hero-note">For the self-employed, small businesses, associations and private individuals. Interface in French, German, Italian and English (the translations have not yet been reviewed by native speakers).</p>
 					<p class="hero-note"><strong>Kesh is under active development.</strong> Before every update, you must read the <a href="https://github.com/guycorbaz/kesh/releases" target="_blank" rel="noopener">release notes</a> of every version you go through, then make a full backup.</p>
@@ -102,6 +102,7 @@
 					<h3>Follow your bank</h3>
 					<ul class="ticks">
 						<li>Import bank statements in CAMT.053 or CSV format.</li>
+						<li>Wise, PayPal and Stripe: Kesh imports their CSV statements and separates the fees. PayPal and Stripe can also be downloaded without a file, once the administrator has set up access.</li>
 						<li>Kesh proposes matches; you accept or reject each one.</li>
 						<li>Lettering of third-party accounts, and open items at a given date.</li>
 					</ul>
@@ -112,6 +113,7 @@
 					<ul class="ticks">
 						<li>Double-entry bookkeeping on a Swiss chart of accounts: SME, self-employed or association.</li>
 						<li>Swiss VAT: rates, VAT codes on invoices, credit notes and supplier invoices, and the Federal Tax Administration return (effective method, agreed or received consideration; net tax rate method, agreed consideration) drawn from the general ledger, with its XML file; a filed return is frozen, posted to the books (effective method) and paid through bank reconciliation.</li>
+						<li>A VAT schedule: filing and payment dates, instalments of the annual return. Kesh proposes the corrections when you move from agreed to received consideration, or back.</li>
 						<li>Attach supporting documents to an entry: a receipt, a contract, any file up to 10 MiB.</li>
 						<li>Analytical accounts: a building, a vehicle, an activity.</li>
 						<li>An account can be frozen up to a date: no entry can touch it.</li>
@@ -199,7 +201,7 @@
 						<p>On a machine of your local network where Docker is installed, five steps are enough; a Synology NAS follows the procedure in the administration manual. Do not expose Kesh to the Internet before you have followed that manual. You then stay in control of updates: you choose the version.</p>
 						<div class="actions">
 							<a class="btn btn-primary" href="install.html">See the steps <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-							<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.31.0/kesh-manuel-administrateur-0.31.0.pdf" target="_blank" rel="noopener">Administration manual (French)</a>
+							<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.32.0/kesh-manuel-administrateur-0.32.0.pdf" target="_blank" rel="noopener">Administration manual (French)</a>
 						</div>
 					</div>
 					<div>
@@ -225,7 +227,7 @@
 						<h2>Kesh in a few pages</h2>
 						<p>What Kesh does and who it is for: the brochure fits in a few pages, to read or to pass on. It is a PDF, attached to every published release: the button opens it.</p>
 						<div class="actions">
-							<a class="btn btn-primary" href="https://github.com/guycorbaz/kesh/releases/download/v0.31.0/kesh-brochure-en-0.31.0.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Brochure</a>
+							<a class="btn btn-primary" href="https://github.com/guycorbaz/kesh/releases/download/v0.32.0/kesh-brochure-en-0.32.0.pdf" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Brochure</a>
 							<a class="btn btn-secondary" href="roadmap.html">What's coming</a>
 						</div>
 					</div>
@@ -246,15 +248,15 @@
 				<ul>
 					<li><a href="index.html#features">Features</a></li>
 					<li><a href="install.html">Install Kesh</a></li>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.31.0/kesh-brochure-en-0.31.0.pdf" target="_blank" rel="noopener">Brochure</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.32.0/kesh-brochure-en-0.32.0.pdf" target="_blank" rel="noopener">Brochure</a></li>
 					<li><a href="roadmap.html">Roadmap</a></li>
 				</ul>
 			</div>
 			<div>
 				<h3>Help</h3>
 				<ul>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.31.0/kesh-manuel-utilisateur-0.31.0.pdf" target="_blank" rel="noopener">User manual (PDF, French)</a></li>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.31.0/kesh-manuel-administrateur-0.31.0.pdf" target="_blank" rel="noopener">Administration manual (PDF, French)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.32.0/kesh-manuel-utilisateur-0.32.0.pdf" target="_blank" rel="noopener">User manual (PDF, French)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.32.0/kesh-manuel-administrateur-0.32.0.pdf" target="_blank" rel="noopener">Administration manual (PDF, French)</a></li>
 					<li><a href="issues.html">Report a problem</a></li>
 					<li><a href="https://github.com/guycorbaz/kesh/discussions" target="_blank" rel="noopener">Ask a question</a></li>
 				</ul>

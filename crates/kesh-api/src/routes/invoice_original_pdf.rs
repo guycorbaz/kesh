@@ -47,7 +47,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{MySql, Transaction};
 
 use crate::AppState;
-use crate::document_storage::{ContentKind, detect_signature, mime_for_ext};
+use crate::document_storage::{ContentKind, detect_signature, mime_for_ext, nom_de_la_piece};
 use crate::errors::{AppError, t_args};
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
@@ -55,8 +55,7 @@ use crate::retry::retry_app_on_deadlock;
 
 use super::issued_invoice_pdf::{FrozenFile, client_language, read_checked};
 use super::journal_entry_documents::{
-    ajouter_sous_verrou, ecrire_le_fichier, exiger_le_geste, gels_de_l_ecriture,
-    lire_le_formulaire, nom_de_la_piece,
+    ajouter_sous_verrou, ecrire_le_fichier, exiger_le_geste, gels_de_l_ecriture, lire_le_formulaire,
 };
 use super::tx::{begin, commit};
 use super::vat::requete;

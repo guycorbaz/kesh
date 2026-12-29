@@ -58,6 +58,7 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 ### Suivre la banque
 
 - Importez vos relevés bancaires au format CAMT.053 ou CSV.
+- Importez aussi les relevés CSV de Wise, de PayPal et de Stripe, frais compris. Ceux de PayPal et de Stripe se téléchargent aussi sans fichier, une fois l'accès réglé par l'administrateur.
 - Kesh propose les rapprochements entre relevé et écritures : vous acceptez ou refusez chacun.
 - Lettrez les comptes de tiers et consultez les postes ouverts à une date.
 
@@ -65,6 +66,7 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 
 - Comptabilité en partie double, sur un plan comptable suisse : PME, indépendant ou association.
 - TVA suisse : taux, codes TVA sur les factures, les avoirs et les factures reçues, et décompte AFC (méthode effective, contre-prestations convenues ou reçues ; méthode TDFN, contre-prestations convenues) tiré du grand livre, avec son fichier XML ; le décompte déposé se fige, se comptabilise (méthode effective) et se paie par le rapprochement bancaire.
+- L'échéancier de la TVA montre les dates de remise et de paiement ; les acomptes du décompte annuel s'y suivent, et Kesh propose les corrections au passage des contre-prestations convenues aux reçues, ou l'inverse.
 - Joignez à une écriture ses pièces justificatives : un reçu, un contrat, tout fichier jusqu'à 10 Mio.
 - Comptes analytiques, pour suivre un immeuble, un véhicule ou une activité.
 - Comptabilité en plusieurs devises, si vous l'activez.
@@ -109,8 +111,8 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
 
    ```bash
    mkdir kesh && cd kesh
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.31.0/docker-compose.yml -o docker-compose.yml
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.31.0/.env.example -o .env
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.32.0/docker-compose.yml -o docker-compose.yml
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.32.0/.env.example -o .env
    ```
 
 2. Dans `.env`, remplissez le secret `KESH_JWT_SECRET`, puis décommentez et remplissez les deux mots de passe MariaDB.

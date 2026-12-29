@@ -963,3 +963,48 @@ async fn une_regle_d_une_carte_n_est_pas_masquee_par_une_facture_trop_payee(pool
     assert_eq!(acceptees.len(), 1);
     assert_eq!(ctx.statut(t_carte).await, "reconciled");
 }
+
+/// Story 120-1 (#2092) — la référence QR d'une facture client écarte la règle sur
+/// un compte bancaire ordinaire (témoin), jamais sur une carte de crédit : aucune
+/// facture client ne s'y règle. Ni avis ni refus.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_regle_d_une_carte_n_est_pas_ecartee_par_une_reference_qr(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let regle = creer_regle(&ctx).await;
+    let f = ctx.facture("F-1", "100.00", "2026-06-01").await;
+    let qrr = kesh_qrbill::validation::build_qrr(ctx.company_id() as u64, f as u64).unwrap();
+    let proposition = |tx: i64| {
+        json!({ "type": "rule", "bankTransactionId": tx, "ruleId": regle,
+                "counterpartyAccountId": ctx.seeded.accounts["4000"] })
+    };
+    let ligne = |propositions: Vec<Value>, tx: i64| {
+        propositions
+            .into_iter()
+            .find(|p| p["bankTransactionId"] == tx)
+            .expect("ligne")
+    };
+
+    let t_banque = ctx
+        .transaction_referencee(ctx.bank, "40.00", "CHF", "2026-06-20", Some(&qrr))
+        .await;
+    let p = ligne(ctx.proposals(ctx.bank).await, t_banque);
+    assert_eq!(p["candidates"], json!([]), "témoin : {p}");
+    assert_eq!(p["notice"]["code"], "invoice_designated_by_reference");
+    let (acceptees, refusees) = ctx.accepter_une(ctx.bank, proposition(t_banque)).await;
+    assert!(acceptees.is_empty(), "{acceptees:?}");
+    assert_eq!(
+        refusees[0]["details"]["reason"],
+        "invoice_designated_by_reference"
+    );
+
+    let t_carte = ctx
+        .transaction_referencee(ctx.carte, "40.00", "CHF", "2026-06-20", Some(&qrr))
+        .await;
+    let p = ligne(ctx.proposals(ctx.carte).await, t_carte);
+    assert_eq!(p["notice"], Value::Null, "{p}");
+    assert_eq!(p["candidates"][0]["candidateType"], "rule", "{p}");
+    let (acceptees, refusees) = ctx.accepter_une(ctx.carte, proposition(t_carte)).await;
+    assert!(refusees.is_empty(), "{refusees:?}");
+    assert_eq!(acceptees.len(), 1);
+    assert_eq!(ctx.statut(t_carte).await, "reconciled");
+}

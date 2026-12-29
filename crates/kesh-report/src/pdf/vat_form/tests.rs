@@ -432,6 +432,27 @@ fn un_libelle_long_passe_a_la_ligne_sans_deplacer_le_montant() {
     }
 }
 
+/// Story 120-8 (#1420) — chaque en-tête de colonne finit sur le bord de sa
+/// colonne, comme les montants qu'il surmonte.
+#[test]
+fn les_en_tetes_de_colonnes_finissent_sur_le_bord_de_leur_colonne() {
+    let form = formulaire_a_montants_uniques(ventes(), Vec::new());
+    let p = poses(&rendre(&form));
+    for (jeton, bord) in [
+        ("COLTAUX", TAUX_DROITE_MM),
+        ("COLBASE", BASE_DROITE_MM),
+        ("COLIMPOT", AMOUNT_RIGHT_MM),
+        ("COLMONTANT", AMOUNT_RIGHT_MM),
+    ] {
+        let t = p
+            .iter()
+            .find(|x| x.texte == jeton)
+            .unwrap_or_else(|| panic!("en-tête {jeton}"));
+        let fin = t.x_pt * 25.4 / 72.0 + largeur_mm(&t.texte, FONT_SIZE_PT, true);
+        assert!((fin - bord).abs() < 0.01, "{jeton} finit à {fin:.3} mm");
+    }
+}
+
 #[test]
 fn couper_en_lignes_coupe_dans_le_mot_en_dernier_recours() {
     assert!(couper_en_lignes("", 50.0, false).is_empty());

@@ -79,6 +79,7 @@
 	// en devise n'existe qu'en multi-devises, 37-1) ; les comptes de différence
 	// restent alors inconnus (le bouton d'écart l'explique).
 	let company = $state<CompanyJson | null>(null);
+	let companyLoadError = $state(false);
 	const multiCurrency = $derived(
 		company?.multiCurrencyEnabled ?? accounts.some((a) => (a.currency ?? null) !== null)
 	);
@@ -164,6 +165,28 @@
 			accountsLoadError = false;
 		} catch {
 			// Le motif reste affiché ; l'utilisateur peut réessayer.
+		}
+	}
+
+	/**
+	 * La société : borne du verrou et réglage multi-devises. #2134 — un échec se dit, avec
+	 * *Réessayer* : sans l'avis, il passerait pour des livres sans verrou. La dernière lecture
+	 * lancée gagne ; l'avis reste jusqu'à une lecture réussie.
+	 */
+	let companySeq = 0;
+	async function loadCompany() {
+		const seq = ++companySeq;
+		try {
+			const c = (await fetchCompanyCurrent()).company;
+			if (seq !== companySeq) return;
+			booksLockedThrough = c.booksLockedThrough;
+			company = c;
+			companyLoadError = false;
+		} catch {
+			if (seq !== companySeq) return;
+			booksLockedThrough = null;
+			company = null;
+			companyLoadError = true;
 		}
 	}
 
@@ -254,15 +277,7 @@
 				.then((s) => (hasVatYear = s.years.length > 0))
 				.catch(() => (hasVatYear = false));
 		}
-		void fetchCompanyCurrent()
-			.then((c) => {
-				booksLockedThrough = c.company.booksLockedThrough;
-				company = c.company;
-			})
-			.catch(() => {
-				booksLockedThrough = null;
-				company = null;
-			});
+		void loadCompany();
 
 		return () => {
 			debouncedLoad.cancel();
@@ -503,6 +518,23 @@
 					{ date: formatSwissDate(booksLockedThrough) }
 				)}
 			</div>
+		{:else if companyLoadError}
+			<Notice tone="erreur" data-testid="journal-entries-company-load-error">
+				{i18nMsg(
+					'journal-entries-company-load-error',
+					"Kesh n'a pas pu lire les réglages de la société : il ne peut pas dire si les livres sont verrouillés."
+				)}
+				{#snippet action()}
+					<Button
+						variant="outline"
+						size="sm"
+						data-testid="journal-entries-company-retry"
+						onclick={() => loadCompany()}
+					>
+						{i18nMsg('journal-entries-retry', 'Réessayer')}
+					</Button>
+				{/snippet}
+			</Notice>
 		{/if}
 
 		<!-- Story 41-5 (#235) — les fichiers dont l'écriture a disparu ; rien s'il n'y en a pas. -->

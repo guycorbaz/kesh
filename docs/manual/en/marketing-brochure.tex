@@ -86,8 +86,8 @@
         \vspace{0.5cm}
 
         {\sffamily\normalsize\color{white}%
-        Swiss VAT is not yet complete in Kesh: returns under the effective\par
-        and net tax rate methods are supported, flat tax rates are still to come.\par}
+        Swiss VAT is not yet complete in Kesh: the most common methods\par
+        are supported, others are still to come.\par}
 
         \vfill
 
@@ -158,6 +158,8 @@ Are you \textbf{self-employed}, running a \textbf{small Swiss business} or treas
 Kesh produces your invoices as PDF files, with the receipt and the payment part carrying the QR code that your customer scans with their banking app.
 
 It checks the data before issuing the invoice, and calculates the payment reference itself when your account allows it.
+
+Do you sometimes invoice with another tool? Record that invoice with its original document: Kesh posts the entry and tracks the payment.
 \end{tcolorbox}
 \end{minipage}\hfill
 \begin{minipage}[c]{0.31\linewidth}
@@ -177,11 +179,25 @@ It checks the data before issuing the invoice, and calculates the payment refere
 You import the statement supplied by your bank. Kesh avoids duplicates if you import the same period twice.
 
 It proposes the invoice that matches each payment, and you confirm. For trickier cases, you enter the entry by hand. Rules save you from re-entering recurring payments (rent, subscriptions).
+
+Do you receive payments through Wise, PayPal or Stripe? Kesh also imports their statements and separates the fees.
 \end{tcolorbox}
 \end{minipage}\hfill
 \begin{minipage}[c]{0.44\linewidth}
 \keshcapture{\linewidth}{reconciliation}{Reconciliation: Kesh proposes an invoice for each matching receipt (fictional data).}
 \end{minipage}
+
+\vspace{0.3cm}
+
+\begin{tcolorbox}[%
+    enhanced,
+    colback=keshSurfaceAlt, colframe=keshSuccess,
+    boxrule=0pt, leftrule=4pt, arc=4pt, top=5pt, toptitle=4pt, bottomtitle=2pt,
+    colbacktitle=keshSurfaceAlt, title=\sffamily\bfseries\color{keshSuccess}{Supporting documents kept with the entries}
+]
+\sffamily
+A receipt, a contract, a scanned ticket: attach the document to the entry it supports. You find it again from the entry, and the backup includes it.
+\end{tcolorbox}
 
 \vspace{0.3cm}
 
@@ -277,6 +293,7 @@ Do you run a small business? Kesh helps you with:
     \item A Swiss chart of accounts for businesses.
     \item Invoicing with the Swiss QR code and follow-up of due dates.
     \item Import of your bank statements and proposed matches.
+    \item The VAT return, its deadlines and its instalments.
     \item The balance sheet and the income statement, to download as PDF or in a spreadsheet.
     \item Several users, each with their own rights: the administrator can do everything, the accountant enters and views, the viewer reads only.
 \end{itemize}
@@ -300,7 +317,8 @@ Are you the treasurer of a sports, cultural, union or charitable association? Ke
 
 \end{tcolorbox}
 
-\keshcapture{\linewidth}{bilan}{The balance sheet for the fiscal year: assets, liabilities and equity (fictional data).}
+\vspace{0.1cm}
+\keshcapture{0.76\linewidth}{bilan}{The balance sheet for the fiscal year: assets, liabilities and equity (fictional data).}
 
 
 
@@ -308,13 +326,13 @@ Are you the treasurer of a sports, cultural, union or charitable association? Ke
 %% Limits
 %%─────────────────────────────────────────────────────────────────────────────
 
-\vspace{0.5cm}
+\vspace{0.3cm}
 
 \begin{keshwarning}
 \textbf{What Kesh does not do yet, or does not do.}
 
 \begin{itemize}
-    \item \textbf{VAT.} Swiss VAT is not yet complete. Kesh prepares the VAT return from your entries under the effective method, on agreed or received consideration, and under the net tax rate method, on agreed consideration, with the file to import into the Federal Tax Administration's portal; it keeps the filed return and tracks its payment, and posts the return to the books under the effective method. Your invoices, credit notes and supplier invoices carry a VAT code on each line, which the return counts directly. Still to come: the flat tax rate method, the net tax rate method on received consideration, and the settlement entry under the net tax rate method (until then, it is posted by hand). A VAT-registered business that uses flat tax rates, or net tax rates on received consideration, cannot yet keep its books in Kesh.
+    \item \textbf{VAT.} Swiss VAT is not yet complete. Kesh prepares the return from your entries, with the file to submit on the tax administration's portal, then tracks its payment. It supports the ordinary method, whether you declare VAT when you invoice or when you are paid, and the simplified method where you pay a percentage of your turnover (the ``net tax rate''). With this simplified method, VAT can only be declared when you invoice, and one entry is still posted by hand. The return under the flat tax rate, open to associations, is still to come: if that is your method, Kesh does not suit you yet. When you change method, corrections are also posted by hand.
     \item \textbf{Payroll} (pay statements, salary certificates, withholding tax) is handled in a dedicated application.
     \item \textbf{The legal presentation of annual accounts} remains to be produced with your accountant: Kesh supplies the figures, not the layout required by the Code of Obligations.
     \item \textbf{No fiscal year has been closed yet} in Kesh: the first closing is still to come.
@@ -326,7 +344,8 @@ Are you the treasurer of a sports, cultural, union or charitable association? Ke
 %% Pricing and licence
 %%─────────────────────────────────────────────────────────────────────────────
 
-\clearpage
+\Needspace{9cm}
+\bigskip
 
 \section*{\color{keshPrimary}Free and open}
 

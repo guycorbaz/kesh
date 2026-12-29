@@ -2849,6 +2849,85 @@ async fn tailles_mesurees_en_devise(pool: MySqlPool) {
         "TAILLE EN DEVISE kesh_bilan (57 comptes en devise) : {} o",
         texte(&r).len()
     );
+
+    // Story 120-8 (#1289) — une page lourde de `kesh_ecritures` : des
+    // écritures de trois lignes **toutes** en devise, qui touchent toutes le
+    // compte demandé. À la fin du test, pour ne pas déranger les mesures
+    // précédentes.
+    let mut usd = Vec::new();
+    for (numero, nom) in [("00900", "A"), ("00901", "B"), ("00902", "C")] {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO accounts (company_id, number, name, account_type, currency) \
+             VALUES (?, ?, ?, 'Asset', 'USD') RETURNING id",
+        )
+        .bind(a.c)
+        .bind(numero)
+        .bind(texte_de(34, &format!("Trois lignes {nom}")))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        usd.push(id);
+    }
+    // Au moins une écriture de plus que la page maximale : la page est pleine.
+    for i in 0..25 {
+        let credit = NewJournalEntryLine {
+            account_id: usd[2],
+            debit: Decimal::ZERO,
+            credit: Decimal::new(246_910, 2),
+            project_id: None,
+            vat: None,
+            foreign: Some(kesh_db::entities::ForeignAmount {
+                declared_currency: None,
+                amount: Decimal::new(2_711_578, 3),
+                rate: Decimal::new(9_105_786_123, 10),
+                source: Some(kesh_db::entities::RateProvenance::Manual),
+                rate_derived: false,
+            }),
+        };
+        journal_entries::create(
+            &pool,
+            p.exercice_id,
+            kesh_db::entities::audit_log::Acteur::utilisateur(a.u),
+            NewJournalEntry {
+                company_id: a.c,
+                entry_date: jour,
+                journal: Journal::OD,
+                description: texte_de(55, &format!("Écriture à trois devises {i}")),
+                project_id: None,
+                lines: vec![ligne_usd(usd[0]), ligne_usd(usd[1]), credit],
+            },
+        )
+        .await
+        .expect("écriture de trois lignes en devise");
+    }
+    for limite in [
+        outils::ecritures::LIMITE_MAX_MCP,
+        outils::ecritures::LIMITE_DEFAUT,
+    ] {
+        let r = b
+            .appeler(
+                &jeton,
+                "kesh_ecritures",
+                json!({"accountId": usd[0], "limit": limite}),
+            )
+            .await;
+        let s = structure(&r, "kesh_ecritures, trois lignes en devise");
+        let ecritures = elements("kesh_ecritures", &s);
+        assert_eq!(ecritures.len(), usize::try_from(limite).unwrap());
+        for e in ecritures {
+            let lignes = e["lignes"].as_array().unwrap();
+            assert_eq!(lignes.len(), 3, "{e}");
+            for l in lignes {
+                assert!(!l["devise"].is_null(), "ligne en devise : {l}");
+            }
+        }
+        let taille = texte(&r).len();
+        eprintln!("TAILLE EN DEVISE kesh_ecritures, trois lignes : {limite} → {taille} o");
+        assert!(
+            taille <= kesh_api::services::envois_mcp::MCP_ENVOI_OCTETS_MAX,
+            "{limite} écritures : {taille} o"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -3250,6 +3329,150 @@ async fn groupes_lignes_fideles_au_plat(pool: MySqlPool) {
         .expect("le groupe ouvert est servi");
     assert_eq!(ouvert["genre"], json!("group"), "{ouvert}");
     assert_eq!(ouvert["ouvert"], json!(true), "{ouvert}");
+}
+
+/// #1636 — les lignes `group`, `own` et `subtotal` : le sous-total d'un groupe
+/// égale la somme des soldes des comptes et des soldes propres qu'il couvre, la
+/// ligne `group` porte le même solde, la ligne `own` égale la ligne plate, et un
+/// groupe fermé par le niveau porte le solde de son sous-total.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn groupes_soldes_des_groupes_et_sous_totaux(pool: MySqlPool) {
+    let a = societe_piegee(&pool, "Société A 464s", 'A').await;
+    // `1105` mouvementé, puis un enfant mouvementé : un groupe à solde propre.
+    let usd = compte_usd_mouvemente(&pool, &a).await;
+    let enfant: i64 = sqlx::query_scalar(
+        "INSERT INTO accounts (company_id, number, name, account_type, currency, parent_id) \
+         VALUES (?, '11050', 'Débiteurs USD détail', 'Asset', 'USD', ?) RETURNING id",
+    )
+    .bind(a.c)
+    .bind(usd)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    journal_entries::create(
+        &pool,
+        a.p.exercice_id,
+        kesh_db::entities::audit_log::Acteur::utilisateur(a.u),
+        NewJournalEntry {
+            company_id: a.c,
+            entry_date: common::jour::aujourd_hui_test(),
+            journal: Journal::OD,
+            description: "Créance en USD, détail".into(),
+            project_id: None,
+            lines: vec![
+                NewJournalEntryLine {
+                    account_id: enfant,
+                    debit: Decimal::new(1820, 2),
+                    credit: Decimal::ZERO,
+                    project_id: None,
+                    vat: None,
+                    foreign: Some(kesh_db::entities::ForeignAmount {
+                        declared_currency: None,
+                        amount: Decimal::new(20, 0),
+                        rate: Decimal::new(91, 2),
+                        source: Some(kesh_db::entities::RateProvenance::Manual),
+                        rate_derived: false,
+                    }),
+                },
+                NewJournalEntryLine {
+                    account_id: a.p.compte_k2,
+                    debit: Decimal::ZERO,
+                    credit: Decimal::new(1820, 2),
+                    project_id: None,
+                    foreign: None,
+                    vat: None,
+                },
+            ],
+        },
+    )
+    .await
+    .expect("écriture sur l'enfant");
+    let actifs = compte_numero(&pool, &a, "1").await;
+    let jeton = cle_de(&pool, &a, &LECTURE, SendValidation::Exempt).await;
+    let b = banc(&pool);
+    let fy = a.p.exercice_id;
+    let solde = |l: &Value| -> Decimal {
+        l["solde"]
+            .as_str()
+            .unwrap_or_else(|| panic!("solde absent : {l}"))
+            .parse()
+            .unwrap()
+    };
+    let mut propres = 0;
+    let mut sous_total_actifs = None;
+    for outil in ["kesh_bilan", "kesh_compte_de_resultat"] {
+        let plat = structure(
+            &b.appeler(&jeton, outil, json!({"fiscalYearId": fy})).await,
+            outil,
+        );
+        let g = structure(
+            &b.appeler(
+                &jeton,
+                outil,
+                json!({"fiscalYearId": fy, "detailLevel": "all", "subtotalPosition": "footer"}),
+            )
+            .await,
+            outil,
+        );
+        let mut sous_totaux = 0;
+        for s in sections_de(outil) {
+            let lignes = g["groupes"][s].as_array().unwrap();
+            for (fin, l) in lignes.iter().enumerate() {
+                if l["genre"] == json!("own") {
+                    let f = plat[s]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|f| f["compteId"] == l["compteId"])
+                        .unwrap_or_else(|| panic!("{outil} {s} : pas de ligne plate pour {l}"));
+                    for k in ["numero", "nom", "solde", "devise", "soldeDevise"] {
+                        assert_eq!(l[k], f[k], "{outil} {s} : {k} de {l}");
+                    }
+                    propres += 1;
+                }
+                if l["genre"] != json!("subtotal") {
+                    continue;
+                }
+                let debut = lignes[..fin]
+                    .iter()
+                    .rposition(|x| x["genre"] == json!("group") && x["compteId"] == l["compteId"])
+                    .unwrap_or_else(|| panic!("{outil} {s} : pas de ligne group pour {l}"));
+                let somme: Decimal = lignes[debut + 1..fin]
+                    .iter()
+                    .filter(|x| x["genre"] == json!("account") || x["genre"] == json!("own"))
+                    .map(solde)
+                    .sum();
+                assert_eq!(solde(l), somme, "{outil} {s} : sous-total {l}");
+                assert_eq!(solde(&lignes[debut]), solde(l), "{outil} {s} : groupe {l}");
+                sous_totaux += 1;
+                if l["compteId"] == json!(actifs) {
+                    sous_total_actifs = Some(l["solde"].clone());
+                }
+            }
+        }
+        assert!(sous_totaux > 0, "{outil} : aucun sous-total comparé");
+    }
+    assert!(propres > 0, "aucun solde propre comparé");
+
+    // Fermé par le niveau : le solde de son sous-total.
+    let g = structure(
+        &b.appeler(
+            &jeton,
+            "kesh_bilan",
+            json!({"fiscalYearId": fy, "detailLevel": 1}),
+        )
+        .await,
+        "kesh_bilan",
+    );
+    let ferme = g["groupes"]["actifs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["compteId"] == json!(actifs))
+        .expect("le groupe fermé est servi");
+    assert_eq!(ferme["genre"], json!("group"), "{ferme}");
+    assert_eq!(ferme["ouvert"], json!(false), "{ferme}");
+    assert_eq!(Some(ferme["solde"].clone()), sous_total_actifs, "{ferme}");
 }
 
 /// AC-1 — un refus par contrainte : chacun rend le même texte fixe, qui ne

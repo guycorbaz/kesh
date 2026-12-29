@@ -793,11 +793,9 @@ describe('TransactionSplitModal — Éclater, montants et messages (Story 36-2)'
 		['1.234', 'Ligne 1 : montant ambigu'],
 		['0.005', 'Ligne 1 : deux décimales au plus'],
 		['30.0050', 'Ligne 1 : deux décimales au plus'],
-		// Revue P1 (B1, E5) : une espace (en tête, en fin, entre les milliers) rend la saisie
-		// illisible, et le message dit « sans signe ni espace ».
-		[' 70', 'Ligne 1 : montant illisible'],
-		['70 ', 'sans signe ni espace'],
-		['1 200.50', 'Ligne 1 : montant illisible'],
+		// Une espace entre les chiffres rend la saisie illisible, et le message dit « sans signe ni
+		// espace » ; avant et après, elle est ignorée (#1213, table suivante).
+		['1 200.50', 'sans signe ni espace'],
 		// Revue P1 (B4) : seize chiffres entiers dépassent la grammaire (quinze au plus).
 		['1234567890123456', 'Ligne 1 : montant illisible'],
 	])('V-d — « %s » : bouton grisé, « %s »', async (saisie, attendu) => {
@@ -812,6 +810,8 @@ describe('TransactionSplitModal — Éclater, montants et messages (Story 36-2)'
 		['70,00', '30', '-100.00', ['70.00', '30.00']],
 		["1'200.50", '100', '-1300.50', ['1200.50', '100.00']],
 		['0.10', '0.20', '-0.30', ['0.10', '0.20']],
+		// #1213 : les espaces avant et après sont ignorées.
+		[' 70', '30 ', '-100.00', ['70.00', '30.00']],
 		// Revue P1 (B4, E3) : l'apostrophe typographique U+2019 (ponctuation automatique de macOS
 		// et d'iOS), et quinze chiffres entiers, le plus long que lit la grammaire.
 		['1’200.50', '100', '-1300.50', ['1200.50', '100.00']],

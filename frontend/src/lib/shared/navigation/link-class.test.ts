@@ -180,7 +180,7 @@ function conforme(cls: string | null): boolean {
  * Relevé du 2026-12-03 (`epic/74-nos-defauts`).
  */
 const EXCEPTIONS: { file: string; extrait: string; n: number; motif: string }[] = [
-	{ file: 'routes/(app)/+layout.svelte', extrait: 'hover:bg-primary-light/10', n: 3, motif: 'navigation : le menu latéral' },
+	{ file: 'routes/(app)/+layout.svelte', extrait: 'hover:bg-primary-light/10', n: 1, motif: 'navigation : le menu latéral' },
 	{ file: 'lib/shared/components/AppBrand.svelte', extrait: 'href="/"', n: 1, motif: 'navigation : le logo' },
 	{ file: 'routes/onboarding/+layout.svelte', extrait: 'href="/"', n: 1, motif: 'navigation : le logo de l’assistant' },
 	{ file: 'routes/(app)/journal-entries/+page.svelte', extrait: 'data-testid="journal-entry-open"', n: 1, motif: 'lien icône (chevron sans texte), exclu par la 55-2' },
@@ -328,7 +328,7 @@ describe('Story 74-5 (#1736) — la garde du soulignement léger', () => {
 	 * sur une balise de lien : elles ne sont pas des liens de texte.
 	 */
 	const AUTRES_COULEURS: Record<string, number> = {
-		'routes/(app)/+layout.svelte text-text': 3, // menu latéral
+		'routes/(app)/+layout.svelte text-text': 1, // menu latéral
 		'routes/(app)/journal-entries/+page.svelte text-text-muted': 1, // chevron d'une écriture
 		'routes/(app)/supplier-invoices/import/+page.svelte text-primary-foreground': 1, // bouton plein
 		'routes/(app)/bank-import/profiles/+page.svelte text-white': 1, // bouton plein

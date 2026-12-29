@@ -10,6 +10,7 @@
 		formatCreditNoteTotal,
 	} from '$lib/features/credit-notes/credit-note-helpers';
 	import type { CreditNoteResponse } from '$lib/features/credit-notes/credit-notes.types';
+	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 	import { estLigneDeTexte } from '$lib/features/invoices/invoice-line-type';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { triggerDownload } from '$lib/shared/utils/download';
@@ -238,7 +239,10 @@
 					<td class="py-2 pr-2 text-right" data-testid="credit-note-line-quantity">
 						{readableAmount(line.quantity, 0)}
 					</td>
-					<td class="py-2 pr-2 text-right">{formatCreditNoteTotal(line.unitPrice)}</td>
+					<!-- #2227 : quatre décimales si le prix porte une fraction de centime, comme sur une facture. -->
+					<td class="py-2 pr-2 text-right" data-testid="credit-note-line-unit-price">
+						{formatExactAmount(line.unitPrice)}
+					</td>
 					<td class="py-2 pr-2">
 						<!-- Story 85-5 (AC-11 a) : le code recopié de la ligne de facture, en lecture seule. -->
 						<VatCodeLabel

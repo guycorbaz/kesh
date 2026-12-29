@@ -2078,7 +2078,23 @@ const ATTENDU = {
 	// Story 116-2a (#223) : **7088 → 7102** — la question d'un loyer payé en moins (`RentRestQuestion.svelte`, 6), son panneau
 	// (`RentRestPanel.svelte`, 2), la fenêtre (3), la liste (2) et la phrase du reste (`proposal-gap.ts`, 1), relevé par la garde.
 	// Story 116-2b (#223) : **7103 → 7116** — les loyers ambigus : la liste (12) et l'option d'un loyer (`InvoiceChoicePanel.svelte`, 1).
-	sitesTotal: 7116,
+	// — Côté 0.32.0, à partir de 6687 (Epic 120) :
+	// Story 120-7c : **6688**. Deux sites de moins (l'aperçu retiré de la page d'une écriture), trois de plus
+	// (l'import du dossier dit de garder le fichier déposé) ; relevé par `findCallSites` hors de la garde.
+	// Story 120-5a : **6686** — − 2 sites (le champ de recherche retiré), + 1 (`nav-bank-statements`).
+	// Story 120-4b : + 11. La fiche d'une écriture, + 5 (titre et titre sans numéro, identifiant invalide, échec de
+	// lecture, ligne des sommes ; #2224, #2231) ; la société non lue aux écritures, à la fiche d'une écriture et au plan
+	// comptable, + 6 (trois avis, trois *Réessayer* ; #2134). **6698** par le calcul, à confirmer par le relevé de la garde.
+	// Story 120-4a : + 7 (avis « modifiée entre-temps », compte de charge de la fiche, « Sans TVA »,
+	// description trop longue ×2, recherche et motif trop longs) ; recompté par lecture = **6694**.
+	// Story 120-1 (#2092) : +6, l'avis d'une facture désignée par la référence QR (quatre états et un lien) et le
+	// libellé du refus = **6693**.
+	// Story 120-6a : + 3 = **6690** — *Réessayer* des propositions de réconciliation (#2279, clé existante), l'avis
+	// d'un rappel manuel sans réponse et son *Relire* (#2274, clé existante).
+	// Réunion des quatorze stories de l'Epic 120 : 6687 + 47 = **6734**, relevé par la garde ; les appels du code montent d'autant.
+	// Story 120-1 : + 1 = **6735** — le texte explicatif sous l'avis d'une facture désignée par la référence QR.
+	// Réunion des loyers (Epics 80 et 116) et de la 0.32.0 : les deux côtés gardés ; 7116 + (6735 − 6687) = **7164**, relevé par la garde.
+	sitesTotal: 7164,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

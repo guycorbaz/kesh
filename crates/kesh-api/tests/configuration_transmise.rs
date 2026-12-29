@@ -4071,7 +4071,7 @@ fn synology_sauvegarde_la_base_par_le_dump() {
         format!("bash {DOSSIER_SYNOLOGY}/kesh-dump.sh"),
         format!("bash {DOSSIER_SYNOLOGY}/kesh-restore.sh <dossier dump restauré>"),
         "docker compose stop kesh-api".to_string(),
-        "docker compose start kesh-api".to_string(),
+        "docker compose up -d kesh-api".to_string(),
         "Planificateur de tâches".to_string(),
     ] {
         if !normees[1].contains(&exige) {

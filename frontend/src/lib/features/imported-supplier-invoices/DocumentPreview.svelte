@@ -19,6 +19,7 @@
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { triggerDownload } from '$lib/shared/utils/download';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import PdfPages from './PdfPages.svelte';
 
 	interface Props {
@@ -95,7 +96,7 @@
 		</p>
 	{:else if view.kind === 'gone'}
 		<p class="text-sm text-warning" data-testid="document-preview-gone">
-			{i18nMsg('imported-supplier-invoices-doc-gone', 'Le document n’a pas été restauré.')}
+			{i18nMsg('imported-supplier-invoices-doc-gone', 'Le fichier de ce document manque ou n’est plus celui d’origine : un administrateur peut le recopier depuis une sauvegarde.')}
 		</p>
 	{:else if view.kind === 'error'}
 		<p class="text-sm text-destructive" role="status" data-testid="document-preview-error">
@@ -107,7 +108,7 @@
 	{:else if view.kind === 'image'}
 		<img
 			src={view.url}
-			alt={fileName}
+			alt={isolateName(fileName)}
 			class="mx-auto max-h-[75vh] max-w-full bg-white"
 			data-testid="document-preview-image"
 		/>

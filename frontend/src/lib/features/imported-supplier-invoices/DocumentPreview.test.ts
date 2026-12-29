@@ -19,6 +19,7 @@ vi.mock('$lib/shared/utils/download', () => ({ triggerDownload: vi.fn() }));
 import { triggerDownload } from '$lib/shared/utils/download';
 import DocumentPreview from './DocumentPreview.svelte';
 import DocumentPreviewHost from './DocumentPreviewHost.test.svelte';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 let created: string[];
 let revoked: string[];
@@ -107,14 +108,14 @@ describe('DocumentPreview', () => {
 		expect(queryByTestId('document-preview-image')).toBeNull();
 	});
 
-	it('410 SOURCE_DOCUMENT_GONE : « Le document n’a pas été restauré »', async () => {
+	it('410 SOURCE_DOCUMENT_GONE : fichier absent ou altéré, et qui peut le rétablir (120-7c)', async () => {
 		const { findByTestId } = render(DocumentPreview, {
 			load: () =>
 				Promise.reject({ code: 'SOURCE_DOCUMENT_GONE', status: 410, message: 'gone' }),
 			fileName: 'perdu.pdf',
 		});
 		expect((await findByTestId('document-preview-gone')).textContent).toMatch(
-			/n’a pas été restauré/,
+			/manque ou n’est plus celui d’origine : un administrateur peut le recopier/,
 		);
 	});
 
@@ -255,5 +256,16 @@ describe('DocumentPreview — Story 55-3b (AC-4), la propriété facultative `er
 		await rerender({ load, errorMessage: () => 'b' });
 		await new Promise((r) => setTimeout(r, 0));
 		expect(load).toHaveBeenCalledTimes(1);
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('DocumentPreview — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le texte alternatif de l’image (mutation : `isolateName` retiré)', async () => {
+		const { findByTestId } = render(DocumentPreview, {
+			load: () => Promise.resolve(blob('image/png')),
+			fileName: NOM_TROMPEUR,
+		});
+		expectNomLisible((await findByTestId('document-preview-image')).getAttribute('alt'));
 	});
 });

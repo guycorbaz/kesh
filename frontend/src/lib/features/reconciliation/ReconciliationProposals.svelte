@@ -139,6 +139,8 @@
 	} from './row-review';
 	import { overpaidRents, rentSummary, type RemainingRent } from './rent-remaining';
 	import { TriangleAlert } from '@lucide/svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import {
 		amountChangedText,
@@ -249,7 +251,14 @@
 	let selected = $state<Set<number>>(new Set());
 	let loading = $state(false);
 	let busy = $state(false);
+	/** L'erreur de la LECTURE : elle tient la place de la liste, avec *Réessayer*. */
 	let errorMsg = $state<string | null>(null);
+	/**
+	 * Story 120-6a (#2279) — l'erreur d'un GESTE (*Accepter*, *Rejeter*) : elle se lit au-dessus de la
+	 * liste, qui reste avec sa sélection et ses traitements d'écart. Effacée au départ d'un geste et de
+	 * toute relecture.
+	 */
+	let gestureError = $state<string | null>(null);
 	let failed = $state<FailedProposal[]>([]);
 	// Story 15-5c (AC3) — transactions du lot, relevées avant le `load()` qui
 	// suit : un refus doit pouvoir nommer une transaction sortie de la liste.
@@ -379,6 +388,9 @@
 		const myGen = ++loadGen;
 		loading = true;
 		errorMsg = null;
+		// Story 120-6a — écriture SANS lecture, comme `pendingGesture` : lue ici, `gestureError`
+		// deviendrait une dépendance de l'`$effect`, et chaque échec d'un geste relirait la liste.
+		gestureError = null;
 		try {
 			// `limit` est lu ici, avant le premier `await` : l'`$effect` qui appelle `load()` le
 			// suit, si bien que changer `limit` recharge la liste.
@@ -898,7 +910,7 @@
 		if (selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0 || selectionOverpaidRents.length > 0)
 			return;
 		busy = true;
-		errorMsg = null;
+		gestureError = null;
 		clearBatchReport();
 		snapshotSelected();
 		try {
@@ -983,7 +995,7 @@
 			}
 			await load();
 		} catch (e) {
-			errorMsg = errorMessageOf(e);
+			gestureError = errorMessageOf(e);
 		} finally {
 			busy = false;
 		}
@@ -992,7 +1004,7 @@
 	async function onReject() {
 		if (selected.size === 0) return;
 		busy = true;
-		errorMsg = null;
+		gestureError = null;
 		clearBatchReport();
 		snapshotSelected();
 		try {
@@ -1002,7 +1014,7 @@
 			failed = r.failed;
 			await load();
 		} catch (e) {
-			errorMsg = errorMessageOf(e);
+			gestureError = errorMessageOf(e);
 		} finally {
 			busy = false;
 		}
@@ -1146,12 +1158,33 @@
 	{/each}
 	<!-- Story 82-5b (AC-4) — les avertissements de TVA des règles acceptées du dernier lot. -->
 	<VatAcceptWarnings warnings={acceptedWarnings} testId="reconciliation" />
+	{#if gestureError}
+		<!-- Story 120-6a (#2279) : hors des branches de la liste, qui reste affichée dessous. -->
+		<div class="mb-4">
+			<Notice tone="erreur" data-testid="reconciliation-gesture-error">{gestureError}</Notice>
+		</div>
+	{/if}
 	{#if loading}
 		<p class="text-text-muted" data-testid="reconciliation-loading">
 			{i18nMsg('reconciliation-labels-loading', 'Chargement des propositions…')}
 		</p>
 	{:else if errorMsg}
-		<p class="text-red-700" data-testid="reconciliation-error">{errorMsg}</p>
+		<Notice tone="erreur" data-testid="reconciliation-error">
+			{errorMsg}
+			{#snippet action()}
+				<!-- La lecture est Comptable+ elle aussi : rejouée en Consultation, elle serait refusée. -->
+				{#if canWrite}
+					<Button
+						variant="outline"
+						size="sm"
+						data-testid="reconciliation-proposals-retry"
+						onclick={() => void load()}
+					>
+						{i18nMsg('reconciliation-retry', 'Réessayer')}
+					</Button>
+				{/if}
+			{/snippet}
+		</Notice>
 	{:else if proposals.length === 0}
 		<p class="text-text-muted" data-testid="reconciliation-empty">
 			{i18nMsg(
@@ -1341,18 +1374,63 @@
 								data-testid="proposal-notice"
 								data-notice-code={p.notice.code}
 							>
-								{i18nMsg(
-									'reconciliation-labels-notice-supplier-invoice-in-batch',
-									'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
-									{
-										invoice: supplierInvoiceShortLabel({
-											id: p.notice.supplierInvoiceId,
-											internalNumber: p.notice.internalNumber,
-											supplierInvoiceNumber: p.notice.supplierInvoiceNumber,
-										}),
-										batch: p.notice.paymentBatchId,
-									},
-								)}
+								{#if p.notice.code === 'supplier_invoice_in_payment_batch'}
+									{i18nMsg(
+										'reconciliation-labels-notice-supplier-invoice-in-batch',
+										'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
+										{
+											invoice: supplierInvoiceShortLabel({
+												id: p.notice.supplierInvoiceId,
+												internalNumber: p.notice.internalNumber,
+												supplierInvoiceNumber: p.notice.supplierInvoiceNumber,
+											}),
+											batch: p.notice.paymentBatchId,
+										},
+									)}
+								{:else if p.notice.code === 'invoice_designated_by_reference'}
+									<!-- Story 120-1 (#2092) — la référence QR désigne une facture : l'avis dit le fait et
+									     l'état ; un texte commun aux quatre états dit où regarder, et les gestes sont au manuel.
+									     Une clé littérale par état. -->
+									{@const invoice = p.notice.invoiceNumber ?? `#${p.notice.invoiceId}`}
+									{#if p.notice.invoiceState === 'paid'}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-paid',
+											'Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
+											{ invoice },
+										)}
+									{:else if p.notice.invoiceState === 'cancelled'}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-cancelled',
+											'Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
+											{ invoice },
+										)}
+									{:else if p.notice.invoiceState === 'draft'}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-draft',
+											'Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
+											{ invoice },
+										)}
+									{:else}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-open',
+											'Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
+											{ invoice },
+										)}
+									{/if}
+									<a
+										class="ml-1 text-primary underline"
+										href={`/invoices/${p.notice.invoiceId}`}
+										data-testid="proposal-notice-invoice-link"
+									>
+										{i18nMsg('reconciliation-labels-notice-invoice-designated-link', 'Ouvrir la facture')}
+									</a>
+									<p class="mt-1 text-xs" data-testid="proposal-notice-explanation">
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-explanation',
+											'Ce paiement concerne peut-être cette facture. Une règle d’affectation l’enregistrerait sans tenir compte de la facture. Ouvrez la facture, puis comparez son montant et sa date avec ceux du paiement. La marche à suivre est au manuel, chapitre « Réconciliation bancaire ».',
+										)}
+									</p>
+								{/if}
 							</td>
 						{:else if p.candidates.length === 0}
 							<td colspan="2" class="pr-4 text-text-muted">

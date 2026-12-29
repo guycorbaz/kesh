@@ -1178,7 +1178,14 @@ async fn un_original_perdu_ne_se_refige_pas(pool: MySqlPool) {
         let texte = message(&r.1);
         assert!(
             texte.contains("PDF d’origine")
-                && texte.contains("joignez de nouveau")
+                // Story 120-7c (#2317) — le message dit qui peut agir, et n'ordonne
+                // à personne un geste que son rôle ne permet pas.
+                && texte.contains("Un administrateur peut le restaurer")
+                && texte.contains(
+                    "un comptable ou un administrateur peut aussi joindre de nouveau"
+                )
+                && !texte.contains("Restaurez")
+                && !texte.contains("joignez")
                 && texte.contains(&format!("{}.pdf", sha(ORIGINAL)))
                 && !texte.contains("refiger")
                 && !texte.contains(['\u{2068}', '\u{2069}']),
@@ -1325,7 +1332,14 @@ async fn une_correction_qui_contredit_l_original_le_detache(pool: MySqlPool) {
             a.refiger(id).await,
         ] {
             exiger_refus(&r, 409, "INVOICE_ORIGINAL_PDF_MISSING", cas);
-            assert!(message(&r.1).contains("Joignez-lui"), "{}", r.1);
+            // Story 120-7c (#2317) — qui peut agir, sans ordre donné à tous.
+            let texte = message(&r.1);
+            assert!(
+                texte.contains("Un comptable ou un administrateur peut")
+                    && !texte.contains("Joignez")
+                    && !texte.contains("restaurez"),
+                "{texte}"
+            );
         }
         assert_eq!(a.fichiers(), fichiers, "{cas} : rien n'est rendu");
         assert!(a.mailer.sent_emails().is_empty(), "{cas}");

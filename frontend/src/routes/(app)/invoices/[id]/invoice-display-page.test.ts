@@ -354,8 +354,8 @@ describe("fiche facture — bouton « Changer le compte analytique » (36-16a)",
 
   /**
    * La fiche rendue ET la liste des comptes analytiques réglée (chargée ou en échec) : le bouton
-   * dépend de cette liste (revue P1, E-2), si bien qu'une absence constatée avant elle ne prouverait
-   * rien — c'est ainsi que la mutation F4 (bouton au rôle Lecture) a survécu une fois.
+   * en a dépendu (revue P1, E-2 ; plus depuis la 120-3), si bien qu'une absence constatée avant elle ne
+   * prouvait rien — c'est ainsi que la mutation F4 (bouton au rôle Lecture) a survécu une fois.
    */
   async function ficheReglee(r: { findByTestId: (id: string) => Promise<HTMLElement> }) {
     await r.findByTestId("invoice-detail-date");
@@ -371,13 +371,54 @@ describe("fiche facture — bouton « Changer le compte analytique » (36-16a)",
     expect(r.queryByTestId(bouton)).toBeNull();
   });
 
-  // Revue P1, E-2 — mutation : bouton montré sans la liste (le sélecteur dirait « — Aucun »).
-  it("comptes analytiques non chargés : pas de bouton", async () => {
+  // Story 120-3 (#1219) — sans la liste, le bouton reste et le clic la relit ; la fenêtre ne
+  // s'ouvre jamais sans elle (revue P1 de la 36-16a, E-2 : le sélecteur dirait « — Aucun »).
+  const COMPTE_3 = {
+    id: 3, parentId: null, code: "R", name: "Compte R", description: null, archived: false,
+    startDate: null, endDate: null, version: 1, createdAt: "2026-01-01T00:00:00",
+  };
+
+  it("comptes analytiques non lus : le bouton est là, aucune fenêtre (mutation : `projectsLoaded` dans la condition)", async () => {
     listProjectsMock.mockRejectedValueOnce(new Error("réseau"));
     getInvoiceMock.mockResolvedValue(invoice({ projectId: 3 }));
     const r = render(Page);
     await ficheReglee(r);
-    expect(r.queryByTestId(bouton)).toBeNull();
+    expect(r.getByTestId(bouton)).toBeTruthy();
+    expect(r.queryByTestId("project-reassign-save")).toBeNull();
+  });
+
+  it("clic, seconde lecture réussie : la fenêtre s'ouvre sur le compte actuel, bouton inactif pendant la lecture (mutation : ouverture avant la liste)", async () => {
+    let rendre: (v: unknown[]) => void = () => {};
+    listProjectsMock
+      .mockRejectedValueOnce(new Error("réseau"))
+      .mockReturnValueOnce(new Promise<unknown[]>((res) => (rendre = res)));
+    getInvoiceMock.mockResolvedValue(invoice({ projectId: 3 }));
+    const r = render(Page);
+    await ficheReglee(r);
+    await fireEvent.click(r.getByTestId(bouton));
+    await waitFor(() => expect((r.getByTestId(bouton) as HTMLButtonElement).disabled).toBe(true));
+    expect(r.queryByTestId("project-reassign-save")).toBeNull();
+    rendre([COMPTE_3]);
+    const choix = (await r.findByTestId("project-reassign-select-5")) as HTMLSelectElement;
+    expect(choix.selectedOptions[0].textContent).toContain("Compte R");
+    expect((r.getByTestId(bouton) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("clic, second échec : aucune fenêtre, une notification, et le bouton se reclique (mutation : échec muet)", async () => {
+    listProjectsMock
+      .mockRejectedValueOnce(new Error("réseau"))
+      .mockRejectedValueOnce(new Error("réseau"));
+    getInvoiceMock.mockResolvedValue(invoice({ projectId: 3 }));
+    const r = render(Page);
+    await ficheReglee(r);
+    await fireEvent.click(r.getByTestId(bouton));
+    await waitFor(() =>
+      expect(notifyErrorMock).toHaveBeenCalledWith(
+        "Les comptes analytiques n’ont pas pu être lus. Réessayez.",
+      ),
+    );
+    expect(r.queryByTestId("project-reassign-save")).toBeNull();
+    expect((r.getByTestId(bouton) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("brouillon : pas de bouton", async () => {

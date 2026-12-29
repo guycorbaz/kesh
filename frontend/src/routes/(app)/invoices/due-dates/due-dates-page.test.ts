@@ -71,6 +71,7 @@ import { pinClock } from "$lib/shared/utils/pin-clock.test-helper";
 import { page } from "$app/state";
 import { goto } from "$app/navigation";
 import { getContact, listContacts } from "$lib/features/contacts/contacts.api";
+import { listBankAccounts } from "$lib/features/bank-accounts/bank-accounts.api";
 
 function item(partial: Partial<DueDateItem> = {}): DueDateItem {
   return {
@@ -1018,5 +1019,87 @@ describe("échéancier — la dernière page vidée (119-3, #1988)", () => {
       expect(r.getByTestId("due-dates-settle-unknown").textContent).toContain("Vérifiez son reste dû"),
     );
     expect(((await r.findByTestId("due-dates-settle-6")) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+// Story 120-3 (#1835) — l'avis n'annonce pas l'échec d'une relecture en cours.
+describe("échéancier — l'avis pendant la relecture d'une issue inconnue (120-3, #1835)", () => {
+  it("en cours : le texte neutre, sans *Relire* ; en échec : l'ancien texte et *Relire* (mutation : `settleRereading` ignoré)", async () => {
+    settleMock.mockReset();
+    settleMock.mockRejectedValueOnce({ code: "NETWORK_ERROR", status: 0, message: "x" });
+    let echouer: (e: unknown) => void = () => {};
+    listDueDatesMock
+      .mockResolvedValueOnce(response([item()]))
+      .mockReturnValueOnce(new Promise((_, rej) => (echouer = rej)));
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("due-dates-settle-5"));
+    await fireEvent.change(await r.findByTestId("settle-type"), {
+      target: { value: "internal_account" },
+    });
+    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await fireEvent.click(r.getByTestId("settle-confirm"));
+
+    const avis = await r.findByTestId("due-dates-settle-unknown");
+    expect(avis.textContent).toContain(
+      "L’issue du règlement de la facture F-2026-005 n’est pas connue. Relecture de la liste en cours…",
+    );
+    expect(avis.textContent).not.toContain("n’a pas pu être relue");
+    expect(r.queryByTestId("due-dates-settle-unknown-reread")).toBeNull();
+
+    echouer({ code: "NETWORK_ERROR", status: 0, message: "x" });
+    await r.findByTestId("due-dates-settle-unknown-reread");
+    expect(r.getByTestId("due-dates-settle-unknown").textContent).toContain("n’a pas pu être relue");
+  });
+});
+
+// Story 120-3 (#2138) — un échec de lecture des comptes se lit dans la fenêtre de règlement.
+describe("échéancier — les comptes du règlement non lus (120-3, #2138)", () => {
+  const banque = {
+    id: 1,
+    bankName: "Banque",
+    description: null,
+    iban: "CH00",
+    qrIban: null,
+    isPrimary: true,
+    journalAccountId: 10,
+    version: 1,
+    archived: false,
+  };
+  const montant = () => document.getElementById("settle-amount") as HTMLInputElement;
+
+  it("échec, puis *Réessayer* : l'avis part, le compte est proposé, la saisie reste (mutations : `.catch` muet, prop non passée)", async () => {
+    vi.mocked(listBankAccounts).mockRejectedValueOnce(new Error("réseau"));
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("due-dates-settle-5"));
+    expect((await r.findByTestId("settle-lists-error")).textContent).toContain(
+      "Les comptes n’ont pas pu être lus",
+    );
+    await fireEvent.input(montant(), { target: { value: "40.00" } });
+    vi.mocked(listBankAccounts).mockResolvedValueOnce([banque] as never);
+    await fireEvent.click(r.getByTestId("settle-lists-retry"));
+    await waitFor(() => expect(r.queryByTestId("settle-lists-error")).toBeNull());
+    await waitFor(() =>
+      expect((r.getByTestId("settle-bank") as HTMLSelectElement).options).toHaveLength(1),
+    );
+    expect(montant().value).toBe("40.00");
+  });
+
+  it("*Réessayer* en échec : l'avis revient", async () => {
+    vi.mocked(listBankAccounts)
+      .mockRejectedValueOnce(new Error("réseau"))
+      .mockRejectedValueOnce(new Error("réseau"));
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("due-dates-settle-5"));
+    await fireEvent.click(await r.findByTestId("settle-lists-retry"));
+    await waitFor(() => expect(listBankAccounts).toHaveBeenCalledTimes(2));
+    expect(await r.findByTestId("settle-lists-error")).toBeTruthy();
+  });
+
+  it("listes lues, la banque vide : aucun avis (mutation : avis sur liste vide)", async () => {
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("due-dates-settle-5"));
+    await r.findByTestId("settle-bank");
+    await new Promise((res) => setTimeout(res, 0));
+    expect(r.queryByTestId("settle-lists-error")).toBeNull();
   });
 });

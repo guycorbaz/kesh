@@ -967,6 +967,22 @@ fn dessiner_numero_de_page(
     layer.use_text(texte, NUMERO_DE_PAGE_TAILLE, Mm(x), Mm(PAGE_H - 10.0), helv);
 }
 
+/// Dessine `texte` de sorte qu'il **finisse** à `bord` (mm) : la seule façon de poser un montant
+/// du tableau, du pied ou du rappel, et l'en-tête de sa colonne (Story 120-6b, #1423, #1399).
+/// `gras` est la graisse de `police`, dont dépend la largeur mesurée.
+fn texte_a_droite(
+    layer: &PdfLayerReference,
+    texte: &str,
+    taille: f32,
+    gras: bool,
+    bord: f32,
+    ty: f32,
+    police: &IndirectFontRef,
+) {
+    let x = bord - largeur_mm(texte, taille, gras);
+    layer.use_text(texte, taille, Mm(x), Mm(ty), police);
+}
+
 /// La rangée du report (fix-1374, D8) : le libellé (« À reporter » ou « Report ») dans la
 /// colonne du prix unitaire, la somme exacte des lignes chiffrées déjà posées dans la colonne
 /// du total, arrondie à l'affichage comme le sous-total, sans devise, même à 0.00.
@@ -978,7 +994,7 @@ fn dessiner_report(
     helv: &IndirectFontRef,
 ) {
     layer.use_text(libelle, 9.0, Mm(COL_UNIT), Mm(ty), helv);
-    layer.use_text(format_ch(somme, 2), 9.0, Mm(COL_TOT), Mm(ty), helv);
+    texte_a_droite(layer, &format_ch(somme, 2), 9.0, false, BORD_TOT, ty, helv);
 }
 
 /// Les en-têtes de colonnes et leur filet, à partir de `ty` ; rend l'ordonnée de la
@@ -991,9 +1007,7 @@ fn dessiner_en_tetes_de_colonnes(
 ) -> f32 {
     let col_desc = COL_DESC;
     let col_qty = COL_QTY;
-    let col_unit = COL_UNIT;
     let col_vat = COL_VAT;
-    let col_tot = COL_TOT;
 
     layer.use_text(
         i18n.get("invoice-pdf-description"),
@@ -1009,11 +1023,13 @@ fn dessiner_en_tetes_de_colonnes(
         Mm(ty),
         helv_bold,
     );
-    layer.use_text(
+    texte_a_droite(
+        layer,
         i18n.get("invoice-pdf-unit-price"),
         9.0,
-        Mm(col_unit),
-        Mm(ty),
+        true,
+        BORD_UNIT,
+        ty,
         helv_bold,
     );
     layer.use_text(
@@ -1023,11 +1039,13 @@ fn dessiner_en_tetes_de_colonnes(
         Mm(ty),
         helv_bold,
     );
-    layer.use_text(
+    texte_a_droite(
+        layer,
         i18n.get("invoice-pdf-line-total"),
         9.0,
-        Mm(col_tot),
-        Mm(ty),
+        true,
+        BORD_TOT,
+        ty,
         helv_bold,
     );
     ty -= TABLEAU_EN_TETES_PAS;
@@ -1059,9 +1077,7 @@ fn dessiner_ligne(
 ) -> Result<f32, QrBillError> {
     let col_desc = COL_DESC;
     let col_qty = COL_QTY;
-    let col_unit = COL_UNIT;
     let col_vat = COL_VAT;
-    let col_tot = COL_TOT;
     {
         match line.kind {
             LinePdfKind::Priced => {}
@@ -1099,11 +1115,13 @@ fn dessiner_ligne(
         let ty_suivante = ty - LIGNE_PAS;
         ty = ty_montants;
         layer.use_text(format_ch(line.quantity, 2), 9.0, Mm(col_qty), Mm(ty), helv);
-        layer.use_text(
-            format_ch(line.unit_price, 2),
+        texte_a_droite(
+            layer,
+            &format_ch(line.unit_price, 2),
             9.0,
-            Mm(col_unit),
-            Mm(ty),
+            false,
+            BORD_UNIT,
+            ty,
             helv,
         );
         // Story 85-6 (AC-2, C-6-12), rétablie par la story 85-11 (AC-10) — le taux par la
@@ -1116,11 +1134,13 @@ fn dessiner_ligne(
             Mm(ty),
             helv,
         );
-        layer.use_text(
-            format_ch(line.line_total, 2),
+        texte_a_droite(
+            layer,
+            &format_ch(line.line_total, 2),
             9.0,
-            Mm(col_tot),
-            Mm(ty),
+            false,
+            BORD_TOT,
+            ty,
             helv,
         );
         ty = ty_suivante;
@@ -1147,7 +1167,6 @@ fn dessiner_bloc_de_fin(
 ) {
     let col_desc = COL_DESC;
     let col_unit = COL_UNIT;
-    let col_tot = COL_TOT;
     let x_pied = fin.x_pied;
 
     // Story 85-6 (AC-4, C-6-14) — les lignes de note, sous le tableau, sur toute la largeur
@@ -1166,7 +1185,7 @@ fn dessiner_bloc_de_fin(
     // document tout à 0 %, total déjà rond) on n'affiche que le total.
     for line in &fin.pied {
         layer.use_text(&line.label, 9.0, Mm(x_pied), Mm(ty), helv);
-        layer.use_text(&line.amount, 9.0, Mm(col_tot), Mm(ty), helv);
+        texte_a_droite(layer, &line.amount, 9.0, false, BORD_TOT, ty, helv);
         ty -= PIED_PAS;
     }
     if !fin.pied.is_empty() {
@@ -1178,11 +1197,13 @@ fn dessiner_bloc_de_fin(
         .total
         .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
     layer.use_text(&fin.libelle_du_total, 10.0, Mm(x_pied), Mm(ty), helv_bold);
-    layer.use_text(
-        format!("{} {}", inv.currency.code(), format_ch(total, 2)),
+    texte_a_droite(
+        layer,
+        &format!("{} {}", inv.currency.code(), format_ch(total, 2)),
         10.0,
-        Mm(col_tot),
-        Mm(ty),
+        true,
+        BORD_TOT,
+        ty,
         helv_bold,
     );
 
@@ -1216,7 +1237,7 @@ fn dessiner_bloc_de_fin(
         };
         layer.use_text(label, 9.0, Mm(x), Mm(ty), font);
         if let Some(amount) = &line.amount {
-            layer.use_text(amount, 9.0, Mm(col_tot), Mm(ty), font);
+            texte_a_droite(layer, amount, 9.0, line.bold, BORD_TOT, ty, font);
         }
     }
 }
@@ -1242,13 +1263,18 @@ fn garder_le_bloc_de_fin(depart: f32, plancher: f32) -> Result<(), QrBillError> 
 // ([`dessiner_pages`]) et le contrôle de la validation ([`controler_les_lignes`]), tous deux
 // par le plan de [`paginer`] ([`gabarit_de_la_piece`]).
 
-/// Colonnes du tableau, en mm depuis la gauche : désignation, quantité, prix unitaire, TVA,
-/// total.
+/// Colonnes du tableau, en mm depuis la gauche : désignation, quantité et TVA y commencent.
+/// `COL_UNIT` n'est plus que l'abscisse des libellés du report, du rappel et du total sans pied :
+/// le prix unitaire finit à [`BORD_UNIT`], le total à [`BORD_TOT`] (Story 120-6b).
 const COL_DESC: f32 = 20.0;
 const COL_QTY: f32 = COL_DESC + 90.0;
 const COL_UNIT: f32 = COL_DESC + 110.0;
 const COL_VAT: f32 = COL_DESC + 140.0;
-const COL_TOT: f32 = COL_DESC + 160.0;
+/// Bord droit des prix unitaires et de leur en-tête : 3 mm avant la colonne de la TVA.
+const BORD_UNIT: f32 = COL_VAT - 3.0;
+/// Bord droit des totaux, des montants du pied et du rappel, et de l'en-tête *Total* : le bout du
+/// filet.
+const BORD_TOT: f32 = PAGE_W - 20.0;
 /// Abscisse du bloc de droite de l'en-tête (titre, métadonnées).
 const META_X: f32 = 120.0;
 /// Taille du numéro de page, en points (fix-1374, D7).
@@ -2600,10 +2626,18 @@ pub fn premiere_ligne_imprimee(description: &str) -> Option<String> {
     lignes_de_commentaire(description).into_iter().next()
 }
 
-/// [`couper_ligne`] à la taille `taille` (pt) : la même coupe, mesurée à une autre taille.
+/// `couper_ligne` à la taille `taille` (pt) : la même coupe, mesurée à une autre taille.
 /// Sert au commentaire du tableau des lignes, à 9 pt (Story 49-1b, D5) ; la section de
-/// paiement l'appelle à [`VALEUR_TAILLE`] par [`couper_ligne`]. Une seule coupe : DRY.
-fn couper_ligne_a(ligne: &str, largeur: f32, taille: f32) -> Vec<String> {
+/// paiement l'appelle à `VALEUR_TAILLE` par `couper_ligne`. Une seule coupe : DRY.
+///
+/// `ligne` se coupe entre deux mots pour tenir dans `largeur` mm, mesurée en Helvetica maigre
+/// ([`largeur_mm`]) ; un mot plus large que la place se coupe où il tient. Rien n'est tronqué.
+/// Seule l'espace sépare deux mots : l'appelant ramène d'abord les autres blancs à une espace
+/// (retour à la ligne, tabulation). Un texte vide ne rend aucune ligne.
+///
+/// Publique sous le nom `couper_a_la_largeur` : `kesh-report` y coupe le libellé des mouvements
+/// du grand livre (Story 120-6a, #2075).
+pub fn couper_ligne_a(ligne: &str, largeur: f32, taille: f32) -> Vec<String> {
     debug_assert!(largeur > 0.0, "une largeur nulle ne coupe rien");
     let mesure = |texte: &str| largeur_mm(texte, taille, false);
     let mut lignes = Vec::new();
@@ -3269,9 +3303,13 @@ const REMINDER_LINE_STEP: f32 = 4.5;
 pub const REMINDER_NOTE_MAX_CHARS: usize = 78;
 
 /// Longueur maximale des **libellés courts** du bloc de rappel (déjà réglé, reste
-/// à payer, frais de rappel), dessinés dans la colonne des libellés : 50 mm de
-/// `col_unit` à `col_tot`, soit 23 caractères au calibrage d'[`IDENTITY_MAX_CHARS`].
-/// Au-delà, le libellé chevaucherait le montant (revue de code 25-4-b2, P1).
+/// à payer, frais de rappel), dessinés depuis `COL_UNIT` : 50 mm, soit 23 caractères au
+/// calibrage d'[`IDENTITY_MAX_CHARS`] (revue de code 25-4-b2, P1).
+///
+/// ⚠️ Le montant finit à [`BORD_TOT`] et commence d'autant plus à gauche qu'il est long (Story
+/// 120-6b) : cette borne n'exclut plus à elle seule un chevauchement. Le blanc entre les
+/// libellés des quatre langues et un montant de sept chiffres est mesuré par le test
+/// `aucun_montant_aligne_a_droite_ne_touche_son_voisin`.
 pub const REMINDER_LABEL_MAX_CHARS: usize = 23;
 
 /// Une ligne du pied, au-dessus du total : net, TVA par taux avec sa base, brut, arrondi à
@@ -3282,10 +3320,12 @@ struct RecapLine {
     amount: String,
 }
 
-/// Borne d'affichage d'un libellé du pied, en caractères (Story 85-6, C-6-9) : de `COL_QTY` à
-/// `COL_TOT`, **70 mm**, au calibrage de [`META_MAX_CHARS`] — `70 / (9 × 0,677 × 0,3528) ≈
-/// 32,6`, soit 32. Le libellé le plus long, *MWST 8.1 % auf CHF 9'999'999.99*, en fait 31 : une
-/// base n'est jamais tronquée jusqu'à dix millions (au-delà, angle mort assumé, C-6-9).
+/// Borne d'affichage d'un libellé du pied, en caractères (Story 85-6, C-6-9) : **70 mm** depuis
+/// `COL_QTY`, au calibrage de [`META_MAX_CHARS`] — `70 / (9 × 0,677 × 0,3528) ≈ 32,6`, soit 32.
+/// Le montant, aligné à droite, commence d'autant plus à gauche qu'il est long (Story 120-6b) :
+/// le blanc qui les sépare est mesuré par le même test que [`REMINDER_LABEL_MAX_CHARS`].
+/// Le libellé le plus long, *MWST 8.1 % auf CHF 9'999'999.99*, en fait 31 : une base n'est jamais
+/// tronquée jusqu'à dix millions (au-delà, angle mort assumé, C-6-9).
 pub(crate) const PIED_LIBELLE_MAX_CHARS: usize = 32;
 
 /// Le pied d'une pièce, ligne par ligne, sans le total que le gabarit dessine en gras
@@ -3663,6 +3703,19 @@ mod tests {
     /// Les textes dessinés d'un PDF, en mm depuis le bas à gauche ([`crate::empreinte::textes`]).
     fn textes_du_pdf(bytes: &[u8]) -> Vec<(f32, f32, String)> {
         crate::empreinte::textes(bytes)
+    }
+
+    /// Story 120-6b — un rendu, ses montants ramenés à l'abscisse d'avant l'alignement à droite
+    /// (en-têtes de colonnes de `i18n`) : pour les **seuls** tests qui lisent un texte par
+    /// l'abscisse de sa colonne. Jamais pour une mesure de recouvrement ou de débord.
+    fn ramene(pdf: &[u8], i18n: &QrBillI18n) -> Vec<u8> {
+        crate::fixtures::montants_ramenes_a_gauche(
+            pdf,
+            [
+                i18n.get("invoice-pdf-unit-price"),
+                i18n.get("invoice-pdf-line-total"),
+            ],
+        )
     }
 
     /// Les opérations de contenu d'un PDF, pages à la suite ([`crate::empreinte::operations`]).
@@ -4822,7 +4875,8 @@ mod tests {
         };
         let bytes = generate_qr_bill_pdf(&data, &invoice, &i18n)
             .expect("lignes + récap débordant : rendu sur plusieurs pages, pas un refus");
-        let pages = crate::empreinte::textes_par_page(&bytes);
+        // Ramené : sans cela, la garde des colonnes ci-dessous serait vraie à vide (120-6b).
+        let pages = crate::empreinte::textes_par_page(&ramene(&bytes, &i18n));
         let derniere = pages.last().expect("au moins une page");
         assert!(
             derniere.iter().any(|(_, _, t)| t == "Payment part"),
@@ -4831,7 +4885,7 @@ mod tests {
         for (x, y, t) in derniere {
             if *y < SEP_Y {
                 assert!(
-                    ![COL_DESC, COL_QTY, COL_UNIT, COL_VAT, COL_TOT]
+                    ![COL_DESC, COL_QTY, COL_UNIT, COL_VAT, 180.0]
                         .iter()
                         .any(|c| (x - c).abs() < 0.01),
                     "« {t} » du tableau à ({x}, {y}), sous le séparateur"
@@ -7408,7 +7462,9 @@ mod tests {
             ("avoir", pdf_avoir(&inv)),
             ("rappel", pdf_facture(&rappel)),
         ] {
-            let textes = textes_du_pdf(&pdf.unwrap_or_else(|e| panic!("{nom} : {e}")));
+            let pdf = pdf.unwrap_or_else(|e| panic!("{nom} : {e}"));
+            // Ramené : sans cela, la garde des colonnes ci-dessous serait vraie à vide (120-6b).
+            let textes = textes_du_pdf(&ramene(&pdf, &QrBillI18n::default()));
             let a_hauteur = textes_a_hauteur(&textes, y);
             assert_eq!(a_hauteur.len(), 1, "{nom} : le texte seul : {a_hauteur:?}");
             assert!(
@@ -8384,7 +8440,8 @@ mod tests {
             .1
     }
 
-    /// Le montant dessiné à la colonne des totaux (x = 180), à la hauteur `y`.
+    /// Le montant dessiné à la colonne des totaux (x = 180), à la hauteur `y`, dans les textes
+    /// d'un rendu **ramené** ([`ramene`], 120-6b).
     fn montant_a(textes: &[(f32, f32, String)], y: f32) -> String {
         textes_a_hauteur(textes, y)
             .into_iter()
@@ -8410,8 +8467,8 @@ mod tests {
     #[test]
     fn le_pied_complet_imprime_net_base_par_taux_et_brut() {
         let i18n = i18n_de("fr");
-        let textes =
-            textes_du_pdf(&rendre(&facture_deux_taux(), &i18n, &[], Filigrane::Aucun).unwrap());
+        let pdf = rendre(&facture_deux_taux(), &i18n, &[], Filigrane::Aucun).unwrap();
+        let textes = textes_du_pdf(&ramene(&pdf, &i18n));
         let libelles: Vec<String> = a_abscisse(&textes, 110.0)
             .into_iter()
             .filter(|(y, _)| *y < 159.0 - 0.01 - 5.0)
@@ -8468,7 +8525,8 @@ mod tests {
             pied,
             ..facture_deux_taux()
         };
-        let textes = textes_du_pdf(&rendre(&inv, &i18n, &[], Filigrane::Aucun).unwrap());
+        let pdf = rendre(&inv, &i18n, &[], Filigrane::Aucun).unwrap();
+        let textes = textes_du_pdf(&ramene(&pdf, &i18n));
         assert_eq!(
             montant_a(&textes, y_de(&textes, "VAT 8.1 % on CHF 1'000.00")),
             "CHF 80.99"
@@ -9723,6 +9781,232 @@ mod tests {
                 assert!(m.starts_with("bloc de fin plus haut qu'une page"), "{m}")
             }
             autre => panic!("{k} taux : {:?}", autre.map(|b| b.len())),
+        }
+    }
+
+    // ----- Story 120-6b (#1423, #1399) — montants alignés à droite, sur le vrai rendu -----
+
+    /// Le bord droit d'un texte mesuré, en mm.
+    fn bord_droit(t: &TexteMesure) -> f32 {
+        t.x + largeur_mm(&t.texte, t.taille, t.gras)
+    }
+
+    /// `true` quand le texte finit à `bord` (mm), à 0,01 mm près.
+    fn finit_a(t: &TexteMesure, bord: f32) -> bool {
+        (bord_droit(t) - bord).abs() < 0.01
+    }
+
+    /// Les textes mesurés, page par page, sans la section de paiement (bas de la dernière page).
+    /// Les bords attendus s'écrivent en dur (157 et 190 mm) dans les tests qui suivent.
+    fn hors_section(pdf: &[u8]) -> Vec<Vec<TexteMesure>> {
+        let mut pages = textes_mesures_par_page(pdf);
+        pages
+            .last_mut()
+            .expect("au moins une page")
+            .retain(|t| t.y > SEP_Y);
+        pages
+    }
+
+    /// Une facture de deux lignes à 8,1 %, 1.00 et 1'234.50, et son pied.
+    fn facture_de_deux_montants() -> InvoicePdfData {
+        InvoicePdfData {
+            pied: pied_fait(
+                dec!(1235.50),
+                &[(dec!(8.10), dec!(1235.50), dec!(100.08))],
+                Decimal::ZERO,
+            ),
+            ..piece(vec![
+                ligne_taux("Conseil", dec!(1.00), dec!(8.10)),
+                ligne_taux("Livres", dec!(1234.50), dec!(8.10)),
+            ])
+        }
+    }
+
+    /// **#1423 (AC-1)** — prix unitaires et leur en-tête finissent à 157 mm ; totaux des lignes,
+    /// montants du pied, total, montants du rappel et en-tête *Total*, à 190 mm : 1.00 et
+    /// 1'234.50 alignent leurs décimales. Sur la facture, l'avoir et le rappel.
+    #[test]
+    fn les_montants_finissent_au_bord_droit_de_leur_colonne() {
+        let inv = facture_de_deux_montants();
+        let rappel = InvoicePdfData {
+            reminder: Some(bloc_complet()),
+            ..inv.clone()
+        };
+        // Lignes (2), net, TVA, brut, total ; au rappel, déjà réglé, reste et frais en plus.
+        for (nom, pdf, a_190) in [
+            ("facture", pdf_facture(&inv), 6),
+            ("avoir", pdf_avoir(&inv), 6),
+            ("rappel", pdf_facture(&rappel), 9),
+        ] {
+            let pdf = pdf.unwrap_or_else(|e| panic!("{nom} : {e}"));
+            let textes: Vec<TexteMesure> = hors_section(&pdf).into_iter().flatten().collect();
+            for (en_tete, bord) in [("Unit price", 157.0), ("Total", 190.0)] {
+                let t = textes
+                    .iter()
+                    .find(|t| t.texte == en_tete && t.gras && t.taille == 9.0)
+                    .unwrap_or_else(|| panic!("{nom} : en-tête {en_tete}"));
+                assert!(finit_a(t, bord), "{nom} : {t:?} finit à {}", bord_droit(t));
+            }
+            // Tout montant, hors la quantité (110 mm, à gauche comme avant).
+            let montants: Vec<&TexteMesure> = textes
+                .iter()
+                .filter(|t| crate::fixtures::est_un_montant(&t.texte))
+                .filter(|t| (t.x - 110.0).abs() > 0.01)
+                .collect();
+            for t in &montants {
+                assert!(
+                    finit_a(t, 157.0) || finit_a(t, 190.0),
+                    "{nom} : {t:?} finit à {}",
+                    bord_droit(t)
+                );
+            }
+            let au_bord = |bord: f32| montants.iter().filter(|t| finit_a(t, bord)).count();
+            assert_eq!((au_bord(157.0), au_bord(190.0)), (2, a_190), "{nom}");
+            for montant in ["1.00", "1'234.50"] {
+                assert!(
+                    montants
+                        .iter()
+                        .any(|t| t.texte == montant && finit_a(t, 190.0)),
+                    "{nom} : {montant} à 190 mm"
+                );
+            }
+        }
+    }
+
+    /// **#1423 (AC-1)** — la somme reportée, au pied d'une page et en tête de la suivante, finit
+    /// à 190 mm.
+    #[test]
+    fn la_somme_reportee_finit_au_bord_droit() {
+        let pages = hors_section(&pdf_facture(&piece(chiffrees(40))).unwrap());
+        for (rang, libelle) in [(0, "Carried forward"), (1, "Brought forward")] {
+            let textes = &pages[rang];
+            let y = textes
+                .iter()
+                .find(|t| t.texte == libelle)
+                .unwrap_or_else(|| panic!("{libelle}"))
+                .y;
+            let somme = textes
+                .iter()
+                .find(|t| (t.y - y).abs() < 0.01 && t.texte != libelle)
+                .unwrap_or_else(|| panic!("somme de {libelle}"));
+            assert!(
+                crate::fixtures::est_un_montant(&somme.texte) && finit_a(somme, 190.0),
+                "{libelle} : {somme:?} finit à {}",
+                bord_droit(somme)
+            );
+        }
+    }
+
+    /// **#1399 (AC-2)** — un total de 9'999'999.99, sur la ligne et au pied, ne dépasse pas le
+    /// filet du tableau, qui finit à 190 mm.
+    #[test]
+    fn un_total_long_ne_depasse_pas_le_filet() {
+        let pdf = pdf_facture(&piece(vec![chiffree("Immeuble", dec!(9999999.99))])).unwrap();
+        let textes: Vec<TexteMesure> = hors_section(&pdf).into_iter().flatten().collect();
+        assert_eq!(
+            textes
+                .iter()
+                .filter(|t| t.texte.ends_with("9'999'999.99"))
+                .count(),
+            3,
+            "prix unitaire, total de la ligne, total de la pièce"
+        );
+        for t in &textes {
+            assert!(
+                bord_droit(t) <= 190.01,
+                "{t:?} finit à {} mm",
+                bord_droit(t)
+            );
+        }
+    }
+
+    /// **AC-4** — aucun montant aligné à droite ne touche ce qui le précède : 1 mm de blanc au
+    /// moins, dans les quatre langues, aux montants les plus longs du tableau de la fiche
+    /// (quantité 9'999.00, prix et total de ligne 99'999'999.99, base et montants du pied et du
+    /// rappel 9'999'999.99). Mesuré sur le vrai rendu.
+    #[test]
+    fn aucun_montant_aligne_a_droite_ne_touche_son_voisin() {
+        let long = dec!(9999999.99);
+        for (langue, _) in LANGUES {
+            let i18n = i18n_de(langue);
+            let base = piece(vec![InvoiceLinePdf {
+                quantity: dec!(9999),
+                ..ligne_taux("Travaux", dec!(99999999.99), dec!(8.10))
+            }]);
+            let complet = InvoicePdfData {
+                pied: Pied {
+                    brut: long,
+                    total: long,
+                    ..pied_fait(long, &[(dec!(8.10), long, long)], dec!(0.02))
+                },
+                reminder: Some(reminder(long, long, long)),
+                ..base
+            };
+            // Deux pages : la somme reportée est celle de la première ligne.
+            let mut lignes = vec![chiffree("Travaux", long)];
+            lignes.extend((0..39).map(|_| chiffree("Compris", Decimal::ZERO)));
+            let reporte = piece(lignes);
+            let libelle = |cle: &'static str| i18n.get(cle).to_string();
+            let attendus = [
+                (
+                    &complet,
+                    vec![
+                        libelle("invoice-pdf-quantity"),
+                        "9'999.00".to_string(),
+                        format_vat_rate(&dec!(8.10), i18n.langue_taux),
+                        lignes_du_pied(&complet.pied, "CHF", &i18n)[1].label.clone(),
+                        libelle("invoice-pdf-settled"),
+                        libelle("invoice-pdf-amount-due"),
+                        libelle("invoice-pdf-reminder-fees"),
+                    ],
+                ),
+                (
+                    &reporte,
+                    vec![
+                        libelle("invoice-pdf-carried-forward"),
+                        libelle("invoice-pdf-brought-forward"),
+                    ],
+                ),
+            ];
+            for (inv, a_gauche) in attendus {
+                let pdf = rendre(inv, &i18n, &[], Filigrane::Aucun).unwrap();
+                let mut voisins = Vec::new();
+                for page in hors_section(&pdf) {
+                    for droite in page
+                        .iter()
+                        .filter(|t| finit_a(t, 157.0) || finit_a(t, 190.0))
+                    {
+                        // « Page n / N » est seul à sa hauteur : il n'a pas de voisin.
+                        for gauche in page
+                            .iter()
+                            .filter(|t| (t.y - droite.y).abs() < 0.01 && t.x < droite.x)
+                        {
+                            let blanc = droite.x - bord_droit(gauche);
+                            assert!(
+                                blanc >= 1.0,
+                                "{langue} : {blanc} mm entre {gauche:?} et {droite:?}"
+                            );
+                            voisins.push(gauche.texte.clone());
+                        }
+                        // Et le montant ne touche pas la colonne qui le suit.
+                        for suivant in page
+                            .iter()
+                            .filter(|t| (t.y - droite.y).abs() < 0.01 && t.x > droite.x)
+                        {
+                            assert!(
+                                suivant.x - bord_droit(droite) >= 1.0,
+                                "{langue} : {droite:?} touche {suivant:?}"
+                            );
+                        }
+                    }
+                }
+                for texte in a_gauche {
+                    assert!(
+                        voisins.contains(&texte),
+                        "{langue} : « {texte} » n'a été mesuré devant aucun montant"
+                    );
+                }
+            }
         }
     }
 }

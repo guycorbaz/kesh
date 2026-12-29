@@ -35,6 +35,8 @@ async function loginAsAdmin(page: Page): Promise<void> {
 const OPEN_KEY = 'kesh:sidebar:open';
 const LEGACY_PREFIX = 'kesh:sidebar:expanded:';
 const TOGGLES = '[data-testid^="nav-group-"][data-testid$="-toggle"]';
+/** Une page d'aucun groupe : sans entrée mère au menu, ouverte à l'Administrateur. */
+const PAGE_HORS_GROUPE = '/admin/client-number-issues';
 
 /** Le choix enregistré (`kesh:sidebar:open`) ; `null` s'il n'y en a aucun. */
 function choixEnregistre(page: Page): Promise<string | null> {
@@ -141,8 +143,8 @@ test.describe('Sidebar navigation v014-1', () => {
 		const admin = toggleOf(page, 'administration');
 
 		// L'état de départ se pose : aucun choix enregistré, sur une page hors de tout groupe
-		// (`/invoices/new`) : sur `/`, Quotidien s'ouvre d'office et le test ne prouverait rien.
-		await partirDeZero(page, '/invoices/new');
+		// (`PAGE_HORS_GROUPE`) : sur `/`, Quotidien s'ouvre d'office et le test ne prouverait rien.
+		await partirDeZero(page, PAGE_HORS_GROUPE);
 		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
 		await expect(admin).toHaveAttribute('aria-expanded', 'false');
 
@@ -167,7 +169,7 @@ test.describe('Sidebar navigation v014-1', () => {
 
 	test('AC1 — accordéon : après chaque clic, au plus un groupe déplié', async ({ page }) => {
 		await loginAsAdmin(page);
-		await partirDeZero(page, '/invoices/new');
+		await partirDeZero(page, PAGE_HORS_GROUPE);
 		const listes = page.locator('nav[aria-label="Navigation principale"] [id^="nav-group-"][id$="-list"]:visible');
 		// États : Quotidien (départ) → Mensuel → Administration → tout fermé.
 		await expect(ouverts(page)).toHaveCount(1);
@@ -193,7 +195,7 @@ test.describe('Sidebar navigation v014-1', () => {
 
 	test('AC2 — défaut : sans clé, sur une page hors groupe, Quotidien seul est ouvert', async ({ page }) => {
 		await loginAsAdmin(page);
-		await partirDeZero(page, '/invoices/new');
+		await partirDeZero(page, PAGE_HORS_GROUPE);
 		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
 		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'false');
 		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'false');
@@ -253,16 +255,35 @@ test.describe('Sidebar navigation v014-1', () => {
 		await compterEcritures(page);
 		await loginAsAdmin(page);
 		await page.evaluate(([k, v]) => localStorage.setItem(k, v), [OPEN_KEY, 'mensuel']);
+		// Le bandeau des numéros de client porte le lien vers la page hors groupe : une fiche à
+		// corriger, simulée.
+		await page.route('**/api/v1/admin/client-number-issues', (route) =>
+			route.fulfill({
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify({ count: 1, collisions: [], overlong: [] }),
+			}),
+		);
 		await page.goto('/invoices');
 		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
 		await poserMarqueur(page);
 
-		await page.getByTestId('invoice-create-button').click();
-		await expect(page).toHaveURL('/invoices/new');
+		await page.getByTestId('client-number-issues-banner-link').click();
+		await expect(page).toHaveURL(PAGE_HORS_GROUPE);
 		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'true');
 		await expect(ouverts(page)).toHaveCount(1);
 		expect(await marqueur(page), 'navigation côté client').toBe(42);
 		expect(await ecritures(page)).toEqual([]);
+	});
+
+	test('120-5a (#1881) — page fille : son groupe s’ouvre malgré un autre choix, et l’entrée mère est marquée', async ({ page }) => {
+		await loginAsAdmin(page);
+		await page.evaluate(([k, v]) => localStorage.setItem(k, v), [OPEN_KEY, 'mensuel']);
+		await page.goto('/invoices/new');
+		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
+		await expect(ouverts(page)).toHaveCount(1);
+		await expect(page.getByTestId('nav-link-invoices')).toHaveAttribute('aria-current', 'true');
+		await expect(page.locator(`${SIDEBAR} [aria-current]`)).toHaveCount(1);
 	});
 
 	test('AC4 c et c bis — un repli à la main est oublié au changement de chemin, y compris au retour A → B → A', async ({ page }) => {
@@ -333,7 +354,7 @@ test.describe('Sidebar navigation v014-1', () => {
 			[LEGACY_PREFIX],
 		);
 		await compterEcritures(page);
-		await page.goto('/invoices/new');
+		await page.goto(PAGE_HORS_GROUPE);
 		await expect(ouverts(page)).toHaveCount(1);
 
 		await toggleOf(page, 'administration').click();
@@ -367,7 +388,7 @@ test.describe('Sidebar navigation v014-1', () => {
 			},
 			[OPEN_KEY, LEGACY_PREFIX],
 		);
-		await page.goto('/invoices/new');
+		await page.goto(PAGE_HORS_GROUPE);
 		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
 		await expect(ouverts(page)).toHaveCount(1);
 		expect(await ecritures(page)).toEqual([]);
@@ -377,7 +398,7 @@ test.describe('Sidebar navigation v014-1', () => {
 	test('AC5 c — une valeur inconnue de kesh:sidebar:open vaut une clé absente', async ({ page }) => {
 		await loginAsAdmin(page);
 		await page.evaluate(([k, v]) => localStorage.setItem(k, v), [OPEN_KEY, 'foo']);
-		await page.goto('/invoices/new');
+		await page.goto(PAGE_HORS_GROUPE);
 		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
 		await expect(ouverts(page)).toHaveCount(1);
 	});
@@ -398,7 +419,7 @@ test.describe('Sidebar navigation v014-1', () => {
 				return setItem.call(this, k, v);
 			};
 		});
-		await page.goto('/invoices/new');
+		await page.goto(PAGE_HORS_GROUPE);
 		await expect(toggleOf(page, 'quotidien')).toHaveAttribute('aria-expanded', 'true');
 		await toggleOf(page, 'mensuel').click();
 		await expect(toggleOf(page, 'mensuel')).toHaveAttribute('aria-expanded', 'true');
@@ -410,7 +431,7 @@ test.describe('Sidebar navigation v014-1', () => {
 
 	test('AC6 — clavier : Entrée et Espace, focus conservé, ordre de tabulation, groupe fermé non atteignable', async ({ page }) => {
 		await loginAsAdmin(page);
-		await partirDeZero(page, '/invoices/new');
+		await partirDeZero(page, PAGE_HORS_GROUPE);
 		const q = toggleOf(page, 'quotidien');
 		// Tabulation jusqu'au bouton : on part du menu du profil (dernier contrôle de l'en-tête)
 		// et l'on tabule jusqu'au bouton Quotidien (au plus six crans, bannières comprises).
@@ -452,7 +473,7 @@ test.describe('Sidebar navigation v014-1', () => {
 
 	test('AC6 c — aria-expanded, aria-controls et hidden s’accordent, à chaque état', async ({ page }) => {
 		await loginAsAdmin(page);
-		await partirDeZero(page, '/invoices/new');
+		await partirDeZero(page, PAGE_HORS_GROUPE);
 		const accord = async (attendu: string | null) => {
 			for (const cle of GROUP_KEYS) {
 				const bouton = toggleOf(page, cle);
@@ -479,6 +500,48 @@ test.describe('Sidebar navigation v014-1', () => {
 		await page.goto('/accounts');
 		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
 		expect(await ecritures(page)).toEqual([]);
+	});
+});
+
+test.describe('Menu — les pages de prestataires (120-5a, #1888)', () => {
+	test('un compte PayPal créé à l’écran fait paraître l’entrée sans rechargement ; archivé, elle part', async ({ page }) => {
+		await loginAsAdmin(page);
+		const ctx = await authedApiContext(page);
+		let journalAccountId: number;
+		try {
+			const res = await ctx.post('/api/v1/accounts', {
+				data: { number: '1096', name: 'Solde PayPal (menu)', accountType: 'Asset' },
+			});
+			expect(res.ok(), `compte du plan : ${res.status()} ${await res.text()}`).toBeTruthy();
+			journalAccountId = ((await res.json()) as { id: number }).id;
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		await page.goto('/bank-accounts');
+		await expect(page.getByTestId('create-bank-account-button')).toBeVisible();
+		await toggleOf(page, 'mensuel').click();
+		const entree = page.getByTestId('nav-link-reconciliation-paypal');
+		await expect(entree).toHaveCount(0);
+		await poserMarqueur(page);
+
+		await page.getByTestId('create-bank-account-button').click();
+		await page.getByTestId('form-bank-name').fill('PayPal menu');
+		await page.getByTestId('form-is-paypal').check();
+		await page.getByTestId('form-paypal-account').fill('PayPal menu');
+		await page.getByTestId('form-journal-account').selectOption(String(journalAccountId));
+		await page.getByTestId('form-submit').click();
+		await expect(page.getByTestId('create-bank-account-form')).toHaveCount(0);
+		await expect(entree).toBeVisible();
+		await expect(page.getByTestId('nav-link-reconciliation-wise')).toHaveCount(0);
+
+		await page
+			.locator('[data-testid^="bank-account-row-"]')
+			.filter({ hasText: 'PayPal menu' })
+			.locator('[data-testid^="archive-button-"]')
+			.click();
+		await page.getByTestId('archive-confirm-button').click();
+		await expect(entree).toHaveCount(0);
+		expect(await marqueur(page), 'sans rechargement').toBe(42);
 	});
 });
 
@@ -650,6 +713,40 @@ async function showBackupBanner(page: Page): Promise<void> {
 	);
 }
 
+/**
+ * Un compte chez chacun des trois prestataires : la société de test n'en a aucun, et leurs entrées
+ * ne paraissent qu'avec un compte (Story 120-5a, #1888). Seule la lecture du menu est simulée.
+ */
+async function simulerPrestataires(page: Page): Promise<void> {
+	const comptes = ['paypal', 'wise', 'stripe'].map((provider, i) => ({
+		id: 9000 + i,
+		bankName: provider,
+		description: null,
+		iban: null,
+		qrIban: null,
+		accountKind: 'bank',
+		cardLast4: null,
+		provider,
+		paypal: null,
+		wise: null,
+		stripe: null,
+		isPrimary: false,
+		journalAccountId: null,
+		version: 1,
+		archived: false,
+		closedOn: null,
+		currentBalance: null,
+		lastTransactionDate: null,
+		statementClosingBalance: null,
+		statementDate: null,
+		ledgerBalanceAtStatement: null,
+		statementGap: null,
+	}));
+	await page.route('**/api/v1/bank-accounts?includeClosed=true', (route) =>
+		route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(comptes) }),
+	);
+}
+
 /** Les entrées de chaque groupe, avec le nombre attendu (recomptées dans `navGroups`). */
 const ENTREES: Record<string, { ids: string[]; attendu: number }> = {
 	quotidien: { ids: QUOTIDIEN, attendu: 11 },
@@ -671,6 +768,7 @@ async function scenario851(
 	variant: 'sans-bandeau' | 'avec-bandeau',
 ): Promise<Record<string, Releve>> {
 	if (variant === 'avec-bandeau') await showBackupBanner(page);
+	await simulerPrestataires(page);
 	await loginAsAdmin(page);
 	await resetGroups(page);
 	if (variant === 'avec-bandeau') {
@@ -832,7 +930,7 @@ test.describe('Menu latéral — #851 (v0172-correctifs)', () => {
 		await clearAuthStorage(page);
 		await loginAsAdmin(page);
 		await page.evaluate(([k, v]) => localStorage.setItem(k, v), [OPEN_KEY, 'administration']);
-		await page.goto('/invoices/new');
+		await page.goto(PAGE_HORS_GROUPE);
 		await expect(toggleOf(page, 'administration')).toHaveAttribute('aria-expanded', 'true');
 		expectBarAspect(await barBox(page));
 		await page.screenshot({ path: capture851(testInfo, 'aspect-admin-deplie') });

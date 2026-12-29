@@ -141,11 +141,18 @@
 					{ number: settleUnknownNumber ?? '' },
 				);
 			case 'blocked':
-				return i18nMsg(
-					'due-dates-settle-unknown-reread-failed',
-					'L’issue du règlement de la facture { $number } n’est pas connue, et la liste n’a pas pu être relue. Les règlements restent indisponibles tant qu’elle n’a pas été relue.',
-					{ number: settleUnknownNumber ?? '' },
-				);
+				// Story 120-3 (#1835) : pendant la relecture, l'avis ne dit pas qu'elle a échoué.
+				return settleRereading
+					? i18nMsg(
+							'due-dates-settle-unknown-rereading',
+							'L’issue du règlement de la facture { $number } n’est pas connue. Relecture de la liste en cours…',
+							{ number: settleUnknownNumber ?? '' },
+						)
+					: i18nMsg(
+							'due-dates-settle-unknown-reread-failed',
+							'L’issue du règlement de la facture { $number } n’est pas connue, et la liste n’a pas pu être relue. Les règlements restent indisponibles tant qu’elle n’a pas été relue.',
+							{ number: settleUnknownNumber ?? '' },
+						);
 			case 'conflict':
 				return i18nMsg(
 					'due-dates-settle-conflict',
@@ -194,13 +201,23 @@
 	// contrepartie (Story 24-3, #372).
 	let settleAccounts = $state<AccountResponse[]>([]);
 	let settleBankAccounts = $state<BankAccountSummary[]>([]);
+	/** Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : le dialogue le dit. */
+	let settleListsError = $state(false);
+
+	/** Lit les deux listes ; celle qui se lit se garde, même si l'autre échoue. */
+	async function loadSettleLists() {
+		settleListsError = false;
+		const [comptes, banques] = await Promise.allSettled([
+			fetchAccounts(false),
+			listBankAccounts(false),
+		]);
+		if (comptes.status === 'fulfilled') settleAccounts = comptes.value;
+		if (banques.status === 'fulfilled') settleBankAccounts = banques.value;
+		settleListsError = comptes.status === 'rejected' || banques.status === 'rejected';
+	}
+	// Rien de réactif n'est LU avant le premier `await` : l'effet ne se relance pas.
 	$effect(() => {
-		void fetchAccounts(false)
-			.then((a) => (settleAccounts = a))
-			.catch(() => (settleAccounts = []));
-		void listBankAccounts(false)
-			.then((b) => (settleBankAccounts = b))
-			.catch(() => (settleBankAccounts = []));
+		void loadSettleLists();
 	});
 
 	async function initFromUrl() {
@@ -815,6 +832,8 @@
 		amountDue={markTarget.amountDue}
 		accounts={settleAccounts}
 		bankAccounts={settleBankAccounts}
+		listsError={settleListsError}
+		onRetryLists={loadSettleLists}
 		submitting={markSubmitting}
 		errorMsg={markError}
 		onConfirm={handleSettleConfirm}

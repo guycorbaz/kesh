@@ -87,8 +87,8 @@
         \vspace{0.5cm}
 
         {\sffamily\normalsize\color{white}%
-        La TVA suisse n'y est pas encore complète : les décomptes selon la méthode\par
-        effective et selon la TDFN sont servis, les taux forfaitaires restent à venir.\par}
+        La TVA suisse n'y est pas encore complète : les méthodes les plus courantes\par
+        sont prises en charge, d'autres restent à venir.\par}
 
         \vfill
 
@@ -159,6 +159,8 @@ Vous êtes \textbf{indépendant}, dirigeant d'une \textbf{petite entreprise suis
 Kesh produit vos factures en PDF, avec le récépissé et la section de paiement munie du code QR que votre client scanne avec son application bancaire.
 
 Il vérifie les données avant d'émettre la facture, et calcule lui-même la référence de paiement quand votre compte le permet.
+
+Vous facturez parfois avec un autre outil ? Enregistrez cette facture avec son document d'origine : Kesh passe l'écriture et suit le paiement.
 \end{tcolorbox}
 \end{minipage}\hfill
 \begin{minipage}[c]{0.31\linewidth}
@@ -178,11 +180,25 @@ Il vérifie les données avant d'émettre la facture, et calcule lui-même la r�
 Vous importez le relevé fourni par votre banque. Kesh évite les doublons si vous importez deux fois la même période.
 
 Il propose la facture qui correspond à chaque paiement, et vous validez. Pour les cas plus délicats, vous saisissez l'écriture à la main. Des règles vous évitent de ressaisir les paiements qui reviennent (loyers, abonnements).
+
+Vous encaissez par Wise, PayPal ou Stripe ? Kesh importe aussi leurs relevés et en sort les frais.
 \end{tcolorbox}
 \end{minipage}\hfill
 \begin{minipage}[c]{0.44\linewidth}
 \keshcapture{\linewidth}{reconciliation}{Kesh propose une facture pour chaque encaissement qui correspond (données fictives).}
 \end{minipage}
+
+\vspace{0.3cm}
+
+\begin{tcolorbox}[%
+    enhanced,
+    colback=keshSurfaceAlt, colframe=keshSuccess,
+    boxrule=0pt, leftrule=4pt, arc=4pt, top=5pt, toptitle=4pt, bottomtitle=2pt,
+    colbacktitle=keshSurfaceAlt, title=\sffamily\bfseries\color{keshSuccess}{Les justificatifs avec les écritures}
+]
+\sffamily
+Un reçu, un contrat, un ticket scanné : joignez le document à l'écriture qu'il justifie. Vous le retrouvez depuis l'écriture, et la sauvegarde l'emporte.
+\end{tcolorbox}
 
 \vspace{0.3cm}
 
@@ -278,6 +294,7 @@ Vous dirigez une petite entreprise ? Kesh vous accompagne dans :
     \item Un plan comptable suisse pour entreprises.
     \item La facturation avec le code QR suisse et le suivi des échéances.
     \item L'import de vos relevés de banque et les rapprochements proposés.
+    \item Le décompte de TVA, ses échéances et ses acomptes.
     \item Le bilan et le compte de résultat, à télécharger en PDF ou dans un tableur.
     \item Plusieurs utilisateurs, chacun avec ses droits : l'administrateur fait tout, le comptable saisit et consulte, la personne en consultation lit seulement.
 \end{itemize}
@@ -301,7 +318,8 @@ Trésorier d'une association sportive, culturelle, syndicale ou caritative ? Kes
 
 \end{tcolorbox}
 
-\keshcapture{\linewidth}{bilan}{Le bilan de l'exercice : actifs, passifs et capitaux propres (données fictives).}
+\vspace{0.1cm}
+\keshcapture{0.76\linewidth}{bilan}{Le bilan de l'exercice : actifs, passifs et capitaux propres (données fictives).}
 
 
 
@@ -309,13 +327,13 @@ Trésorier d'une association sportive, culturelle, syndicale ou caritative ? Kes
 %% Limites
 %%─────────────────────────────────────────────────────────────────────────────
 
-\vspace{0.5cm}
+\vspace{0.3cm}
 
 \begin{keshwarning}
 \textbf{Ce que Kesh ne fait pas encore, ou ne fait pas.}
 
 \begin{itemize}
-    \item \textbf{La TVA} suisse n'est pas encore complète. Kesh établit le décompte de TVA à partir de vos écritures, selon la méthode effective, en contre-prestations convenues ou reçues, et selon la méthode des taux de la dette fiscale nette (TDFN), en contre-prestations convenues, avec le fichier à importer sur le portail de l'AFC~; il garde le décompte déposé et en suit le paiement, et comptabilise celui de la méthode effective. Vos factures, vos avoirs et vos factures reçues portent un code de TVA ligne par ligne, que le décompte compte directement. Restent à venir~: la méthode des taux forfaitaires, la TDFN selon les contre-prestations reçues, et l'écriture du décompte en TDFN (d'ici là, elle se saisit à la main). Une entreprise assujettie qui décompte selon les taux forfaitaires, ou en TDFN selon les contre-prestations reçues, ne peut pas encore y tenir ses livres.
+    \item \textbf{La TVA} suisse n'est pas encore complète. Kesh prépare le décompte à partir de vos écritures, avec le fichier à déposer sur le portail de l'administration fiscale, puis en suit le paiement. Il prend en charge la méthode ordinaire, que vous déclariez la TVA à la facturation ou au paiement, et la méthode simplifiée où vous payez un pourcentage de votre chiffre d'affaires (le « taux de la dette fiscale nette »). Avec cette méthode simplifiée, la TVA se déclare à la facturation seulement, et une écriture reste à saisir à la main. Le décompte au taux forfaitaire, ouvert aux associations, reste à venir : si c'est votre méthode, Kesh ne vous convient pas encore. Au changement de méthode, des corrections se passent aussi à la main.
     \item \textbf{Les salaires} (décomptes, certificats de salaire, impôt à la source) se tiennent dans une application dédiée.
     \item \textbf{La présentation légale des comptes annuels} reste à produire avec votre fiduciaire : Kesh fournit les chiffres, pas la mise en forme exigée par le Code des obligations.
     \item \textbf{Aucun exercice n'a encore été clôturé} dans Kesh : la première clôture reste à faire.
@@ -327,7 +345,8 @@ Trésorier d'une association sportive, culturelle, syndicale ou caritative ? Kes
 %% Tarification et licence
 %%─────────────────────────────────────────────────────────────────────────────
 
-\clearpage
+\Needspace{9cm}
+\bigskip
 
 \section*{\color{keshPrimary}Gratuit et libre}
 

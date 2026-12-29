@@ -15,7 +15,7 @@
 	onMount(async () => {
 		const id = parseInt(page.params.id ?? '', 10);
 		if (!Number.isFinite(id) || id <= 0) {
-			errorMsg = 'Identifiant de facture invalide';
+			errorMsg = i18nMsg('invoice-error-invalid-id', 'Identifiant de facture invalide');
 			loading = false;
 			return;
 		}

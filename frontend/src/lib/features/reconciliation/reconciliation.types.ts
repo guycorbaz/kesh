@@ -185,17 +185,28 @@ export interface ReconciliationCandidate {
 }
 
 /**
- * Story 30-1b (#686, AC-b5) — pourquoi une ligne ne propose rien. Un seul code : une
- * facture fournisseur validée du montant exact du débit est dans un lot de paiement en cours
- * sur ce compte.
+ * Pourquoi une ligne ne propose rien, selon `code` :
+ *
+ * - `supplier_invoice_in_payment_batch` (Story 30-1b, #686, AC-b5) : une facture fournisseur
+ *   validée du montant exact du débit est dans un lot de paiement en cours sur ce compte ;
+ * - `invoice_designated_by_reference` (Story 120-1, #2092) : la référence QR du crédit désigne
+ *   une facture client de la société, quel que soit son état ; aucune règle ne s'applique.
  */
-export interface ProposalNotice {
-	code: 'supplier_invoice_in_payment_batch';
-	supplierInvoiceId: number;
-	supplierInvoiceNumber: string | null;
-	internalNumber: string | null;
-	paymentBatchId: number;
-}
+export type ProposalNotice =
+	| {
+			code: 'supplier_invoice_in_payment_batch';
+			supplierInvoiceId: number;
+			supplierInvoiceNumber: string | null;
+			internalNumber: string | null;
+			paymentBatchId: number;
+	  }
+	| {
+			code: 'invoice_designated_by_reference';
+			invoiceId: number;
+			/** `null` pour un brouillon jamais validé : l'écran affiche `#id`. */
+			invoiceNumber: string | null;
+			invoiceState: 'open' | 'paid' | 'draft' | 'cancelled';
+	  };
 
 /**
  * Story 34-4 (#828, AC-1, AC-2) — ce qui, aux livres, ressemble déjà à la transaction. Chaque

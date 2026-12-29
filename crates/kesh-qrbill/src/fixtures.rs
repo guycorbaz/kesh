@@ -10,8 +10,13 @@
 use chrono::NaiveDate;
 use kesh_core::accounting::VatRounding;
 use kesh_core::accounting::pied::{ArrondiPied, LignePied, TauxPied, pied};
+use printpdf::Mm;
+use printpdf::lopdf::content::{Content, Operation};
+use printpdf::lopdf::{Document, Object, ObjectId};
 use rust_decimal::Decimal;
 
+use crate::empreinte::{nombre, texte_du_tj};
+use crate::largeurs::largeur_mm;
 use crate::types::{Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, Pied};
 
 /// Le pied **par ligne** (règle des pièces d'avant l'Epic 85) des lignes chiffrées, arrondi
@@ -830,4 +835,166 @@ pub fn classer_les_ecarts(avant: &[TexteRendu], apres: &[Vec<TexteRendu>], qr: b
 /// L'ordonnée du total d'un bloc lu.
 fn ma_y(b: &BlocLu) -> f32 {
     b.total.as_ref().map(|(t, _)| t.1).unwrap_or_default()
+}
+
+// ----- Story 120-6b (#1423, #1399) — défaire l'alignement à droite, et lui seul -----
+
+/// Les en-têtes *Prix unitaire* et *Total* du repli anglais (`QrBillI18n::default()`), pour
+/// [`montants_ramenes_a_gauche`].
+pub const EN_TETES_ANGLAIS: [&str; 2] = ["Unit price", "Total"];
+
+/// Les en-têtes *Prix unitaire* et *Total* du français, pour [`montants_ramenes_a_gauche`].
+pub const EN_TETES_FRANCAIS: [&str; 2] = ["Prix unitaire", "Total"];
+
+/// Les deux colonnes de montants, `(abscisse de gauche d'avant, bord droit d'après)` en mm :
+/// le prix unitaire, puis le total. ⛔ Écrites **en dur**, non lues aux constantes de `pdf.rs` :
+/// sinon les deux côtés de la preuve viendraient de la même source.
+const COLONNES_DE_MONTANTS: [(f32, f32); 2] = [(130.0, 157.0), (180.0, 190.0)];
+
+/// Tolérance sur une abscisse, en mm.
+const TOLERANCE_X: f32 = 0.01;
+
+/// `true` pour un montant tel que le PDF l'écrit : deux décimales, milliers à l'apostrophe,
+/// sous l'une des formes `1'234.50`, `-1'234.50`, `CHF 1'234.50`, `-CHF 1'234.50` (déjà réglé),
+/// `CHF +0.02` et `CHF -0.02` (arrondi) ; devise CHF ou EUR. Ni un taux, ni un libellé, ni
+/// « Page 1 / 2 », ni un montant de la section de paiement à espace de milliers.
+pub fn est_un_montant(t: &str) -> bool {
+    let nombre = match ["-CHF ", "-EUR ", "CHF ", "EUR "]
+        .iter()
+        .find_map(|devise| t.strip_prefix(devise))
+    {
+        Some(reste) => reste.strip_prefix(['+', '-']).unwrap_or(reste),
+        None => t.strip_prefix('-').unwrap_or(t),
+    };
+    let chiffres = |s: &str| s.chars().all(|c| c.is_ascii_digit());
+    let Some((entier, decimales)) = nombre.split_once('.') else {
+        return false;
+    };
+    let mut groupes = entier.split('\'');
+    let tete = groupes.next().unwrap_or_default();
+    (1..=3).contains(&tete.len())
+        && chiffres(tete)
+        && groupes.all(|g| g.len() == 3 && chiffres(g))
+        && decimales.len() == 2
+        && chiffres(decimales)
+}
+
+/// Un texte dessiné par une page : le rang de son `Td` dans les opérations, son abscisse et
+/// son bord droit en mm, son texte.
+struct TextePose {
+    td: usize,
+    x: f32,
+    fin: f32,
+    texte: String,
+}
+
+/// Les textes d'une page, mesurés avec leur police (`Tf`) et leur position (`Td`).
+fn textes_poses(operations: &[Operation], grasses: &[Vec<u8>]) -> Vec<TextePose> {
+    let mm_par_point = 25.4 / 72.0;
+    let (mut taille, mut gras, mut position) = (0.0, false, None);
+    let mut poses = Vec::new();
+    for (i, op) in operations.iter().enumerate() {
+        match op.operator.as_str() {
+            "Tf" => {
+                let police = op.operands[0].as_name().expect("nom de police");
+                gras = grasses.iter().any(|g| g.as_slice() == police);
+                taille = nombre(&op.operands[1]);
+            }
+            "Td" => position = Some((i, nombre(&op.operands[0]) * mm_par_point)),
+            "Tj" => {
+                // Un texte sans `Td` (le filigrane, posé par `Tm`) n'est pas d'une colonne.
+                if let Some((td, x)) = position {
+                    let texte = texte_du_tj(op);
+                    let fin = x + largeur_mm(&texte, taille, gras);
+                    poses.push(TextePose { td, x, fin, texte });
+                }
+            }
+            "ET" => position = None,
+            _ => {}
+        }
+    }
+    poses
+}
+
+/// Les noms de ressource des polices grasses d'une page. `printpdf` écrit `/Resources` et son
+/// `/Font` en objets indirects : ils se suivent ici.
+fn polices_grasses(doc: &Document, page: ObjectId) -> Vec<Vec<u8>> {
+    let dictionnaire = |o: &Object| {
+        doc.dereference(o)
+            .and_then(|(_, o)| o.as_dict())
+            .expect("dictionnaire")
+            .clone()
+    };
+    let page = doc.get_dictionary(page).expect("page");
+    let ressources = dictionnaire(page.get(b"Resources").expect("Resources"));
+    let polices = dictionnaire(ressources.get(b"Font").expect("Font"));
+    polices
+        .iter()
+        .filter(|(_, police)| {
+            dictionnaire(police)
+                .get(b"BaseFont")
+                .and_then(|o| o.as_name_str())
+                .expect("BaseFont")
+                .ends_with("-Bold")
+        })
+        .map(|(nom, _)| nom.clone())
+        .collect()
+}
+
+/// **L'outil de preuve de la Story 120-6b** — le PDF `pdf`, ses montants et ses deux en-têtes
+/// de colonne `en_tetes` (*Prix unitaire*, *Total*, dans la langue du rendu) ramenés de leur
+/// alignement à droite à l'abscisse d'avant, et **rien d'autre**. Le rendu ainsi ramené doit
+/// égaler, au condensat près, la référence d'avant : même texte, mêmes ordonnées, mêmes
+/// polices, corps, couleurs, filets et code QR, dans le même ordre.
+///
+/// Un texte n'est ramené que s'il remplit **les deux** conditions :
+/// - il est un montant ([`est_un_montant`]), ou l'en-tête de la colonne ;
+/// - il finit au bord droit de la colonne (157 ou 190 mm), à [`TOLERANCE_X`].
+///
+/// « Page n / N », qui finit aussi à 190 mm, ne bouge donc pas ; un libellé aligné à droite
+/// par erreur non plus, et la comparaison rougit.
+///
+/// **Rien n'est resté à gauche** : avant de ramener quoi que ce soit, l'outil refuse (panique)
+/// un montant ou un en-tête qui part encore de l'abscisse d'avant. Un texte oublié à gauche le
+/// laisserait sans effet et l'empreinte égale : c'était le seul trou de la preuve.
+///
+/// ⛔ Ne sert qu'à **comparer** : une capture de références écrit le vrai rendu. Ne passe
+/// jamais devant un test de recouvrement ou de débord, qui doit voir le vrai rendu.
+pub fn montants_ramenes_a_gauche(pdf: &[u8], en_tetes: [&str; 2]) -> Vec<u8> {
+    let mut doc = Document::load_mem(pdf).expect("PDF relisible");
+    let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
+    for page in pages {
+        let brut = doc.get_page_content(page).expect("contenu de page");
+        let mut contenu = Content::decode(&brut).expect("contenu décodable");
+        let poses = textes_poses(&contenu.operations, &polices_grasses(&doc, page));
+        for pose in poses {
+            let montant = est_un_montant(&pose.texte);
+            for ((gauche, bord), en_tete) in COLONNES_DE_MONTANTS.iter().zip(en_tetes) {
+                // Un texte qui part de `gauche` **et** finit au bord est bien aligné à droite.
+                assert!(
+                    !((montant || pose.texte == en_tete)
+                        && (pose.x - gauche).abs() < TOLERANCE_X
+                        && (pose.fin - bord).abs() >= TOLERANCE_X),
+                    "resté à gauche : « {} » part de {gauche} mm et finit à {} mm, non à {bord}",
+                    pose.texte,
+                    pose.fin
+                );
+            }
+            let colonne = COLONNES_DE_MONTANTS
+                .iter()
+                .zip(en_tetes)
+                .find(|((_, bord), en_tete)| {
+                    (montant || pose.texte == *en_tete) && (pose.fin - bord).abs() < TOLERANCE_X
+                });
+            if let Some(((gauche, _), _)) = colonne {
+                // L'abscisse telle que `printpdf` l'écrit.
+                contenu.operations[pose.td].operands[0] = Mm(*gauche).into_pt().into();
+            }
+        }
+        doc.change_page_content(page, contenu.encode().expect("contenu encodable"))
+            .expect("contenu remplacé");
+    }
+    let mut sortie = Vec::new();
+    doc.save_to(&mut sortie).expect("PDF réécrit");
+    sortie
 }

@@ -1364,6 +1364,387 @@ async fn import_duplicate_scoped_and_reactivates_discarded(pool: MySqlPool) {
     );
 }
 
+/// Importe `octets` sous `nom`, puis retire le document de la liste par l'API.
+/// Rend son identifiant et le chemin du fichier archivé.
+async fn importer_puis_ecarter(
+    app: &TestApp,
+    pool: &MySqlPool,
+    jwt: &str,
+    nom: &str,
+    octets: &[u8],
+) -> (i64, PathBuf) {
+    std::fs::write(app.inbox.join(nom), octets).unwrap();
+    let report = run_import(app, jwt).await;
+    let id = accepted_entry(&report, nom)["importedSupplierInvoiceId"]
+        .as_i64()
+        .unwrap();
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/imported-supplier-invoices/{id}/discard")))
+        .bearer_auth(jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 204, "retrait de la liste");
+    let storage_path: String =
+        sqlx::query_scalar("SELECT storage_path FROM imported_supplier_invoices WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let archive = app.documents.join(storage_path);
+    assert_eq!(
+        std::fs::read(&archive).unwrap(),
+        octets,
+        "montage : archivé"
+    );
+    (id, archive)
+}
+
+/// Nombre de traces `imported_supplier_invoice.reactivated` d'un document.
+async fn reactivations_tracees(pool: &MySqlPool, id: i64) -> i64 {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_log WHERE entity_type = 'imported_supplier_invoice' \
+         AND entity_id = ? AND action = 'imported_supplier_invoice.reactivated'",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Story 120-7c (#2283, § 2) — redéposer un document écarté dont la copie
+/// archivée est **altérée** la rétablit avant d'effacer le fichier déposé :
+/// jusque-là, la seule copie saine disparaissait.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_repairs_an_altered_archived_file(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Altere SA");
+    let (id, archive) = importer_puis_ecarter(&app, &pool, &ctx.jwt, "altere.png", &original).await;
+
+    std::fs::write(&archive, b"OCTETS ALTERES").unwrap();
+    std::fs::write(app.inbox.join("redepot.png"), &original).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+
+    assert_eq!(
+        accepted_entry(&report, "redepot.png")["importedSupplierInvoiceId"],
+        json!(id)
+    );
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+    assert_eq!(
+        std::fs::read(&archive).unwrap(),
+        original,
+        "la copie archivée a de nouveau les octets d'origine"
+    );
+    assert!(inbox_files(&app).is_empty(), "le fichier déposé est effacé");
+}
+
+/// Story 120-7c (#2283, § 2) — même geste, copie archivée **absente**, et
+/// redépôt sous l'autre extension du même type (`.jpeg`, puis `.jpg`) : le
+/// fichier renaît sous le `storage_path` de la ligne, et sous lui seul.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_rewrites_a_missing_archived_file_under_its_own_name(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let mut original = Vec::new();
+    image::DynamicImage::ImageLuma8(image::GrayImage::from_pixel(64, 64, image::Luma([255u8])))
+        .write_to(
+            &mut std::io::Cursor::new(&mut original),
+            image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+    let (id, archive) = importer_puis_ecarter(&app, &pool, &ctx.jwt, "photo.jpeg", &original).await;
+    assert_eq!(archive.extension().unwrap(), "jpeg", "montage");
+
+    std::fs::remove_file(&archive).unwrap();
+    std::fs::write(app.inbox.join("photo.jpg"), &original).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+
+    assert_eq!(
+        accepted_entry(&report, "photo.jpg")["importedSupplierInvoiceId"],
+        json!(id)
+    );
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+    assert_eq!(
+        std::fs::read(&archive).expect("le fichier archivé renaît sous son nom"),
+        original
+    );
+    assert_eq!(
+        std::fs::read_dir(&app.documents).unwrap().count(),
+        1,
+        "aucun second fichier sous l'autre extension"
+    );
+    assert!(inbox_files(&app).is_empty(), "le fichier déposé est effacé");
+}
+
+/// Story 120-7c (#2283, § 2) — la copie archivée ne peut pas être rétablie (un
+/// dossier non vide tient sa place : aucun droit d'accès en jeu) : le document
+/// reste écarté, rien n'est tracé, et l'original est gardé dans `failed/`. Une
+/// fois l'obstacle levé, le même fichier redéposé répare tout.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_keeps_the_dropped_file_when_the_archive_cannot_be_repaired(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Bloque SA");
+    let (id, archive) = importer_puis_ecarter(&app, &pool, &ctx.jwt, "bloque.png", &original).await;
+
+    std::fs::remove_file(&archive).unwrap();
+    std::fs::create_dir(&archive).unwrap();
+    std::fs::write(archive.join("occupant"), b"x").unwrap();
+    std::fs::write(app.inbox.join("redepot.png"), &original).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+
+    let entry = failed_entry(&report, "redepot.png");
+    assert_eq!(entry["errorCode"], "FILE_READ_ERROR", "{report}");
+    assert_eq!(
+        entry["details"]["keepFile"],
+        json!(true),
+        "le rapport dit de garder le fichier déposé : {report}"
+    );
+    let moved = assert_moved_to(
+        &app,
+        entry,
+        "redepot.png",
+        Some(&sha256_hex(&original)[..8]),
+    );
+    let garde = app.inbox.join("failed").join(moved);
+    assert_eq!(
+        std::fs::read(&garde).unwrap(),
+        original,
+        "l'original est gardé, intact, dans failed/"
+    );
+    assert_eq!(staging_status(&pool, id).await, "discarded");
+    assert_eq!(reactivations_tracees(&pool, id).await, 0);
+    assert_eq!(
+        std::fs::read_dir(&app.documents).unwrap().count(),
+        1,
+        "aucun fichier temporaire abandonné"
+    );
+
+    std::fs::remove_dir_all(&archive).unwrap();
+    std::fs::rename(&garde, app.inbox.join("redepot.png")).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+    accepted_entry(&report, "redepot.png");
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+    assert_eq!(reactivations_tracees(&pool, id).await, 1);
+    assert_eq!(std::fs::read(&archive).unwrap(), original);
+}
+
+/// Story 120-7c (#2283, § 2) — témoin : copie archivée **intacte**, elle n'est
+/// pas réécrite (même inode), et la réactivation se fait comme avant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_leaves_an_intact_archived_file_alone(pool: MySqlPool) {
+    use std::os::unix::fs::MetadataExt;
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Intact SA");
+    let (id, archive) = importer_puis_ecarter(&app, &pool, &ctx.jwt, "intact.png", &original).await;
+    let inode = std::fs::metadata(&archive).unwrap().ino();
+
+    std::fs::write(app.inbox.join("redepot.png"), &original).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+
+    accepted_entry(&report, "redepot.png");
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+    assert_eq!(std::fs::read(&archive).unwrap(), original);
+    assert_eq!(
+        std::fs::metadata(&archive).unwrap().ino(),
+        inode,
+        "une copie intacte n'est pas réécrite"
+    );
+    assert!(inbox_files(&app).is_empty(), "le fichier déposé est effacé");
+}
+
+/// Dépose `octets` sous `nom` et importe pendant que le dossier des documents
+/// **ne peut pas être synchronisé** : inscriptible et traversable, mais
+/// illisible (`0o300`), on y écrit et renomme, tandis que l'ouvrir pour le
+/// synchroniser échoue. Les droits sont rendus avant le retour.
+async fn importer_sans_synchronisation(
+    app: &TestApp,
+    jwt: &str,
+    nom: &str,
+    octets: &[u8],
+) -> Value {
+    use std::os::unix::fs::PermissionsExt;
+    let droits = |mode| {
+        std::fs::set_permissions(&app.documents, std::fs::Permissions::from_mode(mode)).unwrap()
+    };
+    std::fs::create_dir_all(&app.documents).unwrap();
+    std::fs::write(app.inbox.join(nom), octets).unwrap();
+    droits(0o300);
+    let refuse = std::fs::File::open(&app.documents).is_err();
+    let report = if refuse {
+        Some(run_import(app, jwt).await)
+    } else {
+        None
+    };
+    droits(0o700);
+    report.expect("montage : sous root, les droits ne refusent rien, le test ne prouverait rien")
+}
+
+/// Le fichier importé sans synchronisation est gardé dans `failed/`, intact, et
+/// le rapport dit sous quel nom.
+fn assert_garde(app: &TestApp, report: &Value, nom: &str, octets: &[u8]) {
+    let moved = accepted_entry(report, nom)["movedTo"]
+        .as_str()
+        .unwrap_or_else(|| panic!("`movedTo` attendu : {report}"))
+        .to_string();
+    assert_eq!(
+        std::fs::read(app.inbox.join("failed").join(&moved)).unwrap(),
+        octets,
+        "le fichier déposé est gardé, intact, dans failed/"
+    );
+    assert!(inbox_files(app).is_empty(), "il a quitté le dossier");
+}
+
+/// Story 120-7c (revue P1, M1) — réactivation, copie archivée **intacte**, puis
+/// **altérée** : tant que le dossier des documents n'a pas pu être synchronisé,
+/// le fichier déposé n'est pas effacé. La réactivation reste acquise.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_without_directory_sync_keeps_the_dropped_file(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    for (nom, alterer) in [("intact.png", false), ("altere.png", true)] {
+        let original = qr_invoice_png(dec!(50.00), nom);
+        let (id, archive) = importer_puis_ecarter(&app, &pool, &ctx.jwt, nom, &original).await;
+        if alterer {
+            std::fs::write(&archive, b"OCTETS ALTERES").unwrap();
+        }
+
+        let report = importer_sans_synchronisation(&app, &ctx.jwt, nom, &original).await;
+
+        assert_garde(&app, &report, nom, &original);
+        assert_eq!(staging_status(&pool, id).await, "to_complete", "{nom}");
+        assert_eq!(reactivations_tracees(&pool, id).await, 1, "{nom}");
+        assert_eq!(std::fs::read(&archive).unwrap(), original, "{nom}");
+    }
+}
+
+/// Story 120-7c (revue P1, M1) — import **neuf** : même règle. Témoin : une fois
+/// le dossier synchronisable, un autre import efface son fichier sans `movedTo`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn new_import_without_directory_sync_keeps_the_dropped_file(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Neuf SA");
+
+    let report = importer_sans_synchronisation(&app, &ctx.jwt, "neuf.png", &original).await;
+
+    assert_garde(&app, &report, "neuf.png", &original);
+    let id = accepted_entry(&report, "neuf.png")["importedSupplierInvoiceId"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+
+    std::fs::write(
+        app.inbox.join("temoin.png"),
+        qr_invoice_png(dec!(51.00), "Temoin SA"),
+    )
+    .unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+    assert!(
+        accepted_entry(&report, "temoin.png")
+            .get("movedTo")
+            .is_none(),
+        "{report}"
+    );
+    assert!(inbox_files(&app).is_empty());
+}
+
+/// Story 120-7c (revue P1, M1, L3) — import neuf impossible à enregistrer (un
+/// dossier non vide tient la place du fichier) : refusé, et le rapport dit de
+/// garder le fichier déposé, seule copie.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn new_import_that_cannot_be_stored_says_to_keep_the_file(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Bloque SA");
+    let place = app.documents.join(format!("{}.png", sha256_hex(&original)));
+    std::fs::create_dir_all(&place).unwrap();
+    std::fs::write(place.join("occupant"), b"x").unwrap();
+    std::fs::write(app.inbox.join("bloque.png"), &original).unwrap();
+
+    let report = run_import(&app, &ctx.jwt).await;
+
+    let entry = failed_entry(&report, "bloque.png");
+    assert_eq!(entry["errorCode"], "FILE_READ_ERROR", "{report}");
+    assert_eq!(entry["details"]["keepFile"], json!(true), "{report}");
+    let moved = assert_moved_to(&app, entry, "bloque.png", Some(&sha256_hex(&original)[..8]));
+    assert_eq!(
+        std::fs::read(app.inbox.join("failed").join(moved)).unwrap(),
+        original
+    );
+}
+
+/// Story 120-7c (revue P3, L3) — un fichier que Kesh n'a pas pu **lire** (droits
+/// retirés) peut être sain, et la seule copie : le rapport dit de le garder.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn an_unreadable_file_says_to_keep_it(pool: MySqlPool) {
+    use std::os::unix::fs::PermissionsExt;
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let depose = app.inbox.join("ferme.png");
+    std::fs::write(&depose, qr_invoice_png(dec!(50.00), "Ferme SA")).unwrap();
+    std::fs::set_permissions(&depose, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(
+        std::fs::read(&depose).is_err(),
+        "montage : sous root, les droits ne refusent rien, le test ne prouverait rien"
+    );
+
+    let report = run_import(&app, &ctx.jwt).await;
+
+    let entry = failed_entry(&report, "ferme.png");
+    assert_eq!(entry["errorCode"], "FILE_READ_ERROR", "{report}");
+    assert_eq!(entry["details"]["keepFile"], json!(true), "{report}");
+    let nom = entry["details"]["movedTo"].as_str().expect("movedTo");
+    assert!(app.inbox.join("failed").join(nom).is_file());
+}
+
+/// Story 120-7c (revue P1, L4) — un **autre** fichier prend le même nom pendant
+/// le traitement : il n'est ni effacé ni déplacé, et s'importe au passage
+/// suivant. Montage sans crochet de production : le verrou de ligne du test
+/// retient l'`UPDATE` de la réactivation, le temps du remplacement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_file_replaced_during_the_import_is_left_for_the_next_run(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Premier SA");
+    let autre = qr_invoice_png(dec!(75.00), "Second SA");
+    let (id, _) = importer_puis_ecarter(&app, &pool, &ctx.jwt, "scan.png", &original).await;
+
+    let mut verrou = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM imported_supplier_invoices WHERE id = ? FOR UPDATE")
+        .bind(id)
+        .execute(&mut *verrou)
+        .await
+        .unwrap();
+    std::fs::write(app.inbox.join("scan.png"), &original).unwrap();
+    let import = spawn_import(&app, &ctx.jwt);
+    attendre_requete_bloquee(&pool, "UPDATE imported_supplier_invoices").await;
+    std::fs::write(app.inbox.join("scan.png"), &autre).unwrap();
+    verrou.rollback().await.unwrap();
+    let report = import.await.unwrap();
+
+    assert!(
+        accepted_entry(&report, "scan.png").get("movedTo").is_none(),
+        "{report}"
+    );
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+    assert_eq!(
+        std::fs::read(app.inbox.join("scan.png")).expect("le second fichier reste en place"),
+        autre
+    );
+
+    let report = run_import(&app, &ctx.jwt).await;
+    assert_ne!(
+        accepted_entry(&report, "scan.png")["importedSupplierInvoiceId"],
+        json!(id),
+        "le second fichier est un document à part : {report}"
+    );
+    assert!(inbox_files(&app).is_empty());
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn import_file_too_large_and_directory_ignored(pool: MySqlPool) {
     let ctx = setup(&pool).await;
@@ -1559,6 +1940,44 @@ async fn duplicate_names_the_invoice_of_a_completed_document(pool: MySqlPool) {
     let entry = failed_entry(&b2, "c-bis.png");
     assert_existing(entry, id, "completed", Some(invoice_id));
     assert_moved_to(&app, entry, "c-bis.png", Some(&sha256_hex(&png)[..8]));
+}
+
+/// Story 120-7c (revue P2, M1) — redéposer l'original d'un document **non
+/// écarté** dont la copie archivée est altérée ou absente reste un doublon, sans
+/// réparation ; mais le rapport dit de garder le fichier : c'est peut-être la
+/// seule copie saine. Témoin : copie intacte, rien à garder.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn duplicate_of_a_damaged_document_says_to_keep_the_file(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let png = qr_invoice_png(dec!(50.00), "Doublon SA");
+    std::fs::write(app.inbox.join("d.png"), &png).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+    let id = accepted_entry(&report, "d.png")["importedSupplierInvoiceId"]
+        .as_i64()
+        .unwrap();
+    let archive = app.documents.join(format!("{}.png", sha256_hex(&png)));
+    assert!(archive.is_file(), "montage : archivé");
+
+    for (nom, etat) in [
+        ("intacte.png", "intacte"),
+        ("alteree.png", "altérée"),
+        ("absente.png", "absente"),
+    ] {
+        match etat {
+            "altérée" => std::fs::write(&archive, b"OCTETS ALTERES").unwrap(),
+            "absente" => std::fs::remove_file(&archive).unwrap(),
+            _ => {}
+        }
+        std::fs::write(app.inbox.join(nom), &png).unwrap();
+        let report = run_import(&app, &ctx.jwt).await;
+        let entry = failed_entry(&report, nom);
+        assert_existing(entry, id, "to_complete", None);
+        assert_moved_to(&app, entry, nom, Some(&sha256_hex(&png)[..8]));
+        let garder = entry["details"].get("keepFile") == Some(&json!(true));
+        assert_eq!(garder, etat != "intacte", "copie {etat} : {report}");
+    }
+    assert!(!archive.exists(), "aucune réparation d'office");
 }
 
 /// AC-1, AC-3 (course au site de la réactivation manquée, tue M7) — la ligne est
@@ -2440,6 +2859,7 @@ async fn download_source_document_404_410_and_idor(pool: MySqlPool) {
         "present.png",
     )
     .await;
+    poser_l_empreinte_reelle(&app, &pool, ok_id, "present.png").await;
     let r_ok = app
         .client
         .get(app.url(&format!(
@@ -2521,10 +2941,11 @@ async fn poser_l_empreinte_reelle(app: &TestApp, pool: &MySqlPool, id: i64, file
 
 /// Story 41-1 (#235, AC3, AC4, M2, M3) — les **deux** routes du document
 /// fournisseur (document à traiter et facture) portent
-/// `X-Content-Type-Options: nosniff`, et un document fournisseur **altéré** sur
-/// disque répond toujours `200` (aucun contrôle d'empreinte, limite T6).
+/// `X-Content-Type-Options: nosniff`. Story 120-7c (#2283) — intact, le document
+/// est rendu octet pour octet ; **altéré** sur disque, il n'est servi par
+/// aucune des deux : `410 SOURCE_DOCUMENT_GONE`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn source_document_nosniff_sur_les_deux_routes_et_fichier_altere(pool: MySqlPool) {
+async fn source_document_nosniff_et_fichier_altere_refuse_sur_les_deux_routes(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
 
@@ -2562,12 +2983,15 @@ async fn source_document_nosniff_sur_les_deux_routes_et_fichier_altere(pool: MyS
         "nosniff",
         "le document à traiter porte nosniff"
     );
+    assert_eq!(
+        r.bytes().await.unwrap().as_ref(),
+        std::fs::read(app.documents.join("a-traiter.png")).unwrap()
+    );
 
     // (b) Document d'une facture, rattaché : 200 + nosniff.
     let inv = invoice_without_document(&app, &ctx).await;
     let inv_id = inv["id"].as_i64().unwrap();
     let doc = staged_document(&app, &pool, &ctx, "joint.png").await;
-    poser_l_empreinte_reelle(&app, &pool, doc, "joint.png").await;
     let (s, b) = post_attach(&app, &ctx.jwt, inv_id, doc).await;
     assert_eq!(s, 200, "{b}");
     let r2 = app
@@ -2585,31 +3009,31 @@ async fn source_document_nosniff_sur_les_deux_routes_et_fichier_altere(pool: MyS
         "nosniff",
         "le document de la facture porte nosniff"
     );
+    assert_eq!(
+        r2.bytes().await.unwrap().as_ref(),
+        std::fs::read(app.documents.join("joint.png")).unwrap()
+    );
 
-    // (c) Fichier altéré sur disque : toujours 200 (pas de contrôle d'empreinte).
-    std::fs::write(
-        app.documents.join("joint.png"),
-        b"OCTETS ALTERES, PLUS LE DOCUMENT",
-    )
-    .unwrap();
-    let r3 = app
-        .client
-        .get(app.url(&format!(
-            "/api/v1/supplier-invoices/{inv_id}/source-document"
-        )))
-        .bearer_auth(&ctx.jwt)
-        .send()
-        .await
+    // (c) Fichiers altérés sur disque : aucune des deux routes ne les sert.
+    for (fichier, route) in [
+        (
+            "a-traiter.png",
+            format!("/api/v1/imported-supplier-invoices/{staged}/source-document"),
+        ),
+        (
+            "joint.png",
+            format!("/api/v1/supplier-invoices/{inv_id}/source-document"),
+        ),
+    ] {
+        std::fs::write(
+            app.documents.join(fichier),
+            b"OCTETS ALTERES, PLUS LE DOCUMENT",
+        )
         .unwrap();
-    assert_eq!(
-        r3.status(),
-        200,
-        "un document fournisseur altéré répond 200 (aucun contrôle d'empreinte)"
-    );
-    assert_eq!(
-        r3.bytes().await.unwrap().as_ref(),
-        b"OCTETS ALTERES, PLUS LE DOCUMENT"
-    );
+        let (statut, corps) = get_json(&app, &ctx.jwt, &route).await;
+        assert_eq!(statut, 410, "{route} sert un document altéré");
+        assert_eq!(corps["error"]["code"], "SOURCE_DOCUMENT_GONE", "{corps}");
+    }
 }
 
 // ============================================================
@@ -3392,10 +3816,15 @@ async fn invoice_document_status(app: &TestApp, jwt: &str, invoice: i64) -> u16 
         .as_u16()
 }
 
-/// Un document à traiter dont le fichier existe sous `KESH_DOCUMENTS_DIR`.
+/// Un document à traiter dont le fichier existe sous `KESH_DOCUMENTS_DIR`, avec
+/// son empreinte réelle (Story 120-7c : sans elle, il passerait pour altéré). Le
+/// nom du fichier suit les octets de l'image : l'empreinte est unique par
+/// société, et deux documents d'un même test se heurteraient.
 async fn staged_document(app: &TestApp, pool: &MySqlPool, ctx: &Ctx, file: &str) -> i64 {
-    std::fs::write(app.documents.join(file), blank_png()).unwrap();
-    seed_staging(
+    let mut octets = blank_png();
+    octets.extend_from_slice(file.as_bytes());
+    std::fs::write(app.documents.join(file), octets).unwrap();
+    let id = seed_staging(
         pool,
         ctx.seeded.company_id,
         "CHF",
@@ -3406,7 +3835,9 @@ async fn staged_document(app: &TestApp, pool: &MySqlPool, ctx: &Ctx, file: &str)
         "Joint SA",
         file,
     )
-    .await
+    .await;
+    poser_l_empreinte_reelle(app, pool, id, file).await;
+    id
 }
 
 /// Une facture fournisseur validée (`open`), créée par l'API (sans document) —
@@ -4014,4 +4445,77 @@ async fn get_imported_by_id_returns_the_document_or_404(pool: MySqlPool) {
     // 401 : sans session.
     let (s, _) = get_imported_by_id(&app, None, id).await;
     assert_eq!(s, 401);
+}
+
+// ============================================================
+// Story 120-7a (#2284) — un nom de fichier ne cache pas son extension
+// ============================================================
+
+/// Un nom à U+202E, d'extension réelle admise : nom rendu, nom enregistré et
+/// traces (création, réactivation) ne le portent plus ; le fichier, lu et retiré
+/// sous son nom brut, quitte le dossier. Un refus rend le nom nettoyé, et dans
+/// `movedTo` le nom réel, à chercher dans `failed/`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_strips_direction_marks_from_the_file_name(pool: MySqlPool) {
+    const BRUT: &str = "facture\u{202E}gpj.png";
+    const NETTOYE: &str = "facturegpj.png";
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let png = blank_png();
+
+    // Accepté.
+    std::fs::write(app.inbox.join(BRUT), &png).unwrap();
+    let body = run_import(&app, &ctx.jwt).await;
+    let id = accepted_entry(&body, NETTOYE)["importedSupplierInvoiceId"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(inbox_files(&app), Vec::<String>::new(), "fichier retiré");
+    let nom: String =
+        sqlx::query_scalar("SELECT original_filename FROM imported_supplier_invoices WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(nom, NETTOYE);
+    let trace = audit_details(&pool, id, "imported_supplier_invoice.created").await;
+    assert_eq!(trace["original_filename"], NETTOYE, "{trace}");
+
+    // Refusé (doublon) : `movedTo` garde le nom réel.
+    std::fs::write(app.inbox.join(BRUT), &png).unwrap();
+    let body = run_import(&app, &ctx.jwt).await;
+    let refus = failed_entry(&body, NETTOYE);
+    assert_eq!(refus["errorCode"], "DUPLICATE", "{body}");
+    assert_moved_to(&app, refus, BRUT, Some(&sha256_hex(&png)[..8]));
+
+    // Réactivé.
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/imported-supplier-invoices/{id}/discard")))
+        .bearer_auth(&ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 204);
+    std::fs::write(app.inbox.join(BRUT), &png).unwrap();
+    let body = run_import(&app, &ctx.jwt).await;
+    accepted_entry(&body, NETTOYE);
+    let trace = audit_details(&pool, id, "imported_supplier_invoice.reactivated").await;
+    assert_eq!(trace["original_filename"], NETTOYE, "{trace}");
+}
+
+/// Un nom sans rien de visible ne laisse passer aucun caractère caché, pas même
+/// par son « extension » ; un nom ordinaire est rendu tel quel.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_names_a_file_without_visible_name(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    std::fs::write(app.inbox.join("\u{200B}.\u{202E}"), b"x").unwrap();
+    std::fs::write(app.inbox.join("Reçu n° 12 — été.png"), blank_png()).unwrap();
+    let body = run_import(&app, &ctx.jwt).await;
+    accepted_entry(&body, "Reçu n° 12 — été.png");
+    assert_eq!(
+        failed_entry(&body, "piece.bin")["errorCode"],
+        "UNSUPPORTED_FILE_TYPE",
+        "{body}"
+    );
 }

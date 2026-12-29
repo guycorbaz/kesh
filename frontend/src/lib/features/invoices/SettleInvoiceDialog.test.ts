@@ -718,3 +718,41 @@ describe('SettleInvoiceDialog — un loyer réglé d’avance', () => {
 		expect(await findByText(AVANT_FACTURE)).toBeTruthy();
 	});
 });
+
+// Story 120-3 (#2138) — les comptes n'ont pas pu être lus : la fenêtre le dit, sans bloquer.
+describe('SettleInvoiceDialog — comptes non lus (120-3, #2138)', () => {
+	const props = {
+		open: true,
+		onOpenChange: vi.fn(),
+		invoiceDate: '2026-01-01',
+		amountDue: '100.00',
+		accounts: [],
+		bankAccounts: [banque],
+	};
+
+	it('avis d’erreur et *Réessayer* ; *Enregistrer* reste offert si la contrepartie est là', async () => {
+		const onRetryLists = vi.fn();
+		const onConfirm = vi.fn();
+		const { getByTestId } = render(SettleInvoiceDialog, {
+			...props,
+			listsError: true,
+			onRetryLists,
+			onConfirm,
+		});
+		const avis = getByTestId('settle-lists-error');
+		expect(avis.getAttribute('role')).toBe('alert');
+		await fireEvent.click(getByTestId('settle-lists-retry'));
+		expect(onRetryLists).toHaveBeenCalledTimes(1);
+		await fireEvent.click(getByTestId('settle-confirm'));
+		expect(onConfirm).toHaveBeenCalledTimes(1);
+	});
+
+	it('sans erreur : aucun avis, même sans aucun compte', () => {
+		const { queryByTestId } = render(SettleInvoiceDialog, {
+			...props,
+			bankAccounts: [],
+			onConfirm: vi.fn(),
+		});
+		expect(queryByTestId('settle-lists-error')).toBeNull();
+	});
+});

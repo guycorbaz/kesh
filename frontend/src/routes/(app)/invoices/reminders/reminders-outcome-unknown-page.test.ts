@@ -329,3 +329,96 @@ describe("rappels — la vie de l'avis (118-1, #2270)", () => {
 		expect(avis()).toBeNull();
 	});
 });
+
+// Story 120-6a (#2274) — le rappel manuel dont l'enregistrement n'a pas de réponse. La règle est la
+// règle LARGE (`isSettlementOutcomeUnknown`) : le serveur accepte deux rappels du même niveau le même
+// jour, et un 5xx peut suivre le `COMMIT`.
+describe('rappels — rappel manuel, issue inconnue (120-6a, #2274)', () => {
+	const avisManuel = () => tid('reminders-manual-outcome-unknown');
+	async function enregistrer(ligne: number) {
+		await waitFor(() => expect(tids('reminder-manual-open')[ligne]?.disabled).toBe(false));
+		await fireEvent.click(tids('reminder-manual-open')[ligne]);
+		await waitFor(() => expect(bouton('manual-reminder-confirm')?.disabled).toBe(false));
+		await fireEvent.click(tid('manual-reminder-confirm')!);
+	}
+
+	it.each([
+		...INCONNUES,
+		['503', () => erreur('SERVICE_UNAVAILABLE', 503)] as [string, () => unknown],
+		['500', () => erreur('INTERNAL_ERROR', 500)] as [string, () => unknown],
+	])(
+		'%s : la fenêtre se ferme, la liste est relue, l’avis lie la fiche, aucun second appel',
+		async (_cas, echec) => {
+			await prete();
+			api.recordManualReminder.mockRejectedValueOnce(echec());
+			await enregistrer(0);
+			await waitFor(() => expect(avisManuel()).not.toBeNull());
+			await repos();
+			await waitFor(() => expect(tid('manual-reminder-confirm')).toBeNull());
+			expect(avisManuel()!.textContent).toContain(`peut-être enregistré pour ${F5}. Ouvrez la fiche`);
+			expect(
+				[...avisManuel()!.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]),
+			).toEqual([[F5, '/invoices/5']]);
+			expect(api.listReminders).toHaveBeenCalledTimes(2);
+			expect(api.recordManualReminder).toHaveBeenCalledTimes(1);
+			// L'avis des envois parle d'un e-mail parti : il ne paraît pas.
+			expect(avis()).toBeNull();
+			expect(toasts.notifySuccess).not.toHaveBeenCalled();
+			expect(toasts.notifyError).not.toHaveBeenCalled();
+		},
+	);
+
+	it('un refus certain (422) garde la fenêtre et la saisie', async () => {
+		await prete();
+		await fireEvent.click(tids('reminder-manual-open')[0]);
+		await waitFor(() => expect(bouton('manual-reminder-confirm')?.disabled).toBe(false));
+		const note = document.querySelector('textarea[id$="-note"]') as HTMLTextAreaElement;
+		await fireEvent.input(note, { target: { value: 'Recommandé' } });
+		api.recordManualReminder.mockRejectedValueOnce(erreur('REMINDER_SENT_BEFORE_LAST', 422));
+		await fireEvent.click(tid('manual-reminder-confirm')!);
+		await waitFor(() =>
+			expect(document.body.textContent).toContain('Refus REMINDER_SENT_BEFORE_LAST'),
+		);
+		expect(tid('manual-reminder-confirm')).not.toBeNull();
+		expect(note.value).toBe('Recommandé');
+		expect(avisManuel()).toBeNull();
+		expect(api.listReminders).toHaveBeenCalledTimes(1);
+	});
+
+	it('l’avis survit à une relecture en échec ; Relire relit une fois et le garde', async () => {
+		await prete();
+		api.listReminders.mockRejectedValueOnce(erreur('NETWORK_ERROR', 0, 'Serveur injoignable'));
+		api.recordManualReminder.mockRejectedValueOnce(erreur('NETWORK_ERROR', 0));
+		await enregistrer(0);
+		await waitFor(() => expect(tid('reminders-load-error')).not.toBeNull());
+		expect(avisManuel()?.textContent).toContain(F5);
+		const relire = bouton('reminders-manual-outcome-unknown-reread')!;
+		expect(relire.textContent?.trim()).toBe('Relire');
+		await fireEvent.click(relire);
+		await repos();
+		expect(api.listReminders).toHaveBeenCalledTimes(3);
+		expect(avisManuel()?.textContent).toContain(F5);
+	});
+
+	it('deux factures se cumulent ; un rappel manuel réussi retire la sienne, un envoi réussi non', async () => {
+		await prete();
+		api.recordManualReminder.mockRejectedValueOnce(erreur('TIMEOUT', 0));
+		await enregistrer(0);
+		await waitFor(() => expect(avisManuel()?.textContent).toContain(F5));
+		api.recordManualReminder.mockRejectedValueOnce(erreur('UNKNOWN_ERROR', 504));
+		await enregistrer(1);
+		await waitFor(() => expect(avisManuel()?.textContent).toContain(`${F5}, ${F6}`));
+		// Un e-mail envoyé ne dit pas si le rappel manuel a été enregistré.
+		await envoyer(0);
+		await waitFor(() => expect(toasts.notifySuccess).toHaveBeenCalledTimes(1));
+		await repos();
+		expect(avisManuel()!.textContent).toContain(`${F5}, ${F6}`);
+		await enregistrer(0);
+		await waitFor(() => expect(toasts.notifySuccess).toHaveBeenCalledTimes(2));
+		await repos();
+		expect(avisManuel()!.textContent).not.toContain(F5);
+		expect(avisManuel()!.textContent).toContain(F6);
+		await enregistrer(1);
+		await waitFor(() => expect(avisManuel()).toBeNull());
+	});
+});

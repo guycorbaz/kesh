@@ -139,7 +139,7 @@ export interface BankAccountJson {
 	cardLast4?: string | null;
 	/**
 	 * Story 38-11d (AC-1) — prestataire dont le compte est le solde
-	 * (`'paypal'`), `null` pour un compte ordinaire ; absent d'un serveur
+	 * (`'paypal'`, `'stripe'` ou `'wise'`), `null` pour un compte ordinaire ; absent d'un serveur
 	 * antérieur à la 38-11d. Les écrans d'import et de réconciliation écartent
 	 * ces comptes (`withoutProviders`).
 	 */

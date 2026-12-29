@@ -1551,7 +1551,7 @@ async fn la_forme_d_external(pool: MySqlPool) {
         ),
         (
             "signe refusé par la QR-facture",
-            avec("number", json!("2026\u{2192}014")),
+            avec("number", json!("2026\u{2013}014")),
         ),
         ("total négatif", externe("WEB-1", "-1.00", "0.00")),
         ("TVA négative", externe("WEB-1", "108.10", "-0.01")),
@@ -1603,16 +1603,19 @@ async fn la_forme_d_external(pool: MySqlPool) {
         )
         .await;
     assert!(message(&b).contains("1 à 64 caractères"), "{b}");
-    // Un signe que la QR-facture refuse : la phrase le nomme.
+    // Un signe que la QR-facture refuse : la phrase le nomme et dit quoi écrire.
     let b = a
         .refusee(
-            &a.simple("2026\u{2192}014"),
+            &a.simple("2026\u{2013}014"),
             400,
             "INVOICE_EXTERNAL_NUMBER_INVALID",
-            "flèche",
+            "demi-cadratin",
         )
         .await;
-    assert!(message(&b).contains("« \u{2192} » (U+2192)"), "{b}");
+    assert!(
+        message(&b).contains("« \u{2013} » (U+2013)") && message(&b).contains("trait d’union"),
+        "{b}"
+    );
     // Des formes d'autres outils, gardées telles quelles.
     for numero in [
         "RE-20260211007",

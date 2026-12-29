@@ -44,6 +44,7 @@ pub mod retry;
 pub mod routes;
 pub mod services;
 pub mod stripe;
+pub mod tache_detachee;
 pub(crate) mod util;
 pub mod vat_tax_account;
 pub mod zip_read;

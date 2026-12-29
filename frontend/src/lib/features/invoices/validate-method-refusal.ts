@@ -6,7 +6,8 @@
  * - `activity_missing` (un code de vente imposable sans activité) — **selon le rôle** (charte VO7,
  *   Q-3-7 : un rôle ne voit pas ce qu'il ne peut faire) : l'Administrateur lit le chemin
  *   *Paramètres → Codes TVA*, ses deux noms liés (`/settings`, `/settings/vat-codes`) ; les autres
- *   rôles « Demandez à l'administrateur… », sans chemin ni lien (`/settings/vat-codes` les renvoie) ;
+ *   rôles, de demander à l'administrateur le code qui manque, sans chemin ni lien. Aucun ne lit de
+ *   donner une activité au code : la ligne l'emploie déjà, et un code employé n'en change plus ;
  * - `option_not_allowed` (une vente au chiffre de l'option) — **la même phrase pour tous**, sans lien :
  *   changer le code de la ligne est à la portée de qui saisit la facture. La phrase dit « la méthode
  *   de l'année » : le refus vaut aussi au taux forfaitaire, ce que le message du serveur ne dit pas.
