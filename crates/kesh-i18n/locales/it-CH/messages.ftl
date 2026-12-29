@@ -5890,6 +5890,7 @@ invoice-form-resume-entry = Ho verificato, non esiste — riprendere l'inserimen
 
 # Facture client, refs #1828 — l’avis d’une modification dont la réponse s’est perdue, ou qui ne peut plus se faire.
 invoice-form-edit-lost-reply = La risposta di Kesh non è arrivata. La vostra modifica è forse registrata. Salvate di nuovo, prima di cambiare altro: Kesh vi dirà se lo è.
+invoice-form-edit-lost-reply-left = La risposta di Kesh non è arrivata: la modifica della fattura è forse registrata. Aprite la fattura per verificarlo.
 invoice-form-edit-already-saved = La fattura contiene già questi valori: la vostra modifica è registrata.
 invoice-form-edit-not-draft = Questa fattura non è più una bozza: qui non si modifica più.
 invoice-form-edit-notice-link = Aprire la fattura

@@ -71,6 +71,7 @@ const NEUVES = [
 	'invoice-conflict-line',
 	'invoice-conflict-lines',
 	'invoice-form-edit-lost-reply',
+	'invoice-form-edit-lost-reply-left',
 	'invoice-form-edit-already-saved',
 	'invoice-form-edit-not-draft',
 	'invoice-form-edit-notice-link',

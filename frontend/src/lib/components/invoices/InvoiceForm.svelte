@@ -8,9 +8,9 @@
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import type { ApiError } from '$lib/shared/types/api';
-	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
+	import { isSettlementOutcomeUnknown, isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
 	import { goto } from '$app/navigation';
-	import { tick, untrack } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { Plus, Trash2, Package, MessageSquareText, ArrowUp, ArrowDown } from '@lucide/svelte';
 	import Big from 'big.js';
 
@@ -313,7 +313,11 @@
 	// AC7/D10) : `accountsLoaded` est faux pendant l'attente comme après l'échec.
 	let accountsLoadError = $state(false);
 	let accountsLoaded = $state(false);
+	/** La page est quittée : plus de relecture ni de retour forcé, mais le résultat d'un envoi s'annonce encore. */
 	let destroyed = false;
+	onDestroy(() => {
+		destroyed = true;
+	});
 	async function loadAccounts() {
 		try {
 			const list = await fetchAccounts(true);
@@ -328,9 +332,6 @@
 	}
 	$effect(() => {
 		void loadAccounts();
-		return () => {
-			destroyed = true;
-		};
 	});
 
 	// Sélecteur affiché si des projets actifs existent OU si un tag historique
@@ -413,6 +414,8 @@
 	 * brouillon (`not-draft`). Ces deux-là figent. Jamais `unknownOutcome`, qui est l'état de la création.
 	 */
 	let editNotice = $state<'lost-reply' | 'already-saved' | 'not-draft' | null>(null);
+	/** Le message que Kesh a joint à une issue inconnue (500, 503) ; rien d'une coupure ni d'un proxy. */
+	let lostReplyMessage = $state<string | null>(null);
 	let noticeEl = $state<HTMLElement | null>(null);
 	/** Plus rien ne s'envoie de ce formulaire : création à vérifier, ou modification close (D7). */
 	const closed = $derived(unknownOutcome || editNotice === 'already-saved' || editNotice === 'not-draft');
@@ -1200,7 +1203,8 @@
 		// l'utilisateur doit d'abord trancher (recharger ou annuler) avant de
 		// re-soumettre, sinon on relancerait avec une version toujours périmée.
 		// Notifier visiblement — Enter dans un input du formulaire passe ici.
-		if (conflictOpen) {
+		// *Recharger* en cours : la version fraîche est peut-être posée avant le client, rien ne part d'un tel mélange.
+		if (conflictOpen || reloading) {
 			notifyError(i18nMsg('invoice-form-error-conflict-first', "Veuillez d'abord résoudre le conflit de version avant de ré-enregistrer"));
 			return;
 		}
@@ -1340,8 +1344,7 @@
 			// Après un succès l'envoi reste fermé (D3) : `goto` n'est pas attendu.
 			if (!created) submitting = false;
 		}
-		// Correctif 1828 (AC 12) : la page de modification quittée pendant l'envoi, l'utilisateur n'y est pas ramené.
-		if (created && !(edited && destroyed)) {
+		if (created) {
 			// Un lancer synchrone ici est consigné, il ne rouvre rien (D3, V2-1).
 			try {
 				notifySuccess(
@@ -1352,7 +1355,8 @@
 				// Review P5 : rediriger vers la vue détail pour exposer le bouton
 				// « Valider » aux comptables/admins (Scope §9 — validation depuis
 				// l'écran d'édition après sauvegarde draft).
-				goto(`/invoices/${savedId}`);
+				// Correctif 1828 (AC 12) : parti pendant l'envoi d'une modification, l'utilisateur n'y est pas ramené.
+				if (!(edited && destroyed)) goto(`/invoices/${savedId}`);
 			} catch (err) {
 				console.error('InvoiceForm : sortie du succès', err);
 			}
@@ -1393,10 +1397,22 @@
 				// Relecture en échec : la fenêtre sans noms, ou le refus.
 			}
 		}
-		if (destroyed) return;
+		if (destroyed) {
+			// Plus de formulaire où le montrer, mais l'utilisateur doit savoir ce qu'il est advenu de son envoi.
+			notifyError(
+				refusal
+					? refusal.message
+					: i18nMsg(
+							'invoice-form-edit-lost-reply-left',
+							'La réponse de Kesh n’est pas arrivée : la modification de la facture est peut-être enregistrée. Ouvrez la facture pour le vérifier.',
+						),
+			);
+			return;
+		}
 		// Le formulaire se rouvre avant tout déplacement du curseur : un champ figé ne le recevrait pas.
 		submitting = false;
 		if (refusal === null) {
+			lostReplyMessage = isApiError(err) && !isUnknownOutcome(err) ? err.message : null;
 			showEditNotice('lost-reply');
 		} else if (stored && stored.status !== 'draft') {
 			showEditNotice('not-draft');
@@ -1423,10 +1439,15 @@
 		void tick().then(() => errorBanner?.focus());
 	}
 
-	/** Un refus d'avant l'envoi : le formulaire se rouvre ; à la modification, les champs figés ont perdu le curseur. */
+	/**
+	 * Un refus d'avant l'envoi : le formulaire se rouvre ; à la modification, les champs figés ont perdu le curseur, et
+	 * la page quittée ne montre plus le bandeau.
+	 */
 	function reopenAfterRefusal() {
 		submitting = false;
-		if (invoice) focusBanner();
+		if (!invoice) return;
+		if (destroyed) notifyError(errorMsg);
+		else focusBanner();
 	}
 
 	/** Correctif 1828 (D4, D5) — les champs que nomme la fenêtre, jamais leurs valeurs. */
@@ -1565,7 +1586,7 @@
 	}
 
 	const submitLabel = $derived.by(() => {
-		if (externalPhase === 'creating') return i18nMsg('invoices-external-saving', 'Enregistrement…');
+		if (externalPhase === 'creating' || (invoice && submitting)) return i18nMsg('invoices-external-saving', 'Enregistrement…');
 		if (externalPhase === 'sending-pdf') return i18nMsg('invoices-external-sending-pdf', 'Envoi du PDF…');
 		return invoice
 			? i18nMsg('common-save', 'Enregistrer')
@@ -1695,7 +1716,11 @@
 						'invoice-form-edit-lost-reply',
 						'La réponse de Kesh n’est pas arrivée. Votre modification est peut-être enregistrée. Enregistrez de nouveau, avant de changer autre chose : Kesh vous dira si elle l’est.',
 					)}
-				/>
+				>
+					{#if lostReplyMessage}
+						<p data-testid="invoice-edit-lost-reply-server">{lostReplyMessage}</p>
+					{/if}
+				</SupplierInvoiceNotice>
 			{:else}
 				<SupplierInvoiceNotice
 					testid="invoice-edit-{editNotice}"
@@ -1746,7 +1771,7 @@
 	{/if}
 
 	<!-- L'étape de l'envoi, dite une fois chacune ; hors du `fieldset`, qui se fige. -->
-	<p class="sr-only" role="status" data-testid="invoice-form-sending-status">{externalPhase === null ? '' : submitLabel}</p>
+	<p class="sr-only" role="status" data-testid="invoice-form-sending-status">{externalPhase === null && !(invoice && submitting) ? '' : submitLabel}</p>
 
 	<!-- Story 75-2 (D2) — UN `<fieldset disabled>` enveloppe les champs et les lignes : figé après une
 	     issue inconnue, sans rien vider (comme `JournalEntryForm`). L'avis, son bouton de reprise et
@@ -2383,7 +2408,17 @@
 		if (!open) conflictError = '';
 	}}
 >
-	<Dialog.Content>
+	<!-- Rechargement en cours : la fenêtre ne se ferme pas, la saisie est en train d'être remplacée. Fermée, elle rend le
+	     curseur à « Enregistrer » : les champs étaient figés à son ouverture. -->
+	<Dialog.Content
+		showCloseButton={!reloading}
+		escapeKeydownBehavior={reloading ? 'ignore' : 'close'}
+		interactOutsideBehavior={reloading ? 'ignore' : 'close'}
+		onCloseAutoFocus={(e) => {
+			e.preventDefault();
+			void tick().then(() => submitButton?.focus());
+		}}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('invoice-conflict-title', 'Conflit de version')}</Dialog.Title>
 		</Dialog.Header>
@@ -2406,6 +2441,7 @@
 		<Dialog.Footer>
 			<Button
 				variant="outline"
+				disabled={reloading}
 				data-testid="invoice-conflict-cancel"
 				onclick={() => {
 					conflictOpen = false;

@@ -2096,7 +2096,8 @@ const ATTENDU = {
 	// Réunion des loyers (Epics 80 et 116) et de la 0.32.0 : les deux côtés gardés ; 7116 + (6735 − 6687) = **7164**, relevé par la garde.
 	// Correctif 1828 : **7164 → 7177** — `InvoiceForm.svelte` : les trois avis d'une modification et leur lien (4), les
 	// champs que nomme la fenêtre de conflit (10), moins « Erreur inattendue », devenue inatteignable ; relevé par la garde.
-	sitesTotal: 7177,
+	// Correctif 1828, passe 1 : + 1 = **7178** — la réponse perdue après le départ de la page ; relevé par la garde.
+	sitesTotal: 7178,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

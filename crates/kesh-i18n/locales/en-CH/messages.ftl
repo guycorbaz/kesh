@@ -5895,6 +5895,7 @@ invoice-form-resume-entry = I checked, it does not exist — resume the entry
 
 # Facture client, refs #1828 — l’avis d’une modification dont la réponse s’est perdue, ou qui ne peut plus se faire.
 invoice-form-edit-lost-reply = Kesh’s reply did not arrive. Your change may have been saved. Save again before changing anything else: Kesh will tell you whether it was.
+invoice-form-edit-lost-reply-left = Kesh’s reply did not arrive: the change to the invoice may have been saved. Open the invoice to check.
 invoice-form-edit-already-saved = The invoice already holds these values: your change is saved.
 invoice-form-edit-not-draft = This invoice is no longer a draft: it can no longer be edited here.
 invoice-form-edit-notice-link = Open the invoice

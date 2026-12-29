@@ -331,7 +331,10 @@ describe('la facture changée par un autre (AC 5, 8)', () => {
 		vi.mocked(getContact).mockReturnValueOnce(client.promesse);
 		await dansLaFenetre('Recharger');
 		expect(gele(el('invoice-conflict-cancel')!), '*Annuler* inactif').toBe(true);
-		await fireEvent.click(el('invoice-conflict-cancel')!);
+		// `.click()`, comme un vrai clic : `fireEvent` atteindrait l'écouteur d'un bouton inactif.
+		el('invoice-conflict-cancel')!.click();
+		await settle();
+		expect(fenetre()).not.toBeNull();
 		await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
 		await settle();
 		expect(fenetre(), 'Échap sans effet').not.toBeNull();
@@ -345,6 +348,24 @@ describe('la facture changée par un autre (AC 5, 8)', () => {
 		expect(fenetre()).toBeNull();
 		await enregistrer();
 		expect(api.update.mock.calls[1][1]).toMatchObject({ version: 2, contactId: 2 });
+	});
+
+	it('*Recharger* en cours, fenêtre fermée malgré tout : *Enregistrer* n’envoie rien (seconde garde)', async () => {
+		api.update.mockRejectedValue(CONFLIT);
+		api.get.mockResolvedValue(AUTRE());
+		await monter();
+		await enregistrer();
+		vi.mocked(getContact).mockReturnValueOnce(enAttente<Awaited<ReturnType<typeof getContact>>>().promesse);
+		await dansLaFenetre('Recharger');
+		// `fireEvent` atteint l'écouteur d'un bouton inactif : la seule façon d'arriver ici.
+		await fireEvent.click(el('invoice-conflict-cancel')!);
+		await settle();
+		expect(fenetre()).toBeNull();
+		await enregistrer();
+		expect(api.update).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(notifyError).mock.calls).toEqual([
+			["Veuillez d'abord résoudre le conflit de version avant de ré-enregistrer"],
+		]);
 	});
 
 	it.each<[string, () => Promise<unknown>]>([
