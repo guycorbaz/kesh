@@ -156,7 +156,8 @@ test('un loyer échu depuis plus de 30 jours, payeur inconnu : confirmé, puis a
 	const l = ligne(page, tx);
 	const accepter = page.getByTestId('reconciliation-accept-btn');
 	await expect(l.getByTestId('proposal-review-reason')).toContainText(
-		'Banque : Fondation Exemple. Client : Alix Perret.',
+		// `createContactWithAddressViaApi` donne le prénom « Pia » à une `Personne`.
+		'Banque : Fondation Exemple. Client : Pia Alix Perret.',
 	);
 	await l.getByTestId('tx-checkbox').check();
 	await expect(accepter).toBeDisabled();
