@@ -14,6 +14,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { deleteBankImport } from './bank-import.api';
@@ -159,7 +160,7 @@
 						'bank-import-delete-dialog-body',
 						'Le fichier { $filename } (période du { $from } au { $to }) et ses { $count } transaction(s) seront supprimés. Vous pourrez ensuite réimporter le même fichier. Cette suppression ne peut pas être annulée.',
 						{
-							filename: detail.filename,
+							filename: isolateName(detail.filename),
 							from: formatSwissDate(detail.periodFrom),
 							to: formatSwissDate(detail.periodTo),
 							count: detail.transactions.length,

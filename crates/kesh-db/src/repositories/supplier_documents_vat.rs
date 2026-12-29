@@ -440,6 +440,10 @@ async fn controler_taux_a_la_date(
 pub struct ValidationTvaAchat {
     pub service: ServiceDocumentsCodes,
     pub codes: Vec<Option<CodeLu>>,
+    /// Story 87-1a (C-1a-17) — le statut lu à la date de la pièce, passé tel quel
+    /// à `vat_received` (jamais relu) : le reçu s'y distingue du convenu par
+    /// `est_recu(statut)`.
+    pub statut: kesh_core::accounting::vat_settings::StatutTva,
 }
 
 /// Les contrôles de TVA de la validation (AC-4, AC-6), **après** les refus de
@@ -538,9 +542,12 @@ pub async fn controler_validation(
         .collect();
     vat_lines::pre_passe_par_positions(tx, company_id, date, &a_coder).await?;
     // (5) `VAT_CODE_REQUIRED` — `match` exhaustif, sans bras `_` (C-7a-21).
+    // Story 86-4a (AC-17, C-4-4) : pas en TDFN, aucun impôt préalable à compter.
     let exige = match service {
         ServiceDocumentsCodes::Servi => true,
-        ServiceDocumentsCodes::NonAssujetti | ServiceDocumentsCodes::NonServi(_) => false,
+        ServiceDocumentsCodes::ServiParTdfn
+        | ServiceDocumentsCodes::NonAssujetti
+        | ServiceDocumentsCodes::NonServi(_) => false,
     };
     if exige {
         let mut sans_code = Vec::new();
@@ -571,7 +578,11 @@ pub async fn controler_validation(
             ));
         }
     }
-    Ok(ValidationTvaAchat { service, codes })
+    Ok(ValidationTvaAchat {
+        service,
+        codes,
+        statut,
+    })
 }
 
 /// Les lignes telles que l'assembleur les lit (AC-15) : forme, montant, taux,

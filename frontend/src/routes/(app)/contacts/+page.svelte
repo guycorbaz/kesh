@@ -59,6 +59,7 @@
 		SortDirection
 	} from '$lib/features/contacts/contacts.types';
 	import {
+		contactNameTooLong,
 		formatIdeNumber,
 		formatVatNumber,
 		normalizeIdeForApi,
@@ -589,17 +590,28 @@
 	// muet, `formError` ne se remplissant qu'à une soumission qu'il n'atteint jamais. Les deux
 	// messages sont lus aussi par `formValidation`, à la même place qu'avant.
 	//
-	// Revue P1 (B1 = E1 = A1) : la raison sociale ne se juge qu'en type « Entreprise », le seul où
-	// son champ (et donc son motif) existe et où le serveur la lit — pour une personne, il recompose
-	// le nom depuis le prénom et le nom. Sinon, une raison sociale trop longue restée d'une bascule
-	// vers « Personne » griserait le bouton sans motif visible.
-	// Revue P1 (B2, E2) : compte en caractères (points de code), comme le serveur
-	// (`chars().count()`), non en unités UTF-16.
-	let nameTooLongMsg = $derived(
-		formContactType === 'Entreprise' && [...formName.trim()].length > 255
-			? i18nMsg('contact-error-name-too-long', 'Le nom doit faire au plus 255 caractères')
-			: ''
-	);
+	// #2297 : le nom complet tient en 70 caractères, prénom et nom ensemble pour une personne ;
+	// `contactNameTooLong` ne juge que les champs du type affiché, les seuls qui portent le motif, et
+	// laisse passer l'ancien nom du contact ouvert tant qu'il ne change pas.
+	let nameTooLongMsg = $derived.by(() => {
+		const verdict = contactNameTooLong(
+			formContactType,
+			{ name: formName, firstName: formFirstName, lastName: formLastName },
+			editing?.name,
+		);
+		if (!verdict) return '';
+		return verdict.type === 'Personne'
+			? i18nMsg(
+					'contact-error-person-name-too-long',
+					'Le prénom et le nom comptent ensemble { $count } caractères, espace compris ; 70 au plus, la limite de la QR-facture et de la banque.',
+					{ count: verdict.count },
+				)
+			: i18nMsg(
+					'contact-error-name-too-long',
+					'Le nom compte { $count } caractères ; 70 au plus, la limite de la QR-facture et de la banque.',
+					{ count: verdict.count },
+				);
+	});
 	// #245 : vide OU entier 0..365 (miroir de la borne backend). Revue P1 (B5, E5) : des chiffres
 	// seulement — `Number` lirait « 0x1E » comme 30 et « 3e2 » comme 300, une valeur que
 	// l'utilisateur n'a pas écrite.
@@ -638,8 +650,8 @@
 
 	// #1349 (0.20.0) — le motif qui grise le bouton s'affiche AU-DESSUS de lui. Dérivé de
 	// `formValidation`, la source même du `disabled` : aucun motif, présent ou futur, ne peut
-	// griser le bouton sans se dire. Sauf ceux qui s'affichent déjà SOUS LEUR CHAMP (raison
-	// sociale trop longue, délai hors bornes) : jamais deux fois le même texte.
+	// griser le bouton sans se dire. Sauf ceux qui s'affichent déjà SOUS LEUR CHAMP (nom
+	// trop long, délai hors bornes) : jamais deux fois le même texte.
 	let blockedReason = $derived(
 		formValidation && formValidation !== nameTooLongMsg && formValidation !== paymentTermsDaysMsg
 			? formValidation
@@ -1429,6 +1441,8 @@
 							type="text"
 							bind:value={formFirstName}
 							oninput={scheduleNameProbe}
+							aria-invalid={!!nameTooLongMsg}
+							aria-describedby={nameTooLongMsg ? 'form-name-error' : undefined}
 						/>
 						{@render conflictLine('firstName')}
 					</div>
@@ -1439,9 +1453,14 @@
 							type="text"
 							bind:value={formLastName}
 							oninput={scheduleNameProbe}
+							aria-invalid={!!nameTooLongMsg}
+							aria-describedby={nameTooLongMsg ? 'form-name-error' : undefined}
 						/>
 						{@render conflictLine('lastName')}
 					</div>
+					{#if nameTooLongMsg}
+						<div class="col-span-2">{@render nameTooLongLine()}</div>
+					{/if}
 				</div>
 				<div>
 					<label for="form-salutation">{i18nMsg('contact-form-salutation', 'Civilité')}</label>
@@ -1464,12 +1483,10 @@
 						type="text"
 						bind:value={formName}
 						oninput={scheduleNameProbe}
+						aria-invalid={!!nameTooLongMsg}
+						aria-describedby={nameTooLongMsg ? 'form-name-error' : undefined}
 					/>
-					{#if nameTooLongMsg}
-						<p class="text-xs text-destructive mt-1" data-testid="contact-name-too-long">
-							{nameTooLongMsg}
-						</p>
-					{/if}
+					{@render nameTooLongLine()}
 					{@render conflictLine('name')}
 				</div>
 			{/if}
@@ -1913,6 +1930,15 @@
 		</div>
 	</Dialog.Content>
 </Dialog.Root>
+
+<!-- #2297 : le nom trop long, dit une fois sous le ou les champs du nom, qui le désignent. -->
+{#snippet nameTooLongLine()}
+	{#if nameTooLongMsg}
+		<p id="form-name-error" class="text-xs text-destructive mt-1" data-testid="contact-name-too-long">
+			{nameTooLongMsg}
+		</p>
+	{/if}
+{/snippet}
 
 {#snippet conflictLine(field: ContactConflictField)}
 	<!-- Story 99-1 (#1370) — la ligne « Enregistré entre-temps » ou « Repris de l'enregistrement

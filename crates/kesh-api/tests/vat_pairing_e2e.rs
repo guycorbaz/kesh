@@ -962,14 +962,22 @@ async fn factures_fournisseur_validees_un_taux_et_deux_taux(pool: MySqlPool) {
         async move {
             // Story 85-7a : une facture fournisseur **non codée**, comme avant
             // l'Epic 85 (patron de `common::tva::valider_sans_codes`) — l'année
-            // passe en TDFN le temps de la validation (écriture actuelle, sans
-            // ligne codée), puis reprend sa méthode.
-            let methode = |m: &'static str| {
-                sqlx::query("UPDATE vat_years SET method = ? WHERE company_id = ? AND year = 2024")
-                    .bind(m)
-                    .bind(seeded.company_id)
+            // passe en TDFN **et** en contre-prestations reçues le temps de la
+            // validation (seule année non servie : écriture sans ligne codée),
+            // puis reprend sa méthode et son mode.
+            let methode = |mode: &'static str| {
+                let recu = mode == "received";
+                sqlx::query(
+                    "UPDATE vat_years SET method = ?, consideration = ?, received_authorized_on = ?, \
+                     afc_reference = ? WHERE company_id = ? AND year = 2024",
+                )
+                .bind(if recu { "net_tax_rate" } else { "effective" })
+                .bind(mode)
+                .bind(recu.then(|| d(2023, 12, 1)))
+                .bind(recu.then_some("Décision fictive"))
+                .bind(seeded.company_id)
             };
-            methode("net_tax_rate").execute(&pool).await.unwrap();
+            methode("received").execute(&pool).await.unwrap();
             let validee = supplier_invoices::create_validated(
                 &pool,
                 NewSupplierInvoice {
@@ -1005,7 +1013,7 @@ async fn factures_fournisseur_validees_un_taux_et_deux_taux(pool: MySqlPool) {
             .invoice
             .purchase_journal_entry_id
             .expect("écriture d'achat");
-            methode("effective").execute(&pool).await.unwrap();
+            methode("agreed").execute(&pool).await.unwrap();
             validee
         }
     };

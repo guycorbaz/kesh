@@ -23,7 +23,9 @@ vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
 
 const listBankAccountsMock = vi.fn<() => Promise<BankAccountSummary[]>>();
 vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
-	listBankAccounts: () => listBankAccountsMock(),
+	// Comme le serveur : les comptes clos ne sont rendus que si le second argument les demande.
+	listBankAccounts: async (_includeArchived?: boolean, includeClosed?: boolean) =>
+		(await listBankAccountsMock()).filter((a) => includeClosed || a.closedOn === null),
 }));
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
 	listFiscalYears: async () => [
@@ -152,6 +154,33 @@ describe('page PayPal (Story 38-11d)', () => {
 		expect((await r.findByTestId('paypal-no-account')).textContent).toContain('Aucun compte PayPal');
 		expect(r.getByTestId('paypal-no-account-link').getAttribute('href')).toBe('/bank-accounts');
 		expect(reviewMock).not.toHaveBeenCalled();
+	});
+
+	const clos = (id: number, account: string): BankAccountSummary => ({
+		...paypalAccount(id, account),
+		closedOn: '2020-06-30',
+	});
+
+	it('un compte clos seul : sa revue, pas « aucun compte » (#1888)', async () => {
+		listBankAccountsMock.mockResolvedValue([clos(1, 'PayPal ancien')]);
+		const r = render(Page);
+		await waitFor(() => expect(reviewMock).toHaveBeenCalledWith('PayPal ancien', 5));
+		expect(r.queryByTestId('paypal-no-account')).toBeNull();
+	});
+
+	it('un clos et un ouvert : les deux offerts, l’ouvert choisi, quelle que soit la casse (#1888)', async () => {
+		listBankAccountsMock.mockResolvedValue([
+			clos(1, 'Ancien'),
+			// Même libellé que l'ouvert, d'une autre casse, et lu avant lui : c'est lui que la liste garde.
+			clos(2, 'PayPal WWW'),
+			paypalAccount(3, 'PayPal www'),
+		]);
+		const r = render(Page);
+		const select = (await r.findByTestId('paypal-account')) as HTMLSelectElement;
+		expect(Array.from(select.options).map((o) => o.value)).toEqual(['Ancien', 'PayPal WWW']);
+		expect(select.value).toBe('PayPal WWW');
+		await waitFor(() => expect(reviewMock).toHaveBeenCalledWith('PayPal WWW', 5));
+		expect(reviewMock).not.toHaveBeenCalledWith('Ancien', 5);
 	});
 
 	it('libellés distincts, exercice courant ; la revue est lue pour ce couple', async () => {

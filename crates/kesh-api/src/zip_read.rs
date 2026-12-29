@@ -1,6 +1,6 @@
 //! Lecture bornée d'une archive ZIP reçue en mémoire — Story 39-11e.
 //!
-//! Deux usages :
+//! Usages :
 //!
 //! - [`read_bounded`], la lecture d'**une** entrée à travers `take(max + 1)`,
 //!   partagée avec l'import de sauvegarde (`admin_backup::import`) : la borne
@@ -8,7 +8,9 @@
 //!   sur la taille que déclare l'en-tête ZIP (déclarative) ;
 //! - [`extract_csv_entries`], le développement d'un zip de relevés (le zip que
 //!   Wise fait télécharger) en ses fichiers CSV, avec les bornes et les refus
-//!   de la Story 39-11e (D3, D4).
+//!   de la Story 39-11e (D3, D4) ;
+//! - [`entry_name`], le nom d'une entrée tel qu'il se montre ou s'enregistre,
+//!   pour ces deux imports (Story 120-7a).
 //!
 //! Rien n'est écrit sur disque : tout se décompresse en mémoire. Les fonctions
 //! sont **synchrones** ; un appelant asynchrone les exécute en
@@ -25,7 +27,10 @@
 
 use std::io::{self, Cursor, Read};
 
+use kesh_core::text::is_hidden_in_line;
 use zip::{CompressionMethod, ZipArchive};
+
+use crate::routes::provider_imports::{FILENAME_MAX_BYTES, truncate_bytes};
 
 /// Lit `entry` à travers `take(max + 1)` : `Ok(None)` si elle produit plus de
 /// `max` octets (rien n'est alloué au-delà de `max + 1`), `Ok(Some(octets))`
@@ -35,6 +40,21 @@ pub fn read_bounded(entry: impl Read, max: u64) -> io::Result<Option<Vec<u8>>> {
     let mut buf = Vec::new();
     entry.take(max.saturating_add(1)).read_to_end(&mut buf)?;
     Ok((buf.len() as u64 <= max).then_some(buf))
+}
+
+/// Le nom d'une entrée de zip, borné pour la réponse, la trace, un message et
+/// `bank_imports.filename` (Story 39-11e, AC-1 et AC-3) : caractères de
+/// contrôle remplacés par `?`, autres caractères invisibles ou de sens
+/// d'écriture retirés (Story 120-7a, #2284), rogné à [`FILENAME_MAX_BYTES`] à la
+/// frontière d'un caractère (un nom de zip peut faire 65 535 octets). `/` reste :
+/// il situe l'entrée.
+pub(crate) fn entry_name(raw: &str) -> String {
+    let clean: String = raw
+        .chars()
+        .map(|c| if c.is_control() { '?' } else { c })
+        .filter(|c| !is_hidden_in_line(*c))
+        .collect();
+    truncate_bytes(&clean, FILENAME_MAX_BYTES)
 }
 
 /// Les octets commencent par une signature ZIP : en-tête local

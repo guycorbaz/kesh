@@ -3,7 +3,8 @@
   - Destinataire READ-ONLY (verrouillé `contacts.email`, décision #13 epic-20) ;
     `preview.to === null` = contact sans e-mail → envoi désactivé + message.
   - Objet/corps éditables, pré-remplis depuis la preview serveur (template
-    rendu dans la langue du contact) ; ce que l'utilisateur voit est ce qui part.
+    rendu dans la langue du contact) ; ce que l'utilisateur voit est ce qui part :
+    les deux champs sont figés pendant l'envoi (Story 120-6a, même défaut que #2291).
   - Émet `onConfirm(subject, body)` ; le parent gère l'appel API et la matrice
     d'erreurs (convention MarkPaidDialog : le composant n'appelle jamais l'API).
 -->
@@ -97,7 +98,7 @@
 				<label class="mb-1 block text-xs text-text-muted" for="{uid}-subject">
 					{i18nMsg('invoice-send-email-subject-label', 'Objet')}
 				</label>
-				<Input id="{uid}-subject" bind:value={subject} disabled={recipientMissing} />
+				<Input id="{uid}-subject" bind:value={subject} disabled={recipientMissing || submitting} />
 			</div>
 			<div>
 				<label class="mb-1 block text-xs text-text-muted" for="{uid}-body">
@@ -107,7 +108,7 @@
 					id="{uid}-body"
 					rows="10"
 					bind:value={body}
-					disabled={recipientMissing}
+					disabled={recipientMissing || submitting}
 					class="border-input bg-background w-full rounded-md border px-3 py-2 text-sm disabled:opacity-50"
 				></textarea>
 			</div>

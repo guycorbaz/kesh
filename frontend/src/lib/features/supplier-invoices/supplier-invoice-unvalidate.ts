@@ -37,6 +37,9 @@ export const SUPPLIER_INVOICE_UNVALIDATE_CODES = [
 	'SUPPLIER_INVOICE_IN_PAYMENT_BATCH',
 	'SUPPLIER_INVOICE_DETACHED_PAYMENT',
 	'MATCHED_BANK_TRANSACTION',
+	// Story 87-3b (AC-5, site 8) — rang (6 ter) de `unvalidate_in_tx_with_policy` : la transition
+	// TVA de la facture (87-3a, D-9), avant `delete_in_tx`.
+	'VAT_TRANSITION_POSTED_FOR_PIECE',
 	'FISCAL_YEAR_CLOSED',
 	'LATER_FISCAL_YEAR_CLOSED',
 	'ENTRY_IS_REVERSED',
@@ -122,6 +125,12 @@ export function supplierInvoiceUnvalidateMessage(
 				'error-supplier-invoice-unvalidate-blocked-matched',
 				"L'écriture d'achat de cette facture est rapprochée de la transaction bancaire du { $date } : annulez d'abord ce rapprochement, depuis le détail de l'import bancaire, puis repassez la facture en brouillon.",
 				{ date: swissDate(d.transactionDate) },
+			);
+		// Story 87-3b — la clé serveur de 87-3a (AC-16).
+		case 'VAT_TRANSITION_POSTED_FOR_PIECE':
+			return i18nMsg(
+				'error-supplier-invoice-unvalidate-blocked-vat-transition-posted-for-piece',
+				"Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord.",
 			);
 		case 'OPTIMISTIC_LOCK_CONFLICT':
 			return i18nMsg(

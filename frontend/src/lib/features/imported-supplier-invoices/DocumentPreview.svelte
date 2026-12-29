@@ -1,29 +1,31 @@
 <script lang="ts">
 	/**
-	 * Aperçu d'un document à traiter — Story 30-2a (AC6, C-30-2-6).
+	 * Aperçu d'un document — Stories 30-2a (AC6, C-30-2-6) et 41-7.
+	 *
+	 * ⛔ **Règle de conception : l'aperçu est une lecture seule, inerte, ni lien actif ni script.**
 	 *
 	 * Le document est lu par la fonction `load` (qui passe par `apiClient.getBlob`, donc
-	 * par le rafraîchissement du jeton), puis affiché par une URL `blob:` :
-	 * - `image/png`, `image/jpeg` → `<img>` ;
-	 * - `application/pdf` → `<iframe>`, titre accessible = nom du fichier ;
-	 * - **tout autre type** → aucun cadre, un lien « Télécharger » seulement : un type
-	 *   futur n'ouvre pas un cadre de même origine.
+	 * par le rafraîchissement du jeton), puis affiché selon son type :
+	 * - `image/png`, `image/jpeg` → `<img>`, par une URL `blob:` ;
+	 * - `application/pdf` → `PdfPages`, ses pages dessinées sur des canevas ;
+	 * - **tout autre type** → un bouton « Télécharger » seulement, sans adresse où ouvrir le
+	 *   document : un type futur ne s'affiche pas de lui-même.
 	 *
-	 * La CSP des pages autorise `blob:` dans `img-src`, `frame-src` et `object-src`
-	 * (`crates/kesh-api/src/middleware/csp.rs`). L'URL `blob:` est **révoquée** à la
-	 * destruction du composant et à chaque changement de document (`load` neuve).
-	 *
-	 * ⚠️ Angle mort assumé : un PDF à octets magiques valides mais corrompu entre dans la
-	 * liste (`PDF_RENDER_ERROR` est un `qrError`, non un refus) ; son aperçu reste vide,
-	 * et le document se retire de la liste.
+	 * La CSP des pages autorise `blob:` dans `img-src` (`crates/kesh-api/src/middleware/csp.rs`).
+	 * L'URL `blob:`, faite pour les seules images, est **révoquée** à la destruction du composant et à chaque changement de
+	 * document (`load` neuve).
 	 */
+	import { Button } from '$lib/components/ui/button';
 	import { isApiError } from '$lib/shared/utils/api-error';
+	import { triggerDownload } from '$lib/shared/utils/download';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
+	import PdfPages from './PdfPages.svelte';
 
 	interface Props {
 		/** Lit le document et rend son `Blob` (type = `Content-Type` de la réponse). */
 		load: () => Promise<Blob>;
-		/** Nom du fichier : titre accessible du cadre, texte alternatif, nom téléchargé. */
+		/** Nom du fichier : nom accessible du cadre, texte alternatif, nom téléchargé. */
 		fileName: string;
 		/**
 		 * Story 55-3b (AC-4) — facultatif : le texte d'une erreur de lecture. Une chaîne rend l'état
@@ -32,26 +34,18 @@
 		 * une fonction neuve ne relance pas la lecture.
 		 */
 		errorMessage?: (err: unknown) => string | undefined;
-		/**
-		 * Story 55-3b (AC-11) — facultatif : ouvre un PDF **sans le panneau des vignettes** du lecteur du
-		 * navigateur (fragment d'ouverture `#pagemode=none&navpanes=0`, que Chromium affichait sinon).
-		 * Absente, l'URL `blob:` reste nue, comme pour les appelants d'avant.
-		 */
-		hideThumbnails?: boolean;
 	}
 
-	let { load, fileName, errorMessage, hideThumbnails = false }: Props = $props();
-
-	/** Le fragment d'ouverture d'un PDF sans vignettes (paramètres d'ouverture des lecteurs PDF). */
-	const NO_THUMBNAILS = '#pagemode=none&navpanes=0';
+	let { load, fileName, errorMessage }: Props = $props();
 
 	type View =
 		| { kind: 'loading' }
 		| { kind: 'gone' }
 		| { kind: 'error'; message?: string }
-		| { kind: 'ready'; url: string; type: string };
+		| { kind: 'pdf' | 'other'; blob: Blob }
+		| { kind: 'image'; url: string };
 
-	let view = $state<View>({ kind: 'loading' });
+	let view = $state.raw<View>({ kind: 'loading' });
 
 	/** Type MIME sans paramètres, en minuscules (`application/pdf; x=y` → `application/pdf`). */
 	function baseType(type: string): string {
@@ -66,8 +60,13 @@
 		read()
 			.then((blob) => {
 				if (cancelled) return;
-				url = URL.createObjectURL(blob);
-				view = { kind: 'ready', url, type: baseType(blob.type) };
+				const type = baseType(blob.type);
+				if (type === 'image/png' || type === 'image/jpeg') {
+					url = URL.createObjectURL(blob);
+					view = { kind: 'image', url };
+				} else {
+					view = { kind: type === 'application/pdf' ? 'pdf' : 'other', blob };
+				}
 			})
 			.catch((err: unknown) => {
 				if (cancelled) return;
@@ -97,35 +96,32 @@
 		</p>
 	{:else if view.kind === 'gone'}
 		<p class="text-sm text-warning" data-testid="document-preview-gone">
-			{i18nMsg('imported-supplier-invoices-doc-gone', 'Le document n’a pas été restauré.')}
+			{i18nMsg('imported-supplier-invoices-doc-gone', 'Le fichier de ce document manque ou n’est plus celui d’origine : un administrateur peut le recopier depuis une sauvegarde.')}
 		</p>
 	{:else if view.kind === 'error'}
-		<p class="text-sm text-destructive" data-testid="document-preview-error">
+		<p class="text-sm text-destructive" role="status" data-testid="document-preview-error">
 			{view.message ??
 				i18nMsg('imported-supplier-invoices-preview-error', 'Le document n’a pas pu être affiché.')}
 		</p>
-	{:else if view.type === 'image/png' || view.type === 'image/jpeg'}
+	{:else if view.kind === 'pdf'}
+		<PdfPages blob={view.blob} {fileName} />
+	{:else if view.kind === 'image'}
 		<img
 			src={view.url}
-			alt={fileName}
+			alt={isolateName(fileName)}
 			class="mx-auto max-h-[75vh] max-w-full bg-white"
 			data-testid="document-preview-image"
 		/>
-	{:else if view.type === 'application/pdf'}
-		<iframe
-			src={hideThumbnails ? view.url + NO_THUMBNAILS : view.url}
-			title={fileName}
-			class="h-[75vh] w-full bg-white"
-			data-testid="document-preview-frame"
-		></iframe>
 	{:else}
-		<a
-			href={view.url}
-			download={fileName}
-			class="text-sm text-primary underline"
+		{@const { blob } = view}
+		<Button
+			type="button"
+			variant="outline"
+			size="sm"
+			onclick={() => triggerDownload(blob, fileName)}
 			data-testid="document-preview-download"
 		>
 			{i18nMsg('imported-supplier-invoices-preview-download', 'Télécharger')}
-		</a>
+		</Button>
 	{/if}
 </div>

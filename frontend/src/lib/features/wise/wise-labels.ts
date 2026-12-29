@@ -17,6 +17,7 @@
  * elle dit le nom sous lequel le relevé a déjà été importé (revue P1, M1).
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { isolateName } from '$lib/shared/utils/isolate-name';
 import { isApiError } from '$lib/shared/utils/api-error';
 import { errorMessageOf } from '$lib/shared/utils/error-message';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
@@ -94,10 +95,10 @@ function fileOf(details: Details): string {
 	const archive = typeof details?.archive === 'string' ? details.archive : null;
 	return archive
 		? i18nMsg('wise-import-error-file-in-archive', '« { $filename } » (archive « { $archive } »)', {
-				filename,
-				archive,
+				filename: isolateName(filename),
+				archive: isolateName(archive),
 			})
-		: i18nMsg('wise-import-error-file', '« { $filename } »', { filename });
+		: i18nMsg('wise-import-error-file', '« { $filename } »', { filename: isolateName(filename) });
 }
 
 /**
@@ -144,7 +145,7 @@ export function wiseImportErrorLines(err: unknown): string[] {
 				i18nMsg(
 					'wise-import-error-duplicate-currency-file',
 					'Deux fichiers portent le relevé en { $currency } ({ $filenames }) : un seul fichier par devise. Rien n’a été importé.',
-					{ currency, filenames: stringsOf(details?.filenames).join(', ') },
+					{ currency, filenames: stringsOf(details?.filenames).map(isolateName).join(', ') },
 				),
 			];
 		}
@@ -157,7 +158,7 @@ export function wiseImportErrorLines(err: unknown): string[] {
 				i18nMsg(
 					'wise-import-error-duplicate-file',
 					'Un relevé de cet envoi a déjà été importé, sous le nom « { $filename } » : rien n’a été importé.',
-					{ filename },
+					{ filename: isolateName(filename) },
 				),
 			];
 		}

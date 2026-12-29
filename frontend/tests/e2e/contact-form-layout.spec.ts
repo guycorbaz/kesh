@@ -199,12 +199,12 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 	test('Géométrie de la grille — une colonne ne déborde pas sur l’autre quand un avertissement porte un nom très long', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await login(page);
-		// Un contact au nom d'un seul tenant (255 caractères au plus) et à l'IDE connu : l'avertissement
+		// Un contact au nom d'un seul tenant (70 caractères au plus) et à l'IDE connu : l'avertissement
 		// « IDE déjà pris » le nomme, sous le champ, et n'a aucun point de coupure.
 		const api = await authedApiContext(page);
 		try {
 			const r = await api.post('/api/v1/contacts', {
-				data: { contactType: 'Entreprise', name: 'Z' + 'x'.repeat(200), isClient: true, isSupplier: false, ideNumber: 'CHE-109.322.551',
+				data: { contactType: 'Entreprise', name: 'W'.repeat(70), isClient: true, isSupplier: false, ideNumber: 'CHE-109.322.551',
 					addressStructured: { street: 'Rue du Test', building: '1', postalCode: '1000', city: 'Lausanne', country: 'CH' } },
 			});
 			expect(r.ok()).toBe(true);
@@ -215,7 +215,7 @@ test.describe('Fiche de contact — deux colonnes (99-2)', () => {
 		await page.getByTestId('contact-new').click();
 		await page.fill('#form-name', 'Autre contact');
 		await page.fill('#form-ide', 'CHE-109.322.551');
-		await expect(page.getByTestId('contact-duplicate-ide')).toContainText('Zxxxx');
+		await expect(page.getByTestId('contact-duplicate-ide')).toContainText('WWWWW');
 		const g = await boite(page, '[data-testid="contact-form-col-identity"]');
 		const d = await boite(page, '[data-testid="contact-form-col-address"]');
 		expect(g.x + g.width).toBeLessThanOrEqual(d.x + 1);

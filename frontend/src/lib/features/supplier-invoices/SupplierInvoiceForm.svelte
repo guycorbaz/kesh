@@ -117,7 +117,12 @@
 	import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
 	import { decisionDeProposition, tauxDuCodeALaDate } from '$lib/features/invoices/invoice-vat-code';
 	import SupplierInvoiceLine from './SupplierInvoiceLine.svelte';
+	// Story 87-1b (AC-6, site 6) — la mention du mode reçu, au `statusNow` du formulaire.
+	import VatReceivedNotice from '$lib/features/vat-settings/VatReceivedNotice.svelte';
+	import { afficheMentionRecu } from '$lib/features/vat-settings/vat-received';
 	import { totauxAchat } from './purchase-totals';
+	import VatMethodNotice from '$lib/features/vat-settings/VatMethodNotice.svelte';
+	import { parTdfn } from '$lib/features/vat-settings/tdfn-method';
 
 	/**
 	 * Story v017-4b (validation P3, F8 ; P4, F3) — les **douze** champs du document que
@@ -397,6 +402,12 @@
 		vat.statusState === 'ok' && vat.status !== null && vat.status.date === fInvoiceDate ? vat.status : null,
 	);
 	const vatMethod = $derived(statusNow?.subject ? (statusNow.setting?.method ?? null) : null);
+	/**
+	 * Story 86-4b (AC-1, AC-7) — la date est en TDFN ou au taux forfaitaire convenus : avis de méthode,
+	 * et l'inventaire de C-7b-13 (parts déductible et non déductible, impôt sur les acquisitions)
+	 * masqué ; aucun calcul neuf, le miroir `purchase-totals.ts` rend les mêmes net, TVA et brut.
+	 */
+	const enTdfn = $derived(parTdfn(statusNow));
 	/** AC-1 : la convention de l'année de la date (`false` sans réglage ou hors assujettissement). */
 	const conventionDeLAnnee = $derived(statusNow?.setting?.pricesIncludeVat ?? false);
 	/** AC-1, C-7b-4 : ce qui s'affiche est ce qui part. */
@@ -628,6 +639,15 @@
 	 * lignes incomplètes, serveur).
 	 */
 	let amountError = $state('');
+	/**
+	 * #1214 — à qui est le refus de montant : le montant attendu, ou la ligne de ce `_uid`. Seule
+	 * la saisie du champ ou de la ligne en cause l'efface.
+	 */
+	let amountErrorOwner = $state<'expected' | number | null>(null);
+
+	function clearAmountError(owner: 'expected' | number) {
+		if (amountErrorOwner === owner) amountError = '';
+	}
 	let ibanError = $state('');
 	let referenceError = $state('');
 	/**
@@ -672,6 +692,8 @@
 		fLines = fLines.filter((l) => l._uid !== uid);
 		ratesMarked = ratesMarked.filter((u) => u !== uid);
 		if (lineServerError?.uid === uid) lineServerError = null;
+		// #1214 : les numéros cités par un refus de ligne ne valent plus.
+		if (typeof amountErrorOwner === 'number') amountError = '';
 	}
 
 	/** Ajoute le contact à la liste s'il n'y est pas, puis le sélectionne. */
@@ -820,12 +842,14 @@
 		// signalé sous son champ, il bloque l'envoi, avant les lignes.
 		if (expectedAmountProblem !== null) {
 			amountError = amountEntryMessage(expectedAmountProblem, 4);
+			amountErrorOwner = 'expected';
 			return;
 		}
 		// Story 36-18a (#1159, D6) — la première ligne au prix ambigu ou illisible, nommée,
 		// AVANT `linesInvalid` : son message dit comment écrire le prix.
 		const priceProblem = firstLineUnitPriceProblem(fLines);
 		if (priceProblem !== null) {
+			amountErrorOwner = fLines[priceProblem.index]._uid;
 			amountError =
 				priceProblem.problem === 'ambiguous'
 					? i18nMsg(
@@ -850,7 +874,9 @@
 		// Story v017-3b (#687, C-v017-3-19) — APRÈS `linesInvalid` : une ligne à la fois
 		// incomplète et sous le centime reçoit le message générique. Le bouton n'est pas
 		// désactivé : le refus se dit au clic, avec sa cause.
-		if (firstLineNotInCentimes(fLines) !== null) {
+		const sousLeCentime = firstLineNotInCentimes(fLines);
+		if (sousLeCentime !== null) {
+			amountErrorOwner = fLines[sousLeCentime.index]._uid;
 			// Story 36-18a (revue P3, R1) — un refus de montant : la correction du prix le lève,
 			// comme le marqueur vivant de la ligne ; il s'efface donc à la saisie du prix.
 			amountError = i18nMsg(
@@ -863,6 +889,7 @@
 		// signalée sous la ligne, elle bloque l'envoi (le serveur la refuserait).
 		const tvaFautive = fLines.findIndex((l) => vatAmountProblem(l, codesDeLaDate, pricesIncludeVat) !== null);
 		if (tvaFautive !== -1) {
+			amountErrorOwner = fLines[tvaFautive]._uid;
 			amountError = i18nMsg(
 				'supplier-invoices-err-line-vat-amount',
 				'Ligne { $line } : corrigez la TVA facturée, ou videz le champ pour retenir la TVA attendue.',
@@ -1138,6 +1165,9 @@
 		void submit();
 	}}
 >
+	<!-- Story 86-4b (AC-1) — l'avis de méthode, sur le statut de la date du champ (`statusNow`). -->
+	<VatMethodNotice status={statusNow} kind="purchase" />
+
 	<!-- Story 48-12b (table A) — UN `<fieldset disabled>` enveloppe tous les contrôles qui
 	     écrivent la saisie ; figé en E2, E3, E5, E6, E8, E9, sans rien vider. Atténué quand il
 	     est figé : un champ inactif doit aussi en avoir l'air (recette visuelle). -->
@@ -1412,6 +1442,15 @@
 				>
 			{/if}
 		</label>
+		<!-- Story 87-1b (AC-6, site 6) : création, modification et complétion d'une pièce importée ;
+		     le statut de la date du champ seulement (`statusNow`, garde `estDateStockable` de 85-7b),
+		     aucune requête de plus. Hors du `<label>` : la mention n'est pas le nom du champ. -->
+		{#if afficheMentionRecu(statusNow, 'purchase')}
+			<!-- La garde évite une cellule vide dans la grille ; le composant rejuge seul. -->
+			<div class="block text-sm">
+				<VatReceivedNotice piece="purchase" status={statusNow} />
+			</div>
+		{/if}
 		<label class="block text-sm">
 			{i18nMsg('supplier-invoices-field-due', 'Échéance')}
 			<input
@@ -1489,8 +1528,8 @@
 				{/if}
 				<!-- Story 36-18a (#1172, D3, D7) — un montant ambigu ou illisible : bordure,
 				     `aria-invalid`, et le message sous le champ, qu'il nomme. Revue P1 (A1), P2 (R3) :
-				     la saisie efface le refus de MONTANT de l'envoi précédent (`amountError`, ici et au
-				     prix des lignes), qui contredirait sinon le message sous le champ — jamais un autre
+				     la saisie efface le refus de MONTANT de l'envoi précédent quand il porte sur ce champ
+				     (#1214 ; `amountError`, ici et dans les lignes), qui contredirait sinon le message sous le champ — jamais un autre
 				     refus. -->
 				<input
 					class="mt-1 w-full rounded border px-2 py-1"
@@ -1502,7 +1541,7 @@
 						? `supplier-invoice-expected-amount-${expectedAmountProblem}`
 						: undefined}
 					bind:value={fExpectedAmount}
-					oninput={() => (amountError = '')}
+					oninput={() => clearAmountError('expected')}
 				/>
 				{#if expectedAmountProblem !== null}
 					<span
@@ -1548,6 +1587,7 @@
 				codes={codesDeLaDate}
 				showCode={showVatColumn}
 				{vatMethod}
+				{enTdfn}
 				{pricesIncludeVat}
 				expenseAccounts={withoutForeignCurrency(expenseAccounts)}
 				invoiceDate={fInvoiceDate}
@@ -1563,7 +1603,7 @@
 				onRemove={() => removeLine(line._uid)}
 				onAccountChange={(id) => onAccountChange(line, id)}
 				onChooseCode={(id) => chooseCode(line, id)}
-				onAmountInput={() => (amountError = '')}
+				onAmountInput={() => clearAmountError(line._uid)}
 			/>
 		{/each}
 		<div class="flex flex-wrap gap-4">
@@ -1593,11 +1633,19 @@
 			</span>
 			·
 			<span data-testid="supplier-total-vat">
-				{i18nMsg('supplier-invoices-total-vat', 'TVA : { $amount }', { amount: formatLiveTotal(new Big(totaux.vat)) })}
+				{#if enTdfn}
+					<!-- Story 86-4b (AC-7) : la TVA facturée, informative ; aucun impôt préalable. -->
+					{i18nMsg('supplier-invoices-total-vat-informative', 'TVA facturée (informative) : { $amount }', {
+						amount: formatLiveTotal(new Big(totaux.vat)),
+					})}
+				{:else}
+					{i18nMsg('supplier-invoices-total-vat', 'TVA : { $amount }', { amount: formatLiveTotal(new Big(totaux.vat)) })}
+				{/if}
 			</span>
 			<!-- Revue P1 M5 (AC-2) : les parts déductible et non déductible ne se montrent qu'avec la
-			     colonne *Code* — une société non inscrite voit le formulaire d'avant, sans déduction. -->
-			{#if showVatColumn}
+			     colonne *Code* — une société non inscrite voit le formulaire d'avant, sans déduction.
+			     Story 86-4b (AC-7) : ni en TDFN, où la pièce entière va à la charge. -->
+			{#if showVatColumn && !enTdfn}
 				<span class="text-xs text-text-muted">
 					(<span data-testid="supplier-total-deductible"
 						>{i18nMsg('supplier-invoices-total-deductible', 'TVA déductible : { $amount }', {
@@ -1611,7 +1659,7 @@
 					>)
 				</span>
 			{/if}
-			{#if showVatColumn && new Big(totaux.acquisitionTax).gt(0)}
+			{#if showVatColumn && !enTdfn && new Big(totaux.acquisitionTax).gt(0)}
 				·
 				<span data-testid="supplier-total-acquisition-tax">
 					{i18nMsg('supplier-invoices-total-acquisition-tax', 'Impôt sur les acquisitions : { $amount }', {
@@ -1620,7 +1668,12 @@
 				</span>
 			{/if}
 		</p>
-		{i18nMsg('supplier-invoices-sum-ttc', 'Total TTC des lignes :')}
+		<!-- Story 86-4b (AC-7) : en TDFN, le brut est la charge. -->
+		{#if enTdfn}
+			{i18nMsg('supplier-invoices-sum-gross-charge', 'Charge (brut) :')}
+		{:else}
+			{i18nMsg('supplier-invoices-sum-ttc', 'Total TTC des lignes :')}
+		{/if}
 		<!-- Story v017-4b (#835, AC-24 (d)) : aux décimales exactes. -->
 		<span class:text-destructive={ecartAuQr} data-testid="supplier-total-gross">
 			{formatLiveTotal(new Big(totaux.gross))}

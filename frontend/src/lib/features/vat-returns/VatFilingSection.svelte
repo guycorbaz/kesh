@@ -26,6 +26,7 @@
 	import VatReturnDocumentsPanel from './VatReturnDocumentsPanel.svelte';
 	import VatReturnSettlementPanel from './VatReturnSettlementPanel.svelte';
 	import VatReturnPaymentPanel from './VatReturnPaymentPanel.svelte';
+	import VatInstalmentsSummary from '$lib/features/vat-instalments/VatInstalmentsSummary.svelte';
 	import { getVatReturn, listVatReturns } from './vat-returns.api';
 	import { canWriteVatReturns } from './vat-returns-access';
 	import { vatReturnStatusLabel } from './vat-returns-labels';
@@ -43,9 +44,15 @@
 		 * sans entrée d'historique.
 		 */
 		onReturnIdChange?: (id: number | null, replace: boolean) => void;
+		/**
+		 * Story 87-3b (revue P1, L-2) — après chaque geste de la section (dépôt, réouverture,
+		 * comptabilisation…) : la page relit ce qui en dépend (le panneau de transition, dont un
+		 * blocage `period_filed` peut naître ou tomber).
+		 */
+		onChanged?: () => void;
 	}
 
-	let { year, period, formState, onShowUncounted, returnId = null, onReturnIdChange }: Props = $props();
+	let { year, period, formState, onShowUncounted, returnId = null, onReturnIdChange, onChanged }: Props = $props();
 
 	let data = $state<VatReturnsOfYear | null>(null);
 	let listError = $state<string | null>(null);
@@ -112,6 +119,7 @@
 		// Story 84-5 : un geste sur une période relit aussi la concordance annuelle.
 		annualToken += 1;
 		await reloadList();
+		onChanged?.();
 	}
 
 	/** Relit la liste et le décompte de la période, sans relire la concordance annuelle. */
@@ -308,14 +316,19 @@
 						</p>
 					{/if}
 					{#if version.kind === 'correction' && version.delta}
-						<VatReturnDelta delta={version.delta} />
+						<VatReturnDelta delta={version.delta} method={version.method} />
 					{/if}
 					<VatReturnFiledView vatReturn={version} onGone={() => void reload()} />
 					<!-- Story 84-6b (AC-1) : les pièces de la version lue (remplacée, le plus souvent). -->
 					<VatReturnDocumentsPanel returnId={version.id} status={version.status} onStale={() => void reload()} />
 					<!-- tva4b-5 (C-5-2 (c), C-5-13) : comptabilisation en lecture seule, paiement modifiable. -->
-					<VatReturnSettlementPanel returnId={version.id} {canWrite} readOnly onStale={() => void reload()} />
+					<VatReturnSettlementPanel returnId={version.id} {canWrite} readOnly onStale={() => void reload()} method={version.method} deltaOnly={version.kind !== 'initial'} />
 					<VatReturnPaymentPanel returnId={version.id} {canWrite} onStale={() => void reload()} />
+					<!-- 87-5b : acomptes (lecture seule) -->
+					{#if version.instalments}
+						<!-- 87-6a2 (AC-6) : le statut de la version, pour la mention d'une initiale remplacée. -->
+						<VatInstalmentsSummary year={version.year} instalments={version.instalments} status={version.status} />
+					{/if}
 				{:else}
 					<p class="text-sm" data-testid="vat-returns-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
 				{/if}

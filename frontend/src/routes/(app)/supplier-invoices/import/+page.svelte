@@ -6,6 +6,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { notifySuccess, notifyError, notifyWarning } from '$lib/shared/utils/notify';
 	/**
 	 * « Documents à traiter » — Story 12.5d, refondue par la Story 30-2a (#685).
@@ -32,6 +33,7 @@
 		duplicateOf,
 		hasQr,
 		importDateOf,
+		keepFileOf,
 		movedToOf,
 		reportCounts,
 		reportRows,
@@ -66,6 +68,7 @@
 	const reportHasProblem = $derived(
 		!!report &&
 			(report.failed.length > 0 ||
+				report.accepted.some((a) => a.movedTo) ||
 				(report.skipped ?? []).length > 0 ||
 				report.truncatedAt != null),
 	);
@@ -150,7 +153,8 @@
 		}
 		if (r.accepted.length > 0) {
 			return {
-				warning: false,
+				// Story 120-7c : un fichier gardé dans `failed/` demande un geste, sa ligne le dit.
+				warning: r.accepted.some((a) => a.movedTo),
 				message: i18nMsg(
 					'imported-supplier-invoices-notice-imported',
 					'Import terminé : {$n} document(s) importé(s).',
@@ -166,8 +170,11 @@
 		return row.state === 'duplicate' ? duplicateOf(row.failed) : null;
 	}
 
-	/** Le nom rangé dans `failed/` d'une ligne « déjà importé » ou « refusé ». */
+	/** Le nom rangé dans `failed/`, s'il y en a un (un fichier importé : seulement s'il est gardé). */
 	function movedOf(row: ReportRow): string | null {
+		if (row.state === 'imported' || row.state === 'imported-no-qr') {
+			return row.accepted.movedTo ?? null;
+		}
 		return row.state === 'duplicate' || row.state === 'refused' ? movedToOf(row.failed) : null;
 	}
 
@@ -361,7 +368,7 @@
 		} catch (err) {
 			if (isApiError(err) && err.code === 'SOURCE_DOCUMENT_GONE') {
 				notifyWarning(
-					i18nMsg('imported-supplier-invoices-doc-gone', 'Le document n’a pas été restauré.'),
+					i18nMsg('imported-supplier-invoices-doc-gone', 'Le fichier de ce document manque ou n’est plus celui d’origine : un administrateur peut le recopier depuis une sauvegarde.'),
 				);
 			} else if (isApiError(err) && err.code === 'IMPORTED_INVOICE_NOT_FOUND') {
 				notifyWarning(i18nMsg('imported-supplier-invoices-err-not-found', 'Document introuvable.'));
@@ -430,7 +437,7 @@
 					<li data-testid="inbox-import-file-row" data-state={row.state}>
 						{#if row.state === 'imported' || row.state === 'imported-no-qr'}
 							<div data-testid="inbox-import-accepted-row">
-								<span class="font-mono">{row.fileName}</span> —
+								<span class="font-mono">{isolateName(row.fileName)}</span> —
 								{#if row.state === 'imported'}
 									{i18nMsg('imported-supplier-invoices-report-state-imported', 'Importé.')}
 								{:else}
@@ -449,15 +456,32 @@
 										{i18nMsg('imported-supplier-invoices-report-no-qr', 'aucune QR-facture exploitable')}
 									{/if}
 								{/if}
+								{#if moved}
+									<p class="font-medium" data-testid="inbox-import-keep-file">
+										{i18nMsg(
+											'imported-supplier-invoices-report-keep-imported',
+											'Kesh n’a pas pu confirmer l’écriture du document sur le disque. Votre fichier est sain : gardez-le dans failed/ sous le nom {$movedTo}, et faites contrôler le dossier des documents.',
+											{ movedTo: isolateName(moved) },
+										)}
+									</p>
+								{/if}
 							</div>
 						{:else if row.state === 'duplicate' || row.state === 'refused'}
 							<div data-testid="inbox-import-failed-row">
-								<span class="font-mono">{row.fileName}</span> —
+								<span class="font-mono">{isolateName(row.fileName)}</span> —
 								{#if row.state === 'refused'}
 									<span class="font-medium text-destructive"
 										>{i18nMsg('imported-supplier-invoices-report-refused', 'Refusé :')}</span
 									>
-									{importErrorLabel(row.failed.errorCode)}.
+									{#if moved && keepFileOf(row.failed)}
+										{i18nMsg(
+											'imported-supplier-invoices-report-keep-refused',
+											'Kesh n’a pas pu lire ou enregistrer ce fichier. Gardez-le : il est dans failed/ sous le nom {$movedTo}. Faites contrôler ses droits d’accès et le dossier des documents, puis redéposez-le.',
+											{ movedTo: isolateName(moved) },
+										)}
+									{:else}
+										{importErrorLabel(row.failed.errorCode)}.
+									{/if}
 								{:else if existing}
 									<span class="font-medium"
 										>{i18nMsg('imported-supplier-invoices-report-duplicate', 'Déjà importé :')}</span
@@ -513,18 +537,26 @@
 										>{i18nMsg('imported-supplier-invoices-report-duplicate-unknown', 'Déjà importé.')}</span
 									>
 								{/if}
-								{#if moved}
+								{#if moved && row.state === 'duplicate' && keepFileOf(row.failed)}
+									<p class="font-medium" data-testid="inbox-import-keep-file">
+										{i18nMsg(
+											'imported-supplier-invoices-report-keep-duplicate',
+											'La copie enregistrée par Kesh manque ou n’est plus celle d’origine. Votre fichier est sain : gardez-le. Il est dans failed/ sous le nom {$movedTo}. Pour rétablir le document, détachez-le de sa facture s’il y est joint, retirez-le de la liste, redéposez votre fichier, puis joignez de nouveau le document à sa facture.',
+											{ movedTo: isolateName(moved) },
+										)}
+									</p>
+								{:else if moved && !keepFileOf(row.failed)}
 									<span class="text-text-muted">
 										{i18nMsg(
 											'imported-supplier-invoices-report-moved-to',
 											'Le fichier a été déplacé dans failed/ sous le nom {$movedTo} ; supprimez-le à la main.',
-											{ movedTo: moved },
+											{ movedTo: isolateName(moved) },
 										)}
 									</span>
 								{/if}
 							</div>
 						{:else if row.state === 'not-processed'}
-							<span class="font-mono">{row.fileName}</span> —
+							<span class="font-mono">{isolateName(row.fileName)}</span> —
 							<span>
 								<span class="font-medium"
 									>{i18nMsg('imported-supplier-invoices-report-state-not-processed', 'Non traité :')}</span
@@ -584,7 +616,7 @@
 			>
 				<div class="flex flex-wrap items-start justify-between gap-3">
 					<div class="text-sm">
-						<div class="font-medium" data-testid="imported-file-name">{row.originalFilename}</div>
+						<div class="font-medium" data-testid="imported-file-name">{isolateName(row.originalFilename)}</div>
 						<div class="text-text-muted">
 							{i18nMsg('imported-supplier-invoices-imported-on', 'Importé le {$date}', {
 								date: importDateOf(row),

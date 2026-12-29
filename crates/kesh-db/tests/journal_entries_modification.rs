@@ -45,7 +45,9 @@ use sqlx::MySqlPool;
 
 /// Les références vers `journal_entries`, triées : chacune est soit l'enfant
 /// réécrit par la modification, soit un motif de `reversal_blockers` (gel) —
-/// propriété lue par `document_owners` (rangs 3 à 7, Story 15-1b-0).
+/// propriété lue par `document_owners` (rangs 3 à 7, Story 15-1b-0) —, soit,
+/// depuis la Story 41-3, une pièce jointe, qui ne possède pas l'écriture et ne
+/// gèle rien.
 const REFERENCES_TRIEES: &[(&str, &str, &str)] = &[
     (
         "journal_entry_lines",
@@ -89,6 +91,12 @@ const REFERENCES_TRIEES: &[(&str, &str, &str)] = &[
         "payment_entry_id",
         "MatchedBankTransaction — l'écriture de paiement reste possédée par sa transaction bancaire ; la colonne la désigne (tva4b-4)",
     ),
+    // Story 87-5a — l'écriture de paiement d'un acompte, même tri.
+    (
+        "vat_instalments",
+        "payment_entry_id",
+        "MatchedBankTransaction — l'écriture de paiement d'un acompte reste possédée par sa transaction bancaire ; posée seulement avec le rapprochement (104-4)",
+    ),
     // Story tva4b-1 — l'historique des comptabilisations annulées : traces, non
     // propriétaires ; les deux écritures sont gelées par les motifs de
     // contre-passation existants pour le `PUT`, le `DELETE` et la
@@ -104,6 +112,12 @@ const REFERENCES_TRIEES: &[(&str, &str, &str)] = &[
         "vat_return_settlement_cancellations",
         "reversal_entry_id",
         "IsAReversal — trace de la contre-passation, non propriétaire ; attributs de TVA refusés par line_attributes 5 bis",
+    ),
+    // Story 41-3 (#235) — la troisième catégorie : ni enfant réécrit, ni gel.
+    (
+        "journal_entry_documents",
+        "journal_entry_id",
+        "pièce jointe : ne possède pas l'écriture, n'empêche ni sa modification ni sa suppression ; détachée par `ON DELETE SET NULL`, son contexte recopié",
     ),
 ];
 
@@ -167,6 +181,11 @@ const COLONNES_DES_LIGNES: &[&str] = &[
     "vat_role",
     "vat_group",
     "vat_base_amount",
+    // Story 86-3b (AC-2, AC-4) — l'activité d'une ligne d'exportation. Elle
+    // voyage dans `LineVat` : le corps du `PUT` la porte (un client qui ne la
+    // renvoie pas la retire, contrat écrit), `insert_lines` l'écrit et
+    // `vat_columns_match` la compare.
+    "vat_activity_id",
 ];
 
 /// Colonnes dont le nom évoque une écriture, sans clé étrangère, déclarées avec

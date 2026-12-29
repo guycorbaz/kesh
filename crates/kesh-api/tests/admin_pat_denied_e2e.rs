@@ -43,7 +43,7 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **82 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **88 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
 /// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la tva1-1a,
 /// 61 avant la tva1-3, 66 avant la fusion de l'Epic 88 — la 88-1a en ajoute
@@ -51,7 +51,8 @@ const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 /// la 84-4a et la 96-6, qui en ajoutent un chacune, unies par la fusion de la
 /// v0.26.0 dans l'Epic 84, 71 avant la 106-1, unie par la fusion de
 /// l'Epic 106 dans release/2026-12-18, 72 avant la 113-1 — les dix étapes de
-/// l'assistant de configuration —), un par couple
+/// l'assistant de configuration —, 82 avant la 86-1b, qui en ajoute six, unie par
+/// la reprise de la v0.29.0), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -98,6 +99,14 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     ("POST", "/api/v1/vat-codes/swiss-set"),
     ("PUT", "/api/v1/vat-codes/1"),
     ("DELETE", "/api/v1/vat-codes/1"),
+    // Story 86-1b — les mutations des activités TVA et de leurs taux nets, et la
+    // confirmation des codes d'activité.
+    ("POST", "/api/v1/vat-activities"),
+    ("PUT", "/api/v1/vat-activities/1"),
+    ("DELETE", "/api/v1/vat-activities/1"),
+    ("POST", "/api/v1/vat-activities/1/codes"),
+    ("PUT", "/api/v1/vat-activities/1/net-rates/2030"),
+    ("DELETE", "/api/v1/vat-activities/1/net-rates/2030"),
     // Story tva1-3 — les mutations des réglages TVA.
     ("POST", "/api/v1/vat-settings/registrations"),
     ("PUT", "/api/v1/vat-settings/registrations/1"),
@@ -845,7 +854,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 82 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 88 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test
@@ -871,9 +880,9 @@ async fn every_admin_couple_denies_a_read_write_pat(pool: MySqlPool) {
 /// AC1, jambe `read-only` — et elle se lit par couple, parce que le gate de
 /// portée répond **avant** la couche.
 ///
-/// Les 16 `get` atteignent la couche ; les 66 méthodes mutantes sont arrêtées en
+/// Les 16 `get` atteignent la couche ; les 72 méthodes mutantes sont arrêtées en
 /// amont par `require_auth` avec `API_KEY_READ_ONLY`, **qui existait avant cette
-/// story**. Prescrire `403` partout ferait un test muet sur ces soixante-six-là : la
+/// story**. Prescrire `403` partout ferait un test muet sur ces soixante-douze-là : la
 /// mutation « retirer la couche doit faire rougir » y est insatisfaisable.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlPool) {
@@ -954,7 +963,10 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // dans release/2026-12-18 — le `GET` des numéros de client à corriger atteint la couche.
         // (16, 56) → (16, 66) : Story 113-1 (refs #2072) — les dix `POST` des étapes de
         // l'assistant de configuration sont arrêtés par le gate de portée.
-        (16, 66),
+        // (16, 66) → (16, 72) : Story 86-1b, unie par la reprise de la v0.29.0 — les six
+        // mutations des activités TVA, de leurs taux nets et de la confirmation des codes
+        // d'activité sont arrêtées par le gate de portée.
+        (16, 72),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }

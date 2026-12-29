@@ -48,10 +48,31 @@ export interface VatRules {
 	flatRateAllowed: boolean;
 }
 
+/**
+ * Story 87-1b (AC-1 bis) — le compte différé d'un rôle tel que la validation le retiendrait
+ * (87-1a, AC-11) : `ok` (un seul compte), `missing` (aucun), `ambiguous` (plusieurs, tous
+ * nommés). Seulement des identifiants : numéros et noms se résolvent par la liste des comptes.
+ */
+export interface DeferredAccountState {
+	status: 'ok' | 'missing' | 'ambiguous';
+	accountIds: number[];
+}
+
+/** Story 87-1b — les deux rôles différés : TVA due (`payable`), impôt préalable (`recoverable`). */
+export interface DeferredAccountsState {
+	payable: DeferredAccountState;
+	recoverable: DeferredAccountState;
+}
+
 export interface VatSettingsResponse {
 	registrations: VatRegistration[];
 	years: VatYear[];
 	rules: VatRules;
+	/**
+	 * Story 87-1a (AC-11) — les comptes différés, quel que soit le réglage des années (l'écran
+	 * décide quand les montrer). Facultatif : absent d'un serveur antérieur, rien n'est rendu.
+	 */
+	deferredAccounts?: DeferredAccountsState;
 }
 
 /** Le statut TVA à une date. */

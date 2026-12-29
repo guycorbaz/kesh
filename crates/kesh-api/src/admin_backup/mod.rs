@@ -15,8 +15,9 @@
 //!   formats 1 et 2, et restauration des pièces (31-1a).
 //!
 //! Le `.keshbackup` de format 2 emporte aussi les **pièces** du dossier des
-//! documents référencées par la base (documents fournisseur, PDF figés) : il
-//! est tout autant un secret.
+//! documents référencées par la base (documents fournisseur, PDF figés, pièces
+//! des décomptes de TVA, pièces jointes aux écritures ; la liste qui fait foi est
+//! `FILE_REFERENCES`, `kesh_db::backup`) : il est tout autant un secret.
 
 pub mod export;
 pub mod import;

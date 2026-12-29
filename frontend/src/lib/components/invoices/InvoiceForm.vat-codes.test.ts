@@ -66,8 +66,14 @@ vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({
 	proposeVatCode: (...a: unknown[]) => proposeMock(...a),
 }));
 
+vi.mock('$lib/features/vat-activities/vat-activities.api', () => ({
+	listVatActivities: vi.fn(async () => [
+		{ id: 4, activityNumber: '12345', label: 'Conseil', active: true, inUse: true, version: 1, createdAt: '', updatedAt: '' },
+	]),
+}));
+
 import InvoiceForm from './InvoiceForm.svelte';
-import { aLaDate, jeuSuisse, par } from '$lib/features/vat-codes/jeu-suisse.test-helper';
+import { aLaDate, codeDeFixture, jeuSuisse, par } from '$lib/features/vat-codes/jeu-suisse.test-helper';
 import { prendre } from '$lib/features/invoices/invoice-warnings.svelte';
 
 const JEU = aLaDate(jeuSuisse(), '2026-06-15');
@@ -304,5 +310,77 @@ describe('InvoiceForm — refus d’enregistrement nommant une ligne (AC-9)', ()
 		await fireEvent.click(getByTestId('create-invoice-button'));
 		await settle();
 		expect(document.activeElement?.id).toBe('invoice-line-0-vat-code');
+	});
+});
+
+// Story 86-4b (AC-2) — le sélecteur à une date en TDFN : le code d'activité proposé par le serveur
+// (rang « article », `source = "article"`) se place, nommé par son activité (libellé de 86-2) ; à une
+// date effective, aucun code d'activité n'est offert. Aucune seconde règle de proposition à l'écran.
+describe('InvoiceForm — code d’activité en TDFN (Story 86-4b, AC-2)', () => {
+	const ACT = codeDeFixture({
+		id: 77,
+		code: 'XYZ',
+		label: 'Ventes — Conseil',
+		kind: 'sale',
+		rateCategory: 'normal',
+		methods: ['net_tax_rate', 'flat_rate'],
+		activityId: 4,
+		atDate: { date: '2026-06-15', rate: '8.10', formBox: 303 },
+	});
+	const TDFN = { subject: true, reason: null, setting: { method: 'net_tax_rate', consideration: 'agreed' } };
+
+	it('date en TDFN, proposition `article` portant un code d’activité : placée, activité nommée', async () => {
+		getVatStatusMock.mockResolvedValue(TDFN);
+		listVatCodesMock.mockResolvedValue([...JEU, ACT]);
+		proposeMock.mockResolvedValue({ vatCodeId: ACT.id, source: 'article', method: 'net_tax_rate' });
+		const { getByTestId } = render(InvoiceForm, { invoice: brouillon([{}]) });
+		await settle();
+		await settle();
+		await settle();
+		expect((getByTestId('invoice-line-0-vat-code') as HTMLInputElement).value).toBe(
+			'Selon l’article : Ventes — Conseil, 8,1 % (XYZ · act. 12345 Conseil)',
+		);
+	});
+
+	it('date effective : aucun code d’activité offert, ni dans les groupes ni dans « Autres codes… »', async () => {
+		listVatCodesMock.mockResolvedValue([...JEU, ACT]);
+		const { getByTestId, container } = render(InvoiceForm, { invoice: brouillon([{}]) });
+		await settle();
+		await settle();
+		const champ = getByTestId('invoice-line-0-vat-code') as HTMLInputElement;
+		await fireEvent.click(champ);
+		await settle();
+		const autres = container.querySelector('[data-testid$="-vat-code-others"]');
+		if (autres) await fireEvent.mouseDown(autres);
+		await settle();
+		expect(container.querySelector('[data-testid$="-vat-code-option-XYZ"]')).toBeNull();
+		// Sonde : la liste est bien ouverte (un code de vente suisse y est offert).
+		expect(container.querySelector('[data-testid$="-vat-code-option-TVA"]')).not.toBeNull();
+	});
+});
+
+// Story 87-1b (AC-6, site 2) — la mention du mode reçu suit la date du champ, au `statusNow` du
+// formulaire : une lecture par date (celle du `VatEntry`), aucune pour une date vide ou incomplète.
+describe('InvoiceForm — mention des contre-prestations reçues (87-1b)', () => {
+	const RECU = { subject: true, reason: null, setting: { method: 'effective', consideration: 'received' } };
+	const CONVENU = { subject: true, reason: null, setting: { method: 'effective', consideration: 'agreed' } };
+
+	it('suit chaque date, une seule lecture par date ; date vide ou incomplète : aucune mention', async () => {
+		getVatStatusMock.mockImplementation(async (d: string) => (d.startsWith('2027') ? RECU : CONVENU));
+		const { container, queryByTestId } = render(InvoiceForm, { invoice: brouillon([{}]) });
+		await settle();
+		expect(queryByTestId('vat-received-notice')).toBeNull();
+		getVatStatusMock.mockClear();
+		await fireEvent.input(champDate(container), { target: { value: '2027-02-01' } });
+		await settle();
+		expect(queryByTestId('vat-received-notice')?.dataset.piece).toBe('sale');
+		expect(getVatStatusMock).toHaveBeenCalledTimes(1);
+		await fireEvent.input(champDate(container), { target: { value: '0002-02-01' } });
+		await settle();
+		expect(queryByTestId('vat-received-notice')).toBeNull();
+		await fireEvent.input(champDate(container), { target: { value: '' } });
+		await settle();
+		expect(queryByTestId('vat-received-notice')).toBeNull();
+		expect(getVatStatusMock).toHaveBeenCalledTimes(1);
 	});
 });

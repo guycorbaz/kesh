@@ -395,6 +395,11 @@ describe('corps et rang des refus', () => {
 			foreign: { currency: 'USD', amount: '1078.4', rate: '0.8846', rateSource: 'manual' },
 		});
 	});
+	it('un montant en devise bordé d’espaces ne se signale pas et part rogné (#1213)', () => {
+		const l = fxLine(USD, { amount: ' 12 ', rate: '0.8846' });
+		expect(foreignLineProblem(l.foreign!)).toBeNull();
+		expect(lineToPayload({ ...l, projectId: null }, '2026-03-15', false)?.foreign?.amount).toBe('12');
+	});
 	it('le rang du corps (sans lignes vides) se traduit par la table des lignes envoyées', () => {
 		expect(formIndexOfServerLine([0, 2, 3], 2)).toBe(2);
 		expect(formIndexOfServerLine([0, 2, 3], 9)).toBeNull();

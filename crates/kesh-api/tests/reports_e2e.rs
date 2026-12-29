@@ -2789,6 +2789,73 @@ async fn s55_3a_has_documents_au_journal_et_au_grand_livre(pool: MySqlPool) {
     );
 }
 
+/// Story 41-4b — par la route : une pièce jointe est à elle seule un
+/// justificatif, dans la liste de l'écriture et dans `hasDocuments` des deux
+/// rapports.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s41_4b_une_piece_jointe_est_un_justificatif(pool: MySqlPool) {
+    let ctx = setup_full(&pool, "co_41_4b", Role::Consultation).await;
+    let jointe = ecriture_de(&pool, ctx.company_id, "Encaissement vente").await;
+    let piece = sqlx::query(
+        "INSERT INTO journal_entry_documents (company_id, journal_entry_id, storage_path, \
+             original_filename, size_bytes, sha256, uploaded_by) \
+         SELECT ?, ?, 'p.docx', 'contrat.docx', 1, REPEAT('a', 64), id FROM users LIMIT 1",
+    )
+    .bind(ctx.company_id)
+    .bind(jointe)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let app = spawn_app(pool).await;
+    let lire = async |chemin: String| -> Value {
+        app.client
+            .get(app.url(&chemin))
+            .bearer_auth(&ctx.jwt)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap()
+    };
+
+    let liste = lire(format!("/api/v1/journal-entries/{jointe}/documents")).await;
+    assert_eq!(
+        liste,
+        serde_json::json!([
+            {"kind": "entryDocument", "id": piece, "number": null, "fileName": "contrat.docx"}
+        ])
+    );
+
+    let body = lire(format!(
+        "/api/v1/reports/journals?fiscalYearId={}",
+        ctx.fy_id
+    ))
+    .await;
+    let marquees: Vec<i64> = body["journals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|j| j["entries"].as_array().unwrap())
+        .filter(|e| e["hasDocuments"] == true)
+        .map(|e| e["entryId"].as_i64().unwrap())
+        .collect();
+    assert_eq!(marquees, vec![jointe]);
+
+    let body =
+        lire("/api/v1/reports/general-ledger?from=2026-07-01&to=2027-06-30".to_string()).await;
+    let marquees: Vec<i64> = body["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["lines"].as_array().unwrap())
+        .filter(|l| l["hasDocuments"] == true)
+        .map(|l| l["entryId"].as_i64().unwrap())
+        .collect();
+    assert_eq!(marquees, vec![jointe, jointe]);
+}
+
 // ============================================================
 // Story 56-1 (D11) — la fenêtre autour d'une écriture : `focusEntryId`
 // ============================================================

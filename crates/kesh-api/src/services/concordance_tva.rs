@@ -25,8 +25,10 @@
 //! décide seul de l'exclusion et de l'écart.
 
 use kesh_core::accounting::vat_concordance::{
-    ConcordanceTva, EntreeConcordance, concorder, marquer_les_ecritures_de_decompte,
+    ConcordanceTva, EntreeConcordance, InvariantConcordance, concorder, concorder_les_differes,
+    marquer_les_ecritures_de_decompte,
 };
+use kesh_core::accounting::vat_settings::VatConsideration;
 use kesh_db::repositories::vat_concordance;
 use kesh_db::snapshot::ReadSnapshot;
 
@@ -77,14 +79,18 @@ pub async fn concordance_tva(
     marquer_les_ecritures_de_decompte(&mut grand_livre, &decomptes);
     let comptes_designes =
         vat_concordance::comptes_designes_et_roles(instantane.conn(), company_id).await?;
-    instantane.finish().await?;
-    concorder(&EntreeConcordance {
-        formulaire,
-        entree,
-        grand_livre,
-        comptes_designes,
-    })
-    .map_err(|invariant| {
+    // Story 87-3a (AC-13) — le bloc des comptes différés, lu dans le MÊME
+    // instantané, après les écritures de décompte et avant le calcul ; présent
+    // quand l'année est en reçu ou qu'un compte différé a un solde non nul à la
+    // fin de la période (sinon la réponse est celle de 83-3a, octet pour octet).
+    let differes = kesh_db::repositories::vat_mode_transitions::entree_des_differes(
+        instantane.conn(),
+        company_id,
+        entree.periode.au,
+    )
+    .await?;
+    let en_recu = entree.reglage.consideration == VatConsideration::Received;
+    let invariant_rompu = |invariant: InvariantConcordance| {
         tracing::error!(
             %invariant,
             company_id,
@@ -93,5 +99,25 @@ pub async fn concordance_tva(
             "concordance de la TVA : invariant rompu"
         );
         AppError::Internal(invariant.to_string())
+    };
+    let mut bloc = concorder_les_differes(&differes).map_err(invariant_rompu)?;
+    // Story 87-3b (revue P1, M-1) — les numéros des pièces et des écritures des
+    // écarts, lus dans le même instantané, après le calcul (qui ne les connaît pas).
+    kesh_db::repositories::vat_mode_transitions::nommer_les_ecarts_in(
+        instantane.conn(),
+        company_id,
+        &mut bloc,
+    )
+    .await?;
+    instantane.finish().await?;
+    let present = en_recu || bloc.accounts.iter().any(|a| !a.balance.is_zero());
+    let mut concordance = concorder(&EntreeConcordance {
+        formulaire,
+        entree,
+        grand_livre,
+        comptes_designes,
     })
+    .map_err(invariant_rompu)?;
+    concordance.deferred_accounts = present.then_some(bloc);
+    Ok(concordance)
 }

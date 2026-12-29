@@ -3,8 +3,9 @@
 # (manuel d'administration, « Recovery depuis Snapshot »).
 #
 # Ce script ne touche PAS à Kesh : arrêtez le service de Kesh AVANT, redémarrez-le
-# APRÈS (dans le dossier du compose : docker compose stop kesh-api / docker compose
-# start kesh-api — kesh-api est le service du compose livré ; un compose adapté peut
+# APRÈS (dans le dossier du compose : docker compose stop kesh-api, puis docker
+# compose up -d kesh-api ; pour revenir à une version précédente, remettez d'abord
+# son numéro dans la ligne image: du compose — kesh-api est le service du compose livré ; un compose adapté peut
 # le nommer autrement, réglage SAUVEGARDE_SERVICE). La garde est FERMÉE et lue une
 # fois, avant le verrou, sur tout l'hôte (docker ps --all, quel que soit le projet) :
 #   - il REFUSE si un conteneur du service SAUVEGARDE_SERVICE (étiquette
@@ -159,4 +160,4 @@ if ! gunzip -c "$SOURCE/kesh_pre_backup.sql.gz" \
     echo "    pour information, ce passage : ${SECURITE:-aucun dump de sécurité (base absente ou vide)} ; si le premier passage n'en a pas pris, il n'y a pas d'état d'avant à retrouver" >&2
     exit 1
 fi
-echo "kesh-restore : base $SAUVEGARDE_BASE rechargée depuis $SOURCE — redémarrez Kesh (docker compose start $SAUVEGARDE_SERVICE)"
+echo "kesh-restore : base $SAUVEGARDE_BASE rechargée depuis $SOURCE — redémarrez Kesh (docker compose up -d $SAUVEGARDE_SERVICE) ; pour revenir à une version précédente, remettez d'abord son numéro dans la ligne image: du compose"

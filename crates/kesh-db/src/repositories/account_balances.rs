@@ -162,3 +162,35 @@ pub async fn balances_as_of(
     }
     q.fetch_all(&mut *conn).await.map_err(map_db_error)
 }
+
+/// Story 87-4 (AC-12) — le **mouvement net des produits** d'une société sur un
+/// intervalle de dates : `SUM(credit) − SUM(debit)` des lignes des écritures de
+/// la société datées de `from` à `to` (bornes incluses), sur ses comptes de type
+/// `Revenue`, en monnaie principale (colonnes `debit` et `credit`) ; `0` sans
+/// ligne. Sert au chiffre d'affaires approché de l'échéancier de la TVA quand
+/// les ventes ne sont pas codées. Lecture ordinaire, **non verrouillante**.
+///
+/// Aucune lecture existante ne rend cette somme sur un intervalle de dates : le
+/// compte de résultat (`kesh-report`) lit par exercice.
+pub async fn revenue_movement(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<Decimal, DbError> {
+    let somme: Option<Decimal> = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(l.credit), 0) - COALESCE(SUM(l.debit), 0) \
+         FROM journal_entry_lines l \
+         INNER JOIN journal_entries e ON e.id = l.entry_id \
+         INNER JOIN accounts a ON a.id = l.account_id AND a.company_id = e.company_id \
+         WHERE e.company_id = ? AND e.entry_date BETWEEN ? AND ? AND a.account_type = ?",
+    )
+    .bind(company_id)
+    .bind(from)
+    .bind(to)
+    .bind(crate::entities::AccountType::Revenue.as_str())
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    Ok(somme.unwrap_or(Decimal::ZERO))
+}

@@ -13,6 +13,10 @@
 //! 108-6**, par la même commande, `pdf.rs` remis ensuite dans son état fusionné. Leur
 //! `sources.sha256` nomme ce `pdf.rs`-là.
 //!
+//! Story 120-6b (#1423, #1399) : les montants s'alignent à droite, sans recapture. Un rendu se
+//! compare après `montants_ramenes_a_gauche`, qui défait ce seul déplacement ([`pdf_du_scenario`]) ;
+//! une capture et la recette visuelle écrivent le vrai rendu ([`scenarios`]).
+//!
 //! ⛔ Les scénarios ne changent pas après la capture. Les constantes privées de `pdf.rs`
 //! (`META_LARGEUR`, `META_LINE_STEP`, `TABLEAU_Y_SUITE`) s'écrivent ici **en littéraux** : un
 //! test qui les lirait suivrait leur mutation. Seule `largeur_mm`, publique, s'importe.
@@ -23,11 +27,11 @@
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
-use kesh_core::accounting::pied::{Pied, TauxPied};
 use kesh_qrbill::empreinte::{
     Empreinte, ModeReferences, ecrire_ou_comparer, ecrire_sans_ecraser, empreinte, mode_references,
     nombre_de_pages, sources_sha256, textes_par_page,
 };
+use kesh_qrbill::fixtures::{EN_TETES_ANGLAIS, montants_ramenes_a_gauche, piece_de_test};
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
     QrBillI18n, Reference, generate_credit_note_pdf_with_date, generate_qr_bill_pdf_with_date,
@@ -189,29 +193,9 @@ fn piece(numero: &str, n: usize) -> (QrBillData, InvoicePdfData) {
         debtor_name: "Pia Rutschmann".into(),
         debtor_address_lines: vec!["Marktgasse 28".into(), "9400 Rorschach".into()],
         debtor_client_number: None,
-        lines: lignes,
-        // Fusion de la release 0.29.0 (Epic 85) : le pied remplace `subtotal_ht`,
-        // `vat_lines`, `rounding` et `total` ; une seule entrée, au taux 0, sans arrondi.
-        pied: Pied {
-            net: total,
-            par_taux: vec![TauxPied {
-                taux: Decimal::ZERO,
-                net: total,
-                tva: Decimal::ZERO,
-                brut: total,
-                par_code: Vec::new(),
-            }],
-            brut: total,
-            arrondi: Decimal::ZERO,
-            total,
-        },
-        mentions: Vec::new(),
-        creditor_vat_number: None,
-        debtor_vat_number: None,
-        supply_country: None,
-        currency: Currency::Chf,
-        origin_reference: None,
-        reminder: None,
+        // Reprise de la 0.28.0 dans la branche des documents codés (Epic 85) : le pied et les
+        // champs de TVA viennent de la pièce de test (lignes sans TVA, sans arrondi).
+        ..piece_de_test(lignes)
     };
     (data, invoice)
 }
@@ -291,12 +275,20 @@ fn scenarios() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
-fn pdf_du_scenario(nom: &str) -> Vec<u8> {
+/// Le vrai rendu d'un scénario, tel qu'une capture l'écrit.
+fn vrai_rendu(nom: &str) -> Vec<u8> {
     scenarios()
         .into_iter()
         .find(|(n, _)| *n == nom)
         .map(|(_, p)| p)
         .unwrap_or_else(|| panic!("scénario {nom}"))
+}
+
+/// Le rendu d'un scénario, montants ramenés à leur abscisse d'avant la 120-6b : ce qui se
+/// compare aux références. Les en-têtes de colonnes sont anglais dans toutes les langues de ce
+/// fichier ([`i18n`] ne traduit que les libellés du bloc de droite).
+fn pdf_du_scenario(nom: &str) -> Vec<u8> {
+    montants_ramenes_a_gauche(&vrai_rendu(nom), EN_TETES_ANGLAIS)
 }
 
 fn reference(nom: &str) -> Empreinte {
@@ -323,9 +315,14 @@ fn capturer() {
     let mode = mode_references();
     let mut tous = Vec::new();
     for (nom, pdf) in scenarios() {
-        let obtenue = empreinte(&pdf);
+        let obtenue = match mode {
+            ModeReferences::Ecrire => empreinte(&pdf),
+            ModeReferences::Comparer => {
+                empreinte(&montants_ramenes_a_gauche(&pdf, EN_TETES_ANGLAIS))
+            }
+        };
         if mode == ModeReferences::Ecrire {
-            let second = empreinte(&pdf_du_scenario(nom));
+            let second = empreinte(&vrai_rendu(nom));
             assert_eq!(obtenue, second, "{nom} : deux rendus, deux empreintes");
         }
         let chemin = dossier_des_references().join(format!("{nom}.empreinte"));

@@ -22,6 +22,7 @@
 
 use std::sync::Arc;
 
+use crate::services::depots_tva::Notice;
 use chrono::NaiveDate;
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_transaction::{BankTransaction, BankTransactionStatus};
@@ -31,7 +32,8 @@ use kesh_db::repositories::reconciliation as reconciliation_repo;
 use kesh_db::repositories::reconciliation::payment_date;
 use kesh_db::repositories::reconciliation_cancel::ReconciliationKind;
 use kesh_db::repositories::vat_liabilities::{
-    self, PayableFacts, PayableVatLiability, VatLiabilityRefusal, VatLiabilityTarget,
+    self, PayableFacts, PayableVatLiability, VatInstalmentRefusal, VatLiabilityRefusal,
+    VatLiabilityTarget, VatReturnRefusal,
 };
 use kesh_db::repositories::{audit_log, fiscal_years, journal_entries};
 use kesh_reconciliation::{
@@ -57,9 +59,13 @@ pub enum VatLiabilityKindInput {
     /// Un décompte de TVA.
     #[serde(rename = "vat_return")]
     VatReturn,
+    /// Un acompte du décompte annuel (Story 87-5a).
+    #[serde(rename = "vat_instalment")]
+    VatInstalment,
 }
 
-/// La cible reçue, `{ "kind": "vat_return", "id": <i64> }` (AC-2, AC-7).
+/// La cible reçue, `{ "kind": "vat_return" | "vat_instalment", "id": <i64> }`
+/// (AC-2, AC-7).
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct VatLiabilityTargetInput {
     pub kind: VatLiabilityKindInput,
@@ -72,6 +78,9 @@ impl VatLiabilityTargetInput {
         match self.kind {
             VatLiabilityKindInput::VatReturn => VatLiabilityTarget::Return {
                 vat_return_id: self.id,
+            },
+            VatLiabilityKindInput::VatInstalment => VatLiabilityTarget::Instalment {
+                vat_instalment_id: self.id,
             },
         }
     }
@@ -146,11 +155,30 @@ pub struct VatLiabilityCandidate {
     /// `|montant| − |amountDue|`, `null` si le montant égale.
     pub amount_gap: Option<String>,
     pub reference_matched: bool,
-    pub vat_return: CandidateVatReturn,
+    /// Le décompte visé ; `null` pour un acompte (Story 87-5a).
+    pub vat_return: Option<CandidateVatReturn>,
+    /// L'acompte visé (Story 87-5a) ; `null` pour un décompte.
+    pub vat_instalment: Option<InstalmentRef>,
+    /// Revue de code P1 de 87-5a (M-1) : pour un acompte proposé avec un
+    /// `amountGap`, la notice `VAT_INSTALMENT_PAID_AMOUNT_DIFFERS`, pour
+    /// information (le reste à payer comptera le montant payé, C-0-26). Omis
+    /// vide.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<Notice>,
+}
+
+/// L'acompte d'une candidate ou d'un paiement rapproché (Story 87-5a,
+/// `vatLiability.vatInstalment`).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalmentRef {
+    pub year: i16,
+    pub sequence: i8,
+    pub due_date: NaiveDate,
 }
 
 fn candidate_view(t: &PayableVatLiability, p: &VatLiabilityProposal) -> VatLiabilityCandidate {
-    let vat_return = match &t.facts {
+    let (vat_return, vat_instalment) = match &t.facts {
         PayableFacts::Return {
             year,
             period,
@@ -161,17 +189,32 @@ fn candidate_view(t: &PayableVatLiability, p: &VatLiabilityProposal) -> VatLiabi
             period_end,
             status,
             settlement_pending,
-        } => CandidateVatReturn {
-            year: *year,
-            period: *period,
-            periodicity: periodicity.as_str(),
-            kind: kind.as_str(),
-            revision: *revision,
-            status: status.as_str(),
-            period_start: *period_start,
-            period_end: *period_end,
-            settlement_pending: *settlement_pending,
-        },
+        } => (
+            Some(CandidateVatReturn {
+                year: *year,
+                period: *period,
+                periodicity: periodicity.as_str(),
+                kind: kind.as_str(),
+                revision: *revision,
+                status: status.as_str(),
+                period_start: *period_start,
+                period_end: *period_end,
+                settlement_pending: *settlement_pending,
+            }),
+            None,
+        ),
+        PayableFacts::Instalment {
+            year,
+            sequence,
+            due_date,
+        } => (
+            None,
+            Some(InstalmentRef {
+                year: *year,
+                sequence: *sequence,
+                due_date: *due_date,
+            }),
+        ),
     };
     VatLiabilityCandidate {
         target: t.target.into(),
@@ -181,6 +224,8 @@ fn candidate_view(t: &PayableVatLiability, p: &VatLiabilityProposal) -> VatLiabi
         amount_gap: p.amount_gap.map(montant),
         reference_matched: p.reference_matched,
         vat_return,
+        vat_instalment,
+        notices: notices_d_ecart(t, p.amount_gap),
     }
 }
 
@@ -245,7 +290,10 @@ pub struct VatLiabilityView {
     /// Lu au sens de la transaction : un débit paie (`payment`), un crédit
     /// rembourse (`refund`) — le sens que l'acceptation a exigé.
     pub direction: &'static str,
-    pub vat_return: VatReturnRef,
+    /// `null` pour un acompte (Story 87-5a).
+    pub vat_return: Option<VatReturnRef>,
+    /// L'acompte payé (Story 87-5a) ; `null` pour un décompte.
+    pub vat_instalment: Option<InstalmentRef>,
 }
 
 /// La vue de la cible d'un paiement de TVA rapproché, ou `None` hors du genre
@@ -262,7 +310,7 @@ pub(super) fn view_of(
         | ReconciliationKind::GroupedSettlement { .. }
         | ReconciliationKind::Entry => return None,
     };
-    let vat_return = match facts? {
+    let (vat_return, vat_instalment) = match facts? {
         PayableFacts::Return {
             year,
             period,
@@ -270,13 +318,28 @@ pub(super) fn view_of(
             kind,
             revision,
             ..
-        } => VatReturnRef {
-            year: *year,
-            period: *period,
-            periodicity: periodicity.as_str(),
-            kind: kind.as_str(),
-            revision: *revision,
-        },
+        } => (
+            Some(VatReturnRef {
+                year: *year,
+                period: *period,
+                periodicity: periodicity.as_str(),
+                kind: kind.as_str(),
+                revision: *revision,
+            }),
+            None,
+        ),
+        PayableFacts::Instalment {
+            year,
+            sequence,
+            due_date,
+        } => (
+            None,
+            Some(InstalmentRef {
+                year: *year,
+                sequence: *sequence,
+                due_date: *due_date,
+            }),
+        ),
     };
     Some(VatLiabilityView {
         target: target.into(),
@@ -286,6 +349,7 @@ pub(super) fn view_of(
             "refund"
         },
         vat_return,
+        vat_instalment,
     })
 }
 
@@ -301,6 +365,25 @@ pub struct AcceptedVatLiability {
     pub direction: &'static str,
     pub amount_gap: Option<String>,
     pub reference_matched: bool,
+    /// Revue de code P1 de 87-5a (M-1) : la notice d'écart d'un acompte payé
+    /// pour un autre montant que son montant saisi. Omis vide.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<Notice>,
+}
+
+/// La notice d'écart d'une cible (revue de code P1 de 87-5a, M-1) : un acompte
+/// proposé ou payé avec un `amount_gap` ; rien pour un décompte (son écart se
+/// juge au montant confirmé, `VAT_AMOUNT_DUE_DIFFERS`).
+fn notices_d_ecart(t: &PayableVatLiability, amount_gap: Option<Decimal>) -> Vec<Notice> {
+    match (&t.facts, amount_gap) {
+        (PayableFacts::Instalment { .. }, Some(gap)) => {
+            let du = t.amount_due.abs();
+            crate::services::acomptes_tva::notice_d_ecart_de_paiement(du, du + gap)
+                .into_iter()
+                .collect()
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// La langue comptable de la société, lue une fois par requête et seulement si
@@ -325,8 +408,25 @@ impl LibellesTva {
         } else {
             "reconciliation-vat-refund-entry-description"
         };
+        self.libelle(key, &args)
+    }
+
+    /// Le libellé de l'écriture du paiement d'un acompte (Story 87-5a) :
+    /// « Acompte TVA 2027 n° 1 », dans la langue comptable, même mise en forme
+    /// que [`Self::description`] (seconde méthode de la même structure, choix
+    /// écrit au Change Log de la fiche).
+    fn description_d_acompte(&self, year: i16, sequence: i8) -> String {
+        let mut args = kesh_i18n::FluentArgs::new();
+        args.set("year", year.to_string());
+        args.set("sequence", sequence.to_string());
+        self.libelle("reconciliation-vat-instalment-entry-description", &args)
+    }
+
+    /// Un libellé de la langue comptable, marques BiDi retirées, tronqué à
+    /// `ENTRY_DESCRIPTION_MAX_CHARS`.
+    fn libelle(&self, key: &str, args: &kesh_i18n::FluentArgs<'_>) -> String {
         self.i18n
-            .format(&self.locale, key, Some(&args))
+            .format(&self.locale, key, Some(args))
             .replace(['\u{2068}', '\u{2069}'], "")
             .chars()
             .take(kesh_reconciliation::provider_review::ENTRY_DESCRIPTION_MAX_CHARS)
@@ -357,34 +457,48 @@ fn database_error(bank_transaction_id: i64, e: &dyn std::fmt::Display) -> Failed
 }
 
 /// Le refus d'éligibilité de la cible verrouillée (AC-8.3) ; chaque code est
-/// écrit au site de construction. Codes et clé de `details` se choisissent par
-/// un `match` exhaustif sur la **cible** (revue de code P1, L2) : la sorte que
-/// l'Epic 87 ajoute (l'acompte) y gagne un bras, que le compilateur exige,
-/// au lieu d'hériter en silence des codes d'un décompte.
+/// écrit au site de construction. Le refus porte sa sorte et sa cible (Story
+/// 87-5a, C-5a-22) : un `match` exhaustif sur lui seul, sans bras
+/// d'invariant — un refus de décompte n'est pas constructible pour un acompte.
 fn refusal_failed_proposal(
     bank_transaction_id: i64,
-    target: VatLiabilityTarget,
     refusal: VatLiabilityRefusal,
 ) -> FailedProposal {
-    let (code, details) = match target {
-        VatLiabilityTarget::Return { vat_return_id } => match refusal {
-            VatLiabilityRefusal::NotFound => ("VAT_RETURN_NOT_FOUND", None),
-            VatLiabilityRefusal::NotFiled => (
+    let (code, details) = match refusal {
+        VatLiabilityRefusal::Return {
+            vat_return_id,
+            refusal,
+        } => match refusal {
+            VatReturnRefusal::NotFound => ("VAT_RETURN_NOT_FOUND", None),
+            VatReturnRefusal::NotFiled => (
                 "VAT_RETURN_NOT_FILED",
                 Some(serde_json::json!({ "vatReturnId": vat_return_id })),
             ),
-            VatLiabilityRefusal::AmountNotConfirmed => (
+            VatReturnRefusal::AmountNotConfirmed => (
                 "VAT_PAYMENT_NOT_CONFIRMED",
                 Some(serde_json::json!({ "vatReturnId": vat_return_id })),
             ),
-            VatLiabilityRefusal::NothingDue => (
+            VatReturnRefusal::NothingDue => (
                 "VAT_RETURN_NOTHING_DUE",
                 Some(serde_json::json!({ "vatReturnId": vat_return_id })),
             ),
-            VatLiabilityRefusal::Paid { payment_entry_id } => (
+            VatReturnRefusal::Paid { payment_entry_id } => (
                 "VAT_RETURN_PAID",
                 Some(serde_json::json!({
                     "vatReturnId": vat_return_id,
+                    "paymentEntryId": payment_entry_id,
+                })),
+            ),
+        },
+        VatLiabilityRefusal::Instalment {
+            vat_instalment_id,
+            refusal,
+        } => match refusal {
+            VatInstalmentRefusal::NotFound => ("VAT_INSTALMENT_NOT_FOUND", None),
+            VatInstalmentRefusal::Paid { payment_entry_id } => (
+                "VAT_INSTALMENT_PAID",
+                Some(serde_json::json!({
+                    "vatInstalmentId": vat_instalment_id,
                     "paymentEntryId": payment_entry_id,
                 })),
             ),
@@ -478,7 +592,7 @@ pub(super) async fn accept_one_vat_liability(
     let payable =
         match vat_liabilities::lock_payable_in_tx(tx, company_id, g.target, value_date).await {
             Ok(Ok(p)) => p,
-            Ok(Err(refusal)) => return Err(refusal_failed_proposal(bt_id, g.target, refusal)),
+            Ok(Err(refusal)) => return Err(refusal_failed_proposal(bt_id, refusal)),
             Err(e) => return Err(database_error(bt_id, &e)),
         };
 
@@ -545,18 +659,21 @@ pub(super) async fn accept_one_vat_liability(
     // (8) L'écriture : un débit crédite la banque et débite le compte de
     //     décompte (la dette diminue) ; un crédit l'inverse. Aucune ligne codée.
     let payment = payable.amount_due > Decimal::ZERO;
-    let (start, end) = match &payable.facts {
+    let description = match &payable.facts {
         PayableFacts::Return {
             period_start,
             period_end,
             ..
-        } => (*period_start, *period_end),
+        } => libelles.description(payment, *period_start, *period_end),
+        PayableFacts::Instalment { year, sequence, .. } => {
+            libelles.description_d_acompte(*year, *sequence)
+        }
     };
     let new_je = build_journal_entry_for_counterparty(
         &bt,
         bank_ledger,
         settlement_account,
-        libelles.description(payment, start, end),
+        description,
         value_date,
         None,
     );
@@ -661,6 +778,7 @@ pub(super) async fn accept_one_vat_liability(
             direction,
             amount_gap: proposal.amount_gap.map(montant),
             reference_matched: proposal.reference_matched,
+            notices: notices_d_ecart(&payable, proposal.amount_gap),
         }),
     })
 }

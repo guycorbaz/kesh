@@ -32,6 +32,23 @@
 //! 5. **dépôt seulement** : les écritures comptées (`journal_entries`,
 //!    `FOR UPDATE`, par `id` croissant, par paquets bornés).
 //!
+//! **Rang 4 bis — la ligne `vat_instalments`** (Story 87-5a,
+//! [`super::vat_instalments`]) : après les versions `vat_returns`. Deux
+//! règles : (i) un geste qui tient des versions `vat_returns` (rang 4) ne prend
+//! **jamais** de verrou sur `vat_instalments` — il lit les acomptes sans
+//! verrou (`vat_instalments::totals_by_year`) ; (ii) les gestes qui
+//! verrouillent un acompte (`POST`, `PUT`, `DELETE` : sentinelle puis ligne ;
+//! acceptation du rapprochement : sentinelle, exercice, ligne — le rang 2 est
+//! sauté ; annulation : exercice puis ligne) ne prennent aucun verrou exclusif
+//! sur une version `vat_returns` **après** la ligne d'acompte. Deux lectures de
+//! `vat_returns` y restent : la lecture partagée du gel que font
+//! `journal_entries::create_in_tx` et `reverse_in_tx` (rang 4, partagée, sur
+//! des lignes d'une autre nature que celles que (i) interdit), et, à
+//! l'annulation, la recherche verrouillante de
+//! `vat_liabilities::find_by_payment_entry`, qui parcourt les sortes dans
+//! l'ordre (`vat_returns`, rang 4, **puis** `vat_instalments`, rang 4 bis) —
+//! ordre 3 → 4 → 4 bis, jamais l'inverse.
+//!
 //! Un geste saute les rangs qui ne le concernent pas, il ne les inverse jamais.
 //! **Aucune lecture consistante (sans verrou) avant la fin des verrous** : sous
 //! REPEATABLE READ, la vue de la transaction naît à la première lecture sans
@@ -1278,6 +1295,30 @@ pub async fn list_by_year_on(
     ))
     .bind(company_id)
     .bind(year)
+    .fetch_all(conn)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Story 86-5a2 (AC-9) — les décomptes **déposés** (`filed` seul : ni
+/// `reopened`, ni `superseded`, ni `draft`) de l'année et de la société, la
+/// concordance annuelle comprise, par période, révision et identifiant ; leur
+/// instantané se relit par [`VatReturnRecord::instantane`]. **Lecture simple,
+/// sans verrou** (C-5a2-6) : elle sert un avertissement, qui ne protège rien,
+/// et l'appelant tient déjà la sentinelle de société. Sur une connexion donnée
+/// (`&mut **tx` d'une transaction).
+pub async fn filed_snapshots_of_year_in_tx(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    year: i32,
+) -> Result<Vec<VatReturnRecord>, DbError> {
+    sqlx::query_as::<_, VatReturnRecord>(&format!(
+        "SELECT {COLONNES} FROM vat_returns WHERE company_id = ? AND year = ? AND status = ? \
+         ORDER BY period, revision, id"
+    ))
+    .bind(company_id)
+    .bind(year)
+    .bind(VatReturnStatus::Filed.as_str())
     .fetch_all(conn)
     .await
     .map_err(map_db_error)

@@ -31,6 +31,7 @@ use kesh_db::repositories::reconciliation::{InvoiceDateWindow, imputation_order}
 use kesh_db::repositories::reconciliation_group_candidates::{
     CandidateFamily, GroupCandidate, GroupCandidatesQuery, find_group_candidates,
 };
+use kesh_db::repositories::vat_transfert::PieceRef;
 use kesh_reconciliation::MatchScore;
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
@@ -45,7 +46,7 @@ use super::reconciliation::{
     counterparty_is_bank_ledger_failed_proposal, fx_failed_proposal,
     later_fiscal_year_closed_failed_proposal, link_preflight, non_postable_failed_proposal,
     payment_before_invoice_details, period_locked_failed_proposal, refuse_wrong_direction,
-    vat_freeze_failed_proposal,
+    vat_freeze_failed_proposal, vat_line_failed_proposal, vat_transfer_account_failed_proposal,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -259,6 +260,11 @@ pub(super) fn group_error_to_failed_proposal(
     err: DbError,
 ) -> FailedProposal {
     if let Some(fp) = fx_failed_proposal(bank_transaction_id, &err) {
+        return fp;
+    }
+    // Un refus de fond d'une écriture codée (rangs de l'Epic 81) — le transfert
+    // d'une pièce en attente dans une année en TDFN —, jamais `DATABASE_ERROR`.
+    if let Some(fp) = vat_line_failed_proposal(bank_transaction_id, &err) {
         return fp;
     }
     classify_db_error_to_failed_proposal(
@@ -557,6 +563,78 @@ pub(super) fn group_refusal_to_failed_proposal(
                 period_end,
                 attempted,
             },
+        ),
+        // Story 87-2a (AC-12) — les refus du transfert d'un membre en
+        // contre-prestations reçues : mêmes codes et `details` que le
+        // rapprochement unitaire (`vat_transfer_failed_proposal`).
+        GroupRefusal::VatDeferredBalanceInconsistent {
+            piece,
+            vat_code_id,
+            vat_code,
+            tax_remaining,
+            base_remaining,
+            reason,
+        } => fail(
+            "VAT_DEFERRED_BALANCE_INCONSISTENT",
+            Some(crate::errors::vat_deferred_balance_details(
+                document_key(piece.document),
+                piece.document.id(),
+                vat_code_id,
+                &vat_code,
+                tax_remaining,
+                base_remaining,
+                reason,
+            )),
+        ),
+        // Story 87-7c (AC-2) — la date de valeur précède la transition d'une
+        // facture du groupe : mêmes `details` que la réponse HTTP.
+        GroupRefusal::VatTransitionPostedForPiece {
+            piece,
+            journal_entry_ids,
+            avant,
+        } => fail(
+            "VAT_TRANSITION_POSTED_FOR_PIECE",
+            Some(crate::errors::vat_transition_posted_details(
+                match piece.document {
+                    GroupedDocument::Invoice(id) => PieceRef::Invoice(id),
+                    GroupedDocument::SupplierInvoice(id) => PieceRef::SupplierInvoice(id),
+                },
+                &journal_entry_ids,
+                Some(&avant),
+            )),
+        ),
+        GroupRefusal::VatAccountNotConfigured { role } => vat_transfer_account_failed_proposal(
+            bank_transaction_id,
+            DbError::ConfigurationRequired(
+                if role == "VatRecoverable" {
+                    "default_vat_recoverable_account_id"
+                } else {
+                    "default_vat_payable_account_id"
+                }
+                .into(),
+            ),
+        ),
+        GroupRefusal::VatAccountWrongType {
+            account_id,
+            account_number,
+            setting,
+            expected_type,
+            actual_type,
+            role,
+        } => vat_transfer_account_failed_proposal(
+            bank_transaction_id,
+            DbError::DesignatedAccountsWrongType(
+                kesh_db::errors::WrongTypeDesignatedAccounts::new([
+                    kesh_db::errors::WrongTypeDesignatedAccount {
+                        account_id,
+                        account_number,
+                        setting,
+                        expected_type,
+                        actual_type,
+                        role,
+                    },
+                ]),
+            ),
         ),
     }
 }
@@ -1115,9 +1193,12 @@ mod tests {
 
     /// Le nombre de variantes de [`GroupRefusal`], tenu par [`rang`] : un bras
     /// neuf prend le rang `RANGS`, puis `RANGS` grandit d'un.
-    // Story 84-2 (AC-8) : 28 → 30, les deux gels d'un décompte de TVA déposé ;
-    // Story 111-9 : 30 → 31, le refus d'une carte de crédit.
-    const RANGS: usize = 31;
+    // Story 84-2 (AC-8) : 28 → 30, les deux gels d'un décompte de TVA déposé.
+    // Story 87-2a (AC-12) : 30 → 33, les trois refus du transfert.
+    // Story 111-9 : 33 → 34, le refus d'une carte de crédit (rang 33 à la
+    // reprise de la v0.29.0, après les trois de l'Epic 87).
+    // Story 87-7c : 34 → 35, la date d'avant la transition.
+    const RANGS: usize = 35;
 
     /// Le rang d'une variante — `match` exhaustif **sans joker** (revue P2,
     /// P2-2) : une variante neuve de [`GroupRefusal`] fait échouer la
@@ -1160,8 +1241,14 @@ mod tests {
             // Story 84-2 (AC-8).
             GroupRefusal::VatReturnFrozen { .. } => 28,
             GroupRefusal::VatPeriodFiled { .. } => 29,
+            // Story 87-2a (AC-12).
+            GroupRefusal::VatDeferredBalanceInconsistent { .. } => 30,
+            GroupRefusal::VatAccountNotConfigured { .. } => 31,
+            GroupRefusal::VatAccountWrongType { .. } => 32,
             // Story 111-9 (#1033).
-            GroupRefusal::SettlementAccountIsCreditCard => 30,
+            GroupRefusal::SettlementAccountIsCreditCard => 33,
+            // Story 87-7c (AC-2).
+            GroupRefusal::VatTransitionPostedForPiece { .. } => 34,
         }
     }
 
@@ -1173,6 +1260,7 @@ mod tests {
     fn every_refusal_has_its_code_and_details() {
         use grouped_settlements::IneligibleReason;
         use kesh_db::errors::{ClaimSide, SettlementAccountRole};
+        use kesh_db::repositories::vat_mode_transitions::AvantTransition;
         use serde_json::{Value, json};
         let date = |d: u32| NaiveDate::from_ymd_opt(2026, 11, d).unwrap();
         let client = GroupedPiece {
@@ -1471,6 +1559,91 @@ mod tests {
                     "periodEnd": "2026-11-30",
                     "attempted": "2026-11-05",
                 })),
+            ),
+            // Story 87-2a (AC-12) — les trois refus du transfert d'un membre.
+            (
+                GroupRefusal::VatDeferredBalanceInconsistent {
+                    piece: client.clone(),
+                    vat_code_id: 4,
+                    vat_code: "VN".into(),
+                    tax_remaining: dec!(0.10),
+                    base_remaining: dec!(0),
+                    reason: "tax_without_base",
+                },
+                "VAT_DEFERRED_BALANCE_INCONSISTENT",
+                Some(json!({
+                    "invoiceId": 12,
+                    "vatCodeId": 4,
+                    "vatCode": "VN",
+                    "taxRemaining": "0.10",
+                    "baseRemaining": "0",
+                    "reason": "tax_without_base",
+                })),
+            ),
+            // Story 87-7c (AC-2) — la date d'avant la transition, deux familles.
+            (
+                GroupRefusal::VatTransitionPostedForPiece {
+                    piece: client.clone(),
+                    journal_entry_ids: vec![77],
+                    avant: AvantTransition {
+                        piece_label: "F-12".into(),
+                        not_before: date(5),
+                    },
+                },
+                "VAT_TRANSITION_POSTED_FOR_PIECE",
+                Some(json!({
+                    "pieceKind": "invoice",
+                    "pieceId": 12,
+                    "pieceLabel": "F-12",
+                    "journalEntryIds": [77],
+                    "notBefore": "2026-11-05",
+                })),
+            ),
+            (
+                GroupRefusal::VatTransitionPostedForPiece {
+                    piece: fournisseur.clone(),
+                    journal_entry_ids: vec![78],
+                    avant: AvantTransition {
+                        piece_label: "FF-2026-009".into(),
+                        not_before: date(5),
+                    },
+                },
+                "VAT_TRANSITION_POSTED_FOR_PIECE",
+                Some(json!({
+                    "pieceKind": "supplierInvoice",
+                    "pieceId": 9,
+                    "pieceLabel": "FF-2026-009",
+                    "journalEntryIds": [78],
+                    "notBefore": "2026-11-05",
+                })),
+            ),
+            (
+                GroupRefusal::VatAccountNotConfigured { role: "VatPayable" },
+                "CONFIGURATION_REQUIRED",
+                Some(json!({ "role": "VatPayable", "context": "vat_transfer" })),
+            ),
+            (
+                GroupRefusal::VatAccountWrongType {
+                    account_id: 5,
+                    account_number: "2200".into(),
+                    setting: kesh_db::errors::DesignatedSetting::VatPayable,
+                    expected_type: kesh_db::entities::AccountType::Liability,
+                    actual_type: kesh_db::entities::AccountType::Liability,
+                    role: Some(kesh_db::errors::RoleRefuse {
+                        expected: "VatPayable",
+                        actual: None,
+                    }),
+                },
+                "DESIGNATED_ACCOUNT_WRONG_TYPE",
+                Some(json!({ "rejected": [{
+                    "accountId": 5,
+                    "accountNumber": "2200",
+                    "setting": "vatPayable",
+                    "expectedType": "Liability",
+                    "actualType": "Liability",
+                    "expectedRole": "VatPayable",
+                    "actualRole": null,
+                }] })),
             ),
         ];
         let mut couvertes = std::collections::BTreeSet::new();

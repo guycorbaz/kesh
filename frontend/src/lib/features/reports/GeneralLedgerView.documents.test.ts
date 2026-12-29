@@ -12,6 +12,11 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		fallback.replace(/\{ \$(\w+) \}/g, (_: string, k: string) => String(args?.[k] ?? '')),
 }));
+// Story 41-7 — le lecteur PDF est simulé : jsdom n'a ni canevas ni worker.
+vi.mock('$lib/features/imported-supplier-invoices/pdf-reader', () => ({
+	openPdf: () => fakePdf().opening,
+	refusalOf: () => 'unreadable',
+}));
 vi.mock('./reports.api', async (importOriginal) => ({
 	...(await importOriginal<typeof import('./reports.api')>()),
 	fetchEntryDocuments: vi.fn(),
@@ -31,6 +36,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 import * as api from './reports.api';
 import * as invoicesApi from '$lib/features/invoices/invoices.api';
+import { fakePdf, stubLayout } from '$lib/features/imported-supplier-invoices/pdf-test-doubles';
 import GeneralLedgerView from './GeneralLedgerView.svelte';
 import type { GeneralLedgerDto, LedgerLine } from './reports.types';
 
@@ -79,6 +85,7 @@ function dto(): GeneralLedgerDto {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	stubLayout();
 	vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:doc-1');
 	vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 	vi.mocked(invoicesApi.fetchInvoicePdf).mockImplementation(async () => new Blob(['%PDF'], { type: 'application/pdf' }));
@@ -86,6 +93,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	cleanup();
+	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
 
@@ -98,7 +106,7 @@ describe('GeneralLedgerView — le clic sur l’icône des justificatifs (Story 
 		await waitFor(() => expect(document.querySelector('[data-testid="entry-documents-dialog"]')).not.toBeNull());
 		expect(listDocs).toHaveBeenCalledTimes(1);
 		expect(listDocs).toHaveBeenCalledWith(70);
-		await r.findByTestId('document-preview-frame');
+		await r.findByTestId('document-preview-pdf');
 		const titre = icone.getAttribute('aria-label')!;
 		expect(titre).toBe("Justificatifs de l'écriture n° 12");
 		// Le titre du dialogue EST l'`aria-label` de l'icône (non seulement contenu dans le dialogue).

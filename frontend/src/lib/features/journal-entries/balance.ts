@@ -85,7 +85,7 @@ export type JournalAmountReading =
  * tête, puis des groupes de trois chiffres exactement, chacun précédé d'une apostrophe
  * droite U+0027 ou typographique U+2019) ou **non groupée** (un à quinze chiffres),
  * puis, facultativement, un point ou une virgule et une à quatre décimales. Aucun
- * signe, aucun blanc, aucun rognage.
+ * signe, aucun blanc : ceux du bord sont ôtés avant (`readJournalAmount`).
  */
 const JOURNAL_AMOUNT_RE = /^([1-9]\d{0,2}(?:['’]\d{3})+|\d{1,15})(?:[.,](\d{1,4}))?$/;
 const APOSTROPHES = /['’]/g;
@@ -96,7 +96,7 @@ const JOURNAL_MAX_INTEGER_DIGITS = 15;
  * Story 36-3 (#1051, D2) — lit une saisie de montant de l'écriture manuelle et de
  * l'Assistant TVA :
  *
- * - `empty` : la chaîne vide ;
+ * - `empty` : la chaîne vide, ou faite seulement de blancs ;
  * - `unreadable` : hors de la grammaire (`JOURNAL_AMOUNT_RE`), ou plus de quinze
  *   chiffres entiers une fois les apostrophes retirées ;
  * - `ambiguous` : le prédicat partagé avec la 35-6 (`isAmbiguousThousands`) —
@@ -104,12 +104,16 @@ const JOURNAL_MAX_INTEGER_DIGITS = 15;
  * - `clear` : `value` et `payload`, chiffres entiers sans apostrophe puis `.` et la
  *   fraction telle que saisie (« 1'234,50 » → `1234.50` ; zéros de tête gardés).
  *
+ * #1213 : les blancs avant et après sont ignorés, insécables, tabulations et retours à
+ * la ligne d'un collage compris ; entre les chiffres, ils restent refusés.
+ *
  * Une écriture rouverte en édition porte les montants du serveur à quatre décimales
  * (« 1.2340 ») : jamais ambigus.
  */
 export function readJournalAmount(raw: string): JournalAmountReading {
-	if (raw === '') return { kind: 'empty' };
-	const m = JOURNAL_AMOUNT_RE.exec(raw);
+	const saisie = raw.trim();
+	if (saisie === '') return { kind: 'empty' };
+	const m = JOURNAL_AMOUNT_RE.exec(saisie);
 	if (m === null) return { kind: 'unreadable' };
 	const integerPart = m[1];
 	const fraction = m[2] ?? '';
@@ -167,8 +171,7 @@ export const journalAmountReader: AmountReader = (raw) => {
  * facture fournisseur, règlement ; prix unitaire de la 36-3b, ré-exporté par
  * `unit-price.ts`) : le `payload` d'une lecture claire (« 1'250 » → `1250`, « 1,25 » →
  * `1.25`) ; `null` pour une saisie ambiguë, illisible **ou vide** — contrairement à
- * `journalAmountPayload`, qui rend `'0'` pour le vide. L'appelant rogne s'il rognait
- * avant la story (C-36-18-4).
+ * `journalAmountPayload`, qui rend `'0'` pour le vide. La lecture rogne elle-même (#1213).
  */
 export function amountEntryPayload(raw: string): string | null {
 	const r = readJournalAmount(raw);
@@ -243,8 +246,9 @@ export function classifyLine(
 	},
 	read: AmountReader
 ): LineStatus {
-	const emptyDebit = line.debit === '';
-	const emptyCredit = line.credit === '';
+	// Un champ fait seulement de blancs est vide, comme pour `readJournalAmount` (#1213).
+	const emptyDebit = line.debit.trim() === '';
+	const emptyCredit = line.credit.trim() === '';
 	if (line.accountId === null && emptyDebit && emptyCredit) return 'empty';
 
 	if (line.accountId === null) return 'partial';

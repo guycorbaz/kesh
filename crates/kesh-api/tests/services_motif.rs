@@ -1232,6 +1232,7 @@ fn demande_grand_livre(dem: Dem, p: &Params) -> DemandeGrandLivre {
         offset: None,
         limit: None,
         focus_entry_id: None,
+        with_documents: true,
     }
 }
 
@@ -1409,6 +1410,7 @@ async fn jouer(
                         period: p.periode_tva().to_string(),
                         type_de_depot: kesh_vat::SubmissionType::FirstFiling,
                         arrondi: None,
+                        acknowledge_lines_not_counted: false,
                     },
                 )
                 .await?;
@@ -1904,6 +1906,132 @@ async fn formulaire_tva_services_publics_motif(pool: MySqlPool) {
             .expect("formulaire sans l'entrée");
         assert_eq!(seul, formulaire);
     }
+}
+
+/// Story 87-4 (AC-8, T-26, R7) — l'échéancier : le canal MCP est refusé quelle
+/// que soit la portée, **avant** la validation de `year` (absente ou non
+/// numérique : sans l'exigence, un `400` le trahirait) et **avant** toute
+/// lecture (société inexistante) ; l'API le lit sur une `Lecture` en lecture
+/// seule.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn echeancier_tva_motif(pool: MySqlPool) {
+    use kesh_api::services::echeancier_tva;
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(echeancier_tva::EXIGENCE_LIRE_ECHEANCIER.portee_mcp, None);
+    let annee = |v: &str| vec![("year".to_string(), v.to_string())];
+    let toutes: Vec<Portee> = TOUTES.into_iter().collect();
+    for portees in [&[][..], &toutes[..]] {
+        for paires in [Vec::new(), annee("abc"), annee(&ANNEE_TVA.to_string())] {
+            for acces in [
+                mcp(&livres, portees),
+                mcp_societe(INEXISTANT, livres.user_id(), portees),
+            ] {
+                let r = echeancier_tva::echeancier(&acces, &lecture, &paires).await;
+                assert!(
+                    matches!(r, Err(AppError::Forbidden)),
+                    "portées {portees:?}, {paires:?} : {:?}",
+                    r.err()
+                );
+            }
+        }
+    }
+    // Contrôle positif, sur la connexion en lecture seule.
+    let lu = echeancier_tva::echeancier(
+        &api(&livres, Role::Consultation),
+        &lecture,
+        &annee(&ANNEE_TVA.to_string()),
+    )
+    .await
+    .expect("lecture seule : aucune écriture ni verrou");
+    assert_eq!(lu.year, ANNEE_TVA);
+    assert_eq!(lu.periods.len(), 4, "année trimestrielle");
+}
+
+/// Story 87-5a (AC-7, T-29, R7) — les acomptes : le canal MCP est refusé quelle
+/// que soit la portée, **avant** la validation de `year` (absente, non
+/// numérique ou doublée) et **avant** toute lecture (société inexistante) ;
+/// l'API les lit sur une `Lecture` en lecture seule, `today` servi.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn acomptes_tva_motif(pool: MySqlPool) {
+    use kesh_api::services::acomptes_tva;
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(acomptes_tva::EXIGENCE_LIRE_ACOMPTES.portee_mcp, None);
+    assert_eq!(acomptes_tva::EXIGENCE_SAISIR_ACOMPTES.portee_mcp, None);
+    let annee = |v: &str| vec![("year".to_string(), v.to_string())];
+    let doublee = vec![
+        ("year".to_string(), ANNEE_TVA.to_string()),
+        ("year".to_string(), ANNEE_TVA.to_string()),
+    ];
+    let toutes: Vec<Portee> = TOUTES.into_iter().collect();
+    for portees in [&[][..], &toutes[..]] {
+        for paires in [
+            Vec::new(),
+            annee("abc"),
+            doublee.clone(),
+            annee(&ANNEE_TVA.to_string()),
+        ] {
+            for acces in [
+                mcp(&livres, portees),
+                mcp_societe(INEXISTANT, livres.user_id(), portees),
+            ] {
+                let r = acomptes_tva::acomptes_de_l_annee(&acces, &lecture, &paires).await;
+                assert!(
+                    matches!(r, Err(AppError::Forbidden)),
+                    "portées {portees:?}, {paires:?} : {:?}",
+                    r.err()
+                );
+            }
+        }
+    }
+    // Contrôle positif, sur la connexion en lecture seule.
+    let lu = acomptes_tva::acomptes_de_l_annee(
+        &api(&livres, Role::Consultation),
+        &lecture,
+        &annee(&ANNEE_TVA.to_string()),
+    )
+    .await
+    .expect("lecture seule : aucune écriture ni verrou");
+    assert_eq!(lu.year, ANNEE_TVA);
+    assert!(lu.instalments.is_empty());
+    assert_eq!(lu.summary.annual_return_id, None);
+    assert_eq!(lu.today, lecture.aujourd_hui());
+}
+
+/// Story 86-3 (AC-11, R7) — le service des parts des activités : jamais servi au
+/// MCP (refus même avec toutes les portées, **avant** toute lecture : société
+/// inexistante), contrôle positif sur une `Lecture` en lecture seule (rôle
+/// Consultation). Lecture sans trace : hors de la table des traces.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn parts_activites_motif(pool: MySqlPool) {
+    use kesh_api::services::parts_activites;
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    assert_eq!(parts_activites::EXIGENCE_PARTS_ACTIVITES.portee_mcp, None);
+    let toutes: Vec<Portee> = TOUTES.into_iter().collect();
+    for portees in [&[][..], &toutes[..]] {
+        let r =
+            parts_activites::parts_des_activites(&mcp(&livres, portees), &lecture, ANNEE_TVA).await;
+        assert!(
+            matches!(r, Err(AppError::Forbidden)),
+            "portées {portees:?} : {:?}",
+            r.err()
+        );
+    }
+    let sans_livres = mcp_societe(INEXISTANT, livres.user_id(), &[]);
+    let r = parts_activites::parts_des_activites(&sans_livres, &lecture, ANNEE_TVA).await;
+    assert!(matches!(r, Err(AppError::Forbidden)), "{:?}", r.err());
+
+    let lu = parts_activites::parts_des_activites(
+        &api(&livres, Role::Consultation),
+        &lecture,
+        ANNEE_TVA,
+    )
+    .await
+    .expect("lecture seule : aucune écriture ni verrou");
+    assert_eq!(lu.year, ANNEE_TVA);
+    assert!(lu.warnings.is_empty());
 }
 
 /// Le client de [`poser_livres`] (sa facture de 108.10, validée et non réglée).
@@ -2567,6 +2695,7 @@ async fn grand_livre_les_deux_regimes(pool: MySqlPool) {
         offset,
         limit,
         focus_entry_id: None,
+        with_documents: true,
     };
 
     // Export sans paramètre : le livre entier, au-delà du plafond d'écran.
@@ -2996,6 +3125,10 @@ const HANDLERS_MIGRES: &[(&str, &str)] = &[
     ("routes/vat_returns.rs", "get_vat_return"),
     ("routes/vat_returns.rs", "get_vat_return_lines"),
     ("routes/vat_returns.rs", "export_vat_return_xml"),
+    // Story 87-4 : l'échéancier de la TVA.
+    ("routes/vat_calendar.rs", "get_vat_calendar"),
+    // Story 87-5a : les acomptes du décompte annuel.
+    ("routes/vat_instalments.rs", "list_vat_instalments"),
     // Story 72-1 (#2083) : le compte d'un client.
     ("routes/contacts.rs", "get_customer_account"),
 ];
@@ -3116,10 +3249,14 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
     // Story 85-4a : 17 → 18 `async fn` — l'aide `preparer_les_lignes`, la
     // préparation codée des lignes des deux mutants `create_invoice` et
     // `update_invoice` (dépôt `sale_documents_vat`).
+    // Story 115-3b (#1609) : 18 → 20 `async fn` — `lire_la_fiche`, la fiche commune
+    // à `get_invoice` et à un envoi répété, qui ne reçoit que la `Lecture` ; et
+    // `deja_enregistree`, le contrôle du numéro d'une facture émise ailleurs, aide du
+    // mutant `create_invoice`.
     (
         "routes/invoices.rs",
         14,
-        18,
+        20,
         &[
             "cancel_invoice_settlement_handler",
             "create_invoice",
@@ -3134,6 +3271,7 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         ],
         &[
             "controler_les_taux",
+            "deja_enregistree",
             "ensure_contact_belongs_to_company",
             "preparer_les_lignes",
             "with_draft_rounding_preview",
@@ -3499,8 +3637,8 @@ fn ac10_vi_services_sans_axum_ni_app_state() {
         .collect();
     assert_eq!(
         services.len(),
-        26,
-        "services/ : vingt-six fichiers attendus (paiement_tva.rs de la tva4b-3 ; decompte_ecriture.rs de la tva4b-1 ; cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
+        31,
+        "services/ : trente et un fichiers attendus (parts_activites.rs de la 86-3 ; transition_tva.rs de la 87-3a ; acomptes_tva.rs de la 87-5a ; echeancier_tva.rs et parametres.rs de la 87-4 ; paiement_tva.rs de la tva4b-3 ; decompte_ecriture.rs de la tva4b-1 ; cinq de la 32-3, trois de la 32-4a, deux de la 32-4b, \
          cles_mcp.rs de la 32-5b, serveur_mcp.rs de la 32-6a, envois_mcp.rs de la 32-8b, \
          exercices.rs de la 32-9a, pieces.rs de la 32-9b, prompts_mcp.rs de la 32-10a-ii, \
          formulaire_tva.rs de la 83-1b, concordance_tva.rs de la 83-3a, vat_xml.rs et \
@@ -3542,4 +3680,72 @@ fn ac10_vii_le_bon_usage_a_chaque_handler() {
         }
     }
     assert!(fautes.is_empty(), "AC10 (vii) :\n{}", fautes.join("\n"));
+}
+
+// ============================================================
+// #1741 — un export ne lit pas les justificatifs
+// ============================================================
+
+/// La table des pièces jointes supprimée, l'union des justificatifs échoue dès
+/// qu'elle est lue (sa septième branche nomme la table) : la même demande,
+/// `with_documents` à vrai, réussit à l'export et échoue à l'affichage, au
+/// grand livre comme au journal. L'affichage est d'abord joué avant la
+/// suppression, et réussit : son échec ne vient que de la table.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_exports_ne_lisent_pas_les_justificatifs(pool: MySqlPool) {
+    let livres = poser_livres(&pool).await;
+    let lecture = lecture_seule(&pool).await;
+    let admin = api(&livres, Role::Admin);
+    let demande = DemandeGrandLivre {
+        from: date(BORNE_DEBUT),
+        to: date(BORNE_FIN),
+        account_ids: None,
+        include_zero: false,
+        offset: None,
+        limit: None,
+        focus_entry_id: None,
+        with_documents: true,
+    };
+    let journaux = DemandeJournaux {
+        periode: DemandePeriode {
+            fiscal_year_id: livres.fy(),
+            period_start: None,
+            period_end: None,
+        },
+        journal: None,
+    };
+    rapports::grand_livre(&admin, &lecture, demande.clone(), Affichage)
+        .await
+        .map(|_| ())
+        .expect("écran du grand livre, table présente");
+    rapports::journaux(&admin, &lecture, journaux, Affichage)
+        .await
+        .map(|_| ())
+        .expect("écran des journaux, table présente");
+    sqlx::query("DROP TABLE journal_entry_documents")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for format in [FormatExport::Csv, FormatExport::Pdf] {
+        rapports::grand_livre(&admin, &lecture, demande.clone(), Export(format))
+            .await
+            .map(|_| ())
+            .expect("grand livre exporté sans lire les justificatifs");
+        rapports::journaux(&admin, &lecture, journaux, Export(format))
+            .await
+            .map(|_| ())
+            .expect("journaux exportés sans lire les justificatifs");
+    }
+    assert!(
+        rapports::grand_livre(&admin, &lecture, demande.clone(), Affichage)
+            .await
+            .is_err(),
+        "l'écran du grand livre lit les justificatifs"
+    );
+    assert!(
+        rapports::journaux(&admin, &lecture, journaux, Affichage)
+            .await
+            .is_err(),
+        "l'écran des journaux lit les justificatifs"
+    );
 }

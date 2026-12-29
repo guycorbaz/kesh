@@ -13,7 +13,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	},
 }));
 
-import { VAT_METHOD_LABELS, vatMethodLabel } from './vat-method-label';
+import { VAT_METHOD_LABELS, isSimpleVatMethod, vatMethodLabel } from './vat-method-label';
 
 describe('vatMethodLabel', () => {
 	it('les trois méthodes, clé à tirets et repli français des réglages', () => {
@@ -39,5 +39,15 @@ describe('vatMethodLabel', () => {
 		for (const [m, [suffixe]] of Object.entries(VAT_METHOD_LABELS)) {
 			expect(suffixe).toBe(m.replace(/_/g, '-'));
 		}
+	});
+});
+
+describe('isSimpleVatMethod (Story 86-5b, AC-4, M7)', () => {
+	it('vrai pour les deux méthodes simples, faux pour l’effective et pour une valeur inconnue', () => {
+		expect(isSimpleVatMethod('net_tax_rate')).toBe(true);
+		expect(isSimpleVatMethod('flat_rate')).toBe(true);
+		expect(isSimpleVatMethod('effective')).toBe(false);
+		expect(isSimpleVatMethod('autre')).toBe(false);
+		expect(isSimpleVatMethod('')).toBe(false);
 	});
 });

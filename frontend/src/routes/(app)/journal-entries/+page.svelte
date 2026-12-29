@@ -35,6 +35,7 @@
 	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
 	import type { CompanyJson } from '$lib/features/settings/settings.types';
 	import { authState } from '$lib/app/stores/auth.svelte';
+	import UnattachedPieces from '$lib/features/journal-entries/UnattachedPieces.svelte';
 	import {
 		amountEntryPayload,
 		amountEntryProblem,
@@ -78,9 +79,12 @@
 	// en devise n'existe qu'en multi-devises, 37-1) ; les comptes de différence
 	// restent alors inconnus (le bouton d'écart l'explique).
 	let company = $state<CompanyJson | null>(null);
+	let companyLoadError = $state(false);
 	const multiCurrency = $derived(
 		company?.multiCurrencyEnabled ?? accounts.some((a) => (a.currency ?? null) !== null)
 	);
+	/** Story 41-5 — reprend le focus quand le bandeau des pièces à rattacher disparaît. */
+	let pageTitle = $state<HTMLElement | null>(null);
 	const canEnterEntries = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
@@ -161,6 +165,28 @@
 			accountsLoadError = false;
 		} catch {
 			// Le motif reste affiché ; l'utilisateur peut réessayer.
+		}
+	}
+
+	/**
+	 * La société : borne du verrou et réglage multi-devises. #2134 — un échec se dit, avec
+	 * *Réessayer* : sans l'avis, il passerait pour des livres sans verrou. La dernière lecture
+	 * lancée gagne ; l'avis reste jusqu'à une lecture réussie.
+	 */
+	let companySeq = 0;
+	async function loadCompany() {
+		const seq = ++companySeq;
+		try {
+			const c = (await fetchCompanyCurrent()).company;
+			if (seq !== companySeq) return;
+			booksLockedThrough = c.booksLockedThrough;
+			company = c;
+			companyLoadError = false;
+		} catch {
+			if (seq !== companySeq) return;
+			booksLockedThrough = null;
+			company = null;
+			companyLoadError = true;
 		}
 	}
 
@@ -251,15 +277,7 @@
 				.then((s) => (hasVatYear = s.years.length > 0))
 				.catch(() => (hasVatYear = false));
 		}
-		void fetchCompanyCurrent()
-			.then((c) => {
-				booksLockedThrough = c.company.booksLockedThrough;
-				company = c.company;
-			})
-			.catch(() => {
-				booksLockedThrough = null;
-				company = null;
-			});
+		void loadCompany();
 
 		return () => {
 			debouncedLoad.cancel();
@@ -445,7 +463,7 @@
 
 <div class="space-y-6">
 	<div class="flex items-center justify-between">
-		<h1 class="text-2xl font-semibold">
+		<h1 class="text-2xl font-semibold" tabindex="-1" bind:this={pageTitle}>
 			{i18nMsg('journal-entries-title', 'Écritures comptables')}
 		</h1>
 		{#if mode === 'list'}
@@ -500,7 +518,27 @@
 					{ date: formatSwissDate(booksLockedThrough) }
 				)}
 			</div>
+		{:else if companyLoadError}
+			<Notice tone="erreur" data-testid="journal-entries-company-load-error">
+				{i18nMsg(
+					'journal-entries-company-load-error',
+					"Kesh n'a pas pu lire les réglages de la société : il ne peut pas dire si les livres sont verrouillés."
+				)}
+				{#snippet action()}
+					<Button
+						variant="outline"
+						size="sm"
+						data-testid="journal-entries-company-retry"
+						onclick={() => loadCompany()}
+					>
+						{i18nMsg('journal-entries-retry', 'Réessayer')}
+					</Button>
+				{/snippet}
+			</Notice>
 		{/if}
+
+		<!-- Story 41-5 (#235) — les fichiers dont l'écriture a disparu ; rien s'il n'y en a pas. -->
+		<UnattachedPieces canWrite={canEnterEntries} fallbackFocus={() => pageTitle} />
 
 		<!-- Barre de filtres (Story 3.4) -->
 		<div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-2 p-4 bg-muted/30 rounded-md">

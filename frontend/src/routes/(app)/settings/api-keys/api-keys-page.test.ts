@@ -176,3 +176,36 @@ describe.each(['Europe/Zurich', 'UTC'])('page des clés d’API — dates (v0172
 		expect(await statut({ expiresAt: '2026-12-31T23:59:59' })).toBe('Active (expire le 31.12.2026)');
 	});
 });
+
+// #1340 — le nom collé n'est plus coupé en silence : l'écran le refuse.
+describe('page des clés d’API — le nom trop long (#1340)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listApiKeysMock.mockResolvedValue([]);
+		createApiKeyMock.mockResolvedValue({ name: 'x', key: 'kesh_x' });
+	});
+
+	async function saisirEtEnvoyer(nom: string) {
+		const r = render(Page);
+		await fireEvent.click((await r.findAllByTestId('api-keys-create-button'))[0]);
+		const champ = (await r.findByTestId('api-keys-name-input')) as HTMLInputElement;
+		expect(champ.hasAttribute('maxlength')).toBe(false);
+		await fireEvent.input(champ, { target: { value: nom } });
+		await fireEvent.submit(champ.form!);
+		return r;
+	}
+
+	it('256 caractères : le motif, rien ne part, la saisie reste', async () => {
+		const r = await saisirEtEnvoyer('a'.repeat(256));
+		expect((await r.findByTestId('api-keys-form-error')).textContent?.trim()).toBe(
+			'Le nom de la clé est trop long (255 caractères maximum).',
+		);
+		expect(createApiKeyMock).not.toHaveBeenCalled();
+		expect((r.getByTestId('api-keys-name-input') as HTMLInputElement).value).toHaveLength(256);
+	});
+
+	it('témoin : 255 caractères avec un émoji (256 unités UTF-16) partent', async () => {
+		await saisirEtEnvoyer('a'.repeat(254) + '😀');
+		await waitFor(() => expect(createApiKeyMock).toHaveBeenCalledTimes(1));
+	});
+});

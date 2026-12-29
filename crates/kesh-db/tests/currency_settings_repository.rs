@@ -258,6 +258,9 @@ async fn le_controle_partage_rend_chaque_raison(pool: MySqlPool) {
     let titre = compte(&pool, c, "6953", "Expense", true, false, None, None).await;
     let actif = compte(&pool, c, "1027", "Asset", true, true, None, None).await;
     let en_devise = compte(&pool, c, "6954", "Expense", true, true, None, Some("USD")).await;
+    // Story 120-8 (#1299) — le type se juge avant la devise : la conversion
+    // demande un compte de bilan pour atteindre la raison « devise ».
+    let actif_en_devise = compte(&pool, c, "1028", "Asset", true, true, None, Some("USD")).await;
     let role_ca = compte(
         &pool,
         c,
@@ -320,6 +323,16 @@ async fn le_controle_partage_rend_chaque_raison(pool: MySqlPool) {
             FxAccountField::Gain,
             role_ca,
             Some(FxAccountReason::RevenueAccount),
+        ),
+        (
+            FxAccountField::Loss,
+            en_devise,
+            Some(FxAccountReason::ForeignCurrency),
+        ),
+        (
+            FxAccountField::Transit,
+            actif_en_devise,
+            Some(FxAccountReason::ForeignCurrency),
         ),
         (
             FxAccountField::Loss,

@@ -218,6 +218,7 @@ fn c(compte: Compte, montant: Decimal, code_id: i64, role: VatLineRole, group: i
             role,
             group,
             base_amount: None,
+            activity_id: None,
         }),
         ..l(compte, montant)
     }
@@ -767,6 +768,7 @@ fn apres_pose(lignes: &[LigneEcriture], comptes: &[Compte], a: &Appariement) -> 
                         role,
                         group: p.groupe,
                         base_amount: None,
+                        activity_id: None,
                     });
                 }
             }

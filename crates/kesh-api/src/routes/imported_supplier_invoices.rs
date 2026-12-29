@@ -23,8 +23,8 @@
 use axum::Extension;
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::StatusCode;
+use axum::response::Response;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -755,8 +755,9 @@ async fn detach_source_document_once(
 /// Lit le justificatif archivé et construit la réponse de téléchargement.
 ///
 /// Sémantique d'absence, **JAMAIS 500** : row présente mais fichier disque absent
-/// (restore métadonnée-seule, L1/F7) → `410 Gone` ; `InvalidPath` (corruption
-/// interne, ne devrait jamais arriver) → 500.
+/// (restore métadonnée-seule, L1/F7) ou **altéré** (Story 120-7c, #2283 : son
+/// empreinte n'est plus celle de la ligne) → `410 Gone` ; `InvalidPath`
+/// (corruption interne, ne devrait jamais arriver) → 500.
 fn serve_document(state: &AppState, row: &ImportedSupplierInvoice) -> Result<Response, AppError> {
     let documents_dir = std::path::Path::new(state.config.documents_dir.as_str());
     let bytes = match document_storage::read_document(documents_dir, &row.storage_path) {
@@ -772,17 +773,21 @@ fn serve_document(state: &AppState, row: &ImportedSupplierInvoice) -> Result<Res
             return Err(AppError::Internal(format!("lecture justificatif: {e}")));
         }
     };
+    // Story 120-7c (#2283) — un fichier altéré n'est plus le document d'origine :
+    // il n'est jamais servi, comme la pièce d'une écriture.
+    let (empreinte, _) = document_storage::sha256_of(&bytes[..])
+        .map_err(|e| AppError::Internal(format!("empreinte du justificatif: {e}")))?;
+    if empreinte != row.file_hash {
+        return Err(AppError::SourceDocumentGone);
+    }
 
-    let mut resp = bytes.into_response();
-    if let Ok(ct) = HeaderValue::from_str(&row.mime_type) {
-        resp.headers_mut().insert(header::CONTENT_TYPE, ct);
-    }
-    // `content_disposition` partagé avec les pièces d'un décompte de TVA
-    // (Story 84-6a, AC-12 b).
-    if let Ok(cd) = HeaderValue::from_str(&document_storage::content_disposition(
+    // Story 41-1 (AC3, AC4) — type, `attachment` et `nosniff` par la réponse
+    // partagée (avec la pièce d'un décompte de TVA). Les deux routes du document
+    // fournisseur (document à traiter et facture) passent ici : elles portent
+    // donc `X-Content-Type-Options: nosniff`.
+    Ok(document_storage::document_response(
+        bytes,
+        &row.mime_type,
         &row.original_filename,
-    )) {
-        resp.headers_mut().insert(header::CONTENT_DISPOSITION, cd);
-    }
-    Ok(resp)
+    ))
 }

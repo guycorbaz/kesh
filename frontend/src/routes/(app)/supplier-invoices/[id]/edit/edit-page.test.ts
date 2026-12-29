@@ -86,6 +86,7 @@ vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({
 import Page from './+page.svelte';
 import { resetVatRatesCache } from '$lib/features/vat-rates/vat-rates.store.svelte';
 import { listProjects } from '$lib/features/projects/projects.api';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 const QR: SupplierInvoiceSourceQr = {
 	creditorIban: 'CH4431999123000889012',
@@ -732,5 +733,16 @@ describe('page d’édition — relecture après un refus de version (#986)', ()
 		await v.findByTestId('supplier-invoice-edit-changed');
 		expect(v.queryByTestId('supplier-invoice-scan-btn')).not.toBeNull();
 		expect(v.queryByTestId('supplier-invoice-edit-document')).toBeNull();
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('page de modification — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le document de la facture (mutation : `isolateName` retiré)', async () => {
+		getMock.mockResolvedValue(
+			draft({ sourceDocument: doc({ linkOrigin: 'attachment', originalFilename: NOM_TROMPEUR }) }),
+		);
+		const { findByTestId } = render(Page);
+		expectNomLisible((await findByTestId('supplier-invoice-edit-document')).textContent);
 	});
 });

@@ -549,6 +549,21 @@ Claude Opus 5.5 (agent de développement de la story, sans revue de code).
   « Justificatifs » après « Libellé »), `8-grand-livre-visionneuse` ; avec tête : `captures-avec-tete/` (vignettes
   visibles, avant le repli) et `captures-avec-tete-sans-vignettes/` (PDF rendu sans vignettes, une et deux factures).
 
+**Annotation du 2026-12-28 (story 120-9, #1751)** — quatre constats ci-dessus, relus à `b41d045aa` ; les lignes ne
+sont pas réécrites.
+
+1. « Rôle Consultation » : `grep -n "role" EntryDocuments.svelte` n'est pas vide ; il rend trois lignes, des attributs
+   ARIA (`role="status"`, `role="alert"`). La conclusion tient : aucun contrôle de rôle applicatif dans ce composant à
+   cette date.
+2. Les numéros de ligne de `lib.rs` sont périmés ; les routes citées sont `GET /api/v1/invoices/{id}/pdf`,
+   `GET /api/v1/credit-notes/{id}/pdf` et `GET /api/v1/supplier-invoices/{id}/source-document`.
+3. Le test R-11 de `EntryDocuments.test.ts` portait en titre la mutation « sélection tenue par l'objet ». Rejouée le
+   2026-12-28 (`EntryDocumentsViewer.svelte`, `load` dérivé de l'objet `current`) : elle **survit** aux 12 tests de ce
+   fichier, et elle est tuée par « lecture unique » de `EntryDocumentsViewer.test.ts` (1 rouge sur 25, trois lectures
+   au lieu d'une). La mention de la mutation est retirée du titre de R-11.
+4. « Pas de vignettes » n'a été constaté que sous Chromium : le repli `#pagemode=none&navpanes=0` ne dit rien des
+   autres lecteurs PDF.
+
 ### Issues à ouvrir
 
 - (LOW, `documentation`) Les captures du manuel qui montrent le grand livre (`rd-grand-livre-usd.png` et voisines)

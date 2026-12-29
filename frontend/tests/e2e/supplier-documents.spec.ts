@@ -37,9 +37,8 @@ import { todayInZurich } from './helpers/api-fixtures';
  * fichier déposé, jamais sur un nombre de lignes : un résidu d'un run interrompu est
  * réimporté au suivant.
  *
- * ⚠️ **Le PDF ne se rend pas en Chromium sans tête** (pas de visionneuse) : pour un PDF, le
- * test vérifie l'`<iframe>`, son `src` en `blob:` et le type servi par l'API, non le rendu.
- * Le rendu réel d'un PDF est relevé à la main, dans un navigateur à fenêtre (AC6-bis).
+ * Pour un PDF, le test vérifie le type servi par l'API et la première page dessinée ; le rendu lui-même
+ * est à `document-preview-readonly.spec.ts` (Story 41-7).
  */
 
 test.beforeAll(async () => {
@@ -125,11 +124,11 @@ test.describe('Documents à traiter', () => {
 		await deposit(name, bytes);
 
 		const row = await importAndFindRow(page, name);
-		// Aperçu d'un PDF : l'<iframe> et son `blob:`, et le type servi par l'API.
+		// Aperçu d'un PDF : la première page dessinée, et le type servi par l'API.
 		const served = page.waitForResponse((r) => r.url().includes('/source-document'));
 		await row.getByTestId('imported-preview').click();
 		expect((await served).headers()['content-type']).toBe('application/pdf');
-		await expect(row.getByTestId('document-preview-frame')).toHaveAttribute('src', /^blob:/);
+		await expect(row.locator('[data-page="1"]')).toHaveAttribute('data-drawn', 'true');
 
 		page.once('dialog', (d) => d.accept());
 		await row.getByTestId('imported-discard').click();
@@ -451,7 +450,7 @@ test.describe.serial('Joindre puis détacher un document (Story 30-2c)', () => {
 });
 
 test.describe('Le document depuis l’écriture (Story 30-2c)', () => {
-	test('E6 — depuis l’écriture d’achat d’une facture à document : lien vers la facture et « Voir le document »', async ({
+	test('E6 — depuis l’écriture d’achat d’une facture à document : lien vers la facture, et le document sous « Pièces justificatives »', async ({
 		page,
 	}, testInfo) => {
 		await login(page);
@@ -477,9 +476,13 @@ test.describe('Le document depuis l’écriture (Story 30-2c)', () => {
 		// Story 33-1b (#926) : le lien dit le numéro interne, attribué à la validation.
 		await expect(link).toHaveText(`Facture fournisseur ${inv.internalNumber}`);
 		await expect(link).toHaveAttribute('href', `/supplier-invoices/${inv.id}`);
-		await page.getByTestId('entry-source-document-view').click();
+		// Story 120-7c (#2285) : un seul endroit où l'ouvrir, « Pièces justificatives ».
+		await expect(page.getByTestId('entry-source-document-view')).toHaveCount(0);
+		await page.getByTestId(`entry-pieces-view-supplierDocument-${inv.id}`).click();
 		await expect(
-			page.getByTestId('entry-source-document').getByTestId('document-preview-image'),
+			page
+				.getByTestId(`entry-pieces-item-supplierDocument-${inv.id}`)
+				.getByTestId('document-preview-image'),
 		).toHaveAttribute('src', /^blob:/);
 		await captureBothSchemes(page, testInfo, '302c-ecriture-document');
 		await link.click();
@@ -539,3 +542,43 @@ async function createInvoiceAndAttachViaApi(
 		await disposeContextSafe(ctx);
 	}
 }
+
+/**
+ * Story 41-1 (#235, AC2, AC4) — le document d'un fournisseur est servi avec
+ * son type et `nosniff`, et s'ouvre dans l'aperçu ; un fichier qui n'est pas un
+ * PDF, renommé `.pdf`, est refusé à l'import.
+ */
+test.describe('Type servi et refus à l’import (Story 41-1)', () => {
+	test('un PDF est servi avec son type et nosniff ; un HTML et un SVG renommés .pdf sont refusés', async ({
+		page,
+	}) => {
+		await login(page);
+
+		// (a) Un PDF : son type, nosniff, le cadre de l'aperçu.
+		const nomPdf = `e2e-41-1-document-${token()}.pdf`;
+		await deposit(nomPdf, uniqueCopy(PDF_SANS_QR, 'pdf'));
+		const row = await importAndFindRow(page, nomPdf);
+		const served = page.waitForResponse((r) => r.url().includes('/source-document'));
+		await row.getByTestId('imported-preview').click();
+		const resp = await served;
+		expect(resp.headers()['content-type']).toBe('application/pdf');
+		expect(resp.headers()['x-content-type-options']).toBe('nosniff');
+		await expect(row.locator('[data-page="1"]')).toHaveAttribute('data-drawn', 'true');
+
+		// (b) HTML et (c) SVG renommés .pdf : refusés à l'import.
+		const nomHtml = `e2e-41-1-html-${token()}.pdf`;
+		await deposit(nomHtml, Buffer.from('<!doctype html><html><body>pas un pdf</body></html>'));
+		const nomSvg = `e2e-41-1-svg-${token()}.pdf`;
+		await deposit(nomSvg, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><text>x</text></svg>'));
+
+		await page.goto('/supplier-invoices/import');
+		await page.getByTestId('inbox-import-trigger').click();
+		await expect(page.getByTestId('inbox-import-report')).toBeVisible();
+		for (const n of [nomHtml, nomSvg]) {
+			const r = page.getByTestId('inbox-import-file-row').filter({ hasText: n });
+			await expect(r).toHaveAttribute('data-state', 'refused');
+			await expect(r.getByTestId('inbox-import-failed-row')).toBeVisible();
+			await expect(page.getByTestId('imported-row').filter({ hasText: n })).toHaveCount(0);
+		}
+	});
+});

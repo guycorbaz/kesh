@@ -3,7 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Notice } from '$lib/components/ui/notice';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -52,9 +52,20 @@
 		listBankAccounts,
 		type BankAccountSummary,
 	} from '$lib/features/bank-accounts/bank-accounts.api';
+	import OriginalPdfDialog from '$lib/features/invoices/OriginalPdfDialog.svelte';
+	import { originalPdfGestureLabel, originalPdfState } from '$lib/features/invoices/original-pdf';
+	// Story 115-4 (#1609) — la facture émise ailleurs.
+	import ExternalInvoiceFacts from '$lib/features/invoices/ExternalInvoiceFacts.svelte';
+	import { externalTitle, mismatchTextAfterEntry, numberFreedText } from '$lib/features/invoices/external-invoice';
 	import SendEmailDialog from '$lib/features/invoices/SendEmailDialog.svelte';
 	import InvoiceSettlements from '$lib/features/invoices/InvoiceSettlements.svelte';
 	import CancelReconciliationDialog from '$lib/features/reconciliation/CancelReconciliationDialog.svelte';
+	import ReconciliationCancelPieces from '$lib/features/reconciliation/ReconciliationCancelPieces.svelte';
+	import { avertissementsDuDerapprochement } from '$lib/features/reconciliation/reconciliation-cancel-warnings';
+	import type {
+		CancelReconciliationResponse,
+		GroupedPieceRef,
+	} from '$lib/features/reconciliation/reconciliation.types';
 	import DunningPausedBadge from '$lib/features/invoices/DunningPausedBadge.svelte';
 	import ReminderHistory from '$lib/features/reminders/ReminderHistory.svelte';
 	import DunningPauseDialog from '$lib/features/reminders/DunningPauseDialog.svelte';
@@ -114,18 +125,28 @@
 	import InvoiceWarnings from '$lib/features/invoices/InvoiceWarnings.svelte';
 	import { ligneDeFiche } from '$lib/features/invoices/reverse-charge';
 	import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
+	import { refusDeMethodeALaValidation } from '$lib/features/invoices/validate-method-refusal';
+	import VatMethodNotice from '$lib/features/vat-settings/VatMethodNotice.svelte';
+	import type { SegmentDAvertissement } from '$lib/features/journal-entries/vat-entry-warnings';
 	import { clePiece, prendre, retenir } from '$lib/features/invoices/invoice-warnings.svelte';
 	import VatCodeLabel from '$lib/features/vat-codes/VatCodeLabel.svelte';
 	import { codesDeVente, libelleOption } from '$lib/features/vat-codes/vat-code-select';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
+	// Story 87-1b (AC-5, AC-6, AC-8) — la mention du mode reçu et les liens de remède d'un refus de
+	// compte différé.
+	import VatReceivedNotice from '$lib/features/vat-settings/VatReceivedNotice.svelte';
+	import VatDeferredRefusalLinks from '$lib/features/vat-settings/VatDeferredRefusalLinks.svelte';
+	import { statutRetenu } from '$lib/features/vat-settings/vat-received';
 	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
 	import { formatVatNumber } from '$lib/features/contacts/contact-helpers';
 
 	let creditNoteOpen = $state(false);
 	let creditNoteSubmitting = $state(false);
 	let creditNoteError = $state('');
+	/** Story 87-1b (AC-8) — le code du refus de la création de l'avoir, effacé avec le message. */
+	let creditNoteErrorCode = $state<string | null>(null);
 
 	let canManage = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
@@ -168,6 +189,7 @@
 		if (!invoice) return;
 		creditNoteSubmitting = true;
 		creditNoteError = '';
+		creditNoteErrorCode = null;
 		creditNoteOutcome = 'known';
 		try {
 			// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
@@ -189,8 +211,10 @@
 			) {
 				creditNoteOpen = false;
 				void rereadAfterCreditNote();
-			} else if (isApiError(err)) creditNoteError = err.message;
-			else creditNoteError = i18nMsg('credit-notes-create-error', "Échec de la création de l'avoir");
+			} else if (isApiError(err)) {
+				creditNoteError = err.message;
+				creditNoteErrorCode = err.code;
+			} else creditNoteError = i18nMsg('credit-notes-create-error', "Échec de la création de l'avoir");
 		} finally {
 			creditNoteSubmitting = false;
 		}
@@ -203,6 +227,12 @@
 	// la facture**, tenus par `VatEntry` (C-4b-16 : `vat.status` passable en prop), lus une fois.
 	// =========================================================================
 	const vat = new VatEntry(() => {});
+	/**
+	 * Story 87-1b (AC-5, site 1) — le statut du `VatEntry`, retenu seulement s'il est celui de la
+	 * date de la facture (passe ciblée de l'étape 0, L-1) : la mention et le dialogue de l'avoir le
+	 * lisent sans seconde requête.
+	 */
+	const statutDeLaFacture = $derived(statutRetenu(vat.statusState, vat.status, invoice?.date));
 	const ligneCodee = $derived(
 		!!invoice && invoice.lines.some((l) => !estLigneDeTexte(l.lineType) && (l.vatCodeId ?? null) !== null),
 	);
@@ -220,6 +250,27 @@
 		});
 	});
 	const codesDeLaFacture = $derived(vat.codes.etat === 'loaded' ? codesDeVente(vat.codes.liste) : []);
+	/**
+	 * Story 86-4b (AC-1, C-4b-2, C-4b-3) — le statut TVA **à la date de l'avoir** (`todayLocal()`, celle
+	 * qu'envoie le dialogue), par une seconde instance de `VatEntry` (pas de helper neuf ; une réponse
+	 * périmée est ignorée), lu à l'ouverture du dialogue, gardé sur sa date. L'avis de méthode ne
+	 * s'affiche que pour une vente en TDFN (`saleForm`, 86-4a AC-22) : aux cas (b) et (c), l'écriture
+	 * n'est pas celle que dirait l'avis, et l'avertissement `sale_method_differs` suit la création.
+	 */
+	const vatAvoir = new VatEntry(() => {});
+	let dateDeLAvoir = $state(todayLocal());
+	$effect(() => {
+		if (!creditNoteOpen) return;
+		untrack(() => {
+			dateDeLAvoir = todayLocal();
+			vatAvoir.loadStatus(dateDeLAvoir);
+		});
+	});
+	const statutDeLAvoir = $derived(
+		invoice?.saleForm === 'tdfn' && vatAvoir.statusState === 'ok' && vatAvoir.status?.date === dateDeLAvoir
+			? vatAvoir.status
+			: null,
+	);
 	/** Story 85-6b2 (AC-2) — la ligne « Autoliquidation par le preneur » de la fiche, ou aucune. */
 	const ligneAutoliquidation = $derived(invoice ? ligneDeFiche(invoice) : null);
 	/** La colonne *Code* (AC-3, AC-10) : jamais pour une facture non assujettie sans code porté. */
@@ -244,6 +295,12 @@
 	let validateMissingCodes = $state<{ position: number; description: string; proposed: string | null }[]>([]);
 	/** Un refus de validation qui nomme une ligne (`details.line`), son numéro (AC-9). */
 	let validateRefusedLine = $state<{ line: number; description: string } | null>(null);
+	/**
+	 * Story 86-4b (AC-8) — le refus `activity_missing` de l'Administrateur, en morceaux (les noms
+	 * *Paramètres* et *Codes TVA* liés), rendu à la place du paragraphe `validateError` ; `null`
+	 * sinon. `validateError` garde la phrase en texte seul (notification, repli) : jamais de balise.
+	 */
+	let validateRefusalSegments = $state<SegmentDAvertissement[] | null>(null);
 	const REFUS_DE_LIGNE_A_LA_VALIDATION = [
 		'VAT_CODE_INACTIVE',
 		'VAT_CODE_NOT_REGISTERED',
@@ -268,8 +325,11 @@
 	/** Vide les refus du dialogue de validation (ouverture, fermeture). */
 	function viderRefusDeValidation() {
 		validateError = '';
+		validateErrorCode = null;
 		validateMissingCodes = [];
 		validateRefusedLine = null;
+		validateRefusalSegments = null;
+		vatStatusNotice = null;
 	}
 	let loading = $state(true);
 	let errorMsg = $state('');
@@ -286,6 +346,21 @@
 	let validateOpen = $state(false);
 	let validateSubmitting = $state(false);
 	let validateError = $state('');
+	/** Story 87-1b (AC-8) — le code du refus de validation, effacé avec le message. */
+	let validateErrorCode = $state<string | null>(null);
+	/**
+	 * Story 87-8 — l'avis « statut TVA à confirmer » (`409 VAT_STATUS_TO_CONFIRM`), texte du
+	 * serveur. Tant qu'il est affiché, *Valider quand même* donne l'accord ; fermer l'oublie.
+	 */
+	let vatStatusNotice = $state<string | null>(null);
+	let vatStatusNoticeEl = $state<HTMLElement | null>(null);
+	/**
+	 * Le bouton qui a demandé devient celui qui accorde : l'avis prend le focus, pour qu'une touche
+	 * maintenue ou répétée ne confirme pas ce que personne n'a lu.
+	 */
+	$effect(() => {
+		vatStatusNoticeEl?.focus();
+	});
 
 	let id = $derived(parseInt(page.params.id ?? '', 10));
 
@@ -383,6 +458,8 @@
 	// Story 67-1b (D30) — annuler un rappel (Administrateur).
 	let reminderCancelTarget = $state<ReminderResponse | null>(null);
 	let reminderCancelSubmitting = $state(false);
+	/** Story 120-3 — vrai pendant le seul envoi : il retient la fenêtre, la relecture non. */
+	let reminderCancelSending = $state(false);
 	let reminderCancelError = $state('');
 	/** Code du refus de l'annulation (`null` hors refus de l'API) : le bloc des règlements ne se rattache qu'à `REMINDER_FEE_COLLECTED`. */
 	let reminderCancelErrorCode = $state<string | null>(null);
@@ -396,14 +473,17 @@
 	async function confirmCancelReminder() {
 		if (!invoice || !reminderCancelTarget || reminderCancelSubmitting) return;
 		reminderCancelSubmitting = true;
+		reminderCancelSending = true;
 		reminderCancelError = '';
 		reminderCancelErrorCode = null;
 		try {
 			await cancelReminder(invoice.id, reminderCancelTarget.id);
+			reminderCancelSending = false;
 			reminderCancelTarget = null;
 			notifySuccess(i18nMsg('reminders-cancel-done', 'Rappel annulé.'));
 			await rereadAfterGesture();
 		} catch (err) {
+			reminderCancelSending = false;
 			reminderCancelErrorCode = isApiError(err) ? err.code : null;
 			reminderCancelError = isApiError(err)
 				? err.message
@@ -443,6 +523,8 @@
 	 */
 	let cancelWriteOffWithoutVat = $state(false);
 	let cancelSubmitting = $state(false);
+	/** Story 120-3 — vrai pendant le seul envoi : il retient la fenêtre, les relectures non. */
+	let cancelSending = $state(false);
 	let cancelError = $state('');
 
 	/**
@@ -452,13 +534,41 @@
 	/** Story 25-3-b — la transaction dont on annule le rapprochement, ou `null`. */
 	let reconciliationTxId = $state<number | null>(null);
 
+	/**
+	 * Story 87-6c (AC-4, C-6c-6) — les pièces du groupe défait, listées sous le bandeau tant qu'il
+	 * montre les avertissements de ce dé-rapprochement (`pour` : la liste posée dans `warnings`, que
+	 * le geste suivant remplace). Non proxifiée : la comparaison se fait par identité.
+	 */
+	let groupeDuBandeau = $state.raw<{
+		pour: DocumentWarning[];
+		pieces: GroupedPieceRef[];
+		piece: 'supplier-invoice' | undefined;
+	} | null>(null);
+	/** Le groupe dont le bandeau montre les avertissements, tant qu'il les montre (revue P1, L-4). */
+	const groupeMontre = $derived(
+		groupeDuBandeau && groupeDuBandeau.pour === warnings && warnings.length > 0 ? groupeDuBandeau : null,
+	);
+
 	/** Après l'annulation d'un rapprochement : la facture et ses règlements, relus. */
-	async function afterReconciliationCancelled() {
+	async function afterReconciliationCancelled(result?: CancelReconciliationResponse) {
 		reconciliationTxId = null;
 		notifySuccess(i18nMsg('reconciliation-cancel-done', 'Rapprochement annulé.'));
+		// Story 87-6c (AC-4) : une seule règle aux deux écrans — l'unitaire, retenu sous la pièce, se prend
+		// comme à l'annulation d'un règlement ; le groupe se pose directement, ses pièces listées dessous.
+		const avis = avertissementsDuDerapprochement(result);
+		if (result?.kind === 'grouped_settlement') {
+			warnings = avis.warnings;
+			groupeDuBandeau = { pour: warnings, pieces: avis.pieces, piece: avis.piece };
+		} else {
+			warnings = prendre(clePiece('invoice', id));
+		}
+		// Story 120-3 (#1009) : retirer un simple lien ne change pas la facture ; l'avis d'un règlement
+		// ne part que si sa version a changé.
+		const versionAvant = invoice?.version;
 		// Story 67-1b (D35) : la facture et l'historique des rappels, ensemble.
 		try {
-			await rereadInvoiceAndReminders();
+			const relue = await rereadInvoiceAndReminders();
+			if (relue.version !== versionAvant) clearSettleNotice();
 		} catch (err) {
 			if (isApiError(err)) errorMsg = err.message;
 		}
@@ -476,6 +586,17 @@
 	}
 
 	/**
+	 * La forme de la vente (`sale*`) ne se calcule qu'à la lecture d'une facture (86-4a) : la réponse
+	 * d'un geste ne la porte pas. Un geste ne la change pas : garder celle de la fiche, sans quoi
+	 * l'avoir et l'abandon perdraient leur avis de méthode TVA jusqu'à la relecture.
+	 */
+	function garderLaVente(rendue: InvoiceResponse): InvoiceResponse {
+		if (!invoice || invoice.id !== rendue.id) return rendue;
+		const { saleForm, saleHasActivityCode, saleVatIncluded } = invoice;
+		return { ...rendue, saleForm, saleHasActivityCode, saleVatIncluded };
+	}
+
+	/**
 	 * Annule le règlement confirmé. ⚠️ Le refus s'affiche DANS le dialogue :
 	 * son message est celui du serveur, qui nomme le motif (409) ou les comptes
 	 * archivés (400) — jamais « transition interdite ».
@@ -483,12 +604,19 @@
 	async function confirmCancelSettlement() {
 		if (!invoice || !cancelTarget) return;
 		cancelSubmitting = true;
+		cancelSending = true;
 		cancelError = '';
 		// Lu AVANT l'`await` : la cible est remise à `null` ensuite.
 		const wasWriteOff = cancelTarget.settlementType === 'write_off';
 		try {
 			const res = await cancelInvoiceSettlement(invoice.id, cancelTarget.id);
-			invoice = res.invoice;
+			cancelSending = false;
+			invoice = garderLaVente(res.invoice);
+			clearSettleNotice();
+			// Story 87-6a2 (remédiation P1, contrat de 87-6a1 M-3) : les avertissements de l'annulation
+			// (`VAT_DEFERRED_RESTORED_AFTER_TRANSITION`), dans le bandeau de la fiche, comme ceux d'un solde.
+			retenir(clePiece('invoice', invoice.id), res.warnings ?? []);
+			warnings = prendre(clePiece('invoice', invoice.id));
 			// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire la
 			// facture et l'historique ; en échec, la réponse du geste reste.
 			await rereadAfterGesture();
@@ -506,6 +634,7 @@
 			cancelTarget = null;
 			await loadSettlements();
 		} catch (err) {
+			cancelSending = false;
 			// Revue P1 de la 63-1 (L4) : un verrou posé entre la lecture et le clic se dit comme la fiche.
 			cancelError = isApiError(err)
 				? cancelRefusalMessage(err, (through) => settlementCancelTailMessage('PERIOD_LOCKED', through))
@@ -524,7 +653,7 @@
 
 	onMount(async () => {
 		if (!Number.isFinite(id) || id <= 0) {
-			errorMsg = 'Identifiant de facture invalide';
+			errorMsg = i18nMsg('invoice-error-invalid-id', 'Identifiant de facture invalide');
 			loading = false;
 			return;
 		}
@@ -537,6 +666,12 @@
 			if (isApiError(err)) errorMsg = err.message;
 		} finally {
 			loading = false;
+		}
+		// Le formulaire vient d'enregistrer : le bouton qui portait le curseur n'est plus là.
+		// Un curseur déjà posé ailleurs entre-temps y reste.
+		if (page.state?.focusTitle) {
+			await tick();
+			if (document.activeElement === document.body) titleEl?.focus();
 		}
 		// Story 21-6c : historique des rappels (après getInvoice, échec toléré).
 		if (invoice) await loadReminderHistory();
@@ -554,9 +689,8 @@
 			projects = await listProjects(true);
 			projectsLoaded = true;
 		} catch {
-			// Fallback #id via projectLabel. Story 36-16a (revue P1, E-2) : sans la
-			// liste, le bouton « Changer le compte analytique » reste masqué — le
-			// sélecteur afficherait « — Aucun » au lieu du compte actuel.
+			// Fallback #id via projectLabel. Story 120-3 (#1219) : le bouton « Changer le
+			// compte analytique » reste, et son clic relit la liste (`openReassign`).
 		}
 		// Story 16-1b (T5-bis/AC6-bis) : référentiel comptes + réglages, pour
 		// afficher le compte de produit de chaque ligne.
@@ -621,6 +755,34 @@
 	let reassignOpen = $state(false);
 	/** Vrai une fois la liste des comptes analytiques chargée (revue P1, E-2). */
 	let projectsLoaded = $state(false);
+	/** Story 120-3 (#1219) — la liste, qui manquait, est relue au clic. */
+	let reassignLoading = $state(false);
+
+	/**
+	 * Ouvre la fenêtre, jamais sans la liste des comptes : elle montrerait « — Aucun » à la place du
+	 * compte actuel. Si la lecture d'ouverture a échoué, ou n'est pas finie, la liste se relit ici.
+	 */
+	async function openReassign() {
+		if (reassignLoading) return;
+		if (!projectsLoaded) {
+			reassignLoading = true;
+			try {
+				projects = await listProjects(true);
+				projectsLoaded = true;
+			} catch {
+				notifyError(
+					i18nMsg(
+						'projects-reassign-load-error',
+						'Les comptes analytiques n’ont pas pu être lus. Réessayez.',
+					),
+				);
+				return;
+			} finally {
+				reassignLoading = false;
+			}
+		}
+		reassignOpen = true;
+	}
 
 	/**
 	 * L'appel du dialogue : la facture REPREND l'objet rendu, version comprise,
@@ -636,7 +798,8 @@
 			invoice.version,
 			acknowledge,
 		);
-		invoice = res.invoice;
+		invoice = garderLaVente(res.invoice);
+		clearSettleNotice();
 		notifySuccess(i18nMsg('projects-reassign-done', 'Compte analytique changé.'));
 		// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire.
 		await rereadAfterGesture();
@@ -664,7 +827,7 @@
 				deleteError = err.message;
 				notifyError(err.message);
 			} else {
-				deleteError = 'Erreur lors de la suppression';
+				deleteError = i18nMsg('invoice-list-delete-error', 'Erreur lors de la suppression');
 				notifyError(deleteError);
 			}
 		} finally {
@@ -704,6 +867,7 @@
 			// suit pourtant (Story 85-6b2, ci-dessous), pour la seule proposition
 			// de la case d'autoliquidation.
 			invoice = await unvalidateInvoice(invoice.id, invoice.version);
+			clearSettleNotice();
 			unvalidateOpen = false;
 			// Story 85-6b2 (AC-2, C-6b2-8) : la réponse de la dévalidation ne calcule pas la
 			// proposition de la case d'autoliquidation (`reverseChargeProposed` absent) — relire,
@@ -739,9 +903,11 @@
 	async function confirmValidate() {
 		if (!invoice) return;
 		validateSubmitting = true;
+		// Story 87-8 : l'accord se lit avant de vider l'avis.
+		const accord = vatStatusNotice !== null;
 		viderRefusDeValidation();
 		try {
-			const updated = await validateInvoice(invoice.id);
+			const updated = await validateInvoice(invoice.id, accord);
 			// Story 85-4b (AC-8, C-4b-5) : les avertissements de la validation sont retenus AVANT la
 			// relecture (un `GET` ne les rend pas), puis pris pour le bandeau.
 			retenir(clePiece('invoice', updated.id), updated.warnings);
@@ -779,8 +945,13 @@
 			}
 			validateOpen = false;
 		} catch (err) {
-			if (isApiError(err)) {
-				validateError = err.message;
+			if (isApiError(err) && err.code === 'VAT_STATUS_TO_CONFIRM') {
+				// Story 87-8 : une question, non une erreur ; la fenêtre reste ouverte.
+				vatStatusNotice = err.message;
+			} else if (isApiError(err)) {
+				// Story 115-4 (AC7) : un écart avec l'original se dit avec ses montants.
+				validateError = mismatchTextAfterEntry(err.code, err.details, isAdmin) ?? err.message;
+				validateErrorCode = err.code;
 				// Story 85-4b (AC-9, C-4b-8) : `VAT_CODE_REQUIRED` liste les lignes à coder (numéro,
 				// description, code proposé) ; l'édition les re-propose — aucun « appliquer » ici.
 				if (err.code === 'VAT_CODE_REQUIRED') {
@@ -798,6 +969,14 @@
 					if (typeof ligne === 'number') {
 						validateRefusedLine = { line: ligne, description: descriptionDeLaLigne(ligne) };
 					}
+					// Story 86-4b (AC-8, AC-9) : un refus de méthode (`activity_missing` selon le rôle,
+					// `option_not_allowed` pour tous) se dit par une phrase d'écran qui nomme le code ;
+					// toute autre raison, ou sans `vatCode`, garde `err.message`.
+					const rendu = refusDeMethodeALaValidation(err, isAdmin);
+					if (rendu) {
+						validateError = rendu.texte;
+						validateRefusalSegments = rendu.segments.some((m) => m.href) ? rendu.segments : null;
+					}
 				}
 				// Story 3.7 AC #22 — fallback toast actionnable pour FISCAL_YEAR_INVALID.
 				if (notifyMissingFiscalYearOrFallback(err)) {
@@ -806,10 +985,15 @@
 				}
 				if (err.code === 'CONFIGURATION_REQUIRED') {
 					if (authState.currentUser?.role === 'Admin') {
-						validateError = `${err.message} — Configurez les comptes par défaut dans Administration → Facturation.`;
+						validateError = `${err.message} — ${i18nMsg(
+							'invoice-error-configuration-required',
+							'Configurez les comptes par défaut dans Administration → Facturation avant de valider une facture.',
+						)}`;
 					} else {
-						validateError =
-							'Demandez à votre administrateur de configurer les comptes par défaut de facturation.';
+						validateError = i18nMsg(
+							'invoice-error-configuration-required-non-admin',
+							'Demandez à votre administrateur de configurer les comptes par défaut de facturation.',
+						);
 					}
 				}
 				// `VAT_CODE_REQUIRED` se lit dans le dialogue, qui reste ouvert : pas de doublon en
@@ -857,7 +1041,7 @@
 					validateOpen = false;
 				}
 			} else {
-				validateError = 'Erreur lors de la validation';
+				validateError = i18nMsg('invoice-validate-error', 'Erreur lors de la validation');
 				notifyError(validateError);
 			}
 		} finally {
@@ -882,6 +1066,15 @@
 	let settleBlocked = $derived(
 		settleOutcome === 'blocked' || settleOutcome === 'conflict-blocked',
 	);
+
+	/**
+	 * Story 120-3 (#1009) — un geste réussi a changé la version de la facture : l'avis d'un règlement
+	 * incertain ou en conflit décrit un état qu'elle n'a plus. Un règlement encore en route porterait
+	 * l'ancienne version, et serait refusé. Les états bloquants restent : *Relire* est le seul geste.
+	 */
+	function clearSettleNotice() {
+		if (settleOutcome === 'verify' || settleOutcome === 'conflict') settleOutcome = 'known';
+	}
 
 	/**
 	 * Relit facture et règlements ; seule une relecture entière rouvre le geste. Tant
@@ -967,7 +1160,8 @@
 				settledOn: payload.settledOn,
 				version: invoice.version,
 			});
-			invoice = res.invoice;
+			invoice = garderLaVente(res.invoice);
+			clearSettleNotice();
 			// Story 85-5 (AC-11 c, C-5-14) : les avertissements du solde, retenus sous la clé de la
 			// facture (l'utilisateur reste sur sa fiche) et montrés dans son bandeau.
 			retenir(clePiece('invoice', invoice.id), res.warnings);
@@ -1024,13 +1218,23 @@
 	// règlements et son bouton « Annuler le règlement » (Story 25-3-a-1).
 	let settleAccounts = $state<AccountResponse[]>([]);
 	let settleBankAccounts = $state<BankAccountSummary[]>([]);
+	/** Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : le dialogue le dit. */
+	let settleListsError = $state(false);
+
+	/** Lit les deux listes ; celle qui se lit se garde, même si l'autre échoue. */
+	async function loadSettleLists() {
+		settleListsError = false;
+		const [comptes, banques] = await Promise.allSettled([
+			fetchAccounts(false),
+			listBankAccounts(false),
+		]);
+		if (comptes.status === 'fulfilled') settleAccounts = comptes.value;
+		if (banques.status === 'fulfilled') settleBankAccounts = banques.value;
+		settleListsError = comptes.status === 'rejected' || banques.status === 'rejected';
+	}
+	// Rien de réactif n'est LU avant le premier `await` : l'effet ne se relance pas.
 	$effect(() => {
-		void fetchAccounts(false)
-			.then((a) => (settleAccounts = a))
-			.catch(() => (settleAccounts = []));
-		void listBankAccounts(false)
-			.then((b) => (settleBankAccounts = b))
-			.catch(() => (settleBankAccounts = []));
+		void loadSettleLists();
 	});
 
 	// Story 25-4-b1 (#416) — la règle vit dans `paymentStatusOf`, partagée avec
@@ -1051,7 +1255,7 @@
 			// reste dû que ce règlement vient de réduire, passerait pour un trop-perçu. Une fenêtre
 			// rouverte pendant la relecture ne se confirme qu'à sa fin (`markSubmitting`).
 			markOpen = false;
-			invoice = res.invoice;
+			invoice = garderLaVente(res.invoice);
 			settleOutcome = 'known';
 			notifySuccess(
 				res.fullySettled
@@ -1141,6 +1345,7 @@
 				dunningPausedAt: res.dunningPausedAt,
 				dunningPausedNote: res.dunningPausedNote,
 			};
+			clearSettleNotice();
 			pauseOpen = false;
 			notifySuccess(i18nMsg('reminders-pause-success', 'Rappels suspendus'));
 			// Story 67-1b (D35, M-P8-1) : la facture gardée par étalement a ses frais
@@ -1175,6 +1380,7 @@
 				dunningPausedAt: res.dunningPausedAt,
 				dunningPausedNote: res.dunningPausedNote,
 			};
+			clearSettleNotice();
 			notifySuccess(i18nMsg('reminders-resume-success', 'Rappels repris'));
 			// Story 67-1b (D35, M-P8-1) : la facture AVEC l'historique.
 			await rereadAfterGesture();
@@ -1272,15 +1478,17 @@
 			const sent = await sendInvoiceEmail(invoiceId, { subject, body });
 			// 118-7 : un corps coupé rend `undefined` ; le 200 prouve pourtant l'envoi, et la fiche
 			// affichée reste, que la relecture met à jour.
-			// Cette réponse ne calcule ni le réglé, ni le reste dû, ni les frais de rappel (`null`), et
-			// l'envoi n'y change rien : garder ceux de la fiche, sans quoi une facture réglée en partie
-			// passerait pour impayée, et un règlement s'ouvrirait sans montant, jusqu'à la relecture.
+			// Cette réponse ne calcule ni le réglé, ni le reste dû, ni les frais de rappel (`null`), ni
+			// la forme de la vente (`sale*`, absents), et l'envoi n'y change rien : garder ceux de la
+			// fiche, sans quoi une facture réglée en partie passerait pour impayée, un règlement
+			// s'ouvrirait sans montant, et l'avoir et l'abandon perdraient leur avis de méthode TVA,
+			// jusqu'à la relecture.
 			// Ceux d'une autre facture, où l'historique du navigateur a pu mener, ne valent pas.
 			if (sent && sent.id !== invoice.id) {
 				invoice = sent;
 			} else if (sent) {
 				const { amountSettled, amountDue, unpaidReminderFees } = invoice;
-				invoice = { ...sent, amountSettled, amountDue, unpaidReminderFees };
+				invoice = garderLaVente({ ...sent, amountSettled, amountDue, unpaidReminderFees });
 			}
 			sendEmailUnknown = null;
 			// Le 200 suffit : fermer et annoncer d'abord. La fenêtre, retenue pendant l'envoi, ne
@@ -1362,10 +1570,28 @@
 	let refreezeSubmitting = $state(false);
 	let refreezeError = $state('');
 
-	/** Le bouton PDF : facture validée, ou annulée dont le document a été figé. */
-	let canDownloadPdf = $derived(
-		invoice?.status === 'validated' || (invoice?.status === 'cancelled' && !!invoice.pdfFrozenAt),
-	);
+	// Story 115-2b (#1609) — le PDF d'origine : ce que la page montre et offre.
+	let originalPdf = $derived(invoice ? originalPdfState(invoice, pdfGone) : null);
+	let originalPdfDialog = $state<OriginalPdfDialog>();
+	let titleEl = $state<HTMLHeadingElement | null>(null);
+
+	/** Le bouton PDF ; `originalPdfState` dit quand. */
+	let canDownloadPdf = $derived(originalPdf?.canDownload === true);
+
+	/** La relecture que demande `OriginalPdfDialog` ; dit si la facture a changé de PDF, `null` si elle n'a pas pu être relue. */
+	async function rereadAfterOriginalPdf(attached: boolean): Promise<boolean | null> {
+		const before = invoice;
+		if (attached) pdfGone = false;
+		try {
+			await rereadInvoiceAndReminders();
+		} catch {
+			return null;
+		}
+		const changed =
+			invoice?.pdfFrozenAt !== before?.pdfFrozenAt || invoice?.pdfOrigin !== before?.pdfOrigin;
+		if (changed) pdfGone = false;
+		return changed;
+	}
 
 	async function confirmRefreeze() {
 		if (!invoice) return;
@@ -1412,10 +1638,14 @@
 			// D2 (review pass 1 G2 D) : ancre `<a download>` masquée, posée par `triggerDownload`
 			// (partagé, #438) : évite le popup-blocker (Firefox strict / Safari mobile).
 			triggerDownload(blob, `facture-${invoice.invoiceNumber ?? invoice.id}.pdf`);
+			// Story 115-2b : ce téléchargement vient de figer le PDF ; la fiche le montre.
+			if (!invoice.pdfFrozenAt) await rereadAfterGesture();
 		} catch (err) {
 			// Le 410 nomme le fichier à restaurer et ouvre le refigeage.
 			if (isApiError(err) && err.code === 'INVOICE_PDF_GONE') pdfGone = true;
 			notifyError(pdfErrorMessage(err));
+			// Story 115-2b : l'original a été détaché depuis l'affichage ; les gestes suivent l'état relu.
+			if (isApiError(err) && err.code === 'INVOICE_ORIGINAL_PDF_MISSING') await rereadAfterGesture();
 		} finally {
 			pdfDownloading = false;
 		}
@@ -1456,8 +1686,9 @@
 			{i18nMsg('invoices-download-pdf', 'Imprimer / Télécharger PDF')}
 		</Button>
 		<!-- Une facture ANNULÉE ne se refige pas (le rendu la refuse) : seule la
-		     restauration du fichier la répare. Le bouton n'y est donc pas. -->
-		{#if isAdmin && pdfGone && invoice.status === 'validated'}
+		     restauration du fichier la répare. Un PDF D'ORIGINE non plus : il se joint
+		     de nouveau (Story 115-2b). Le bouton n'y est donc pas. -->
+		{#if isAdmin && pdfGone && invoice.status === 'validated' && !originalPdf?.external}
 			<Button
 				variant="outline"
 				data-testid="invoice-pdf-refreeze-button"
@@ -1472,13 +1703,38 @@
 	{/if}
 {/snippet}
 
+<!-- Story 115-2b (#1609) — hors de `pdfButtons`, que `canDownloadPdf` ferme. -->
+{#snippet originalPdfButtons()}
+	{#if canManage}
+		{#each originalPdf?.gestures ?? [] as gesture (gesture)}
+			<Button
+				variant="outline"
+				data-testid={`invoice-original-pdf-${gesture}`}
+				onclick={(e: MouseEvent) =>
+					originalPdfDialog?.openFor(
+						{
+							gesture,
+							gone: pdfGone,
+							external: originalPdf?.external === true,
+							draft: invoice?.status === 'draft',
+						},
+						e.currentTarget as HTMLElement,
+					)}
+			>
+				{originalPdfGestureLabel(gesture)}
+			</Button>
+		{/each}
+	{/if}
+{/snippet}
+
 <!-- Story 36-16a (#1167) — hors brouillon (le brouillon a son formulaire), pour le
      Comptable et l'Administrateur ; le serveur refuse le reste. -->
 {#snippet reassignButton()}
-	{#if canManage && projectsLoaded && invoice && invoice.status !== 'draft'}
+	{#if canManage && invoice && invoice.status !== 'draft'}
 		<Button
 			variant="outline"
-			onclick={() => (reassignOpen = true)}
+			onclick={openReassign}
+			disabled={reassignLoading}
 			data-testid="invoice-reassign-project-button"
 		>
 			{i18nMsg('projects-reassign-open', 'Changer le compte analytique')}
@@ -1492,7 +1748,11 @@
 		{i18nMsg('common-back', 'Retour')}
 	</Button>
 	{#if invoice?.status === 'draft'}
-		<div class="flex gap-2">
+		<div class="flex min-w-0 flex-wrap justify-end gap-2">
+			<!-- Story 115-2b : l'original gardé par la dévalidation, à tout rôle. -->
+			{@render pdfButtons()}
+			<!-- Story 115-4 : le brouillon émis ailleurs, sans son original. -->
+			{@render originalPdfButtons()}
 			<!-- #1986 : Valider et Modifier sont Comptable+ (`comptable_routes`). -->
 			{#if canManage}
 				<Button
@@ -1568,8 +1828,9 @@
 				{/if}
 			{/if}
 			{@render pdfButtons()}
+			{@render originalPdfButtons()}
 			{#if canManage}
-				{#if featureFlags.smtpConfigured}
+				{#if featureFlags.smtpConfigured && !originalPdf?.missing}
 					<Button
 						variant="outline"
 						onclick={openSendEmail}
@@ -1589,20 +1850,33 @@
 						<Tooltip.Trigger>
 							{#snippet child({ props })}
 								<span {...props} data-testid="send-email-disabled-wrapper">
-									<Button variant="outline" disabled data-testid="send-email-button">
+									<Button
+										variant="outline"
+										disabled
+										aria-describedby={originalPdf?.missing ? 'send-email-disabled-reason' : undefined}
+										data-testid="send-email-button"
+									>
 										<Mail class="h-4 w-4" aria-hidden="true" />
 										{invoice?.emailedAt
 											? i18nMsg('invoice-resend-email-button', 'Renvoyer par e-mail')
 											: i18nMsg('invoice-send-email-button', 'Envoyer par e-mail')}
 									</Button>
+									{#if originalPdf?.missing}
+										<span class="sr-only" id="send-email-disabled-reason" data-testid="send-email-disabled-reason">
+											{i18nMsg('invoices-original-pdf-attach-first', 'Joignez d’abord le PDF d’origine.')}
+										</span>
+									{/if}
 								</span>
 							{/snippet}
 						</Tooltip.Trigger>
+						<!-- Story 115-2b : l'original manquant se dit d'abord, l'utilisateur peut y remédier. -->
 						<Tooltip.Content class="max-w-xs">
-							{i18nMsg(
-								'invoice-send-email-smtp-tooltip',
-								"L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.",
-							)}
+							{originalPdf?.missing
+								? i18nMsg('invoices-original-pdf-attach-first', 'Joignez d’abord le PDF d’origine.')
+								: i18nMsg(
+										'invoice-send-email-smtp-tooltip',
+										"L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.",
+									)}
 						</Tooltip.Content>
 					</Tooltip.Root>
 				{/if}
@@ -1691,6 +1965,7 @@
 			<!-- Story 25-6-b (#387) : une facture annulée par un avoir garde son PDF
 			     émis, s'il a été figé ; jamais rendue, elle n'en a pas. -->
 			{@render pdfButtons()}
+			{@render originalPdfButtons()}
 			<Button
 				variant="outline"
 				onclick={() => goto('/credit-notes')}
@@ -1751,15 +2026,21 @@
 		data-testid="settle-unknown-outcome"
 	>
 		<p>
+			<!-- Story 120-3 (#1835) : pendant la relecture, l'avis ne dit pas qu'elle a échoué. -->
 			{settleOutcome === 'verify'
 				? i18nMsg(
 						'invoice-settle-unknown-outcome',
 						'L’issue du règlement n’est pas connue : le serveur ne l’a pas confirmé, et il a pu être enregistré. Vérifiez les montants et la liste des règlements ci-dessous avant de réessayer.',
 					)
-				: i18nMsg(
-						'invoice-settle-unknown-reread-failed',
-						'L’issue du règlement n’est pas connue, et la facture n’a pas pu être relue. Le règlement reste indisponible tant qu’elle n’a pas été relue.',
-					)}
+				: settleRereading
+					? i18nMsg(
+							'invoice-settle-unknown-rereading',
+							'L’issue du règlement n’est pas connue. Relecture en cours…',
+						)
+					: i18nMsg(
+							'invoice-settle-unknown-reread-failed',
+							'L’issue du règlement n’est pas connue, et la facture n’a pas pu être relue. Le règlement reste indisponible tant qu’elle n’a pas été relue.',
+						)}
 		</p>
 		{#if settleOutcome === 'blocked' && !settleRereading}
 			<Button variant="outline" onclick={rereadFromBlocked} data-testid="settle-unknown-reread">
@@ -1829,7 +2110,9 @@
 {:else if invoice}
 	<div class="space-y-6" data-testid="invoice-detail">
 		<div>
-			<h1 class="text-2xl font-semibold">{i18nMsg('invoice-view-title', 'Facture')}</h1>
+			<h1 class="text-2xl font-semibold" tabindex="-1" bind:this={titleEl}>
+				{i18nMsg('invoice-view-title', 'Facture')}
+			</h1>
 			<p class="text-sm text-text-muted">
 				{invoice.invoiceNumber ?? i18nMsg('invoice-status-draft', 'Brouillon')} — {statusLabel(invoice.status)}
 				{#if invoice.status === 'validated'}
@@ -1844,6 +2127,27 @@
 				{/if}
 			</p>
 		</div>
+
+		{#if canManage && invoice.status === 'draft' && originalPdf?.canDownload && !pdfGone}
+			<p class="text-sm text-text-muted" data-testid="invoice-original-pdf-draft-note">
+				{invoice.external
+					? i18nMsg(
+							'invoices-external-pdf-draft-note',
+							'Le PDF d’origine est gardé. Si vous changez le client, la date ou un montant, Kesh le détache : joignez alors le bon.',
+						)
+					: i18nMsg(
+							'invoices-original-pdf-draft-note',
+							'Le PDF d’origine est gardé. Si vous changez le client, la date ou un montant, Kesh le détache : vous joindrez le bon après la validation.',
+						)}
+			</p>
+		{/if}
+
+		{#if invoice.external}
+			<section class="space-y-3 rounded-md border border-border p-4" data-testid="invoice-external-summary">
+				<h2 class="text-sm font-semibold">{externalTitle()}</h2>
+				<ExternalInvoiceFacts {invoice} original={invoice.external} differences />
+			</section>
+		{/if}
 
 		<div class="grid grid-cols-2 gap-4 text-sm">
 			<div>
@@ -1877,7 +2181,26 @@
 					</div>
 				</div>
 			{/if}
-			{#if invoice.pdfFrozenAt}
+			{#if originalPdf?.external}
+				<div>
+					{#if invoice.pdfFrozenAt}
+						<div class="text-text-muted">
+							{i18nMsg('invoices-original-pdf-joined-at-label', 'PDF d’origine joint le')}
+						</div>
+						<div data-testid="invoice-original-pdf-joined-at">{formatSwissDate(invoice.pdfFrozenAt)}</div>
+					{:else}
+						<div class="text-text-muted">{i18nMsg('invoices-original-pdf-label', 'PDF d’origine')}</div>
+						<div data-testid="invoice-original-pdf-missing">
+							{canManage && invoice.status === 'draft' && !invoice.external
+								? i18nMsg(
+										'invoices-original-pdf-missing-draft',
+										'Original manquant : joignez-le après la validation.',
+									)
+								: i18nMsg('invoices-original-pdf-missing', 'Original manquant')}
+						</div>
+					{/if}
+				</div>
+			{:else if invoice.pdfFrozenAt}
 				<div>
 					<div class="text-text-muted">
 						{i18nMsg('invoice-detail-pdf-frozen-at-label', 'Document figé le')}
@@ -1936,7 +2259,20 @@
 
 		<!-- Story 85-4b (AC-8) — les avertissements de l'enregistrement ou de la validation (retenus par
 		     le geste, perdus au rechargement de la page). -->
-		<InvoiceWarnings {warnings} codes={codesDeLaFacture} country={invoice.supplyCountry ?? null} />
+		<InvoiceWarnings
+			{warnings}
+			codes={codesDeLaFacture}
+			country={invoice.supplyCountry ?? null}
+			piece={groupeMontre?.piece}
+		/>
+		<!-- Story 87-6c (AC-4) : sous l'avertissement d'un groupe défait, ses pièces. -->
+		{#if groupeMontre}
+			<ReconciliationCancelPieces pieces={groupeMontre.pieces} />
+		{/if}
+
+		<!-- Story 87-1b (AC-6, site 1) : la mention du mode reçu, au statut lu à la date de la
+		     facture par le `VatEntry` de la fiche (aucune requête de plus). -->
+		<VatReceivedNotice piece="sale" status={statutDeLaFacture} />
 
 		<table class="w-full border-collapse text-sm">
 			<thead>
@@ -2153,13 +2489,18 @@
 	<Dialog.Root
 		open={reminderCancelTarget !== null}
 		onOpenChange={(o) => {
-			if (!o && !reminderCancelSubmitting) {
+			if (!o && !reminderCancelSending) {
 				reminderCancelTarget = null;
 				reminderCancelError = '';
 			}
 		}}
 	>
-		<Dialog.Content>
+		<!-- Story 120-3 (#2276) : pendant l'envoi, rien ne ferme : le refus ne se lit qu'ici. -->
+		<Dialog.Content
+			escapeKeydownBehavior={reminderCancelSending ? 'ignore' : 'close'}
+			interactOutsideBehavior={reminderCancelSending ? 'ignore' : 'close'}
+			showCloseButton={!reminderCancelSending}
+		>
 			<Dialog.Header>
 				<Dialog.Title>
 					{i18nMsg('reminders-cancel-title', 'Annuler ce rappel ?')}
@@ -2220,7 +2561,7 @@
 			<Dialog.Footer>
 				<Button
 					variant="outline"
-					disabled={reminderCancelSubmitting}
+					disabled={reminderCancelSending}
 					data-testid="reminder-cancel-back"
 					onclick={() => {
 						reminderCancelTarget = null;
@@ -2316,7 +2657,13 @@
 			     brouillon : une facture validée se dévalide, elle ne se supprime
 			     plus. ⚠️ La condition n'est pas tombée, elle a CHANGÉ — du statut
 			     vers la présence d'un NUMÉRO. -->
-			{#if invoice?.invoiceNumber}
+			{#if invoice?.external}
+				<!-- Story 115-4 : son numéro n'est d'aucune suite de Kesh. -->
+				<div class="space-y-3 text-sm">
+					<p>{i18nMsg('invoice-delete-confirm-body', 'Cette facture brouillon sera supprimée définitivement.')}</p>
+					<p data-testid="invoice-external-number-freed">{numberFreedText()}</p>
+				</div>
+			{:else if invoice?.invoiceNumber}
 				<div class="space-y-3 text-sm">
 					<p>{i18nMsg('invoice-delete-confirm-body', 'Cette facture brouillon sera supprimée définitivement.')}</p>
 					<!-- ⚠️ Un brouillon NUMÉROTÉ a déjà consommé son numéro : le
@@ -2455,7 +2802,43 @@
 					class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
 					data-testid="invoice-validate-error"
 				>
-					{validateError}
+					{#if validateRefusalSegments}
+						<!-- Story 86-4b (AC-8) : l'Administrateur, les noms du chemin liés. -->
+						{#each validateRefusalSegments as m, j (j)}{#if m.href}<a
+									href={m.href}
+									class="underline font-medium"
+									data-testid="invoice-validate-refusal-link">{m.texte}</a
+								>{:else}{m.texte}{/if}{/each}
+					{:else}
+						{validateError}
+					{/if}
+				</div>
+				<!-- Story 87-1b (AC-8, V1) : plan comptable et réglages, pour les seuls refus de
+				     compte différé. -->
+				<VatDeferredRefusalLinks code={validateErrorCode} />
+			{/if}
+			{#if vatStatusNotice}
+				<!-- Story 87-8 (AC-5) : à confirmer ; le lien, pour l'Administrateur seul, les autres rôles lisent à qui demander. -->
+				<div
+					class="space-y-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm text-warning"
+					role="alert"
+					tabindex="-1"
+					bind:this={vatStatusNoticeEl}
+					data-testid="invoice-validate-vat-status"
+				>
+					<p>{vatStatusNotice}</p>
+					{#if isAdmin}
+						<a class="underline" href="/settings/vat" data-testid="invoice-validate-vat-settings">
+							{i18nMsg('invoice-validate-vat-settings', 'Ouvrir Paramètres → TVA')}
+						</a>
+					{:else}
+						<p data-testid="invoice-validate-vat-ask-admin">
+							{i18nMsg(
+								'invoices-vat-status-ask-admin',
+								"Vous n'avez pas accès à ces réglages : demandez à votre administrateur.",
+							)}
+						</p>
+					{/if}
 				</div>
 			{/if}
 			<!-- Story 85-4b (AC-9, C-4b-8) — `VAT_CODE_REQUIRED` : les lignes sans code, avec le code
@@ -2508,7 +2891,9 @@
 					disabled={validateSubmitting}
 					data-testid="invoice-validate-confirm"
 				>
-					{i18nMsg('invoice-validate-button', 'Valider')}
+					{vatStatusNotice
+						? i18nMsg('invoice-validate-anyway', 'Valider quand même')
+						: i18nMsg('invoice-validate-button', 'Valider')}
 				</Button>
 			</Dialog.Footer>
 		</Dialog.Content>
@@ -2531,6 +2916,8 @@
 			accounts={settleAccounts}
 			labelAccounts={accounts}
 			bankAccounts={settleBankAccounts}
+			listsError={settleListsError}
+			onRetryLists={loadSettleLists}
 			submitting={markSubmitting}
 			errorMsg={markError}
 			onConfirm={handleSettleConfirm}
@@ -2568,9 +2955,19 @@
 		invoiceDate={invoice.date}
 		amountDue={invoice.amountDue}
 		settings={invoiceSettings}
+		saleForm={invoice.saleForm ?? null}
+		saleHasActivityCode={invoice.saleHasActivityCode ?? null}
+		saleVatIncluded={invoice.saleVatIncluded ?? null}
 		submitting={writeOffSubmitting}
 		errorMsg={writeOffError}
 		onConfirm={handleWriteOffConfirm}
+	/>
+
+	<OriginalPdfDialog
+		bind:this={originalPdfDialog}
+		invoiceId={invoice.id}
+		onReread={rereadAfterOriginalPdf}
+		fallbackFocus={() => titleEl}
 	/>
 
 	<SendEmailDialog
@@ -2594,8 +2991,8 @@
 	<DunningPauseDialog
 		open={pauseOpen}
 		onOpenChange={(o) => {
-			// Anti-double-submit (patron SendEmailDialog) : la modale n'est pas
-			// fermable (ESC/X/clic-extérieur) pendant la suspension en vol.
+			// Pendant l'envoi, c'est la modale qui se retient elle-même (120-3, #2276). Cette
+			// garde n'est qu'une ceinture : la bibliothèque a déjà fermé quand elle l'appelle.
 			if (!o && pauseSubmitting) return;
 			pauseOpen = o;
 			if (!o) pauseError = '';
@@ -2619,7 +3016,12 @@
 			}
 		}}
 	>
-		<Dialog.Content>
+		<!-- Story 120-3 (#2276) : pendant l'envoi, rien ne ferme : le refus ne se lit qu'ici. -->
+		<Dialog.Content
+			escapeKeydownBehavior={cancelSending ? 'ignore' : 'close'}
+			interactOutsideBehavior={cancelSending ? 'ignore' : 'close'}
+			showCloseButton={!cancelSending}
+		>
 			<Dialog.Header>
 				<Dialog.Title>
 					{cancelIsWriteOff
@@ -2651,7 +3053,7 @@
 			<Dialog.Footer>
 				<!-- « Retour » et non « Annuler » : à côté d'« Annuler le règlement »,
 				     le mot serait ambigu. -->
-				<Button variant="outline" onclick={() => (cancelTarget = null)}>
+				<Button variant="outline" disabled={cancelSending} onclick={() => (cancelTarget = null)}>
 					{i18nMsg('common-back', 'Retour')}
 				</Button>
 				<Button
@@ -2701,6 +3103,18 @@
 						'L’avoir reprend la vente à l’identique, codes et taux compris, quand la facture est codée et que la date le permet ; sinon il s’écrit sans code, et Kesh le signale après l’émission quand c’est à vérifier.',
 					)}
 				</p>
+				<!-- Story 86-4b (AC-1) : sous la phrase de 85-5, qui reste vraie ; vente en TDFN seulement. -->
+				<VatMethodNotice status={statutDeLAvoir} kind="credit-note" />
+				<!-- Story 87-1b (AC-6, site 4) : l'avoir, daté du jour, lu à sa date ; et sa vente
+				     (décision C-0-21 : l'avoir d'une vente écrite en reçu la suit), au statut de la fiche. -->
+				{#if creditNoteOpen}
+					<!-- Jonction des Epics 86 et 87 : une seule lecture du statut à la date de l'avoir. -->
+					<VatReceivedNotice
+						piece="credit_note"
+						status={statutRetenu(vatAvoir.statusState, vatAvoir.status, dateDeLAvoir)}
+						saleStatus={statutDeLaFacture}
+					/>
+				{/if}
 			{/if}
 			{#if creditNoteError}
 				<div
@@ -2709,6 +3123,8 @@
 				>
 					{creditNoteError}
 				</div>
+				<!-- Story 87-1b (AC-8, V2) : un avoir naît validé ; ses refus de compte différé. -->
+				<VatDeferredRefusalLinks code={creditNoteErrorCode} />
 			{/if}
 			<Dialog.Footer>
 				<Button

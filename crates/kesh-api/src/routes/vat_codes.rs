@@ -32,8 +32,8 @@ use chrono::NaiveDate;
 use kesh_core::accounting::juridiction::Juridiction;
 use kesh_core::accounting::vat_chiffres::chiffre_du_code;
 use kesh_core::accounting::vat_codes::{
-    MethodSet, VatCodeKind, VatCodeRuleError, VatCodeRules, VatMethod, est_categorie_refusee,
-    valider_code,
+    LABEL_MAX_LEN, MethodSet, VatCodeKind, VatCodeRuleError, VatCodeRules, VatMethod,
+    activite_admise, est_categorie_refusee, valider_code, vente_imposable,
 };
 use kesh_core::accounting::vat_lines::GenreDeDocument;
 use kesh_core::accounting::vat_settings::StatutTva;
@@ -45,8 +45,8 @@ use kesh_db::entities::audit_log::NewAuditLogEntry;
 use kesh_db::entities::{VatCode, VatCodeEquivalence, VatCodeFields};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{
-    accounts, audit_log, bank_accounts, products, sale_documents_vat, vat_codes, vat_lines,
-    vat_rates,
+    accounts, audit_log, bank_accounts, products, sale_documents_vat, vat_activities, vat_codes,
+    vat_lines, vat_rates,
 };
 
 use crate::AppState;
@@ -59,10 +59,10 @@ use crate::routes::vat::{assert_onboarding_complete, requete};
 
 use super::tx::{begin, commit};
 
-/// Longueurs maximales, alignées sur le schéma (`code VARCHAR(16)`,
-/// `label VARCHAR(128)`).
+/// Longueur maximale du code, alignée sur le schéma (`code VARCHAR(16)`) ; celle
+/// du libellé (`label VARCHAR(128)`) est `kesh_core::…::vat_codes::LABEL_MAX_LEN`
+/// (Story 86-1b : la proposition des codes d'activité la lit aussi).
 const CODE_MAX_LEN: usize = 16;
-const LABEL_MAX_LEN: usize = 128;
 
 /// Query params de `GET /api/v1/vat-codes`.
 #[derive(Debug, Deserialize)]
@@ -83,14 +83,22 @@ pub struct ListVatCodesQuery {
 impl ListVatCodesQuery {
     /// La valeur de `includeInactive`, ou le refus qui nomme le paramètre.
     fn include_inactive(&self) -> Result<bool, AppError> {
-        match self.include_inactive.as_deref() {
-            None | Some("false") => Ok(false),
-            Some("true") => Ok(true),
-            Some(autre) => Err(champ(
-                "includeInactive",
-                format!("« {autre} » n'est pas un booléen (true ou false)"),
-            )),
-        }
+        lire_include_inactive(self.include_inactive.as_deref())
+    }
+}
+
+/// La valeur d'un paramètre `includeInactive` reçu en chaîne : absent ou
+/// `false` → `false`, `true` → `true`, toute autre valeur → `400
+/// VALIDATION_ERROR` qui le nomme. Seule lecture du paramètre (Story 86-1b,
+/// AC-4 : `GET /vat-codes` et `GET /vat-activities`).
+pub(crate) fn lire_include_inactive(brut: Option<&str>) -> Result<bool, AppError> {
+    match brut {
+        None | Some("false") => Ok(false),
+        Some("true") => Ok(true),
+        Some(autre) => Err(champ(
+            "includeInactive",
+            format!("« {autre} » n'est pas un booléen (true ou false)"),
+        )),
     }
 }
 
@@ -145,6 +153,9 @@ pub struct VatCodeResponse {
     /// Story 85-6b1 (AC-1) — l'attribut « autoliquidation par le preneur » ;
     /// toujours rendu.
     pub reverse_charge: bool,
+    /// Story 86-1b (AC-3) — l'activité du code d'activité (TDFN, taux
+    /// forfaitaire) ; `null` sans activité, toujours rendue.
+    pub activity_id: Option<i64>,
     /// Taux et chiffre à la date de `?date=` (Story 81-1c, AC-12) ; absent sans
     /// `date`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -163,6 +174,7 @@ impl VatCodeResponse {
             id: c.id,
             jurisdiction: c.jurisdiction,
             reverse_charge: c.reverse_charge,
+            activity_id: c.activity_id,
             at_date: None,
             code: c.code,
             label: c.label,
@@ -221,6 +233,12 @@ pub struct VatCodeBody {
     /// (C-6b1-3) ; `null` (`Some(None)`) refusé, champ `reverseCharge`.
     #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
     pub reverse_charge: Option<Option<bool>>,
+    /// Story 86-1b (AC-3, Q-1b-1) — l'activité du code : absent (`None`) =
+    /// aucune au `POST`, valeur enregistrée gardée au `PUT` ; `null`
+    /// (`Some(None)`) = aucune (au `PUT`, l'activité est retirée) ; nombre =
+    /// l'activité posée (strictement positif).
+    #[serde(default, deserialize_with = "crate::extractors::present_or_null")]
+    pub activity_id: Option<Option<i64>>,
 }
 
 /// Corps de `PUT /api/v1/vat-codes/{id}` : les champs et la `version`.
@@ -242,12 +260,12 @@ pub struct DeleteVatCodeBody {
 impl_validation_extractor!(
     CreateVatCodeExtractor,
     VatCodeBody,
-    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`, `reverseCharge` (booléen)"
+    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`, `reverseCharge` (booléen), `activityId` (entier ou null)"
 );
 impl_validation_extractor!(
     UpdateVatCodeExtractor,
     UpdateVatCodeBody,
-    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`, `reverseCharge` (booléen), `version` i32"
+    "`code`, `label`, `kind`, `methods` (chaînes), `formBox`, `rateCategory`, `deductiblePct` (chaîne), `active`, `equivalences`, `reverseCharge` (booléen), `activityId` (entier ou null), `version` i32"
 );
 impl_validation_extractor!(DeleteVatCodeExtractor, DeleteVatCodeBody, "`version` i32");
 
@@ -276,9 +294,13 @@ enum Regles {
 
 /// Analyse et contrôle de forme d'un corps (AC-11), sans base. Le refus de
 /// règle de `valider_code` est levé ([`Regles::Levees`]) ou rendu
-/// ([`Regles::Differees`], second membre) ; une erreur de **forme** est toujours
-/// levée.
-fn analyser(b: &VatCodeBody, regles: Regles) -> Result<(Analyse, Option<AppError>), AppError> {
+/// ([`Regles::Differees`], second membre, sous sa **variante** : Story 86-1b,
+/// AC-3, la tolérance de l'existant la juge) ; une erreur de **forme** est
+/// toujours levée.
+fn analyser(
+    b: &VatCodeBody,
+    regles: Regles,
+) -> Result<(Analyse, Option<VatCodeRuleError>), AppError> {
     let code = b.code.trim();
     if code.is_empty() {
         return Err(champ("code", "le code est requis"));
@@ -362,6 +384,19 @@ fn analyser(b: &VatCodeBody, regles: Regles) -> Result<(Analyse, Option<AppError
             ));
         }
     };
+    // Story 86-1b (AC-3, Q-1b-1) : absent ou `null` = aucune activité ici (le
+    // `PUT` garde ensuite la valeur enregistrée pour un corps sans le champ,
+    // [`attribut_effectif`]) ; un nombre non positif est refusé.
+    let activity_id = match b.activity_id {
+        None | Some(None) => None,
+        Some(Some(n)) if n > 0 => Some(n),
+        Some(Some(n)) => {
+            return Err(champ(
+                "activityId",
+                format!("l'identifiant d'activité {n} n'est pas admis"),
+            ));
+        }
+    };
     let regle = regle_du_code(
         kind,
         form_box,
@@ -369,9 +404,10 @@ fn analyser(b: &VatCodeBody, regles: Regles) -> Result<(Analyse, Option<AppError
         methods,
         deductible_pct,
         reverse_charge,
+        activity_id,
     );
     let regle = match (regle, regles) {
-        (Some(e), Regles::Levees) => return Err(e),
+        (Some(e), Regles::Levees) => return Err(refus_de_regle(e)),
         (r, _) => r,
     };
 
@@ -408,6 +444,7 @@ fn analyser(b: &VatCodeBody, regles: Regles) -> Result<(Analyse, Option<AppError
                 deductible_pct,
                 active: b.active.unwrap_or(true),
                 reverse_charge,
+                activity_id,
             },
             equivalences,
         },
@@ -415,7 +452,10 @@ fn analyser(b: &VatCodeBody, regles: Regles) -> Result<(Analyse, Option<AppError
     ))
 }
 
-/// Le refus de règle de `valider_code`, rendu comme refus `400` qui nomme son champ.
+/// Le refus de règle de `valider_code`, rendu sous sa **variante** (Story 86-1b,
+/// AC-3 : la tolérance de l'existant reconnaît `ActivityRequired` par la
+/// variante, non par le champ) ; [`refus_de_regle`] le convertit au moment de le
+/// lever.
 fn regle_du_code(
     kind: VatCodeKind,
     form_box: Option<u16>,
@@ -423,7 +463,8 @@ fn regle_du_code(
     methods: MethodSet,
     deductible_pct: Decimal,
     reverse_charge: bool,
-) -> Option<AppError> {
+    activity_id: Option<i64>,
+) -> Option<VatCodeRuleError> {
     valider_code(&VatCodeRules {
         kind,
         form_box,
@@ -431,18 +472,31 @@ fn regle_du_code(
         methods,
         deductible_pct,
         reverse_charge,
+        activity: activity_id.is_some(),
     })
-    .map_err(|e| champ(e.champ(), e))
     .err()
+}
+
+/// Le refus `400 VALIDATION_ERROR` d'une règle de `valider_code`, qui nomme son
+/// champ — la seule conversion.
+fn refus_de_regle(e: VatCodeRuleError) -> AppError {
+    champ(e.champ(), e)
 }
 
 /// Story 85-6b1 (AC-1, C-6b1-3) — au `PUT`, l'attribut **effectif** : celui du corps
 /// s'il est présent, sinon la valeur enregistrée (un client qui ignore le champ ne
 /// l'efface pas). Rend le refus de règle **recalculé** sur cette valeur (règle
 /// différée), que le handler lève comme celui d'`analyser`.
-fn attribut_effectif(b: &VatCodeBody, lu: &VatCode, a: &mut Analyse) -> Option<AppError> {
+///
+/// Story 86-1b (AC-3, Q-1b-1) — même règle pour l'activité : un corps **sans**
+/// `activityId` garde l'activité enregistrée ; `null` la retire, un nombre la
+/// pose (valeurs lues par `analyser`).
+fn attribut_effectif(b: &VatCodeBody, lu: &VatCode, a: &mut Analyse) -> Option<VatCodeRuleError> {
     if b.reverse_charge.is_none() {
         a.fields.reverse_charge = lu.reverse_charge;
+    }
+    if b.activity_id.is_none() {
+        a.fields.activity_id = lu.activity_id;
     }
     let f = &a.fields;
     regle_du_code(
@@ -452,7 +506,38 @@ fn attribut_effectif(b: &VatCodeBody, lu: &VatCode, a: &mut Analyse) -> Option<A
         f.methods,
         f.deductible_pct,
         f.reverse_charge,
+        f.activity_id,
     )
+}
+
+/// Story 86-1b (AC-3, C-1-11, C-1-16) — le refus de règle d'un `PUT` est-il
+/// **toléré** ? Seul `ActivityRequired` peut l'être (reconnu par sa variante) :
+/// - jamais levé pour un code lu d'une autre juridiction que `CH` (la règle ne
+///   vaut que pour la classification suisse) ;
+/// - pour un code `CH`, non levé quand le code lu **est déjà** une vente sans
+///   chiffre et sans activité valide en TDFN ou au taux forfaitaire, et que le
+///   corps ne le rend valide pour aucune de ces deux méthodes de plus.
+fn regle_toleree(
+    regle: &VatCodeRuleError,
+    lu: &VatCode,
+    jurisdiction: Juridiction,
+    a: &Analyse,
+) -> bool {
+    if *regle != VatCodeRuleError::ActivityRequired {
+        return false;
+    }
+    if jurisdiction != Juridiction::CH {
+        return true;
+    }
+    let avant = lu.methods();
+    let apres = a.fields.methods;
+    // Story 86-4c (AC-1) : le prédicat unique de la vente imposable.
+    lu.kind()
+        .is_some_and(|k| vente_imposable(k, lu.form_box_u16()))
+        && lu.activity_id.is_none()
+        && (avant.net_tax_rate || avant.flat_rate)
+        && (!apres.net_tax_rate || avant.net_tax_rate)
+        && (!apres.flat_rate || avant.flat_rate)
 }
 
 /// Story 81-1c (AC-10, C-1c-28) — `true` si le corps analysé d'un `PUT` ne fait
@@ -488,6 +573,8 @@ fn ne_fait_que_desactiver(lu: &VatCode, eqs_lues: &[VatCodeEquivalence], a: &Ana
         && lu.deductible_pct == f.deductible_pct
         // Story 85-6b1 (AC-1) : l'attribut effectif aussi.
         && lu.reverse_charge == f.reverse_charge
+        // Story 86-1b (AC-3) : l'activité effective aussi.
+        && lu.activity_id == f.activity_id
         && lues == recues
 }
 
@@ -509,13 +596,26 @@ fn ne_fait_que_desactiver(lu: &VatCode, eqs_lues: &[VatCodeEquivalence], a: &Ana
 /// Story 81-1c (AC-4) : la catégorie se contrôle contre les taux de la
 /// **juridiction du code** (`CH` pour tout code créé par l'API ; au `PUT`, celle
 /// du code lu, que le corps ne change pas).
+///
+/// Story 86-1b (AC-3) : l'activité posée se lit **avec** la société (absente ou
+/// d'une autre société → refus qui nomme `activityId`) ; inactive, ou sur un code
+/// d'une autre juridiction que `CH` (`activite_admise`), elle n'est admise que si
+/// le code la porte déjà (`activite_lue`).
+///
+/// Revue de code P3 de la Story 86-1b : `genre_lu` est le genre du code lu au
+/// `PUT` (`None` au `POST`) ; quand le corps le change, les équivalences déjà
+/// portées se rejugent aussi (même genre, même juridiction), la juridiction du
+/// code ne changeant jamais par le corps.
 async fn controler_en_base(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     jurisdiction: Juridiction,
     self_id: Option<i64>,
+    activite_lue: Option<i64>,
+    genre_lu: Option<VatCodeKind>,
     a: &mut Analyse,
 ) -> Result<(), AppError> {
+    let genre_change = genre_lu.is_some_and(|g| g != a.fields.kind);
     if let Some(cat) = a.fields.rate_category.clone() {
         let canonique =
             vat_rates::canonical_category_in_tx(tx, company_id, jurisdiction, &cat).await?;
@@ -548,6 +648,14 @@ async fn controler_en_base(
         if neuve && !cible.active {
             return Err(champ(&nom, "le code équivalent est inactif"));
         }
+        // Revue de code P2 de la Story 86-1b (L5) : une équivalence **neuve** relie
+        // deux codes de même genre et de même juridiction (une vente ne se résout
+        // pas en achat, un code suisse en code étranger) ; une équivalence déjà
+        // portée se garde, comme celle d'une cible devenue inactive — sauf si le
+        // genre du code change (revue de code P3) : elle se rejuge alors.
+        if neuve || genre_change {
+            equivalence_admise(a.fields.kind, jurisdiction, &cible).map_err(|m| champ(&nom, m))?;
+        }
         if !cible.methods().contains(*m) {
             return Err(champ(
                 &nom,
@@ -555,11 +663,46 @@ async fn controler_en_base(
             ));
         }
     }
+    if let Some(activity_id) = a.fields.activity_id {
+        let activite = vat_activities::find_by_id_for_company(&mut **tx, company_id, activity_id)
+            .await?
+            .ok_or_else(|| champ("activityId", "l'activité est introuvable"))?;
+        let neuve = activite_lue != Some(activity_id);
+        if !activite.active && neuve {
+            return Err(champ("activityId", "l'activité est inactive"));
+        }
+        // Revue de code P1 (L1) : une activité déjà portée (posée hors de l'API,
+        // sur un code d'une autre juridiction) n'empêche ni de modifier ni de
+        // désactiver le code ; seule une activité **neuve** se juge ici.
+        if neuve {
+            activite_admise(jurisdiction).map_err(refus_de_regle)?;
+        }
+    }
+    Ok(())
+}
+
+/// Revue de code P2 de la Story 86-1b (L5) — une équivalence neuve d'un code de
+/// genre `kind` et de juridiction `jurisdiction` vers `cible` est-elle admise ?
+/// Même genre et même juridiction ; sinon le motif du refus (`400
+/// VALIDATION_ERROR` nommant l'équivalence). Seul contrôle du genre et de la
+/// juridiction d'une équivalence : `PUT`/`POST /vat-codes` et la confirmation des
+/// codes d'activité (`routes/vat_activities.rs`) l'appellent.
+pub(crate) fn equivalence_admise(
+    kind: VatCodeKind,
+    jurisdiction: Juridiction,
+    cible: &VatCode,
+) -> Result<(), &'static str> {
+    if cible.kind() != Some(kind) {
+        return Err("le code équivalent n'est pas du même genre (vente, achat…)");
+    }
+    if cible.juridiction() != Some(jurisdiction) {
+        return Err("le code équivalent n'est pas de la même juridiction");
+    }
     Ok(())
 }
 
 /// Instantané d'un code pour l'audit (`snake_case`).
-fn snapshot(c: &VatCode, eqs: &[VatCodeEquivalence]) -> serde_json::Value {
+pub(crate) fn snapshot(c: &VatCode, eqs: &[VatCodeEquivalence]) -> serde_json::Value {
     serde_json::json!({
         "code": c.code,
         "label": c.label,
@@ -571,6 +714,8 @@ fn snapshot(c: &VatCode, eqs: &[VatCodeEquivalence]) -> serde_json::Value {
         "active": c.active,
         // Story 85-6b1 (AC-1) : l'attribut d'autoliquidation.
         "reverse_charge": c.reverse_charge,
+        // Story 86-1b (AC-3) : l'activité.
+        "activity_id": c.activity_id,
         "version": c.version,
         "equivalences": eqs.iter().map(|e| serde_json::json!({
             "method": e.method,
@@ -580,7 +725,7 @@ fn snapshot(c: &VatCode, eqs: &[VatCodeEquivalence]) -> serde_json::Value {
 }
 
 /// La réponse d'un code relu dans la transaction.
-async fn response_in_tx(
+pub(crate) async fn response_in_tx(
     tx: &mut Transaction<'_, MySql>,
     c: VatCode,
     eqs: &[VatCodeEquivalence],
@@ -852,23 +997,51 @@ pub async fn create_vat_code(
     Extension(current_user): Extension<CurrentUser>,
     CreateVatCodeExtractor(body): CreateVatCodeExtractor,
 ) -> Result<(StatusCode, Json<VatCodeResponse>), AppError> {
-    let (mut a, _) = analyser(&body, Regles::Levees)?;
+    let a = analyser_creation(&body)?;
     assert_onboarding_complete(&state.pool).await?;
     let company_id = current_user.company_id;
     let mut tx = begin(&state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, company_id).await?;
+    let (created, eqs) = creer_code_in_tx(&mut tx, &current_user, a).await?;
+    let resp = response_in_tx(&mut tx, created, &eqs).await?;
+    commit(tx).await?;
+    Ok((StatusCode::CREATED, Json(resp)))
+}
+
+/// Un corps de création de code analysé (forme et règles de `valider_code`,
+/// levées), prêt pour [`creer_code_in_tx`].
+pub(crate) struct CodeACreer(Analyse);
+
+/// Story 86-1b (AC-7, DRY) — l'analyse d'un corps de création, celle de `POST
+/// /vat-codes` (refus de règle levés) ; la confirmation des codes d'activité
+/// l'appelle pour chacune de ses entrées.
+pub(crate) fn analyser_creation(b: &VatCodeBody) -> Result<CodeACreer, AppError> {
+    analyser(b, Regles::Levees).map(|(a, _)| CodeACreer(a))
+}
+
+/// Story 86-1b (AC-7, DRY) — crée un code analysé, **sous le verrou de
+/// société** : contrôles en base (code suisse, C-1c-13), doublon (`409
+/// VAT_CODE_DUPLICATE`), écriture, équivalences, audit `vat_code.created`. Le
+/// corps de `POST /vat-codes` et de la confirmation des codes d'activité.
+pub(crate) async fn creer_code_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    current_user: &CurrentUser,
+    a: CodeACreer,
+) -> Result<(VatCode, Vec<VatCodeEquivalence>), AppError> {
+    let CodeACreer(mut a) = a;
+    let company_id = current_user.company_id;
     // Story 81-1c (C-1c-13) : l'API ne crée qu'un code suisse.
-    controler_en_base(&mut tx, company_id, Juridiction::CH, None, &mut a).await?;
-    if vat_codes::code_exists_in_tx(&mut tx, company_id, &a.fields.code, None).await? {
+    controler_en_base(tx, company_id, Juridiction::CH, None, None, None, &mut a).await?;
+    if vat_codes::code_exists_in_tx(tx, company_id, &a.fields.code, None).await? {
         return Err(AppError::VatCodeDuplicate {
             code: a.fields.code.clone(),
         });
     }
-    let created = vat_codes::create_in_tx(&mut tx, company_id, &a.fields).await?;
-    vat_codes::replace_equivalences_in_tx(&mut tx, created.id, &a.equivalences).await?;
-    let eqs = vat_codes::equivalences_of_in_tx(&mut tx, created.id).await?;
+    let created = vat_codes::create_in_tx(tx, company_id, &a.fields).await?;
+    vat_codes::replace_equivalences_in_tx(tx, created.id, &a.equivalences).await?;
+    let eqs = vat_codes::equivalences_of_in_tx(tx, created.id).await?;
     audit_log::insert_in_tx(
-        &mut tx,
+        tx,
         NewAuditLogEntry::for_actor(
             current_user.user_id,
             current_user.api_key_id,
@@ -879,14 +1052,12 @@ pub async fn create_vat_code(
         ),
     )
     .await?;
-    let resp = response_in_tx(&mut tx, created, &eqs).await?;
-    commit(tx).await?;
-    Ok((StatusCode::CREATED, Json(resp)))
+    Ok((created, eqs))
 }
 
 /// `PUT /api/v1/vat-codes/{id}` — remplace un code (Administrateur). Un code
 /// employé ne change ni de genre, ni de chiffre, ni de catégorie, ni de
-/// méthodes (`409 VAT_CODE_IN_USE`).
+/// méthodes, ni d'activité (`409 VAT_CODE_IN_USE`).
 ///
 /// Story 81-1c (AC-10) — **ordre** : la **forme** du corps se contrôle avant
 /// toute lecture (`400`) ; le code se lit (`404`), sa version se contrôle
@@ -920,11 +1091,23 @@ pub async fn update_vat_code(
             before.jurisdiction
         ))
     })?;
-    controler_en_base(&mut tx, company_id, jurisdiction, Some(id), &mut a).await?;
+    controler_en_base(
+        &mut tx,
+        company_id,
+        jurisdiction,
+        Some(id),
+        before.activity_id,
+        before.kind(),
+        &mut a,
+    )
+    .await?;
+    // Story 86-1b (AC-3, C-1-11, C-1-16) : `ActivityRequired` toléré pour un code
+    // déjà dans ce cas qui n'élargit pas ses méthodes, et pour un code hors `CH`.
+    let regle = regle.filter(|r| !regle_toleree(r, &before, jurisdiction, &a));
     if let Some(refus) = regle {
         let eqs_lues = vat_codes::equivalences_of_in_tx(&mut tx, id).await?;
         if !ne_fait_que_desactiver(&before, &eqs_lues, &a) {
-            return Err(refus);
+            return Err(refus_de_regle(refus));
         }
     }
     if vat_codes::code_exists_in_tx(&mut tx, company_id, &a.fields.code, Some(id)).await? {
@@ -935,7 +1118,9 @@ pub async fn update_vat_code(
     let change_le_sens = before.kind() != Some(a.fields.kind)
         || before.form_box_u16() != a.fields.form_box
         || before.rate_category != a.fields.rate_category
-        || before.methods() != a.fields.methods;
+        || before.methods() != a.fields.methods
+        // Story 86-1b (AC-3) : un code employé ne change pas d'activité.
+        || before.activity_id != a.fields.activity_id;
     if change_le_sens
         && !vat_codes::references_of_in_tx(&mut tx, id)
             .await?
@@ -1051,8 +1236,10 @@ fn delete_fk_to_in_use(err: AppError, id: i64) -> AppError {
 }
 
 /// `POST /api/v1/vat-codes/swiss-set` — installe le jeu suisse (Administrateur) :
-/// n'ajoute que ce qui manque, ne modifie rien ; `200` et le compte rendu. Ne
-/// s'inscrit à l'audit que si quelque chose est installé.
+/// n'ajoute que ce qui manque, aux deux exceptions de `install_swiss_set_in_tx`
+/// près (anciens codes d'acquisition retirés, Story 83-4a ; code à option
+/// restreint, Story 86-4c) ; `200` et le compte rendu. S'inscrit à l'audit si
+/// quelque chose est installé, retiré ou restreint.
 pub async fn install_swiss_set(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -1183,6 +1370,7 @@ mod tests {
             active: None,
             equivalences: vec![],
             reverse_charge: None,
+            activity_id: None,
         }
     }
 
@@ -1218,7 +1406,9 @@ mod tests {
         let m = message(analyser(&impose, Regles::Levees).unwrap_err());
         assert!(m.starts_with("reverseCharge :"), "{m}");
         let (_, regle) = analyser(&impose, Regles::Differees).unwrap();
-        assert!(message(regle.expect("règle différée")).starts_with("reverseCharge :"));
+        assert!(
+            message(refus_de_regle(regle.expect("règle différée"))).starts_with("reverseCharge :")
+        );
     }
 
     /// Story 85-6b1 (AC-1, C-6b1-3) — au `PUT`, un attribut absent garde la valeur
@@ -1237,7 +1427,7 @@ mod tests {
         let b = body("sale", None, Some("normal"), &["effective"]);
         let (mut a, _) = analyser(&b, Regles::Differees).unwrap();
         let refus = attribut_effectif(&b, &lu, &mut a).expect("refus");
-        assert!(message(refus).starts_with("reverseCharge :"));
+        assert!(message(refus_de_regle(refus)).starts_with("reverseCharge :"));
         // Présent à `false` : il remplace.
         let b = VatCodeBody {
             reverse_charge: Some(Some(false)),
@@ -1276,7 +1466,7 @@ mod tests {
         let m = message(analyser(&b, Regles::Levees).unwrap_err());
         assert!(m.starts_with("formBox :"), "{m}");
         let (_, regle) = analyser(&b, Regles::Differees).unwrap();
-        let m = message(regle.expect("règle différée"));
+        let m = message(refus_de_regle(regle.expect("règle différée")));
         // Story 83-4a (AC-12) : une acquisition à 383 rend `FormBoxNotAllowed`.
         assert!(
             m.starts_with("formBox :") && m.contains("n'est pas admis"),
@@ -1312,6 +1502,7 @@ mod tests {
             updated_at: t,
             jurisdiction: "CH".into(),
             reverse_charge: false,
+            activity_id: None,
         }
     }
 
@@ -1393,6 +1584,112 @@ mod tests {
         let mut b = corps(Some(false));
         b.equivalences.pop();
         assert!(!ne_fait_que_desactiver(&lu, &eqs, &analyse_put(b)));
+        // Story 86-1b (AC-3) — faux : l'activité diffère.
+        let mut b = corps(Some(false));
+        b.activity_id = Some(Some(12));
+        assert!(!ne_fait_que_desactiver(&lu, &eqs, &analyse_put(b)));
+    }
+
+    /// Un code de vente imposable lu, de méthodes `m`, avec ou sans activité.
+    fn vente_lue(m: MethodSet, activity_id: Option<i64>) -> VatCode {
+        VatCode {
+            kind: "sale".into(),
+            valid_effective: m.effective,
+            valid_net_tax_rate: m.net_tax_rate,
+            valid_flat_rate: m.flat_rate,
+            activity_id,
+            ..code_lu(None, Some("normal"), true)
+        }
+    }
+
+    /// Story 86-1b (AC-3, Q-1b-1) — au `PUT`, `activityId` absent garde l'activité
+    /// lue ; `null` la retire (refus `ActivityRequired`, l'activité n'est pas
+    /// retirée en silence) ; un nombre la remplace ; un nombre non positif est
+    /// refusé à l'analyse.
+    #[test]
+    fn put_activite_absente_gardee_nulle_retiree_nombre_posee() {
+        let tdfn = MethodSet {
+            effective: false,
+            net_tax_rate: true,
+            flat_rate: false,
+        };
+        let lu = vente_lue(tdfn, Some(7));
+        let b = body("sale", None, Some("normal"), &["net_tax_rate"]);
+        let (mut a, _) = analyser(&b, Regles::Differees).unwrap();
+        assert!(attribut_effectif(&b, &lu, &mut a).is_none());
+        assert_eq!(a.fields.activity_id, Some(7), "absent : gardée");
+        let nul = VatCodeBody {
+            activity_id: Some(None),
+            ..body("sale", None, Some("normal"), &["net_tax_rate"])
+        };
+        let (mut a, _) = analyser(&nul, Regles::Differees).unwrap();
+        assert_eq!(
+            attribut_effectif(&nul, &lu, &mut a),
+            Some(VatCodeRuleError::ActivityRequired)
+        );
+        assert_eq!(a.fields.activity_id, None, "null : retirée");
+        let autre = VatCodeBody {
+            activity_id: Some(Some(8)),
+            ..body("sale", None, Some("normal"), &["net_tax_rate"])
+        };
+        let (mut a, _) = analyser(&autre, Regles::Differees).unwrap();
+        assert!(attribut_effectif(&autre, &lu, &mut a).is_none());
+        assert_eq!(a.fields.activity_id, Some(8), "nombre : posée");
+        for n in [0, -3] {
+            let b = VatCodeBody {
+                activity_id: Some(Some(n)),
+                ..body("sale", None, Some("normal"), &["net_tax_rate"])
+            };
+            let m = message(analyser(&b, Regles::Differees).unwrap_err());
+            assert!(m.starts_with("activityId :"), "{m}");
+        }
+        // Au `POST`, absent = aucune activité : la vente TDFN est refusée.
+        let m = message(analyser(&b, Regles::Levees).unwrap_err());
+        assert!(m.starts_with("activityId :"), "{m}");
+    }
+
+    /// Story 86-1b (AC-3, C-1-11, C-1-16) — la tolérance de l'existant.
+    #[test]
+    fn tolerance_de_l_existant() {
+        let ntr = MethodSet {
+            effective: false,
+            net_tax_rate: true,
+            flat_rate: false,
+        };
+        let ch = Juridiction::CH;
+        let de: Juridiction = "DE".parse().unwrap();
+        let ar = VatCodeRuleError::ActivityRequired;
+        let lu = vente_lue(ntr, None);
+        // Méthodes inchangées : tolérée.
+        let a = analyse_put(body("sale", None, Some("normal"), &["net_tax_rate"]));
+        assert!(regle_toleree(&ar, &lu, ch, &a));
+        // `flat_rate` ajoutée : refusée.
+        let a = analyse_put(body(
+            "sale",
+            None,
+            Some("normal"),
+            &["net_tax_rate", "flat_rate"],
+        ));
+        assert!(!regle_toleree(&ar, &lu, ch, &a));
+        // Un autre refus nommant `activityId` n'est jamais toléré.
+        let a = analyse_put(body("sale", None, Some("normal"), &["net_tax_rate"]));
+        assert!(!regle_toleree(
+            &VatCodeRuleError::ActivityNotTaxableSale,
+            &lu,
+            ch,
+            &a
+        ));
+        // Code lu valide en `effective` seule : ajouter TDFN est refusé.
+        let lu_eff = vente_lue(MethodSet::EFFECTIVE, None);
+        let a = analyse_put(body(
+            "sale",
+            None,
+            Some("normal"),
+            &["effective", "net_tax_rate"],
+        ));
+        assert!(!regle_toleree(&ar, &lu_eff, ch, &a));
+        // Hors `CH` : toujours tolérée, même en élargissant.
+        assert!(regle_toleree(&ar, &lu_eff, de, &a));
     }
 
     #[test]

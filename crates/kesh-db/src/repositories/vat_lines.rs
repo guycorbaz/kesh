@@ -92,6 +92,8 @@ pub fn code_du_formulaire(c: &VatCode) -> Result<CodeDuFormulaire, DbError> {
         code: c.code.clone(),
         label: c.label.clone(),
         lu: code_lu(c)?,
+        // Story 86-5a1 (AC-8, AC-25) : l'activité TDFN du code (86-1a).
+        activity_id: c.activity_id,
     })
 }
 
@@ -190,8 +192,14 @@ pub async fn controler_tva_in_tx(
         .filter_map(|l| l.vat.as_ref().map(|v| v.code_id))
         .collect();
     let mut codes: HashMap<i64, CodeLu> = HashMap::new();
+    // Story 86-3 (AC-5) : l'activité des codes lus (`VatCode.activity_id`), que `CodeLu`
+    // ne porte pas (C-3-1).
+    let mut activite_du_code: HashMap<i64, i64> = HashMap::new();
     for id in ids {
         if let Some(c) = vat_codes::find_by_id_for_company(tx, company_id, id).await? {
+            if let Some(a) = c.activity_id {
+                activite_du_code.insert(id, a);
+            }
             codes.insert(id, code_lu(&c)?);
         }
     }
@@ -210,8 +218,107 @@ pub async fn controler_tva_in_tx(
         taux.insert((jur, cat), t);
     }
 
-    core_vat_lines::controler_lignes(lignes, &statut, &codes, codes_avant, &taux)
-        .map_err(DbError::VatLineRefused)
+    let mut avertissements =
+        core_vat_lines::controler_lignes(lignes, &statut, &codes, codes_avant, &taux)
+            .map_err(DbError::VatLineRefused)?;
+    // Story 86-3b (AC-3) — l'activité d'une ligne d'exportation : la règle pure,
+    // puis l'appartenance à la société (une activité inactive est admise). Aucune
+    // lecture sans activité posée.
+    core_vat_lines::controler_activites_d_exportation(lignes, &statut, &codes)
+        .map_err(DbError::VatLineRefused)?;
+    let posees: Vec<(usize, i64)> = lignes
+        .iter()
+        .filter_map(|l| {
+            l.vat
+                .as_ref()
+                .and_then(|v| v.activity_id)
+                .map(|a| (l.rang, a))
+        })
+        .collect();
+    if !posees.is_empty() {
+        let ids: Vec<i64> = posees
+            .iter()
+            .map(|(_, a)| *a)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let connues = super::vat_activities::ids_de_la_societe(&mut **tx, company_id, &ids).await?;
+        if let Some((rang, a)) = posees.iter().find(|(_, a)| !connues.contains(a)) {
+            return Err(DbError::VatLineRefused(core_vat_lines::RefusTva {
+                code: core_vat_lines::CodeRefusTva::ActivityNotFound,
+                ligne: *rang,
+                groupe: None,
+                motif_non_assujetti: None,
+                motif_activite: None,
+                activite: Some(*a),
+                piece_en_attente: false,
+            }));
+        }
+    }
+    // Story 86-3 (AC-5) — en TDFN ou au taux forfaitaire, avec au moins un code
+    // d'activité : les taux nets de l'année, puis les avertissements de taux net, après
+    // ceux de base × taux. Aucune lecture hors de ce cas (un refus n'y arrive pas).
+    if let StatutTva::Assujetti { reglage, .. } = &statut
+        && reglage.method.impot_au_decompte()
+        && !activite_du_code.is_empty()
+    {
+        let activites: Vec<i64> = activite_du_code.values().copied().collect();
+        let taux_nets =
+            lire_taux_nets_in_tx(&mut **tx, company_id, reglage.year, &activites).await?;
+        avertissements.extend(core_vat_lines::avertissements_taux_net_des_lignes(
+            lignes,
+            &statut,
+            &activite_du_code,
+            &taux_nets,
+        ));
+    }
+    // Story 86-9 (R-10) — en TDFN ou au taux forfaitaire, une ligne que le
+    // formulaire ne comptera pas : avertie ici, après les autres, jamais refusée.
+    avertissements.extend(core_vat_lines::avertissements_lignes_non_servies(
+        lignes,
+        &statut,
+        &codes,
+        &activite_du_code.keys().copied().collect(),
+    ));
+    Ok(avertissements)
+}
+
+/// Story 86-3 (AC-5, AC-6, C-3-21) — **la** lecture des taux nets de la saisie :
+/// les taux de l'année civile `annee` des `activites` données, en une requête non
+/// verrouillante (`vat_net_rates::list_for_company_year`, Story 86-1a), filtrés en
+/// mémoire. Appelée par [`controler_tva_in_tx`] et par l'assistant de TVA (avant
+/// son `rollback`). Une méthode illisible est un [`DbError::Invariant`].
+pub async fn lire_taux_nets_in_tx<'e, E>(
+    executor: E,
+    company_id: i64,
+    annee: i32,
+    activites: &[i64],
+) -> Result<HashMap<i64, core_vat_lines::TauxNetLu>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    let annee = i16::try_from(annee)
+        .map_err(|_| DbError::Invariant(format!("année {annee} hors bornes")))?;
+    let mut sortie = HashMap::new();
+    for t in super::vat_net_rates::list_for_company_year(executor, company_id, annee).await? {
+        if !activites.contains(&t.activity_id) {
+            continue;
+        }
+        let method = t.method().ok_or_else(|| {
+            DbError::Invariant(format!(
+                "taux net {} : méthode illisible « {} »",
+                t.id, t.method
+            ))
+        })?;
+        sortie.insert(
+            t.activity_id,
+            core_vat_lines::TauxNetLu {
+                method,
+                own_rate: t.own_rate,
+            },
+        );
+    }
+    Ok(sortie)
 }
 
 /// Le code proposé pour un compte à une date (AC-3), dans la transaction de
@@ -397,7 +504,23 @@ pub async fn code_lu_de_la_societe(
     company_id: i64,
     id: i64,
 ) -> Result<Option<CodeLu>, DbError> {
-    Ok(lire_code(tx, company_id, id).await?.map(|(_, lu)| lu))
+    Ok(code_lu_avec_activite_de_la_societe(tx, company_id, id)
+        .await?
+        .map(|(lu, _, _)| lu))
+}
+
+/// Story 86-4c (AC-4) — la même lecture que [`code_lu_de_la_societe`], qui
+/// garde du `VatCode` ce que `CodeLu` ne porte pas : l'activité
+/// (`activity_id` posé) et le code court (`details.vatCode` d'un refus). Une
+/// seule lecture par code ; `None` pour un code inconnu ou d'une autre société.
+pub async fn code_lu_avec_activite_de_la_societe(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    id: i64,
+) -> Result<Option<(CodeLu, bool, String)>, DbError> {
+    Ok(lire_code(tx, company_id, id)
+        .await?
+        .map(|(c, lu)| (lu, c.activity_id.is_some(), c.code)))
 }
 
 /// Une ligne codée d'un document, pour la pré-passe des positions
@@ -453,6 +576,7 @@ pub async fn pre_passe_par_positions(
                 role: kesh_core::accounting::vat_lines::VatLineRole::Base,
                 group: groupes[&l.code],
                 base_amount: None,
+                activity_id: None,
             }),
             role,
             account_type,
@@ -477,9 +601,19 @@ pub async fn role_du_compte_de_reglage(
         .await?
         .filter(|a| a.active)
         .map(|a| {
-            let conforme = a.role.map(|r| r.as_str()) == Some(role_attendu);
+            let conforme = role_conforme(a.role.map(|r| r.as_str()), role_attendu);
             (a, conforme)
         }))
+}
+
+/// Story 87-2a (AC-10) — **le** jugement pur du rôle d'un compte de réglage :
+/// `true` si le rôle lu (`AccountRole::as_str`, `None` = aucun) est exactement
+/// `role_attendu`. Extrait de [`role_du_compte_de_reglage`] pour que l'accesseur
+/// du compte de TVA d'un transfert
+/// (`company_invoice_settings::vat_account_for_transfer`), qui lit le rôle dans
+/// sa propre requête verrouillante, juge par la même règle (DRY).
+pub fn role_conforme(role_lu: Option<&str>, role_attendu: &str) -> bool {
+    role_lu == Some(role_attendu)
 }
 
 /// Ce que lit [`proposer_code_du_defaut`] : la proposition, le statut TVA de la
@@ -535,6 +669,12 @@ pub async fn proposer_code_du_defaut(
             acquisitions.push((a.id, a.code.clone(), code_lu(&a)?));
         }
     }
+    // Story 86-3 (AC-3b) : les codes lus qui portent une activité (aucune seconde lecture).
+    let codes_a_activite: Vec<i64> = lus
+        .iter()
+        .filter(|(_, c)| c.activity_id.is_some())
+        .map(|(id, _)| *id)
+        .collect();
     let proposition = core_vat_lines::proposer_code(EntreeProposition {
         saisi,
         article: code_article.as_ref().map(|(id, c)| (*id, c)),
@@ -544,6 +684,7 @@ pub async fn proposer_code_du_defaut(
         acquisitions: &acquisitions,
         statut: &statut,
         genre_de_document: genre,
+        codes_a_activite: &codes_a_activite,
     });
     let code = proposition.code_id.and_then(|id| lus.remove(&id));
     Ok(PropositionLue {
@@ -555,7 +696,8 @@ pub async fn proposer_code_du_defaut(
 
 /// Un avertissement en JSON (`POST` / `PUT /journal-entries`, `warnings`, et
 /// audit, `vatWarnings`) : `{ code, line, group, expected, found }`,
-/// `{ code, line, group, category }` ou `{ code, line, group }` (Story 85-8a1).
+/// `{ code, line, group, category }`, `{ code, line, group }` (Story 85-8a1),
+/// ou `{ code, line, group, activityId, year[, rateMethod] }` (Story 86-3, AC-7).
 /// Montants par `format_two_decimals`.
 pub fn avertissement_json(a: &AvertissementTva) -> serde_json::Value {
     let mut o = serde_json::Map::new();
@@ -577,6 +719,46 @@ pub fn avertissement_json(a: &AvertissementTva) -> serde_json::Value {
         }
         // Story 85-8a1 (AC-4) — `{ code, line, group }`, sans champ de plus.
         CodeAvertissementTva::PurchaseCodeOnRevenue => {}
+        // Story 86-9 (R-10) — `{ code, line, group, year, reason, variant }` :
+        // l'année du réglage dont la méthode ne compte pas la ligne, et la raison
+        // du formulaire (C-9-19 ; la saisie n'en connaît qu'une,
+        // `sale_without_activity`).
+        CodeAvertissementTva::LineNotServedByMethod => {
+            if let Some(y) = a.annee {
+                o.insert("year".into(), y.into());
+            }
+            o.insert(
+                "reason".into(),
+                serde_json::to_value(
+                    kesh_core::accounting::vat_form::RaisonLigneNonServie::SaleWithoutActivity,
+                )
+                .unwrap_or_default(),
+            );
+            if let Some(m) = a.methode_de_l_annee {
+                o.insert("method".into(), m.as_str().into());
+            }
+            if let Some(v) = a.variante {
+                o.insert(
+                    "variant".into(),
+                    serde_json::to_value(v).unwrap_or_default(),
+                );
+            }
+        }
+        // Story 86-3 (AC-7) — `{ code, line, group, activityId, year }`, et `rateMethod`
+        // pour le désaccord de méthode.
+        CodeAvertissementTva::NetRateMissing | CodeAvertissementTva::NetRateMethodMismatch => {
+            if let Some(a) = a.activite {
+                o.insert("activityId".into(), a.into());
+            }
+            if let Some(y) = a.annee {
+                o.insert("year".into(), y.into());
+            }
+            if a.code == CodeAvertissementTva::NetRateMethodMismatch
+                && let Some(m) = a.methode_du_taux
+            {
+                o.insert("rateMethod".into(), m.as_str().into());
+            }
+        }
     }
     serde_json::Value::Object(o)
 }
@@ -584,4 +766,70 @@ pub fn avertissement_json(a: &AvertissementTva) -> serde_json::Value {
 /// Les avertissements en tableau JSON.
 pub fn avertissements_json(v: &[AvertissementTva]) -> serde_json::Value {
     serde_json::Value::Array(v.iter().map(avertissement_json).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn avertissement(code: CodeAvertissementTva) -> AvertissementTva {
+        AvertissementTva {
+            code,
+            ligne: 2,
+            groupe: 1,
+            attendu: None,
+            trouve: None,
+            categorie: None,
+            activite: Some(7),
+            annee: Some(2026),
+            methode_du_taux: Some(VatMethod::FlatRate),
+            variante: None,
+            methode_de_l_annee: None,
+        }
+    }
+
+    /// Story 86-3 (AC-7) — la forme exacte des deux avertissements de taux net.
+    #[test]
+    fn forme_json_des_avertissements_de_taux_net() {
+        assert_eq!(
+            avertissement_json(&AvertissementTva {
+                methode_du_taux: None,
+                ..avertissement(CodeAvertissementTva::NetRateMissing)
+            }),
+            serde_json::json!({
+                "code": "VAT_NET_RATE_MISSING", "line": 2, "group": 1,
+                "activityId": 7, "year": 2026
+            })
+        );
+        assert_eq!(
+            avertissement_json(&avertissement(CodeAvertissementTva::NetRateMethodMismatch)),
+            serde_json::json!({
+                "code": "VAT_NET_RATE_METHOD_MISMATCH", "line": 2, "group": 1,
+                "activityId": 7, "year": 2026, "rateMethod": "flat_rate"
+            })
+        );
+        // Le manque de taux ne porte jamais `rateMethod`.
+        assert!(
+            avertissement_json(&avertissement(CodeAvertissementTva::NetRateMissing))
+                .get("rateMethod")
+                .is_none()
+        );
+    }
+
+    /// Story 86-9 (R-10) — `{ code, line, group, year }`, sans l'activité ni la
+    /// méthode du taux, même si le constat les portait.
+    #[test]
+    fn forme_json_de_la_ligne_non_servie() {
+        assert_eq!(
+            avertissement_json(&AvertissementTva {
+                variante: Some(kesh_core::accounting::vat_form::VarianteVenteNonServie::Reduction),
+                methode_de_l_annee: Some(VatMethod::FlatRate),
+                ..avertissement(CodeAvertissementTva::LineNotServedByMethod)
+            }),
+            serde_json::json!({
+                "code": "VAT_LINE_NOT_SERVED_BY_METHOD", "line": 2, "group": 1, "year": 2026,
+                "method": "flat_rate", "reason": "sale_without_activity", "variant": "reduction"
+            })
+        );
+    }
 }

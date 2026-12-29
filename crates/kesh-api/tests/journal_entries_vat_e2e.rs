@@ -604,9 +604,16 @@ async fn en_tdfn_la_ligne_de_tva_est_refusee(pool: MySqlPool) {
     )
     .await;
     assert_eq!(s, 201, "{e}");
-    assert!(
-        e.get("warnings").is_none(),
-        "aucune TVA oubliée en TDFN : {e}"
+    // Aucune TVA oubliée en TDFN (pas de `VAT_AMOUNT_DEVIATION`). Story 86-9
+    // (R-10) : le code de ce montage, une vente valide en TDFN sans activité que
+    // l'API n'admet plus à la création (86-1b), est averti dès la saisie, le
+    // formulaire ne le comptant pas.
+    assert_eq!(
+        e["warnings"],
+        json!([{ "code": "VAT_LINE_NOT_SERVED_BY_METHOD", "line": 2, "group": 1, "year": 2026,
+                 "method": "net_tax_rate", "reason": "sale_without_activity",
+                 "variant": "taxable" }]),
+        "{e}"
     );
 }
 
@@ -1213,6 +1220,21 @@ async fn la_proposition_d_un_code(pool: MySqlPool) {
         "100",
     )
     .await;
+    // Story 86-3 (AC-3b) : en TDFN, l'équivalent de vente proposé porte une activité.
+    let act: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_activities (company_id, activity_number, label) \
+         VALUES (?, '54321', 'Conseil') RETURNING id",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE vat_codes SET activity_id = ? WHERE id = ?")
+        .bind(act)
+        .bind(t)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO vat_code_equivalences (code_id, method, equivalent_code_id) \
          VALUES (?, 'net_tax_rate', ?)",
@@ -1495,4 +1517,322 @@ async fn s8a1_un_code_d_achat_sur_un_produit_est_signale(pool: MySqlPool) {
     assert_eq!(m["warnings"], attendu, "{m}");
     let details = audit(&pool, "journal_entry.updated", id).await;
     assert_eq!(details["vatWarnings"], attendu, "{details}");
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-3 — saisie en TDFN : codes d'activité, avertissements de taux net
+// ---------------------------------------------------------------------------
+
+/// Une activité créée par la route de 86-1b ; rend son identifiant.
+async fn activite(c: &Ctx, numero: &str) -> i64 {
+    let (s, b) = envoyer(
+        c,
+        reqwest::Method::POST,
+        "/api/v1/vat-activities",
+        Some(json!({ "activityNumber": numero, "label": "Conseil" })),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    b["activity"]["id"].as_i64().unwrap()
+}
+
+/// Un code d'activité (vente, catégorie `normal`) créé par la route des codes
+/// (86-1b, AC-3), valide pour `methods` (TDFN, taux forfaitaire) ; rend son id.
+async fn code_d_activite(c: &Ctx, code: &str, activite: i64, methods: &[&str]) -> i64 {
+    let (s, b) = envoyer(
+        c,
+        reqwest::Method::POST,
+        "/api/v1/vat-codes",
+        Some(json!({ "code": code, "label": "Ventes", "kind": "sale",
+                     "rateCategory": "normal", "methods": methods, "activityId": activite })),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    b["id"].as_i64().unwrap()
+}
+
+/// Un code de vente valide en effective seulement, avec ses équivalences, créé par
+/// la route des codes ; rend son identifiant.
+async fn vente_effective_vers(c: &Ctx, code: &str, equivalences: Value) -> i64 {
+    let (s, b) = envoyer(
+        c,
+        reqwest::Method::POST,
+        "/api/v1/vat-codes",
+        Some(
+            json!({ "code": code, "label": "Vente", "kind": "sale", "formBox": null,
+                     "rateCategory": "normal", "methods": ["effective"],
+                     "equivalences": equivalences }),
+        ),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    b["id"].as_i64().unwrap()
+}
+
+/// Le taux net d'une activité pour une année, par la route de 86-1b.
+async fn poser_taux_net(c: &Ctx, activite: i64, annee: i32, method: &str) {
+    let (s, b) = envoyer(
+        c,
+        reqwest::Method::PUT,
+        &format!("/api/v1/vat-activities/{activite}/net-rates/{annee}"),
+        Some(json!({ "method": method, "rate": "6.2" })),
+    )
+    .await;
+    assert!(s == 200 || s == 201, "{s} {b}");
+}
+
+/// Une vente de 100 TVA comprise codée `x` en `base`, sans ligne de TVA.
+fn vente_d_activite(c: &Ctx, date: &str, x: i64) -> Value {
+    vente_codee_sans_tva(c, date, x)
+}
+
+/// AC-1 — la proposition par équivalence rend le code d'activité (TDFN, puis taux
+/// forfaitaire pour une association) ; en effective, le défaut ; équivalent
+/// désactivé : rien. Aucun code de production neuf.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn proposition_code_d_activite_par_equivalence(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    sqlx::query("UPDATE companies SET org_type = 'Association' WHERE id = ?")
+        .bind(cid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assujettir(
+        &pool,
+        cid,
+        d(2024, 1, 1),
+        &[
+            (2024, VatMethod::Effective),
+            (2025, VatMethod::NetTaxRate),
+            (2026, VatMethod::FlatRate),
+        ],
+    )
+    .await;
+    let a = activite(&c, "12345").await;
+    let tdfn = code_d_activite(&c, "ACT1", a, &["net_tax_rate"]).await;
+    let forfait = code_d_activite(&c, "ACT2", a, &["flat_rate"]).await;
+    let x = vente_effective_vers(
+        &c,
+        "VE",
+        json!([{ "method": "net_tax_rate", "equivalentCodeId": tdfn },
+               { "method": "flat_rate", "equivalentCodeId": forfait }]),
+    )
+    .await;
+    let compte = c.seeded.accounts["3000"];
+    defaut(&pool, compte, x).await;
+    let url = |date: &str| format!("/api/v1/vat-codes/proposal?accountId={compte}&date={date}");
+    for (date, attendu) in [
+        (
+            "2025-03-02",
+            json!({ "vatCodeId": tdfn, "source": "equivalence", "method": "net_tax_rate", "acquisitionCodeId": null }),
+        ),
+        (
+            "2026-03-02",
+            json!({ "vatCodeId": forfait, "source": "equivalence", "method": "flat_rate", "acquisitionCodeId": null }),
+        ),
+        (
+            "2024-03-02",
+            json!({ "vatCodeId": x, "source": "account", "method": "effective", "acquisitionCodeId": null }),
+        ),
+    ] {
+        let (s, b) = get(&c, &url(date)).await;
+        assert_eq!((s, b), (200, attendu), "{date}");
+    }
+    // Équivalent désactivé : rien.
+    sqlx::query("UPDATE vat_codes SET active = FALSE WHERE id = ?")
+        .bind(tdfn)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, b) = get(&c, &url("2025-03-02")).await;
+    assert_eq!((s, b["vatCodeId"].clone()), (200, Value::Null), "{b}");
+}
+
+/// AC-3 — les contrôles existants tiennent avec un code d'activité.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_controles_tiennent_avec_un_code_d_activite(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    assujettir(
+        &pool,
+        cid,
+        d(2024, 1, 1),
+        &[(2025, VatMethod::Effective), (2026, VatMethod::NetTaxRate)],
+    )
+    .await;
+    let a = activite(&c, "12345").await;
+    let x = code_d_activite(&c, "ACT1", a, &["net_tax_rate"]).await;
+    // 1. base seule : 201.
+    let (s, b) = post(&c, vente_d_activite(&c, "2026-03-02", x)).await;
+    assert_eq!(s, 201, "{b}");
+    // 2. avec une ligne de TVA du même code : refus.
+    let (s, b) = post(&c, vente_100(&c, "2026-03-03", x, "8.10")).await;
+    refus(s, &b, "VAT_TAX_LINE_NOT_ALLOWED", 3);
+    // 3. en effective : code non valide pour la méthode.
+    let (s, b) = post(&c, vente_d_activite(&c, "2025-03-02", x)).await;
+    refus(s, &b, "VAT_CODE_NOT_VALID_FOR_METHOD", 2);
+    // 4. acquisition (trois méthodes) en base seule au débit d'une charge : 201 ; avec
+    //    une ligne de TVA : refus.
+    let acq: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, form_box, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct) \
+         VALUES (?, 'ACQ', 'Libellé', 'acquisition', 'normal', 400, TRUE, TRUE, TRUE, 100) \
+         RETURNING id",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let ac = &c.seeded.accounts;
+    let charge = |date: &str, avec_tva: bool| {
+        let mut lignes = vec![
+            json!({ "accountId": ac["4000"], "debit": "100.00", "credit": "0", "vat": vat(acq, "base", 1) }),
+            json!({ "accountId": ac["1000"], "debit": "0", "credit": "100.00" }),
+        ];
+        if avec_tva {
+            lignes.push(
+                json!({ "accountId": c.impot_prealable, "debit": "8.10", "credit": "0",
+                                "vat": vat(acq, "tax", 1) }),
+            );
+            lignes.push(
+                json!({ "accountId": c.tva_due, "debit": "0", "credit": "8.10",
+                                "vat": vat(acq, "tax", 1) }),
+            );
+        }
+        json!({ "entryDate": date, "journal": "OD", "description": format!("achat {date}"),
+                "lines": lignes })
+    };
+    let (s, b) = post(&c, charge("2026-04-02", false)).await;
+    assert_eq!(s, 201, "{b}");
+    let (s, b) = post(&c, charge("2026-04-03", true)).await;
+    assert_eq!(
+        (s, code_erreur(&b)),
+        (400, "VAT_TAX_LINE_NOT_ALLOWED"),
+        "{b}"
+    );
+    // 5. correction 415 en base seule : 201.
+    let cor: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, form_box, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct) \
+         VALUES (?, 'COR', 'Libellé', 'correction', 'normal', 415, TRUE, TRUE, TRUE, 100) \
+         RETURNING id",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let corps = json!({ "entryDate": "2026-05-02", "journal": "OD", "description": "correction",
+        "lines": [
+            { "accountId": ac["4000"], "debit": "0", "credit": "20.00", "vat": vat(cor, "base", 1) },
+            { "accountId": ac["1000"], "debit": "20.00", "credit": "0" },
+        ] });
+    let (s, b) = post(&c, corps).await;
+    assert_eq!(s, 201, "{b}");
+    // 6. diminution : code d'activité au débit d'un produit.
+    let corps = json!({ "entryDate": "2026-06-02", "journal": "OD", "description": "rabais",
+        "lines": [
+            { "accountId": ac["3000"], "debit": "10.00", "credit": "0", "vat": vat(x, "base", 1) },
+            { "accountId": ac["1100"], "debit": "0", "credit": "10.00" },
+        ] });
+    let (s, b) = post(&c, corps).await;
+    assert_eq!(s, 201, "{b}");
+}
+
+/// AC-3b — une vente imposable sans activité valide en TDFN (code d'avant 86-1b,
+/// monté par SQL : la route le refuse, `ActivityRequired`) n'est pas proposée en
+/// TDFN ; en effective, si ; dotée d'une activité, elle l'est en TDFN.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn proposition_vente_imposable_sans_activite_en_tdfn(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    assujettir(
+        &pool,
+        cid,
+        d(2024, 1, 1),
+        &[(2025, VatMethod::Effective), (2026, VatMethod::NetTaxRate)],
+    )
+    .await;
+    let v = code(
+        &pool,
+        cid,
+        "VN",
+        "sale",
+        Some("normal"),
+        (true, true),
+        "100",
+    )
+    .await;
+    let compte = c.seeded.accounts["3000"];
+    defaut(&pool, compte, v).await;
+    let url = |date: &str| format!("/api/v1/vat-codes/proposal?accountId={compte}&date={date}");
+    let (s, b) = get(&c, &url("2025-03-02")).await;
+    assert_eq!(
+        (s, b["vatCodeId"].clone(), b["source"].clone()),
+        (200, json!(v), json!("account"))
+    );
+    let (s, b) = get(&c, &url("2026-03-02")).await;
+    assert_eq!((s, b["vatCodeId"].clone()), (200, Value::Null), "{b}");
+    // Le même code reçoit une activité (méthodes sans effective) : proposé.
+    let a = activite(&c, "12345").await;
+    sqlx::query("UPDATE vat_codes SET activity_id = ?, valid_effective = FALSE WHERE id = ?")
+        .bind(a)
+        .bind(v)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, b) = get(&c, &url("2026-03-02")).await;
+    assert_eq!(
+        (s, b["vatCodeId"].clone(), b["source"].clone()),
+        (200, json!(v), json!("account"))
+    );
+}
+
+/// AC-5, AC-7 — en TDFN, une ligne d'activité sans taux net : `201` et
+/// `VAT_NET_RATE_MISSING` (avec `activityId`, `year`), à l'audit aussi ; le taux
+/// posé : rien ; un taux d'une autre méthode : `VAT_NET_RATE_METHOD_MISMATCH` avec
+/// `rateMethod`. En effective, jamais.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_avertissements_de_taux_net_a_la_saisie(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    assujettir(
+        &pool,
+        cid,
+        d(2024, 1, 1),
+        &[(2025, VatMethod::Effective), (2026, VatMethod::NetTaxRate)],
+    )
+    .await;
+    let a = activite(&c, "12345").await;
+    let x = code_d_activite(&c, "ACT1", a, &["net_tax_rate"]).await;
+    let attendu = json!([{ "code": "VAT_NET_RATE_MISSING", "line": 2, "group": 1,
+                           "activityId": a, "year": 2026 }]);
+    let (s, e) = post(&c, vente_d_activite(&c, "2026-03-02", x)).await;
+    assert_eq!(s, 201, "{e}");
+    assert_eq!(e["warnings"], attendu, "{e}");
+    let id = e["id"].as_i64().unwrap();
+    let details = audit(&pool, "journal_entry.created", id).await;
+    assert_eq!(details["vatWarnings"], attendu, "{details}");
+
+    // Le taux posé : la même écriture modifiée n'avertit plus.
+    poser_taux_net(&c, a, 2026, "net_tax_rate").await;
+    let mut corps = vente_d_activite(&c, "2026-03-02", x);
+    corps["description"] = json!("modifiée");
+    corps["version"] = e["version"].clone();
+    let (s, m) = put(&c, id, corps).await;
+    assert_eq!(s, 200, "{m}");
+    assert!(m.get("warnings").is_none(), "{m}");
+
+    // Un taux d'une autre méthode (admis et averti à sa route, C-1-10).
+    let b = activite(&c, "23456").await;
+    let y = code_d_activite(&c, "ACT2", b, &["net_tax_rate"]).await;
+    poser_taux_net(&c, b, 2026, "flat_rate").await;
+    let (s, e) = post(&c, vente_d_activite(&c, "2026-03-03", y)).await;
+    assert_eq!(s, 201, "{e}");
+    assert_eq!(
+        e["warnings"],
+        json!([{ "code": "VAT_NET_RATE_METHOD_MISMATCH", "line": 2, "group": 1,
+                 "activityId": b, "year": 2026, "rateMethod": "flat_rate" }]),
+        "{e}"
+    );
 }

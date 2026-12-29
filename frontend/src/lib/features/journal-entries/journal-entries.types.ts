@@ -51,6 +51,11 @@ export interface VatLineResponse {
 	group: number;
 	/** Base déclarée d'une ligne `tax`, chaîne décimale ; omise sans base. */
 	baseAmount?: string;
+	/**
+	 * Story 86-3b (AC-10) — l'activité d'une ligne d'exportation (TDFN, taux forfaitaire) ;
+	 * omise quand elle n'est pas posée (non ventilée).
+	 */
+	activityId?: number;
 }
 
 /** Story 81-5a (AC-7) — `vat` d'une ligne envoyée (`VatLineRequest` du serveur). */
@@ -59,6 +64,8 @@ export interface VatLineRequest {
 	role: VatLineRole;
 	group: number;
 	baseAmount?: string;
+	/** Story 86-3b (AC-10) — l'activité d'une ligne d'exportation ; absente ou `null` = non ventilée. */
+	activityId?: number | null;
 }
 
 /**
@@ -73,6 +80,16 @@ export interface VatEntryWarning {
 	expected?: string;
 	found?: string;
 	category?: string;
+	/** Story 86-3 (AC-7, AC-13) — l'activité (`VAT_NET_RATE_MISSING`, `VAT_NET_RATE_METHOD_MISMATCH`). */
+	activityId?: number;
+	/** Story 86-3 — l'année civile de la date (mêmes codes). */
+	year?: number;
+	/** Story 86-3 — la méthode du taux net (`VAT_NET_RATE_METHOD_MISMATCH`). */
+	rateMethod?: string;
+	/** Story 86-9 (R-10) — `VAT_LINE_NOT_SERVED_BY_METHOD` : méthode de l'année, raison et variante. */
+	method?: string;
+	reason?: string;
+	variant?: string;
 }
 
 /** Story 82-1b (AC-3) — genre de l'Assistant TVA. */
@@ -217,7 +234,9 @@ export interface JournalEntryDetailResponse extends JournalEntryResponse {
 	/**
 	 * Story 88-2 (AC-6) — ce que les **gels** permettent, geste par geste, et les
 	 * gels actifs. ⚠️ Il ne décrit que les gels : `allowed` n'ouvre pas un geste
-	 * que `modifiable: false` ferme pour un autre motif.
+	 * que `modifiable: false` ferme pour un autre motif — sauf `attachDocument` et
+	 * `deleteDocument` (Story 41-5), que les gels seuls décident : ils ne se
+	 * croisent jamais avec `modifiable`.
 	 */
 	editPermission: EditPermission;
 	/**
@@ -240,6 +259,32 @@ export interface JournalEntryDetailResponse extends JournalEntryResponse {
 	 * serveur antérieur.
 	 */
 	vatSettlementCancelledOf?: VatSettlementPair | null;
+	/**
+	 * Story 87-7a (AC-2) — la date d'une écriture de **transition TVA** : sa contre-passation
+	 * prendra cette date ; `null` pour toute autre écriture, sa contre-passation comprise.
+	 * Facultatif ici pour un serveur antérieur.
+	 */
+	vatTransitionDate?: string | null;
+}
+
+/** Story 87-7a (AC-6) — un geste fait depuis la transition, encore en vigueur. */
+export interface SettledTransitionGesture {
+	kind: 'settlement' | 'write_off' | 'payment' | 'credit_note' | 'transition';
+	journalEntryId: number;
+	entryNumber: number;
+	date: string;
+}
+
+/** Story 87-7a (AC-6) — les `details` de `409 VAT_TRANSITION_ENTRY_SETTLED`. */
+export interface SettledTransitionDetails {
+	pieceKind: 'invoice' | 'supplierInvoice';
+	pieceId: number;
+	pieceLabel: string;
+	direction: 'agreed_to_received' | 'received_to_agreed';
+	entryDate: string;
+	period: { from: string; to: string } | null;
+	vat: { accountNumber: string; accountName: string; amount: string }[];
+	since: SettledTransitionGesture[];
 }
 
 /** Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation annulée. */
@@ -277,7 +322,9 @@ export type ModificationBlocker =
 	| 'ENTRY_IS_FX_REVALUATION'
 	| 'ACCOUNT_FROZEN_FULL'
 	| 'PERIOD_LOCKED'
-	| 'ENTRY_LETTERED';
+	| 'ENTRY_LETTERED'
+	// Story 87-3b (AC-5, site 11) — une écriture de transition TVA ou sa contre-passation (87-3a, D-18).
+	| 'VAT_TRANSITION_ENTRY';
 
 /**
  * Story 88-2 (AC-6) — les causes d'écran d'un gel. ⚠️ Ce ne sont pas des codes
@@ -333,6 +380,10 @@ export interface EditPermission {
 	vatAttributes: GestureVerdict;
 	/** Journal, libellé, comptes analytiques. */
 	otherAttributes: GestureVerdict;
+	/** Story 41-5 (#235) — joindre une pièce, ou en rattacher une, à cette écriture. */
+	attachDocument: GestureVerdict;
+	/** Story 41-5 (#235) — effacer une pièce jointe à cette écriture. */
+	deleteDocument: GestureVerdict;
 	/** Tous les gels actifs, du plus strict au moins strict. */
 	freezes: FreezeCause[];
 }

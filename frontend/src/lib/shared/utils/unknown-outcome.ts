@@ -20,14 +20,15 @@ import { isApiError } from './api-error';
  * l'autre ; celles des prestataires bancaires, elles, rendent des 502). Le serveur, lui,
  * peut être allé au bout de l'opération.
  *
- * Faux pour toute erreur qui n'est pas une `ApiError` : à l'appelant de dire
- * ce qu'il en fait (la sauvegarde la traite aussi en issue inconnue, l'import
- * non). Le 503 n'en est pas là où un rejeu est sans danger : la décision sur un
+ * Faux pour toute erreur qui n'est pas une `ApiError` (l'import s'en tient là) ; qui la traite
+ * aussi en issue inconnue, comme la sauvegarde, emploie {@link isUnknownOutcomeOrUnreadable}.
+ * Le 503 n'en est pas là où un rejeu est sans danger : la décision sur un
  * envoi MCP porte une version (un rejeu rend 409), une sauvegarde en double ne fait
  * aucun tort. Pour une écriture qu'un rejeu doublerait, voir
  * {@link isSettlementOutcomeUnknown}.
  *
- * Story 118-1 (#2270) — l'**envoi d'un rappel**, seul ou en lot, emploie cette règle étroite, bien
+ * Story 118-1 (#2270) — l'**envoi d'un rappel**, seul ou en lot, emploie la règle étroite
+ * {@link isUnknownOutcomeOrUnreadable}, une réponse illisible comprise, bien
  * qu'un rejeu envoie un second e-mail : un 503 de Kesh y précède tout envoi, et un 500
  * `SMTP_SEND_FAILED` dit déjà que le message a pu partir. La règle large fermerait la fenêtre,
  * et perdrait le texte retouché, pour un simple refus du serveur d'envoi.
@@ -40,6 +41,20 @@ export function isUnknownOutcome(err: unknown): boolean {
 		err.status === 502 ||
 		err.status === 504
 	);
+}
+
+/**
+ * Vrai si l'on ne sait pas ce que le serveur a fait, sa réponse n'ayant pas été **lue** : tout ce que
+ * dit {@link isUnknownOutcome}, et tout ce qui n'est pas une `ApiError` (un 200 au corps illisible, une
+ * exception). Faux pour toute réponse de Kesh, 500 et 503 compris : c'est ce qui la sépare
+ * d'{@link isSettlementOutcomeUnknown}.
+ *
+ * Story 120-7b (#2294) — la règle de l'envoi d'un rappel, de la décision sur un envoi MCP et de
+ * « Sauvegarder maintenant ». Rend un booléen, sans garantir le type : qui lit `err.status` ensuite
+ * passe par `isApiError`.
+ */
+export function isUnknownOutcomeOrUnreadable(err: unknown): boolean {
+	return !isApiError(err) || isUnknownOutcome(err);
 }
 
 /**
@@ -88,6 +103,11 @@ export function isUnknownOutcome(err: unknown): boolean {
  * avant de répondre, si bien qu'un 500 peut suivre une création réussie. Là, le formulaire
  * reste ouvert et *Créer* actif : l'écran avertit et montre le contact du même nom, il ne
  * bloque pas (`features/contacts/creation-inconnue.svelte.ts`).
+ *
+ * Story 120-6a (#2274) — l'enregistrement d'un **rappel manuel** l'emploie : c'est une écriture en
+ * base que le serveur accepte deux fois (même niveau, même jour), et un 5xx peut suivre le
+ * `COMMIT`. La fenêtre se ferme et l'avis renvoie à l'historique de la fiche. L'**envoi** d'un
+ * rappel par e-mail, lui, garde la règle étroite ({@link isUnknownOutcomeOrUnreadable}) : ne pas les unifier.
  */
 export function isSettlementOutcomeUnknown(err: unknown): boolean {
 	if (!isApiError(err)) return true;

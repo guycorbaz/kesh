@@ -175,6 +175,33 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 		await expect(page.getByTestId('manual-reminder-confirm')).toHaveCount(0, { timeout: 10000 });
 	});
 
+	// Story 120-6a (#2293) — sur une fenêtre basse, seuls les champs défilent.
+	test('rappel manuel à 360 × 480 : le titre et « Enregistrer » restent dans l’écran', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const name = uniq('Petit Écran SA');
+		const contact = await createContactWithAddressViaApi(page, name, 'petit@example.ch', 'Madame');
+		await createAndValidateInvoiceViaApi(page, contact, overdueDate());
+
+		await page.goto('/invoices/reminders');
+		const group = page.locator('div.rounded', { hasText: name });
+		await group.getByTestId('reminder-row').first().getByTestId('reminder-manual-open').click();
+		const dialog = page.getByRole('dialog');
+		await expect(page.getByTestId('manual-reminder-confirm')).toBeVisible();
+
+		await page.setViewportSize({ width: 360, height: 480 });
+		await expect(dialog.getByRole('heading')).toBeInViewport({ ratio: 1 });
+		await expect(page.getByTestId('manual-reminder-confirm')).toBeInViewport({ ratio: 1 });
+		// Le dernier champ s'atteint par le défilement, sans pousser le titre ni les boutons dehors.
+		const note = dialog.locator('textarea');
+		await note.scrollIntoViewIfNeeded();
+		await expect(note).toBeInViewport({ ratio: 1 });
+		await expect(dialog.getByRole('heading')).toBeInViewport({ ratio: 1 });
+		await expect(page.getByTestId('manual-reminder-confirm')).toBeInViewport({ ratio: 1 });
+	});
+
 	test('envoi lot → rapport { accepted, failed }', async ({ page }) => {
 		await login(page);
 		await ensurePrimaryBankAccountViaApi(page);

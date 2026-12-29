@@ -49,7 +49,10 @@ QR-facture & Spécification SIX 2.2. Kesh génère la facture en PDF avec récé
 Relevés bancaires & ISO 20022 camt.053, versions 001.04 et 001.08. Fichiers CSV en UTF-8 (avec ou sans BOM) ou en ISO-8859-1/Windows-1252, détectés automatiquement. Lecteurs propres aux CSV Wise, PayPal et Stripe. \\
 Paiements aux fournisseurs & Fichier ISO 20022 pain.001.001.09, variante Swiss Payment Standards ; compte débité à IBAN suisse ou liechtensteinois, hors QR-IBAN. \\
 Codes de TVA & Code par ligne de facture, d'avoir, d'article et de facture fournisseur (jeu suisse de 31 codes), numéro TVA des contacts, arrondi de la TVA par taux, autoliquidation par le preneur avec mention sur le PDF. \\
-Décompte de TVA & Formulaire de l'AFC, méthode effective, tiré du grand livre ; fichier XML eCH-0217 2.0.0 à importer au portail de l'AFC, rectificatif et concordance annuelle compris. Décompte déposé figé, comptabilisé ; paiement proposé au rapprochement. \\
+Décompte de TVA & Formulaire de l'AFC, méthode effective (contre-prestations convenues ou reçues) et TDFN (convenues), tiré du grand livre ; fichier XML eCH-0217 2.0.0 à importer au portail de l'AFC, rectificatif et concordance annuelle compris. Décompte déposé figé, comptabilisé (méthode effective) ; paiement proposé au rapprochement. \\
+Échéances de TVA & Échéancier de l'année, acomptes du décompte annuel, corrections proposées au passage des contre-prestations convenues aux reçues, ou l'inverse (art. 106 OTVA). \\
+Pièces justificatives & Fichiers de tout type joints aux écritures : 10 Mio au plus par fichier, 50 par écriture ; PDF, PNG et JPEG s'affichent dans Kesh. \\
+Factures émises par un autre outil & Enregistrées à l'écran ou par l'API, avec leur numéro, leurs montants et leur PDF d'origine, gardé et envoyé tel quel ; lignes hors taxe, en CHF. \\
 Exports & Données comptables et journal d'audit en archive ZIP de fichiers CSV, avec empreintes SHA-256 ; les pièces et les PDF des factures sont dans la sauvegarde complète. Réservé au comptable et à l'administrateur, hors clés d'API. Rapports en PDF ou en CSV. \\
 \end{tabular}
 
@@ -66,12 +69,11 @@ En production & Accès par HTTPS seulement, derrière un reverse proxy qui termi
 Connexion & Mots de passe hachés avec Argon2id. Session par jeton court (15 minutes par défaut), renouvelé avec rotation ; fermeture après une durée d'inactivité réglable, ou session longue (case « Rester connecté sur cet appareil » de l'écran de connexion, ou demande par l'API) à échéance absolue réglable (1 à 30 jours). \\
 Rôles & Administrateur, Comptable (saisie et consultation), Consultation (lecture seule). \\
 Clés d'API & Une clé par société, en lecture seule ou en lecture-écriture, au nom de son créateur ; seule son empreinte SHA-256 est conservée. \\
-Sauvegarde complète & Un fichier \texttt{.keshbackup} contient la société, les utilisateurs, les données système et les pièces (documents fournisseur, PDF des factures émises). Réservée à l'administrateur, hors clés d'API. \\
+Sauvegarde complète & Un fichier \texttt{.keshbackup} contient la société, les utilisateurs, les données système et les pièces (fichiers joints aux écritures, documents fournisseur, PDF des factures émises). Réservée à l'administrateur, hors clés d'API. \\
 Sauvegarde automatique & Active par défaut : chaque jour, sept copies conservées (fréquence et nombre réglables). Copie avant toute mise à jour qui migre la base ; si elle échoue, Kesh ne migre pas. \\
 Ce qu'elle ne couvre pas & Le fichier de configuration \texttt{.env}. Les copies sont sur le disque de Kesh : à recopier ailleurs. Ces fichiers sont confidentiels. \\
 \end{tabular}
 
-\clearpage
 \fsection{Intégration}
 \begin{tabular}{LW}
 API & API HTTP sous \texttt{/api/v1/}, les mêmes routes que l'interface web, avec une clé d'API en en-tête \texttt{Authorization: Bearer}. Certaines sont fermées aux clés, dont l'administration, le journal d'audit et l'export des données. \\
@@ -88,16 +90,17 @@ Tests & cargo test, Vitest, Playwright. \\
 Licence & EUPL 1.2 (European Union Public Licence) : usage, modification et redistribution libres, usage commercial compris. Aucun coût de licence. \\
 \end{tabular}
 
+\enlargethispage{2\baselineskip}
 \fsection{Limites connues}
 \begin{itemize}
-    \item La TVA suisse n'est pas complète : seul le décompte selon la méthode effective (contre-prestations convenues) est servi. Restent à venir les taux de la dette fiscale nette, les taux forfaitaires et les contre-prestations reçues ; les documents de ces années s'écrivent sans code, avec un avertissement.
+    \item La TVA suisse n'est pas complète. Restent à venir le décompte au taux forfaitaire et la TDFN selon les contre-prestations reçues ; en TDFN, l'écriture du décompte se saisit à la main, comme les corrections d'un changement de méthode.
     \item La gestion des salaires n'est pas dans Kesh.
     \item La présentation légale des comptes annuels est à produire avec votre fiduciaire.
     \item Aucun exercice n'a encore été clôturé dans Kesh.
     \item Une installation par base de données : deux processus Kesh sur la même base ne sont pas prévus.
 \end{itemize}
 
-\vspace{0.6em}
-{\footnotesize\color{keshTextMuted}Code source et documentation : \keshaddrlink{\keshWebsite}. Cette fiche décrit Kesh à la version et à la date indiquées en tête.}
+\vspace{0.1em}
+{\footnotesize\color{keshTextMuted}Code source et documentation : \keshaddrlink{\keshWebsite}. Fiche de la version indiquée en tête.}
 
 \end{document}

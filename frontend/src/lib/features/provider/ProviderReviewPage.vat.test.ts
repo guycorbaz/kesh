@@ -154,6 +154,37 @@ describe('page commune — la devise de la pastille « Montant identique » (Sto
 	});
 });
 
+describe('page commune — un refus nomme le mouvement (Story 120-6a, comme #2292)', () => {
+	it('date, montant, nom et identifiant relevés avant la relecture ; l’identifiant seul pour un mouvement inconnu', async () => {
+		const base = props();
+		const nommee: P = { ...codee, transaction: { ...tx(1), name: 'Client Fictif' } };
+		const revue = { account: 'Compte Fictif', fiscalYearId: 5, gaps: [], toReview: [] };
+		// La relecture qui suit l'acceptation ne rend plus la ligne.
+		const getReview = vi
+			.fn()
+			.mockResolvedValueOnce({ ...revue, proposals: [nommee] })
+			.mockResolvedValue({ ...revue, proposals: [] });
+		const accept = vi.fn(async () => ({
+			accepted: [],
+			failed: [
+				{ bankTransactionId: 1, errorCode: 'REFUS', details: null },
+				{ bankTransactionId: 999, errorCode: 'REFUS', details: null },
+			],
+		}));
+		const r = render(ProviderReviewPage, { props: { ...base, api: { ...base.api, getReview, accept } } });
+		await fireEvent.click(await r.findByTestId('pp-check-1'));
+		await fireEvent.click(r.getByTestId('pp-accept'));
+		const lignes = [...(await r.findByTestId('pp-accept-failed')).querySelectorAll('li')];
+		await waitFor(() => expect(getReview).toHaveBeenCalledTimes(2));
+		const t = nommee.transaction;
+		const [a, m, j] = t.date.split('-');
+		expect(lignes.map((l) => l.textContent)).toEqual([
+			`${j}.${m}.${a} · ${t.amount} ${t.currency} · Client Fictif · T1 — REFUS`,
+			'#999 — REFUS',
+		]);
+	});
+});
+
 describe('page commune — le code TVA des propositions (Story 82-5b)', () => {
 	beforeEach(() => {
 		listVatCodesMock.mockClear();

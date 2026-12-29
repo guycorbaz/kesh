@@ -133,3 +133,74 @@ describe('WriteOffDialog — date par défaut locale (#889)', () => {
 	});
 });
 
+
+// Story 86-4b (AC-3, AC-10, mutations M3, M8, M12, M13) — la phrase `write-off-vat-note` et l'aide de
+// l'escompte et de la perte suivent **une seule condition** : la vente en TDFN comptabilisée TVA
+// comprise (`saleForm === "tdfn" && saleVatIncluded === true`, cas (c) de `docs/api-external.md`,
+// solde) ; revue de code P1 (temps B, MEDIUM-1) : la phrase suivait `saleHasActivityCode`, si bien
+// qu'une vente taxée sans activité lisait deux phrases contradictoires. La date du solde ne change
+// jamais le texte : l'écran ne déduit rien.
+describe('WriteOffDialog — vente en TDFN (86-4b)', () => {
+	const PHRASE_8_5 = 'La TVA corrigée reprend le code TVA';
+	const PHRASE_TDFN = 'Aucune ligne de TVA : la vente a été comptabilisée TVA comprise, le solde l’est de même.';
+	const AIDE_8_5 = 'La TVA due est corrigée au prorata des taux de la facture.';
+	const AIDE_TDFN = 'L’écart diminue la contre-prestation ; aucune ligne de TVA.';
+
+	function ouvrir(vente: { saleForm?: 'tdfn' | 'separate_vat' | null; saleHasActivityCode?: boolean | null; saleVatIncluded?: boolean | null }) {
+		return render(WriteOffDialog, {
+			props: {
+				open: true,
+				onOpenChange: vi.fn(),
+				invoiceDate: '2027-03-01',
+				amountDue: '60.0000',
+				settings,
+				onConfirm: vi.fn(),
+				...vente,
+			},
+		});
+	}
+	const aide = (r: ReturnType<typeof ouvrir>, n: string) =>
+		r.getByTestId(`write-off-nature-${n}`).closest('label')!.textContent ?? '';
+
+	it('vente à code d’activité : phrase « Aucune ligne de TVA… », aide « L’écart diminue… » (M12, M13)', async () => {
+		const r = ouvrir({ saleForm: 'tdfn', saleHasActivityCode: true, saleVatIncluded: true });
+		await fireEvent.click(r.getByTestId('write-off-nature-discount'));
+		expect(r.getByTestId('write-off-vat-note').textContent?.trim()).toBe(PHRASE_TDFN);
+		expect(aide(r, 'discount')).toContain(AIDE_TDFN);
+		expect(aide(r, 'bad_debt')).toContain(AIDE_TDFN);
+		expect(aide(r, 'bank_fees')).toContain('Sans correction de TVA.');
+		expect(r.getByTestId('write-off-vat-note').textContent).not.toContain('aucune correction');
+		// Mêmes natures que 85-5 : rien pour les frais bancaires.
+		await fireEvent.click(r.getByTestId('write-off-nature-bank_fees'));
+		expect(r.queryByTestId('write-off-vat-note')).toBeNull();
+	});
+
+	it('vente taxée sans activité : phrase « Aucune ligne de TVA… » et aide « L’écart diminue… », sans contradiction (M12, M13)', async () => {
+		const r = ouvrir({ saleForm: 'tdfn', saleHasActivityCode: false, saleVatIncluded: true });
+		await fireEvent.click(r.getByTestId('write-off-nature-discount'));
+		expect(r.getByTestId('write-off-vat-note').textContent?.trim()).toBe(PHRASE_TDFN);
+		expect(r.getByTestId('write-off-vat-note').textContent).not.toContain(PHRASE_8_5);
+		expect(aide(r, 'discount')).toContain(AIDE_TDFN);
+	});
+
+	it('vente aux exportations seules : aide et phrase de 85-5', async () => {
+		const r = ouvrir({ saleForm: 'tdfn', saleHasActivityCode: false, saleVatIncluded: false });
+		await fireEvent.click(r.getByTestId('write-off-nature-discount'));
+		expect(r.getByTestId('write-off-vat-note').textContent).toContain(PHRASE_8_5);
+		expect(aide(r, 'discount')).toContain(AIDE_8_5);
+	});
+
+	it('vente à TVA séparée (date du solde en TDFN sans effet) : aide et phrase de 85-5 (M3, M8)', async () => {
+		const r = ouvrir({ saleForm: 'separate_vat', saleHasActivityCode: false, saleVatIncluded: false });
+		await fireEvent.click(r.getByTestId('write-off-nature-discount'));
+		expect(r.getByTestId('write-off-vat-note').textContent).toContain(PHRASE_8_5);
+		expect(aide(r, 'discount')).toContain(AIDE_8_5);
+	});
+
+	it('props absentes (brouillon, ancien serveur) : aide et phrase de 85-5', async () => {
+		const r = ouvrir({});
+		await fireEvent.click(r.getByTestId('write-off-nature-bad_debt'));
+		expect(r.getByTestId('write-off-vat-note').textContent).toContain(PHRASE_8_5);
+		expect(aide(r, 'bad_debt')).toContain(AIDE_8_5);
+	});
+});

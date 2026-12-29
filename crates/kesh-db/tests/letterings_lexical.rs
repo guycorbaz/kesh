@@ -383,6 +383,23 @@ fn invoice_settlement_writers_stay_in_their_module_and_sync() {
             "sync_invoice_in_tx(",
         ) {
             createurs.push(format!("{fichier}::{fonction}"));
+            // Story 87-2a (AC-16) — tout créateur passe par le transfert de la
+            // TVA différée (`vat_transfert::`) AVANT de créer son écriture, dans
+            // son propre corps : un créateur neuf qui n'y passe pas rougit en se
+            // nommant.
+            let creation = if fonction == "settle_client_inner" {
+                "create_group_entry("
+            } else {
+                "journal_entries::create_in_tx("
+            };
+            // Revue de code P1 (L-3) : l'aiguille vise l'APPEL du transfert
+            // (`transfert_du_reglement_in_tx`, `transfert_des_restes_in_tx`), non une
+            // simple mention d'un type du module.
+            if let Err(e) =
+                appelle_avant(&source, &fonction, "vat_transfert::transfert_d", creation)
+            {
+                fautes.push(format!("(e) {fichier} : {e}"));
+            }
             if !suivi {
                 fautes.push(format!(
                     "(b) {fichier}, fonction `{fonction}` : crée un règlement sans appeler \
@@ -636,6 +653,30 @@ fn supplier_settlement_writers_sync_or_dissolve() {
                      `dissolve_supplier_invoice_document_group_in_tx(` avant \
                      `reverse_owned_in_tx(` (annulation)"
                 ));
+            }
+            // Story 87-2b (AC-13) — les deux écrivains « paiement » passent par le
+            // transfert de l'impôt préalable différé AVANT de créer leur écriture,
+            // dans leur propre corps ; l'annulation de la facture lit ses motifs
+            // (`supplier_invoice_cancel_blocker`, qui porte le refus AC-9) avant de
+            // contre-passer l'achat.
+            let ordre = match nom.as_str() {
+                "pay_in_tx_as" => Some((
+                    "vat_transfert::transfert_du_reglement_in_tx(",
+                    "journal_entries::create_in_tx(",
+                )),
+                "pay_supplier_inner" => Some((
+                    "vat_transfert::transfert_du_reglement_in_tx(",
+                    "create_group_entry(",
+                )),
+                "cancel_in_tx" => {
+                    Some(("supplier_invoice_cancel_blocker(", "reverse_owned_in_tx("))
+                }
+                _ => None,
+            };
+            if let Some((premier, second)) = ordre
+                && let Err(e) = appelle_avant(&source, &nom, premier, second)
+            {
+                fautes.push(format!("{fichier} : {e}"));
             }
             ecrivains.push(format!("{fichier}::{nom}"));
         }

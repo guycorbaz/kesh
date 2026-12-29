@@ -36,11 +36,12 @@
 //! | G31 | #394 (tva1-1b) | les règles de l'écran des codes TVA (`vat-codes.rules.ts`) sont le miroir exact de `valider_code` et de `VatCodeKind::form_boxes()`, dans les deux sens ; genres à part déductible égaux à ceux de `valider_code`, et la part déductible par (genre, chiffre) ; le « chiffre requis » d'un code sans chiffre à catégorie posée — jugés sur un modèle Rust de la table des règles de l'écran, non sur le corps de `hasDeductible` ni de `chiffreOublie` (couverts par Vitest) ; Story 85-6b2 : `GENRES_A_AUTOLIQUIDATION` et `CHIFFRES_A_AUTOLIQUIDATION` (catégorie interdite) égalent ce que `valider_code` admet avec l'attribut d'autoliquidation |
 //! | G31-bis | Story 85-7a (C-0-17) | le tableau `HORS_ASSUJETTISSEMENT` de l'écran du fournisseur de paiement (`vat-proposal.ts`) égale `CodeLu::exige_l_assujettissement`, pour chaque genre, catégorie et chiffre, absents ou posés |
 //! | G32 | #394 (tva1-1b) | les tables de libellés des codes TVA ont exactement les valeurs de leur ensemble fermé, chacune sa clé dans les quatre catalogues : `VatCodeKind::ALL` et les chiffres de `form_boxes()` (`vat-codes-labels.ts`), `VatMethod::ALL` (`lib/shared/utils/vat-method-label.ts`, Story 81-6) |
-//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues ; concordance (83-3b) : (g) `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`) égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, `StatutConcordance::ALL`, dans les deux sens, clés `vat-form-concordance-(kind|reason|status)-<valeur en minuscules, _ → ->` dans les quatre catalogues, sans orpheline |
+//! | G33 | Epic 83 (83-2a) | les libellés du formulaire de décompte de la TVA, côté catalogue : (a) chaque chiffre de `CHIFFRES_DU_FORMULAIRE` a sa clé (`vat-codes-box-<n>` s'il est dans `CHIFFRES_COUVERTS`, sinon `vat-form-box-<n>`) dans les quatre catalogues ; (b) les totaux 399 et 479 de `kesh-report` ont leur `vat-form-box-<n>`, chaque `VatPeriodicity::ALL` son `vat-form-period-<kebab>` ; (c) chaque code de `CodeAvertissementFormulaire::ALL` a son titre (`cle_du_titre_d_avertissement`) sans variable ; (d) aucune clé `vat-form-box-` ni `vat-form-warning-` orpheline ; côté écran (83-2b) : (e) les clés de `VAT_FORM_BOX_LABELS` (`vat-form-labels.ts`) égalent les chiffres de `CHIFFRES_DU_FORMULAIRE` hors `CHIFFRES_COUVERTS` plus 399 et 479, dans les deux sens, et ses constantes de structure les `CHIFFRE_*` qu'elles reflètent ; (f) `VAT_FORM_WARNING_LABELS` égale `CodeAvertissementFormulaire::ALL` (ordre et suffixes de `cle_du_titre_d_avertissement`), `VAT_FORM_UNAVAILABLE_LABELS` égale `MotifFormulaireIndisponible::ALL`, chaque clé dans les quatre catalogues ; concordance (83-3b) : (g) `CONCORDANCE_KIND_LABELS`, `CONCORDANCE_REASON_LABELS`, `CONCORDANCE_STATUS_LABELS` (`vat-concordance-labels.ts`) égalent `GenreEcartConcordance::ALL`, `MotifNonCompte::ALL`, `StatutConcordance::ALL`, dans les deux sens, clés `vat-form-concordance-(kind|reason|status)-<valeur en minuscules, _ → ->` dans les quatre catalogues, sans orpheline ; méthodes simples (86-5b) : (h) chaque `VatMethod::ALL` a son titre du PDF (`vat-form-pdf-title` pour `effective`, `vat-form-pdf-title-<méthode en kebab>` sinon), sans clé `vat-form-pdf-title*` orpheline, les en-têtes `vat-form-column-net-rate`, `vat-form-column-flat-rate`, `vat-form-column-turnover-gross` et les libellés `vat-form-box-415-simple`, `vat-form-box-479-simple`, sans variable, dans les quatre catalogues |
 //! | G34 | Epic 83 (83-5b) | les messages du fichier XML du décompte : (a) chaque code de la crate `kesh-vat` (`FindingCode`) a sa clé de repli (`cle_de_repli_de_la_crate`), chaque code de Kesh (`CodeKesh::ALL`) la sienne (`cle_de_kesh`), chaque couple (code, règle) que la crate émet sa clé de règle (`cle_de_regle`), dans les quatre catalogues ; (b) pour chaque constatation **provoquée** par `kesh_vat::generate` (`common/constats_xml.rs`), les variables de sa clé de règle sont un sous-ensemble de ses valeurs, et celles de la clé de repli de son code un sous-ensemble des valeurs communes à toutes les constatations provoquées du code ; celles d'une clé de Kesh, de `CodeKesh::params` ; (c) inventaire clos : chaque code de la crate (hors `CALCULATION_OVERFLOW`, exempté) et chaque couple du relevé sont provoqués ; (d) aucune clé `vat-xml-finding-` orpheline ; (e) les trois messages d'erreur `error-vat-xml-*` et `vat-xml-filename-corrective` sans variable |
 //! | G35 | #1864 | le mot « exercice » ne se colle plus au nom d'un exercice cité : ni « l'exercice « { $name } » » (motif A) ni « exercice { $name } » sans guillemets (motif B) dans le catalogue `fr-CH` ; motif A aussi dans les replis de `errors.rs` (hors lignes `#[error(`, textes de journal) |
 //! | G36 | #1921 | les chapitres des manuels ne disent pas que Kesh « ne comptabilise pas » les frais de rappel (garde négative sur les lignes qui les nomment) |
 //! | G37 | — | le nombre de tables que l'écran, les catalogues, le manuel, le README et le site annoncent pour l'export de souveraineté : aucun, ou `TABLES_EXPORTEES.len()` |
+//! | G38 | #1609 | un refus du bloc *Facture émise ailleurs* nomme le champ comme l'écran, dans les quatre langues, et non comme l'API |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -861,6 +862,9 @@ fn les_replis_rust_suivent_le_catalogue() {
     const CARACTERE: &[(&str, &str)] = &[("{ $car }", "{car}"), ("{ $point }", "{point}")];
     const LONGUEUR: &[(&str, &str)] = &[("{ $max }", "{max}"), ("{ $got }", "{got}")];
     const PAYS: &[(&str, &str)] = &[("{ $code }", "{code}")];
+    // Story 87-6a1 (AC-1) — le code TVA d'un différé incohérent, gardé tel quel au
+    // repli (remplacé au site) : contrôlé dans les quatre catalogues.
+    const CODE: &[(&str, &str)] = &[("{ $code }", "{ $code }")];
     // Story 71-3 (#1102) — le code pays d'un IBAN étranger, nommé `pays`.
     const PAYS_IBAN: &[(&str, &str)] = &[("{ $pays }", "{pays}")];
     // Story 71-2b (#1339, revue P1 M1) — la cause du refus d'un profil d'import bancaire.
@@ -932,6 +936,82 @@ fn les_replis_rust_suivent_le_catalogue() {
                 // `DefaultInvoiceAccountsUnavailable`, qu'aucune route n'atteint.
                 ("error-default-invoice-accounts-unavailable", 1, &[]),
                 ("error-fiscal-year-create-later-closed", 1, NOM),
+                // Story 87-2a (AC-18) — le différé de TVA incohérent, un seul site : le
+                // bras de `VatDeferredBalanceInconsistent` ; et le compte de TVA due du
+                // transfert égal à la créance.
+                // Story 87-6a1 (AC-1) — une clé par (pièce, motif), un seul site
+                // chacune (`texte_differe_incoherent`) ; le repli garde `{ $code }`,
+                // remplacé au site.
+                ("invoices-settlement-vat-deferred-inconsistent", 1, CODE),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-negative-remaining",
+                    1,
+                    CODE,
+                ),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-tax-without-base",
+                    1,
+                    CODE,
+                ),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-base-without-tax",
+                    1,
+                    CODE,
+                ),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-several-deferred-accounts",
+                    1,
+                    CODE,
+                ),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-wrong-side",
+                    1,
+                    CODE,
+                ),
+                (
+                    "invoices-settlement-vat-deferred-inconsistent-grouped-settlement",
+                    1,
+                    CODE,
+                ),
+                ("supplier-invoices-pay-vat-deferred-inconsistent", 1, CODE),
+                (
+                    "supplier-invoices-pay-vat-deferred-inconsistent-negative-remaining",
+                    1,
+                    CODE,
+                ),
+                (
+                    "supplier-invoices-pay-vat-deferred-inconsistent-tax-without-base",
+                    1,
+                    CODE,
+                ),
+                (
+                    "supplier-invoices-pay-vat-deferred-inconsistent-base-without-tax",
+                    1,
+                    CODE,
+                ),
+                (
+                    "supplier-invoices-pay-vat-deferred-inconsistent-several-deferred-accounts",
+                    1,
+                    CODE,
+                ),
+                (
+                    "error-settlement-vat-payable-account-is-receivable",
+                    1,
+                    &[("{ $account }", "{account}")],
+                ),
+                // Story 87-6b, texte raccourci à la 87-7a — les refus fournisseur
+                // d'une pièce transitionnée : un même texte, deux sites (la
+                // dévalidation d'une facture client a le sien, 87-7b2).
+                (
+                    "supplier-invoices-cancel-blocked-vat-transition-posted-for-piece",
+                    2,
+                    &[],
+                ),
+                (
+                    "error-supplier-invoice-unvalidate-blocked-vat-transition-posted-for-piece",
+                    2,
+                    &[],
+                ),
                 // Story 94-8 (#1864) — le refus de clôture sous un exercice plus ancien resté
                 // ouvert : un seul site, au repli aux apostrophes typographiques du catalogue.
                 ("error-fiscal-year-close-earlier-open", 1, NOM),
@@ -1188,9 +1268,42 @@ fn les_replis_rust_suivent_le_catalogue() {
                     ],
                 ),
                 (
+                    "error-number-format-unrenderable-duplicate-invoice",
+                    1,
+                    &[
+                        ("{ $number }", "{numero}"),
+                        ("{ $format }", "{format}"),
+                        ("{ $fiscalYear }", "{fiscal_year_name}"),
+                        ("{\"{\"}SEQ{\"}\"}", "{{SEQ}}"),
+                        ("{\"{\"}FY{\"}\"}", "{{FY}}"),
+                        ("{\"{\"}YEAR{\"}\"}", "{{YEAR}}"),
+                    ],
+                ),
+                // Story 115-3b (#1609) — la facture émise ailleurs.
+                ("error-invoice-external-number-taken", 1, &[]),
+                (
+                    "error-invoice-external-number-in-sequence",
+                    1,
+                    &[("{ $number }", "{number}"), ("{ $format }", "{format}")],
+                ),
+                (
+                    "error-invoice-external-vat-mismatch",
+                    1,
+                    &[("{ $vat }", "{tva}"), ("{ $computed }", "{tva_calculee}")],
+                ),
+                (
+                    "error-invoice-external-total-mismatch",
+                    1,
+                    &[
+                        ("{ $total }", "{total}"),
+                        ("{ $computed }", "{total_calcule}"),
+                    ],
+                ),
+                (
                     "error-number-format-unrenderable-duplicate",
                     1,
                     &[
+                        ("{ $number }", "{numero}"),
                         ("{ $format }", "{format}"),
                         ("{ $fiscalYear }", "{fiscal_year_name}"),
                         ("{\"{\"}SEQ{\"}\"}", "{{SEQ}}"),
@@ -1899,6 +2012,40 @@ fn lire_document(chemin: &str) -> String {
     }
 }
 
+/// Story 87-7a (AC-3, AC-9 ; L-1) — `api-external.md` documente le refus à confirmer
+/// d'une contre-passation de transition, et ne cite plus le code de la garde retirée.
+#[test]
+fn l_api_dit_la_contre_passation_d_une_transition() {
+    let api = lire("docs/api-external.md");
+    assert!(api.contains("VAT_TRANSITION_ENTRY_SETTLED"));
+    assert!(api.contains("acknowledgeSettledTransition"));
+    assert!(!api.contains("VAT_TRANSITION_REVERSED_FOR_PIECE"));
+}
+
+/// Story 87-7b1 (AC-7 ; L-1) — une facture déjà transitionnée est reprise : ni l'API
+/// ni le manuel ne parlent plus du signalement retiré ; tous deux disent la reprise.
+#[test]
+fn la_reprise_d_une_facture_transitionnee_remplace_le_signalement() {
+    let api = lire("docs/api-external.md");
+    let manuel = lire("docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex");
+    for retire in ["redeferral", "toReverse"] {
+        assert!(!api.contains(retire), "api-external.md : « {retire} »");
+    }
+    for retire in [
+        "Les factures à faire vérifier",
+        "ne re-diffère",
+        "re-différée",
+    ] {
+        assert!(!manuel.contains(retire), "manuel : « {retire} »");
+    }
+    assert!(manuel.contains(
+        "Une facture passée par plusieurs changements de mode est reprise à chaque transition, pour la part encore due."
+    ));
+    assert!(
+        api.contains("une facture passée par plusieurs changements de mode est reprise à chaque")
+    );
+}
+
 /// Le domaine de G18 : la documentation utilisateur (manuels français, README,
 /// guide de démarrage, site et textes anglais) — la première part de l'inventaire de l'AC 3 de la
 /// 15-14b. Les catalogues et le code (noms de table, de route, commentaires)
@@ -1968,11 +2115,6 @@ const MULTI_SOCIETE: &[&str] = &[
 /// Les occurrences **assumées** de [`MULTI_SOCIETE`] : liste fermée, un
 /// fragment normalisé par site, chacun trouvé une et une seule fois.
 const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
-    // Le chemin d'une route, Story 33-5 : `companies` n'y promet aucune multi-société.
-    (
-        "docs/manual/fr/admin-manual.tex",
-        "PUT /api/v1/companies/current/address",
-    ),
     // Dit l'absence (deux occurrences : `super-admin`, `sélecteur de société`).
     (
         "docs/manual/fr/admin-manual.tex",
@@ -2078,10 +2220,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// trois phrases « deux sociétés d'un même groupe » du manuel utilisateur (lettrage,
 /// carnet d'adresses, proposition de fournisseur), assumées, soit 15 + 3 = 18 ;
 /// − 1 le 2026-12-27, Story 77-7 : le chapitre « Comptabilité multi-devises » ne donne plus
-/// la route du réglage, décrite au guide de l'API, soit 18 − 1 = 17).
+/// la route du réglage, décrite au guide de l'API, soit 18 − 1 = 17 ;
+/// − 1 le 2026-12-28, Story 77-21 : le chapitre « Mise à jour de Kesh » ne donne plus
+/// la route de l'adresse de la société, soit 17 − 1 = 16).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 17;
+const MULTI_SOCIETE_TOTAL: usize = 16;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -3692,7 +3836,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 20] = [
+const G25_EXCEPTIONS: [ExceptionG25; 19] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -3710,9 +3854,9 @@ const G25_EXCEPTIONS: [ExceptionG25; 20] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "nom de projet",
-        lignes: 3,
+        lignes: 1,
         ligne_entiere: false,
-        motif: "nom de projet Compose (:1676, :1766, :1975)",
+        motif: "nom de projet Compose",
     },
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
@@ -3741,13 +3885,6 @@ const G25_EXCEPTIONS: [ExceptionG25; 20] = [
         lignes: 1,
         ligne_entiere: false,
         motif: "autres projets Docker du NAS (:2198)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/admin-manual.tex",
-        extrait: "racine du projet",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "dépôt de Claude Code, `.mcp.json` (:3616)",
     },
     ExceptionG25 {
         fichier: "README.md",
@@ -4329,6 +4466,159 @@ fn aucun_chemin_de_station_dans_les_fichiers_versionnes() {
         fautifs.len(),
         fautifs.join("\n  - ")
     );
+}
+
+// Aucun fichier généré ni vidage d'environnement dans les fichiers versionnés.
+//
+// Un `svelte-kit sync` lancé depuis un sous-dossier écrit un `.svelte-kit/` hors
+// de `frontend/` ; son `ambient.d.ts` liste les noms des variables d'environnement
+// de la station. Le `.gitignore` et le hook `pre-commit` y veillent ; cette garde
+// rattrape `--no-verify` et les contributeurs sans hook.
+//
+// Liste close : les composants de chemin ci-dessous, et tout `.d.ts` qui déclare
+// le module `$env/static/private`.
+// ⚠️ Angle mort assumé : une liste de noms de variables dans un autre format que
+// ce `.d.ts` (le hook en repère les plus courantes) ; l'historique Git.
+
+/// Composants de chemin qui désignent une sortie générée.
+const DOSSIERS_GENERES: [&str; 4] = [
+    ".svelte-kit",
+    "node_modules",
+    "test-results",
+    "playwright-report",
+];
+
+/// Vrai pour une cible cargo réelle : `target/` à la racine ou `crates/<x>/target/`.
+/// Un dossier `target` ailleurs (route SvelteKit, par exemple) est légitime.
+fn est_cible_cargo(composants: &[&str]) -> bool {
+    matches!(
+        composants,
+        ["target", _, ..] | ["crates", _, "target", _, ..]
+    )
+}
+
+/// Motif du module d'environnement privé de SvelteKit, assemblé à l'exécution
+/// pour que ce fichier ne le porte pas lui-même.
+fn motif_env_prive() -> String {
+    ["$env/static/", "private"].concat()
+}
+
+/// Chemins qui passent par un dossier généré (un composant, jamais le dernier).
+fn chemins_generes(chemins: &[String]) -> Vec<String> {
+    chemins
+        .iter()
+        .filter(|c| {
+            let composants: Vec<&str> = c.split('/').collect();
+            composants[..composants.len() - 1]
+                .iter()
+                .any(|d| DOSSIERS_GENERES.contains(d))
+                || est_cible_cargo(&composants)
+        })
+        .cloned()
+        .collect()
+}
+
+/// Vrai si le texte déclare le module d'environnement privé.
+fn declare_env_prive(texte: &str, motif: &str) -> bool {
+    texte.contains(motif)
+}
+
+/// `.d.ts` dont le contenu déclare le module d'environnement privé. Les chemins
+/// se résolvent depuis `base` ; une lecture échouée fait échouer le test.
+fn d_ts_vidant_l_environnement_depuis(base: &std::path::Path, chemins: &[String]) -> Vec<String> {
+    let motif = motif_env_prive();
+    chemins
+        .iter()
+        .filter(|c| c.ends_with(".d.ts"))
+        .filter(|c| {
+            let texte = std::fs::read_to_string(base.join(c))
+                .unwrap_or_else(|e| panic!("lecture de {c} impossible : {e}"));
+            declare_env_prive(&texte, &motif)
+        })
+        .cloned()
+        .collect()
+}
+
+/// `.d.ts` versionnés dont le contenu déclare le module d'environnement privé.
+fn d_ts_vidant_l_environnement(chemins: &[String]) -> Vec<String> {
+    d_ts_vidant_l_environnement_depuis(&racine(), chemins)
+}
+
+#[test]
+fn aucun_fichier_genere_ni_vidage_d_environnement_versionne() {
+    let chemins = chemins_versionnes();
+    assert!(
+        chemins.len() > 1000,
+        "seulement {} chemins : parcours vide ?",
+        chemins.len()
+    );
+    let generes = chemins_generes(&chemins);
+    assert!(
+        generes.is_empty(),
+        "{} fichier(s) généré(s) versionné(s) (git rm --cached, puis relancer l'outil depuis frontend/) :\n  - {}",
+        generes.len(),
+        generes.join("\n  - ")
+    );
+    let vidages = d_ts_vidant_l_environnement(&chemins);
+    assert!(
+        vidages.is_empty(),
+        "{} .d.ts versionné(s) déclarent le module d'environnement privé (vidage d'environnement) :\n  - {}",
+        vidages.len(),
+        vidages.join("\n  - ")
+    );
+}
+
+/// Sonde positive : la détection rougit sur des chemins forgés, et épargne les
+/// chemins légitimes qui contiennent seulement un nom voisin.
+#[test]
+fn la_garde_des_fichiers_generes_rougit_sur_un_chemin_forge() {
+    let forges: Vec<String> = [
+        "frontend/src/.svelte-kit/ambient.d.ts",
+        ".svelte-kit/x",
+        "target/debug/x",
+        "crates/kesh-api/target/x",
+        "frontend/node_modules/a/b.js",
+        "test-results/r.json",
+        "frontend/playwright-report/index.html",
+    ]
+    .iter()
+    .map(|c| c.to_string())
+    .collect();
+    assert_eq!(chemins_generes(&forges).len(), forges.len());
+    let sains: Vec<String> = [
+        "frontend/src/routes/(app)/target/+page.svelte",
+        "docs/target.md",
+        "frontend/svelte-kit-notes.md",
+        "frontend/tests/e2e/test-results.spec.ts",
+    ]
+    .iter()
+    .map(|c| c.to_string())
+    .collect();
+    // `target` comme dossier de route est légitime : seules les cibles cargo
+    // (racine, `crates/<x>/target/`) sont refusées.
+    assert!(chemins_generes(&sains).is_empty());
+    // Le contenu d'un `.d.ts` forgé est reconnu, un `.d.ts` ordinaire non.
+    let motif = motif_env_prive();
+    let forge = format!("declare module '{motif}' {{ export const A: string; }}");
+    assert!(declare_env_prive(&forge, &motif));
+    assert!(!declare_env_prive("export type X = string;", &motif));
+    // Le motif d'environnement est bien assemblé.
+    assert_eq!(motif_env_prive().len(), 19, "motif mal assemblé");
+    // La fonction de détection elle-même, sur des fichiers forgés.
+    // ⚠️ Angles morts assumés : un `.d.ts` suivi mais absent de la copie de travail fait
+    // paniquer le test (voulu : lecture échouée = échec) ; le dossier temporaire de la
+    // sonde n'est pas nettoyé si une assertion échoue avant sa suppression.
+    let dossier = std::env::temp_dir().join(format!("kesh-garde-generes-{}", std::process::id()));
+    std::fs::create_dir_all(&dossier).expect("création du dossier temporaire");
+    std::fs::write(dossier.join("vide.d.ts"), &forge).expect("écriture du .d.ts forgé");
+    std::fs::write(dossier.join("sain.d.ts"), "export type X = string;")
+        .expect("écriture du .d.ts sain");
+    let detectes = d_ts_vidant_l_environnement_depuis(
+        &dossier,
+        &["vide.d.ts".to_string(), "sain.d.ts".to_string()],
+    );
+    let _ = std::fs::remove_dir_all(&dossier);
+    assert_eq!(detectes, vec!["vide.d.ts".to_string()]);
 }
 
 // G26 — aucun nom de logiciel ou d'entreprise tiers dans un fichier public
@@ -5742,6 +6032,7 @@ fn regles_du_serveur() -> std::collections::BTreeSet<RegleCode> {
                 methods: MethodSet::EFFECTIVE,
                 deductible_pct: rust_decimal::Decimal::new(100, 0),
                 reverse_charge: false,
+                activity: false,
             };
             let avec = valider_code(&regles(Some("normal"))).is_ok();
             let sans = valider_code(&regles(None)).is_ok();
@@ -5896,6 +6187,7 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
                         methods: MethodSet::EFFECTIVE,
                         deductible_pct: rust_decimal::Decimal::new(50, 0),
                         reverse_charge: false,
+                        activity: false,
                     })
                     .is_ok()
                 })
@@ -5931,6 +6223,7 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
                 methods: MethodSet::EFFECTIVE,
                 deductible_pct: rust_decimal::Decimal::new(50, 0),
                 reverse_charge: false,
+                activity: false,
             })
             .is_ok()
         })
@@ -5972,6 +6265,7 @@ fn g31_les_regles_de_l_ecran_des_codes_tva_sont_celles_du_serveur() {
                 methods: MethodSet::EFFECTIVE,
                 deductible_pct: rust_decimal::Decimal::new(100, 0),
                 reverse_charge: false,
+                activity: false,
             }) == Err(kesh_core::accounting::vat_codes::VatCodeRuleError::FormBoxRequired(**k))
         })
         .map(|k| k.as_str().to_string())
@@ -6064,6 +6358,7 @@ fn g31_l_autoliquidation_de_l_ecran_des_codes_tva_est_celle_du_serveur() {
                     methods: MethodSet::EFFECTIVE,
                     deductible_pct: rust_decimal::Decimal::new(100, 0),
                     reverse_charge: true,
+                    activity: false,
                 })
                 .is_ok();
                 if admis {
@@ -6307,8 +6602,10 @@ fn g32_les_libelles_de_l_ecran_des_codes_tva_egalent_les_ensembles_fermes() {
 #[test]
 fn g33_les_libelles_du_formulaire_de_tva_dans_les_quatre_catalogues() {
     use kesh_api::services::formulaire_tva::cle_du_titre_d_avertissement;
-    use kesh_core::accounting::vat_codes::CHIFFRES_COUVERTS;
-    use kesh_core::accounting::vat_form::{CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire};
+    use kesh_core::accounting::vat_codes::{CHIFFRES_COUVERTS, VatMethod};
+    use kesh_core::accounting::vat_form::{
+        CHIFFRE_CORRECTION_PREALABLE, CHIFFRES_DU_FORMULAIRE, CodeAvertissementFormulaire,
+    };
     use kesh_core::accounting::vat_settings::VatPeriodicity;
     use kesh_report::{CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE};
     use std::collections::BTreeSet;
@@ -6329,7 +6626,31 @@ fn g33_les_libelles_du_formulaire_de_tva_dans_les_quatre_catalogues() {
     for total in [CHIFFRE_TOTAL_IMPOT_DU, CHIFFRE_TOTAL_IMPOT_PREALABLE] {
         boites_attendues.insert(format!("vat-form-box-{total}"));
     }
+    // (h) Story 86-5b : le 415 et le total 479 d'une méthode simple ont leur libellé
+    // (`vat-form-box-<n>-simple`, bloc « Crédit d'impôt » du formulaire TDFN).
+    for c in [CHIFFRE_CORRECTION_PREALABLE, CHIFFRE_TOTAL_IMPOT_PREALABLE] {
+        boites_attendues.insert(format!("vat-form-box-{c}-simple"));
+    }
     sans_variable.extend(boites_attendues.iter().cloned());
+    // (h) Story 86-5b : un titre du PDF par méthode, et les en-têtes de la section II
+    // d'une méthode simple.
+    let titres_du_pdf: BTreeSet<String> = VatMethod::ALL
+        .iter()
+        .map(|m| match m {
+            VatMethod::Effective => "vat-form-pdf-title".to_string(),
+            _ => format!("vat-form-pdf-title-{}", m.as_str().replace('_', "-")),
+        })
+        .collect();
+    assert_eq!(titres_du_pdf.len(), VatMethod::ALL.len());
+    sans_variable.extend(titres_du_pdf.iter().cloned());
+    sans_variable.extend(
+        [
+            "vat-form-column-net-rate",
+            "vat-form-column-flat-rate",
+            "vat-form-column-turnover-gross",
+        ]
+        .map(String::from),
+    );
     let periodes: Vec<String> = VatPeriodicity::ALL
         .iter()
         .map(|p| format!("vat-form-period-{}", p.as_str().replace('_', "-")))
@@ -6364,6 +6685,9 @@ fn g33_les_libelles_du_formulaire_de_tva_dans_les_quatre_catalogues() {
                 ecarts.push(format!("{locale} : clé orpheline {cle}"));
             }
             if cle.starts_with("vat-form-warning-") && !titres.contains(cle) {
+                ecarts.push(format!("{locale} : clé orpheline {cle}"));
+            }
+            if cle.starts_with("vat-form-pdf-title") && !titres_du_pdf.contains(cle) {
                 ecarts.push(format!("{locale} : clé orpheline {cle}"));
             }
         }
@@ -6492,6 +6816,11 @@ fn g33_la_table_de_l_ecran_du_decompte_egale_les_listes_du_serveur() {
         ("VAT_FORM_BOX_PAYABLE", CHIFFRE_IMPOT_DU),
         ("VAT_FORM_BOX_CREDIT", CHIFFRE_AVOIR),
         ("VAT_FORM_TAX_SECTION_FIRST_BOX", CHIFFRE_PREALABLE_CHARGES),
+        // Story 86-5b : le 415, chiffre du bloc « Crédit d'impôt » d'une méthode simple.
+        (
+            "VAT_FORM_BOX_INPUT_TAX_CORRECTION",
+            kesh_core::accounting::vat_form::CHIFFRE_CORRECTION_PREALABLE,
+        ),
     ] {
         match constante_entiere(&source, &format!("export const {nom}")) {
             Ok(v) if v == i64::from(attendu) => {}
@@ -7432,4 +7761,26 @@ fn sonde_des_nombres_de_tables() {
     );
     assert_eq!(nombres_de_tables("a\nb\n35 tables"), vec![(3, 35)]);
     assert!(vus("un fichier CSV par sorte de données, 35 lignes").is_empty());
+}
+
+/// **G38** (#1609, Story 115-6) — l'écran montre tels quels ces refus du serveur : ils
+/// nomment le champ par son libellé visible, jamais par son nom d'API.
+#[test]
+fn les_refus_d_une_facture_externe_nomment_le_champ_de_l_ecran() {
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let cat = catalogue(locale);
+        for (refus, libelles) in [
+            ("number", &["number"][..]),
+            ("number-sign", &["number"]),
+            ("amounts", &["total", "vat"]),
+            ("reference", &["reference"]),
+        ] {
+            let message = &cat[&format!("error-invoice-external-{refus}")];
+            assert!(!message.contains("external."), "{locale}: {message}");
+            for libelle in libelles {
+                let vu = &cat[&format!("invoices-external-{libelle}")];
+                assert!(message.contains(vu.as_str()), "{locale}: {vu} / {message}");
+            }
+        }
+    }
 }

@@ -218,3 +218,42 @@ describe.each(fenetres)('rappels — fenêtre « $nom » pendant l’opération 
 		expect(annonces).toContain(f.invalide.message);
 	});
 });
+
+// Story 120-6a (#2291) : ce que la fenêtre montre pendant l'enregistrement est ce qui part.
+describe('rappel manuel — la saisie est figée pendant l’enregistrement (120-6a, #2291)', () => {
+	const manuel = fenetres[1];
+	type Champ = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+	const champs = (): Record<string, Champ> => ({
+		niveau: tid('manual-reminder-level') as HTMLSelectElement,
+		frais: tid('manual-reminder-fee') as HTMLInputElement,
+		date: document.querySelector('input[id$="-date"]') as HTMLInputElement,
+		note: document.querySelector('textarea[id$="-note"]') as HTMLTextAreaElement,
+	});
+	const inactifs = () =>
+		Object.fromEntries(Object.entries(champs()).map(([nom, c]) => [nom, c.disabled]));
+
+	it('les quatre champs sont inactifs, puis se réactivent après un refus, valeurs gardées', async () => {
+		render(Page);
+		await ouvrir(manuel);
+		expect(inactifs()).toEqual({ niveau: false, frais: false, date: false, note: false });
+		await fireEvent.input(champs().frais, { target: { value: '5.00' } });
+		await fireEvent.input(champs().date, { target: { value: '2026-04-20' } });
+		await fireEvent.input(champs().note, { target: { value: 'Recommandé' } });
+
+		const refuser = await lancer(manuel);
+		expect(inactifs()).toEqual({ niveau: true, frais: true, date: true, note: true });
+
+		refuser();
+		await waitFor(() => expect(document.body.textContent).toContain(manuel.refus.message));
+		await waitFor(() =>
+			expect(inactifs()).toEqual({ niveau: false, frais: false, date: false, note: false }),
+		);
+		const c = champs();
+		expect([c.niveau.value, c.frais.value, c.date.value, c.note.value]).toEqual([
+			'2',
+			'5.00',
+			'2026-04-20',
+			'Recommandé',
+		]);
+	});
+});

@@ -1370,6 +1370,7 @@ mod tests {
             updated_at: chrono::NaiveDateTime::default(),
             jurisdiction: "CH".into(),
             reverse_charge: false,
+            activity_id: None,
         }
     }
 
@@ -1580,6 +1581,11 @@ mod tests {
             pdf_sha256: None,
             pdf_frozen_at: None,
             pdf_language: None,
+            pdf_origin: Default::default(),
+            external_request_sha256: None,
+            external_total: None,
+            external_vat_total: None,
+            external_payment_reference: None,
             vat_rounding: Default::default(),
             supply_country: None,
             customer_vat_number: None,

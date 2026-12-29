@@ -31,18 +31,21 @@ use unicode_normalization::UnicodeNormalization;
 /// Le fichier pain.001 a sa propre table, `texte_du_fichier`
 /// (`kesh-payment/src/pain001/mod.rs`) : cette crate-là n'a aucune dépendance interne.
 pub(crate) fn texte_code(s: &str) -> String {
-    let normalise: String = s
-        .nfc()
-        .filter_map(|c| match c {
-            '\u{2018}' | '\u{2019}' => Some('\''),
-            '\u{201C}' | '\u{201D}' => Some('"'),
-            '\u{2010}' | '\u{2011}' | '\u{2013}' | '\u{2014}' | '\u{2212}' => Some('-'),
-            '\u{00A0}' => Some(' '),
-            '\u{00AD}' => None,
-            autre => Some(autre),
-        })
-        .collect();
+    let normalise: String = s.nfc().filter_map(signe_du_code).collect();
     normalise.trim_matches(' ').to_string()
+}
+
+/// Le signe que le code porte pour `c`, un caractère admis : lui-même, un signe ordinaire à
+/// sa place, ou aucun.
+pub(crate) fn signe_du_code(c: char) -> Option<char> {
+    match c {
+        '\u{2018}' | '\u{2019}' => Some('\''),
+        '\u{201C}' | '\u{201D}' => Some('"'),
+        '\u{2010}' | '\u{2011}' | '\u{2013}' | '\u{2014}' | '\u{2212}' => Some('-'),
+        '\u{00A0}' => Some(' '),
+        '\u{00AD}' => None,
+        autre => Some(autre),
+    }
 }
 
 /// Le texte d'un champ tel qu'il s'imprime sur la section de paiement et, au corps, pour

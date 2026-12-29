@@ -84,7 +84,7 @@ describe('VatFormWarnings', () => {
 		rendre([{ code: 'VAT_FORM_CORRECTION_NEGATIVE', box: 415, blocking: false }]);
 		expect(screen.getByTestId('vat-form-warnings').getAttribute('role')).toBe('status');
 		expect(screen.getByTestId('vat-form-warning-group-VAT_FORM_CORRECTION_NEGATIVE').textContent).toContain(
-			'Chiffre de correction de l’impôt préalable négatif',
+			'Chiffre de correction négatif',
 		);
 		expect(screen.queryByTestId('vat-form-warning-show-uncounted-VAT_FORM_CORRECTION_NEGATIVE')).toBeNull();
 	});

@@ -3639,6 +3639,23 @@ async fn s1019c_une_ligne_traitee_en_perte_se_paie_puis_se_solde(pool: MySqlPool
     assert_eq!(lignes[1].1, lignes[0].1, "le solde à la date du paiement");
 }
 
+/// Reprise de main (v0.27.0) dans l'Epic 85 — le pied des lignes `(HT, taux)` d'une facture de
+/// test, à la règle d'arrondi par défaut d'une pièce créée par le dépôt, sans arrondi aux 5
+/// centimes : `total` est le TTC, `par_taux` la TVA de chaque taux (Story 85-3, qui a remplacé
+/// `invoice_total_ttc` et `vat_breakdown_by_rate`).
+fn pied_de(lignes: &[(Decimal, Decimal)]) -> kesh_core::accounting::pied::Pied {
+    let lignes: Vec<kesh_core::accounting::pied::LignePied> = lignes
+        .iter()
+        .map(|(ht, taux)| kesh_core::accounting::pied::LignePied::net(*ht, *taux))
+        .collect();
+    kesh_core::accounting::pied::pied(
+        &lignes,
+        Default::default(),
+        kesh_core::accounting::pied::ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .expect("pied d'une facture de test hors taxe")
+}
+
 /// Story 108-1 (#936, AC2) — une panne de base d'un règlement groupé
 /// (`group_error_to_failed_proposal` → `classify_db_error_to_failed_proposal`)
 /// ne recopie pas son texte dans la réponse : `DATABASE_ERROR`,
@@ -3675,21 +3692,4 @@ async fn une_panne_de_base_d_un_groupe_n_est_pas_recopiee(pool: MySqlPool) {
             .await;
         assert_eq!(payee, 0, "le groupe frappé ne règle rien");
     }
-}
-
-/// Reprise de main (v0.27.0) dans l'Epic 85 — le pied des lignes `(HT, taux)` d'une facture de
-/// test, à la règle d'arrondi par défaut d'une pièce créée par le dépôt, sans arrondi aux 5
-/// centimes : `total` est le TTC, `par_taux` la TVA de chaque taux (Story 85-3, qui a remplacé
-/// `invoice_total_ttc` et `vat_breakdown_by_rate`).
-fn pied_de(lignes: &[(Decimal, Decimal)]) -> kesh_core::accounting::pied::Pied {
-    let lignes: Vec<kesh_core::accounting::pied::LignePied> = lignes
-        .iter()
-        .map(|(ht, taux)| kesh_core::accounting::pied::LignePied::net(*ht, *taux))
-        .collect();
-    kesh_core::accounting::pied::pied(
-        &lignes,
-        Default::default(),
-        kesh_core::accounting::pied::ArrondiPied::Fige(Decimal::ZERO),
-    )
-    .expect("pied d'une facture de test hors taxe")
 }

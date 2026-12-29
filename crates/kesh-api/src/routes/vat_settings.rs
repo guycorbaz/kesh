@@ -138,10 +138,81 @@ pub struct RulesResponse {
 
 /// `GET /vat-settings`.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VatSettingsResponse {
     pub registrations: Vec<RegistrationResponse>,
     pub years: Vec<YearResponse>,
     pub rules: RulesResponse,
+    /// Story 87-1a (AC-11, C-1a-11) — le compte différé que retiendrait la
+    /// validation d'une pièce d'une année en contre-prestations reçues, par rôle,
+    /// quel que soit le réglage des années (l'écran décide quand l'afficher).
+    pub deferred_accounts: DeferredAccountsResponse,
+}
+
+/// Story 87-1a (AC-11) — les comptes différés, un champ par rôle.
+#[derive(Debug, Serialize)]
+pub struct DeferredAccountsResponse {
+    /// Rôle `VatPayableDeferred`.
+    pub payable: DeferredAccountResponse,
+    /// Rôle `VatRecoverableDeferred`.
+    pub recoverable: DeferredAccountResponse,
+}
+
+/// Le résultat du choix du compte différé d'un rôle (registre C-0-3), par la
+/// règle de la validation (`choisir_compte_differe`) : `ok` (un seul compte),
+/// `missing` (aucun), `ambiguous` (plusieurs, tous nommés, triés).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeferredAccountResponse {
+    pub status: &'static str,
+    pub account_ids: Vec<i64>,
+}
+
+impl DeferredAccountResponse {
+    /// Le choix, sur les candidats lus par la même requête que la validation.
+    fn choisir(role: kesh_core::chart_of_accounts::AccountRole, candidats: &[i64]) -> Self {
+        use kesh_core::accounting::vat_received::{RefusCompteDiffere, choisir_compte_differe};
+        match choisir_compte_differe(role, candidats) {
+            Ok(id) => Self {
+                status: "ok",
+                account_ids: vec![id],
+            },
+            Err(RefusCompteDiffere::Manquant { .. }) => Self {
+                status: "missing",
+                account_ids: Vec::new(),
+            },
+            Err(RefusCompteDiffere::Ambigu { comptes, .. }) => Self {
+                status: "ambiguous",
+                account_ids: comptes,
+            },
+        }
+    }
+}
+
+/// Lit les candidats des deux rôles différés de la société (sans verrou) et
+/// rend leur choix (AC-11).
+async fn comptes_differes(
+    pool: &sqlx::MySqlPool,
+    company_id: i64,
+) -> Result<DeferredAccountsResponse, AppError> {
+    use kesh_core::chart_of_accounts::AccountRole;
+    use kesh_db::repositories::vat_received::deferred_account_candidates;
+    let mut conn = pool
+        .acquire()
+        .await
+        .map_err(kesh_db::errors::map_db_error)?;
+    let payable =
+        deferred_account_candidates(&mut conn, company_id, AccountRole::VatPayableDeferred).await?;
+    let recoverable =
+        deferred_account_candidates(&mut conn, company_id, AccountRole::VatRecoverableDeferred)
+            .await?;
+    Ok(DeferredAccountsResponse {
+        payable: DeferredAccountResponse::choisir(AccountRole::VatPayableDeferred, &payable),
+        recoverable: DeferredAccountResponse::choisir(
+            AccountRole::VatRecoverableDeferred,
+            &recoverable,
+        ),
+    })
 }
 
 /// `GET /vat-settings/status`.
@@ -316,19 +387,9 @@ fn motif(reason: Option<&str>) -> Result<Option<String>, AppError> {
     }
 }
 
-/// L'année d'un chemin, de 1000 à 9999 ; sinon `400 VALIDATION_ERROR` qui nomme
-/// `year`. Réemployée par les routes des périodes de TVA (Story 83-1b).
-pub(crate) fn annee_du_chemin(brut: &str) -> Result<i32, AppError> {
-    brut.parse::<i32>()
-        .ok()
-        .filter(|y| (1000..=9999).contains(y))
-        .ok_or_else(|| {
-            champ(
-                "year",
-                format!("« {brut} » n'est pas une année de 1000 à 9999"),
-            )
-        })
-}
+/// L'année d'un chemin : déplacée dans `services::parametres` (Story 87-4,
+/// C-4-25), réexportée ici pour ses appelants.
+pub(crate) use crate::services::parametres::annee_du_chemin;
 
 /// Analyse et contrôle de forme d'une inscription, sans base. Les routes du
 /// réglage suisse n'écrivent qu'une inscription `CH` (Story 81-1c, AC-5) : le
@@ -399,7 +460,10 @@ fn reglages(years: &[VatYear]) -> Result<Vec<ReglageAnnee>, AppError> {
         .collect()
 }
 
-async fn est_association(
+/// La société est-elle une association (`org_type = 'Association'`) ? Seule
+/// une association peut décompter au taux forfaitaire (conception § 1.4) ; lu
+/// aussi par la proposition des codes d'activité (Story 86-1b, AC-1, C-1-13).
+pub(crate) async fn est_association(
     executor: impl sqlx::Executor<'_, Database = MySql>,
     company_id: i64,
 ) -> Result<bool, AppError> {
@@ -596,6 +660,7 @@ pub async fn get_vat_settings(
             periodicities_by_method,
             flat_rate_allowed: est_association(&state.pool, company_id).await?,
         },
+        deferred_accounts: comptes_differes(&state.pool, company_id).await?,
     }))
 }
 

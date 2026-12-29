@@ -37,7 +37,9 @@ use sqlx::MySqlPool;
 use crate::entities::{
     Acteur, NewAuditLogEntry, NewPaymentBatch, PaymentBatch, PaymentBatchItem, SettlementChoice,
 };
-use crate::errors::{ClaimSide, DbError, SettlementBatchContext, map_db_error};
+use crate::errors::{
+    ClaimSide, CreditorNameTooLong, DbError, SettlementBatchContext, map_db_error,
+};
 use crate::repositories::invoice_settlements::{self, ClaimSubject};
 use crate::repositories::{audit_log, supplier_invoices};
 
@@ -56,8 +58,13 @@ pub struct PaymentBatchWithItems {
     pub items: Vec<PaymentBatchItem>,
 }
 
-/// Résultat de `create_batch` : le lot créé (si au moins une facture acceptée)
-/// + la liste des factures refusées per-facture.
+/// Le code d'une facture dont le fournisseur porte un nom trop long pour la banque
+/// (#2297). Un seul de ces refus, et [`create_batch`] ne crée **aucun** lot.
+const CREDITOR_NAME_TOO_LONG: &str = "SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG";
+
+/// Résultat de `create_batch` : le lot créé (si au moins une facture acceptée, et
+/// aucune refusée pour le nom de son fournisseur, #2297) + la liste des factures
+/// refusées per-facture. Dans ce second cas, les factures valides ne sont nulle part.
 #[derive(Debug, Clone)]
 pub struct CreateBatchOutcome {
     pub batch: Option<PaymentBatchWithItems>,
@@ -244,6 +251,10 @@ pub fn lock_invoices_sql(n: usize) -> String {
 /// Crée un lot de paiement (génération). Pattern batch : chaque facture est
 /// validée indépendamment ; les valides forment le lot `generated`.
 ///
+/// **#2297 (décisions de Guy du 2026-12-27)** : un fournisseur au nom trop long pour la
+/// banque n'écarte pas sa facture du lot, il **empêche le lot**. Toutes les factures sont
+/// examinées, pour nommer tous les fournisseurs d'un coup, puis rien n'est écrit.
+///
 /// ⛔ **Story 30-1a (#686, AC-a9) — les factures d'abord, toutes, par
 /// identifiant croissant, avant toute lecture.** Deux créations concurrentes
 /// sur la même facture : sans ce verrou de tête, la seconde faisait sa lecture
@@ -406,8 +417,9 @@ pub async fn create_batch(
             }
         }
 
-        if accepted.is_empty() {
-            // Rien à payer → pas de lot. Rollback (les verrous tombent).
+        if accepted.is_empty() || failed.iter().any(|f| f.error_code == CREDITOR_NAME_TOO_LONG) {
+            // Rien à payer, ou un nom à raccourcir d'abord (#2297) → pas de lot.
+            // Rollback (les verrous tombent).
             return Ok(CreateBatchOutcome { batch: None, failed });
         }
 
@@ -589,7 +601,7 @@ async fn validate_invoice_for_batch(
     }
 
     // (status, creditor_iban, creditor_qr_iban, payment_reference, total_amount,
-    //  purchase_journal_entry_id)
+    //  purchase_journal_entry_id, contact_id)
     //
     // Story v017-4a (#849, AC-5 (4), C-v017-4-38) — l'écriture d'achat est
     // décodée en `Option` : un brouillon n'en a pas, et la décoder en entier
@@ -603,10 +615,11 @@ async fn validate_invoice_for_batch(
         Option<String>,
         Decimal,
         Option<i64>,
+        i64,
     );
     let row: Option<InvoiceCoordsRow> = sqlx::query_as(
         "SELECT status, creditor_iban, creditor_qr_iban, payment_reference, total_amount, \
-                purchase_journal_entry_id \
+                purchase_journal_entry_id, contact_id \
              FROM supplier_invoices WHERE id = ? AND company_id = ? FOR UPDATE",
     )
     .bind(sid)
@@ -615,7 +628,9 @@ async fn validate_invoice_for_batch(
     .await
     .map_err(map_db_error)?;
 
-    let Some((status, iban, qr_iban, _reference, total_amount, purchase_entry_id)) = row else {
+    let Some((status, iban, qr_iban, _reference, total_amount, purchase_entry_id, contact_id)) =
+        row
+    else {
         return Ok(fail(sid, "SUPPLIER_INVOICE_NOT_FOUND"));
     };
     if status != "open" {
@@ -743,10 +758,42 @@ async fn validate_invoice_for_batch(
         };
     }
 
+    // #2297 — en dernier : une facture refusée pour un autre motif garde ce motif, et
+    // n'empêche pas le lot des autres. Le nom du moment, comme au téléchargement, qui le
+    // juge de nouveau (il a pu changer depuis).
+    let contact_name = contact_name_in(tx, company_id, contact_id).await?;
+    if let Err(e) = kesh_payment::pain001::check_party_name(&contact_name) {
+        return Ok(Err(PaymentBatchFailedItem {
+            supplier_invoice_id: sid,
+            error_code: CREDITOR_NAME_TOO_LONG.to_string(),
+            details: Some(serde_json::json!({
+                "contactId": contact_id,
+                "contactName": contact_name,
+                "length": e.len,
+                "maxLength": e.max,
+            })),
+        }));
+    }
+
     Ok(Ok(Accepted {
         supplier_invoice_id: sid,
         amount: total_amount,
     }))
+}
+
+/// Le nom d'un contact de la société, tel que le fichier le lira.
+async fn contact_name_in(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    contact_id: i64,
+) -> Result<String, DbError> {
+    sqlx::query_scalar("SELECT name FROM contacts WHERE id = ? AND company_id = ?")
+        .bind(contact_id)
+        .bind(company_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)?
+        .ok_or(DbError::NotFound)
 }
 
 /// Confirme un lot `generated` : poste les règlements de toutes les factures
@@ -1362,7 +1409,8 @@ async fn release_one_in_tx(
 /// Sous le verrou du lot (`FOR UPDATE`), dans une transaction :
 /// 1. refus d'un lot annulé (`PaymentBatchCancelled`), puis d'un lot dont au
 ///    moins une ligne est libérée (`PaymentBatchFilePartlyReleased`) — rien
-///    d'écrit ni d'audité ;
+///    d'écrit ni d'audité ; de même, au premier téléchargement seulement, un nom trop
+///    long pour la banque, celui de la société puis ceux des fournisseurs (#2297) ;
 /// 2. lecture du fichier gardé, par une requête dédiée (il n'est pas dans
 ///    `BATCH_COLS`) ; s'il est posé, il est rendu **tel quel** ; sinon le
 ///    fichier est généré, gardé, et la date du premier téléchargement posée
@@ -1558,7 +1606,8 @@ async fn generate_pain001_xml_in(
     items: &[PaymentBatchItem],
 ) -> Result<String, DbError> {
     use kesh_payment::pain001::{
-        CreditorAccount, Pain001Batch, Pain001Tx, PaymentReference, generate_pain001,
+        CreditorAccount, Pain001Batch, Pain001Tx, PaymentReference, check_party_name,
+        generate_pain001,
     };
 
     // Débiteur : compte bancaire source. Story 34-11a1 (#972) — l'IBAN se lit
@@ -1583,11 +1632,23 @@ async fn generate_pain001_xml_in(
         .await
         .map_err(map_db_error)?
         .ok_or(DbError::NotFound)?;
+    // #2297 — un nom trop long se dit (`409`), la société d'abord ; sans ce contrôle, le
+    // générateur le refuse et le téléchargement échoue en `500`.
+    if let Err(e) = check_party_name(&company_name) {
+        return Err(DbError::PaymentBatchCompanyNameTooLong {
+            payment_batch_id: batch.id,
+            length: e.len,
+            max_length: e.max,
+        });
+    }
 
+    let mut trop_longs: Vec<CreditorNameTooLong> = Vec::new();
+    let mut limite = 0;
     let mut transactions = Vec::with_capacity(items.len());
     for item in items {
-        let inv: (String, Option<String>, Option<String>, Option<String>) = sqlx::query_as(
-            "SELECT COALESCE((SELECT name FROM contacts WHERE id = si.contact_id), ''), \
+        let inv: (i64, String, Option<String>, Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT si.contact_id, \
+                    COALESCE((SELECT name FROM contacts WHERE id = si.contact_id), ''), \
                     si.creditor_iban, si.creditor_qr_iban, si.payment_reference \
              FROM supplier_invoices si WHERE si.id = ? AND si.company_id = ?",
         )
@@ -1597,7 +1658,17 @@ async fn generate_pain001_xml_in(
         .await
         .map_err(map_db_error)?
         .ok_or(DbError::NotFound)?;
-        let (creditor_name, iban, qr_iban, reference) = inv;
+        let (contact_id, creditor_name, iban, qr_iban, reference) = inv;
+        if let Err(e) = check_party_name(&creditor_name) {
+            limite = e.max;
+            if !trop_longs.iter().any(|c| c.contact_id == contact_id) {
+                trop_longs.push(CreditorNameTooLong {
+                    contact_id,
+                    contact_name: creditor_name.clone(),
+                    length: e.len,
+                });
+            }
+        }
 
         // Préférence QR-IBAN (M2-1).
         let (creditor_account, payment_reference) = if let Some(qr) = qr_iban {
@@ -1618,6 +1689,14 @@ async fn generate_pain001_xml_in(
             creditor_name,
             creditor_account,
             reference: payment_reference,
+        });
+    }
+
+    if !trop_longs.is_empty() {
+        return Err(DbError::PaymentBatchCreditorNameTooLong {
+            payment_batch_id: batch.id,
+            max_length: limite,
+            creditors: trop_longs,
         });
     }
 

@@ -88,6 +88,27 @@ describe('CancelReconciliationDialog', () => {
 		expect(mockApi.cancelReconciliation).toHaveBeenCalledWith(42, false);
 	});
 
+	// Story 87-6c (AC-8) — les avertissements du dé-rapprochement remis à l'appelant, qui les montre ;
+	// sans `warnings` (vide ou absent), la réponse passe telle quelle.
+	it('les `warnings` de la réponse remis à l’appelant (mutation : réponse reconstruite sans eux)', async () => {
+		mockApi.getReconciliationTransaction.mockResolvedValue(view({ kind: 'invoice_settlement', invoiceId: 5 }));
+		const warnings = [
+			{ code: 'VAT_DEFERRED_RESTORED_AFTER_TRANSITION', details: { tax: '40.50', year: 2028, period: 1, side: 'sale' } },
+		];
+		for (const result of [
+			{ bankTransaction: { id: 42, status: 'pending', matchedEntryId: null }, reversalJournalEntryId: 9, invoiceId: 5, supplierInvoiceId: null, kind: 'invoice_settlement', warnings },
+			{ bankTransaction: { id: 42, status: 'pending', matchedEntryId: null }, reversalJournalEntryId: 9, invoiceId: 5, supplierInvoiceId: null, kind: 'invoice_settlement', warnings: [] },
+		]) {
+			mockApi.cancelReconciliation.mockResolvedValue(result);
+			const onSuccess = vi.fn();
+			const { findByTestId, unmount } = monter(onSuccess);
+			await fireEvent.click(await findByTestId('reconciliation-cancel-submit'));
+			await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(result));
+			expect(onSuccess.mock.calls[0][0].warnings).toEqual(result.warnings);
+			unmount();
+		}
+	});
+
 	it('règlement de facture ⇒ la confirmation NOMME la facture (mutation : texte de l’écriture propre)', async () => {
 		mockApi.getReconciliationTransaction.mockResolvedValue(
 			view({ kind: 'invoice_settlement', invoiceId: 5, invoiceNumber: 'F-2026-0012' }),
@@ -624,10 +645,28 @@ describe('CancelReconciliationDialog — paiement de TVA (Story tva4b-6)', () =>
 		expect(vat).toBeNull();
 	});
 
+	// Story 87-5b (T-10) — la cible acompte : sa phrase propre (date, exercice, acompte nommé).
+	it('acompte ⇒ le paiement de l’acompte nommé est retiré, l’acompte redevient à payer', async () => {
+		const { t, vat } = await rendu({
+			kind: 'vat_liability',
+			vatLiability: {
+				target: { kind: 'vat_instalment', id: 7 },
+				direction: 'payment',
+				vatReturn: null,
+				vatInstalment: { year: 2027, sequence: 2, dueDate: '2027-08-30' },
+			},
+		});
+		expect(t).toContain('le paiement de l’acompte TVA 2027 n° 2 — échéance 30.08.2027 sera retiré et l’acompte redeviendra à payer');
+		expect(t).toContain('14.03.2026');
+		expect(t).not.toMatch(/décompte TVA/);
+		expect(vat).toBeNull();
+	});
+
+	// Story 87-5b (T-10) — `vat_instalment` est connu : le genre inconnu passe à `vat_future`.
 	it('cible inconnue ⇒ la phrase de l’écriture propre, sans « décompte » ni phrase de TVA', async () => {
 		const { t, vat } = await rendu({
 			kind: 'vat_liability',
-			vatLiability: { target: { kind: 'vat_instalment', id: 7 }, direction: 'payment', vatReturn: null },
+			vatLiability: { target: { kind: 'vat_future', id: 7 }, direction: 'payment', vatReturn: null },
 		});
 		expect(t).toContain('et la transaction redeviendra à rapprocher');
 		expect(t).not.toMatch(/décompte/i);

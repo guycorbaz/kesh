@@ -107,6 +107,8 @@
 	import AlreadyBookedConfirmDialog from './AlreadyBookedConfirmDialog.svelte';
 	import GapTreatmentPanel from './GapTreatmentPanel.svelte';
 	import { TriangleAlert } from '@lucide/svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { amountChangedText, formatUnits, reasonWithoutFinalPeriod } from './group-settlement';
 	import {
@@ -149,9 +151,16 @@
 	import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
 	// Story tva4b-6 (AC-1 à AC-4, AC-7) — le paiement d'une dette de TVA proposé : la référence et
 	// les phrases de sa cible (un seul `switch`, `vat-liability-label.ts`), le montant sans signe, la
-	// référence RF, le lien vers le décompte, la pastille de ton neutre (charte CO1, C-6-17).
+	// référence RF, le lien vers la référence de la cible (`href` : décompte ou acompte, 87-5b), la
+	// pastille de ton neutre (charte CO1, C-6-17).
 	import type { ReconciliationCandidate, VatLiabilityCandidate } from './reconciliation.types';
-	import { vatLiabilityGapOf, vatLiabilityPhrases, vatLiabilityTargetLabel } from './vat-liability-label';
+	import type { VatReturnNotice } from '$lib/features/vat-returns/vat-returns.types';
+	import {
+		sameVatLiabilityTarget,
+		vatLiabilityGapOf,
+		vatLiabilityPhrases,
+		vatLiabilityTargetLabel,
+	} from './vat-liability-label';
 	import {
 		formatRfReference,
 		unsignedAmountString,
@@ -191,7 +200,14 @@
 	let selected = $state<Set<number>>(new Set());
 	let loading = $state(false);
 	let busy = $state(false);
+	/** L'erreur de la LECTURE : elle tient la place de la liste, avec *Réessayer*. */
 	let errorMsg = $state<string | null>(null);
+	/**
+	 * Story 120-6a (#2279) — l'erreur d'un GESTE (*Accepter*, *Rejeter*) : elle se lit au-dessus de la
+	 * liste, qui reste avec sa sélection et ses traitements d'écart. Effacée au départ d'un geste et de
+	 * toute relecture.
+	 */
+	let gestureError = $state<string | null>(null);
 	let failed = $state<FailedProposal[]>([]);
 	// Story 15-5c (AC3) — transactions du lot, relevées avant le `load()` qui
 	// suit : un refus doit pouvoir nommer une transaction sortie de la liste.
@@ -213,7 +229,7 @@
 	 * phrase par paiement, et l'écart laissé au compte de décompte. Comme `acceptedWarnings`, il
 	 * survit à la relecture qui suit le lot et se remet à zéro avec `clearBatchReport()`.
 	 */
-	let acceptedVatLiabilities = $state<{ id: number; text: string; gap: string | null }[]>([]);
+	let acceptedVatLiabilities = $state<{ id: number; text: string; gap: string | null; notices: VatReturnNotice[] }[]>([]);
 
 	/** Les genres de candidate que l'écran sait rendre et accepter (AC-7, C-6-15). */
 	const KNOWN_CANDIDATE_TYPES: ReadonlySet<string> = new Set(['invoice', 'rule', 'supplier_invoice', 'vat_liability']);
@@ -309,6 +325,9 @@
 		const myGen = ++loadGen;
 		loading = true;
 		errorMsg = null;
+		// Story 120-6a — écriture SANS lecture, comme `pendingGesture` : lue ici, `gestureError`
+		// deviendrait une dépendance de l'`$effect`, et chaque échec d'un geste relirait la liste.
+		gestureError = null;
 		try {
 			// `limit` est lu ici, avant le premier `await` : l'`$effect` qui appelle `load()` le
 			// suit, si bien que changer `limit` recharge la liste.
@@ -737,7 +756,7 @@
 	async function onAccept() {
 		if (selected.size === 0 || selectionHasUnmatched || selectionUntreatedGaps > 0) return;
 		busy = true;
-		errorMsg = null;
+		gestureError = null;
 		clearBatchReport();
 		snapshotSelected();
 		try {
@@ -792,18 +811,21 @@
 				const v = a.vatLiability;
 				if (!v) return [];
 				const relevee = vatCandidates.get(a.bankTransactionId);
-				// La période de la candidate relevée, si c'est bien la même cible ; sinon « n° id ».
-				const vatReturn =
-					relevee && relevee.target.kind === v.target.kind && relevee.target.id === v.target.id
-						? relevee.vatReturn
-						: null;
+				// Les références de la candidate relevée (décompte ou acompte, 87-5b AC-6), si c'est bien
+				// la même cible ; sinon « n° id ».
+				const meme = relevee !== undefined && sameVatLiabilityTarget(relevee.target, v.target);
 				const gap = vatLiabilityGapOf(v.amountGap);
-				const phrases = vatLiabilityPhrases({ target: v.target, vatReturn });
+				const phrases = vatLiabilityPhrases({
+					target: v.target,
+					vatReturn: meme ? relevee.vatReturn : null,
+					vatInstalment: meme ? (relevee.vatInstalment ?? null) : null,
+				});
 				return [
 					{
 						id: a.bankTransactionId,
 						text: phrases.accepted(v.direction),
 						gap: gap === null ? null : phrases.acceptedGap(formatAmountString(gap.gap)),
+						notices: v.notices ?? [],
 					},
 				];
 			});
@@ -817,7 +839,7 @@
 			}
 			await load();
 		} catch (e) {
-			errorMsg = errorMessageOf(e);
+			gestureError = errorMessageOf(e);
 		} finally {
 			// Story 48-14 (revue P2, P2-1) : pas de relecture différée ici — elle effacerait le bilan,
 			// les refus ou l'erreur du lot qui vient de finir. Un règlement abouti pendant le lot, avant
@@ -831,7 +853,7 @@
 	async function onReject() {
 		if (selected.size === 0) return;
 		busy = true;
-		errorMsg = null;
+		gestureError = null;
 		clearBatchReport();
 		snapshotSelected();
 		try {
@@ -841,7 +863,7 @@
 			failed = r.failed;
 			await load();
 		} catch (e) {
-			errorMsg = errorMessageOf(e);
+			gestureError = errorMessageOf(e);
 		} finally {
 			// Story 48-14 (revue P2, P2-1) : voir `onAccept`.
 			busy = false;
@@ -863,15 +885,42 @@
 		<p class="mb-1 text-sm" data-testid="reconciliation-vat-liability-accepted" data-tx-id={v.id}>
 			{v.text}{#if v.gap}{' '}{v.gap}{/if}
 		</p>
+		<!-- Story 87-6a2 (AC-7) — la notice servie d'un acompte payé pour un autre montant, au bilan. -->
+		{#each v.notices as n, i (i)}
+			<p class="mb-1 text-sm text-text-muted" data-testid="reconciliation-vat-liability-accepted-notice" data-tx-id={v.id} data-code={n.code}>
+				{n.message ?? n.code}
+			</p>
+		{/each}
 	{/each}
 	<!-- Story 82-5b (AC-4) — les avertissements de TVA des règles acceptées du dernier lot. -->
 	<VatAcceptWarnings warnings={acceptedWarnings} testId="reconciliation" />
+	{#if gestureError}
+		<!-- Story 120-6a (#2279) : hors des branches de la liste, qui reste affichée dessous. -->
+		<div class="mb-4">
+			<Notice tone="erreur" data-testid="reconciliation-gesture-error">{gestureError}</Notice>
+		</div>
+	{/if}
 	{#if loading}
 		<p class="text-text-muted" data-testid="reconciliation-loading">
 			{i18nMsg('reconciliation-labels-loading', 'Chargement des propositions…')}
 		</p>
 	{:else if errorMsg}
-		<p class="text-red-700" data-testid="reconciliation-error">{errorMsg}</p>
+		<Notice tone="erreur" data-testid="reconciliation-error">
+			{errorMsg}
+			{#snippet action()}
+				<!-- La lecture est Comptable+ elle aussi : rejouée en Consultation, elle serait refusée. -->
+				{#if canWrite}
+					<Button
+						variant="outline"
+						size="sm"
+						data-testid="reconciliation-proposals-retry"
+						onclick={() => void load()}
+					>
+						{i18nMsg('reconciliation-retry', 'Réessayer')}
+					</Button>
+				{/if}
+			{/snippet}
+		</Notice>
 	{:else if proposals.length === 0}
 		<p class="text-text-muted" data-testid="reconciliation-empty">
 			{i18nMsg(
@@ -1022,18 +1071,63 @@
 								data-testid="proposal-notice"
 								data-notice-code={p.notice.code}
 							>
-								{i18nMsg(
-									'reconciliation-labels-notice-supplier-invoice-in-batch',
-									'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
-									{
-										invoice: supplierInvoiceShortLabel({
-											id: p.notice.supplierInvoiceId,
-											internalNumber: p.notice.internalNumber,
-											supplierInvoiceNumber: p.notice.supplierInvoiceNumber,
-										}),
-										batch: p.notice.paymentBatchId,
-									},
-								)}
+								{#if p.notice.code === 'supplier_invoice_in_payment_batch'}
+									{i18nMsg(
+										'reconciliation-labels-notice-supplier-invoice-in-batch',
+										'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
+										{
+											invoice: supplierInvoiceShortLabel({
+												id: p.notice.supplierInvoiceId,
+												internalNumber: p.notice.internalNumber,
+												supplierInvoiceNumber: p.notice.supplierInvoiceNumber,
+											}),
+											batch: p.notice.paymentBatchId,
+										},
+									)}
+								{:else if p.notice.code === 'invoice_designated_by_reference'}
+									<!-- Story 120-1 (#2092) — la référence QR désigne une facture : l'avis dit le fait et
+									     l'état ; un texte commun aux quatre états dit où regarder, et les gestes sont au manuel.
+									     Une clé littérale par état. -->
+									{@const invoice = p.notice.invoiceNumber ?? `#${p.notice.invoiceId}`}
+									{#if p.notice.invoiceState === 'paid'}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-paid',
+											'Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
+											{ invoice },
+										)}
+									{:else if p.notice.invoiceState === 'cancelled'}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-cancelled',
+											'Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
+											{ invoice },
+										)}
+									{:else if p.notice.invoiceState === 'draft'}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-draft',
+											'Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
+											{ invoice },
+										)}
+									{:else}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-open',
+											'Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
+											{ invoice },
+										)}
+									{/if}
+									<a
+										class="ml-1 text-primary underline"
+										href={`/invoices/${p.notice.invoiceId}`}
+										data-testid="proposal-notice-invoice-link"
+									>
+										{i18nMsg('reconciliation-labels-notice-invoice-designated-link', 'Ouvrir la facture')}
+									</a>
+									<p class="mt-1 text-xs" data-testid="proposal-notice-explanation">
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-explanation',
+											'Ce paiement concerne peut-être cette facture. Une règle d’affectation l’enregistrerait sans tenir compte de la facture. Ouvrez la facture, puis comparez son montant et sa date avec ceux du paiement. La marche à suivre est au manuel, chapitre « Réconciliation bancaire ».',
+										)}
+									</p>
+								{/if}
 							</td>
 						{:else if p.candidates.length === 0}
 							<td colspan="2" class="pr-4 text-text-muted">
@@ -1110,7 +1204,7 @@
 									{@const ph = vatLiabilityPhrases(vl)}
 									{@const due = formatAmountString(unsignedAmountString(vl.amountDue))}
 									{@const ecart = vatLiabilityGapOf(vl.amountGap)}
-									{@const parts = ph.linksToVatReturn ? splitAroundPlaceholder(ph.proposal(vl.direction, MARKER), MARKER) : null}
+									{@const parts = ph.href ? splitAroundPlaceholder(ph.proposal(vl.direction, MARKER), MARKER) : null}
 									<StatusBadge
 										tone="neutral"
 										label={i18nMsg('reconciliation-vat-liability-badge', 'TVA')}
@@ -1122,14 +1216,11 @@
 										data-target-kind={vl.target.kind}
 										data-target-id={vl.target.id}
 									>
-										{#if parts}{parts.before}<a
+										{#if parts && ph.href}{parts.before}<a
 												class={LINK_CLASS}
-												href={vatReturnHref(vl.target.id)}
+												href={ph.href}
 												data-testid="candidate-vat-liability-link">{vatLiabilityTargetLabel(vl)}</a
-											>{parts.after}{:else if ph.linksToVatReturn}{ph.proposal(vl.direction, vatLiabilityTargetLabel(vl))}{:else}{ph.proposal(
-												vl.direction,
-												'',
-											)}{/if}
+											>{parts.after}{:else}{ph.proposal(vl.direction, vatLiabilityTargetLabel(vl))}{/if}
 										({due}){#if vl.rfReference},
 											<span data-testid="candidate-vat-liability-rf"
 												>{i18nMsg('reconciliation-vat-liability-reference', 'référence { $reference }', {
@@ -1142,6 +1233,13 @@
 											{ph.gap({ over: ecart.over, gap: formatAmountString(ecart.gap) }, due)}
 										</p>
 									{/if}
+									<!-- Story 87-6a2 (AC-7) — les notices servies (écart d'un acompte, 87-5a) : la phrase du
+									     serveur, en plus de la phrase d'écart ci-dessus. -->
+									{#each vl.notices ?? [] as n, i (i)}
+										<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-notice" data-code={n.code}>
+											{n.message ?? n.code}
+										</p>
+									{/each}
 									{#if !vl.referenceMatched}
 										<!-- Revue de code P1 (M3) — sans référence RF confirmée (un remboursement
 										     n'en porte pas), la proposition n'a rien cherché : elle le dit. -->

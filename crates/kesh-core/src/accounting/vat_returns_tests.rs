@@ -15,7 +15,7 @@ use crate::accounting::juridiction::Juridiction;
 use crate::accounting::vat_codes::VatCodeKind;
 use crate::accounting::vat_form::{
     CHIFFRE_AVOIR, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE, CHIFFRE_DEDUCTIONS, CHIFFRE_IMPOT_DU,
-    EntreeFormulaire, PeriodeCalendaire, calculer_formulaire,
+    CHIFFRES_DU_FORMULAIRE, EntreeFormulaire, PeriodeCalendaire, calculer_formulaire,
 };
 use crate::accounting::vat_form_generateur::{
     JEUX_DES_PROPRIETES, code_de_fixture, historique_suisse, ligne_de_fixture, reglage_effectif,
@@ -477,6 +477,8 @@ fn entree_ecrite() -> EntreeFormulaire {
         taux,
         historique_des_taux: historique_suisse(),
         aujourd_hui: d(2026, 1, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     }
 }
 
@@ -598,11 +600,32 @@ fn tous_les_codes_d_avertissement_font_l_aller_retour() {
             chiffre: None,
             expected: None,
             found: None,
+            activity_id: None,
+            // Story 86-9 (C-9-19) : la raison se relit et se réécrit à l'octet.
+            reason: (*c == CodeAvertissementFormulaire::LineNotServedByMethod)
+                .then_some(RaisonLigneNonServie::SaleTaxLine),
+            variant: None,
+            origin: (*c == CodeAvertissementFormulaire::LineNotServedByMethod)
+                .then_some(OrigineLigneNonServie::Reversal),
+            remedy: (*c == CodeAvertissementFormulaire::LineNotServedByMethod)
+                .then_some(RemedeLigneNonServie::None),
+            entry_id: None,
+            entry_number: None,
+            amount: None,
+            turnover_gap: (*c == CodeAvertissementFormulaire::LineNotServedByMethod)
+                .then_some(dec!(-81.00)),
+            obstacles: if *c == CodeAvertissementFormulaire::LineNotServedByMethod {
+                vec![EmpechementLigneNonServie::InvoiceSettled]
+            } else {
+                Vec::new()
+            },
+            confirmation_required: *c == CodeAvertissementFormulaire::LineNotServedByMethod,
             blocking: c.est_bloquant(),
         })
         .collect();
-    // Dix depuis la Story 85-8a1 (`VAT_FORM_PURCHASE_CODE_ON_REVENUE`).
-    assert_eq!(i.warnings.len(), 10);
+    // Dix depuis la Story 85-8a1 (`VAT_FORM_PURCHASE_CODE_ON_REVENUE`), treize
+    // depuis la Story 86-5a1.
+    assert_eq!(i.warnings.len(), 13);
     let relu = InstantaneDecompte::depuis_json(&i.vers_json()).unwrap();
     assert_eq!(relu, i);
     let codes: Vec<_> = formulaire_de_l_instantane(&relu)
@@ -766,6 +789,8 @@ fn ordre_des_lignes_d_une_ligne_du_formulaire() {
         rate,
         part,
         amount,
+        activity_id: None,
+        hors_comptes_de_tva: false,
     };
     l.contributions = vec![
         c(302, Some(dec!(2.6)), PartContribution::Base, dec!(10)),
@@ -820,7 +845,9 @@ fn chaque_erreur_de_conversion_est_provoquee() {
             chiffre: 302,
             rate: Some(dec!(8.125)),
             part: PartContribution::Tax,
-            amount: dec!(1)
+            amount: dec!(1),
+            activity_id: None,
+            hors_comptes_de_tva: false,
         }]),
         Err(ErreurInstantane::TauxHorsColonne(_))
     ));
@@ -829,7 +856,9 @@ fn chaque_erreur_de_conversion_est_provoquee() {
             chiffre: 302,
             rate: Some(dec!(1000)),
             part: PartContribution::Tax,
-            amount: dec!(1)
+            amount: dec!(1),
+            activity_id: None,
+            hors_comptes_de_tva: false,
         }]),
         Err(ErreurInstantane::TauxHorsColonne(_))
     ));
@@ -1063,5 +1092,453 @@ fn delta_d_une_ligne_par_taux_presente_d_un_seul_cote() {
     assert_eq!(
         delta.supplies_per_rate.len(),
         courant.supplies_per_rate.len()
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-5a1 (AC-18, AC-19) — l'instantané d'un décompte TDFN
+// ---------------------------------------------------------------------------
+
+/// Une entrée TDFN (premier semestre 2026) : une vente de l'activité 1 (6,2 %),
+/// une de l'activité 3 (sans taux net), une correction au 415.
+fn entree_tdfn() -> EntreeFormulaire {
+    use crate::accounting::vat_form::CHIFFRE_CORRECTION_PREALABLE;
+    use crate::accounting::vat_form_generateur::{
+        activites_de_fixture, code_d_activite, reglage_tdfn, taux_nets_de_fixture,
+    };
+    let ch = Juridiction::CH;
+    let codes: HashMap<i64, CodeDuFormulaire> = [
+        code_d_activite(1, 1, "normal"),
+        code_d_activite(2, 3, "normal"),
+        code_de_fixture(
+            3,
+            VatCodeKind::Correction,
+            Some(CHIFFRE_CORRECTION_PREALABLE),
+            Some("normal"),
+            ch,
+        ),
+    ]
+    .into_iter()
+    .map(|c| (c.id, c))
+    .collect();
+    let jour = d(2026, 3, 10);
+    let base = |id, code, debit, credit| {
+        ligne_de_fixture(id, id, jour, code, VatLineRole::Base, 1, debit, credit)
+    };
+    let lignes = vec![
+        base(1, 1, dec!(0), dec!(1234.55)),
+        base(2, 2, dec!(0), dec!(100)),
+        base(3, 3, dec!(12.30), dec!(0)),
+    ];
+    let taux = taux_des_lignes(&lignes, &codes);
+    EntreeFormulaire {
+        reglage: reglage_tdfn(2026),
+        periode: PeriodeCalendaire {
+            numero: 1,
+            du: d(2026, 1, 1),
+            au: d(2026, 6, 30),
+        },
+        inscriptions: vec![Inscription {
+            id: None,
+            du: d(2010, 1, 1),
+            au: None,
+        }],
+        lignes,
+        codes,
+        taux,
+        historique_des_taux: historique_suisse(),
+        aujourd_hui: d(2026, 12, 1),
+        activites: activites_de_fixture(),
+        taux_nets: taux_nets_de_fixture(2026),
+    }
+}
+
+#[test]
+fn instantane_tdfn_aller_retour_sans_perte() {
+    let e = entree_tdfn();
+    let f = calculer_formulaire(&e);
+    let (i, _) = instantane_du_formulaire(&f, &e.codes, entete()).unwrap();
+    assert_eq!(i.method, VatMethod::NetTaxRate);
+    assert_eq!(i.format, FORMAT_INSTANTANE);
+    assert_eq!(i.supplies_per_activity.len(), 2);
+    let sans_taux = &i.supplies_per_activity[1];
+    assert_eq!(sans_taux.activity_number, "10003");
+    assert_eq!(
+        (sans_taux.rate, sans_taux.own_rate, sans_taux.tax),
+        (None, None, None)
+    );
+    // Le texte : `null`, et la relecture rend le même instantané.
+    let json = i.vers_json();
+    let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert!(v["suppliesPerActivity"][1]["rate"].is_null());
+    assert_eq!(v["suppliesPerActivity"][0]["box"], serde_json::json!(323));
+    assert_eq!(
+        v["suppliesPerActivity"][0]["rate"],
+        serde_json::json!("6.2")
+    );
+    let relu = InstantaneDecompte::depuis_json(&json).unwrap();
+    assert_eq!(relu, i);
+    assert_eq!(relu.vers_json(), json);
+    // Formulaire → instantané → formulaire : rien ne se perd (lignes à part).
+    assert_eq!(formulaire_de_l_instantane(&relu), sans_lignes(&f));
+    let avert = relu
+        .warnings
+        .iter()
+        .find(|w| w.code == CodeAvertissementFormulaire::NetRateMissing)
+        .unwrap();
+    assert_eq!(avert.activity_id, Some(3));
+}
+
+#[test]
+fn instantane_effectif_sans_champ_neuf_relu_et_reecrit_a_l_octet() {
+    let e = entree_ecrite();
+    let f = calculer_formulaire(&e);
+    let (i, _) = instantane_du_formulaire(&f, &e.codes, entete()).unwrap();
+    assert!(i.supplies_per_activity.is_empty());
+    let json = i.vers_json();
+    assert!(!json.contains("suppliesPerActivity") && !json.contains("activityId"));
+    // Un instantané effectif écrit avant la story (sans les champs neufs) se
+    // relit et se réécrit à l'octet.
+    let relu = InstantaneDecompte::depuis_json(&json).unwrap();
+    assert_eq!(relu.vers_json(), json);
+    assert_eq!(
+        formulaire_de_l_instantane(&relu).supplies_per_activity,
+        None
+    );
+}
+
+#[test]
+fn lignes_d_instantane_d_une_vente_d_activite_et_du_415() {
+    let e = entree_tdfn();
+    let f = calculer_formulaire(&e);
+    let (_, lignes) = instantane_du_formulaire(&f, &e.codes, entete()).unwrap();
+    let de = |id: i64| -> Vec<&LigneInstantanee> {
+        lignes
+            .iter()
+            .filter(|l| l.journal_entry_line_id == id)
+            .collect()
+    };
+    let vente = de(1);
+    assert!(vente.iter().all(|l| l.rate_category.is_none()));
+    let activite = vente.iter().find(|l| l.form_box == Some(323)).unwrap();
+    assert_eq!(activite.rate, Some(dec!(6.2)));
+    assert_eq!(activite.base_amount, dec!(1234.55));
+    assert_eq!(activite.amount, dec!(0));
+    let correction = de(3);
+    assert_eq!(correction.len(), 1);
+    assert_eq!(correction[0].form_box, Some(415));
+    assert_eq!(correction[0].rate, None);
+    assert_eq!(correction[0].amount, dec!(12.30));
+    // Aucun montant à plus de quatre décimales (l'impôt vit dans l'agrégat).
+    assert!(lignes.iter().all(|l| l.amount.scale() <= 4));
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-5a2 (AC-3) — le delta d'un décompte TDFN, par activité
+// ---------------------------------------------------------------------------
+
+/// L'instantané de [`entree_tdfn`] dont la vente de l'activité 1 vaut `montant`.
+fn instantane_tdfn_a(montant: Decimal) -> InstantaneDecompte {
+    let mut e = entree_tdfn();
+    e.lignes[0].credit = montant;
+    instantane_de(&e)
+}
+
+#[test]
+fn delta_tdfn_d_une_vente_d_activite_corrigee() {
+    use crate::accounting::vat_form::CHIFFRES_DU_FORMULAIRE_SIMPLE;
+    let precedent = instantane_tdfn_a(dec!(1234.55));
+    let courant = instantane_tdfn_a(dec!(1300));
+    let delta = delta_entre_instantanes(&precedent, &courant);
+    // Les chiffres de la méthode, dans leur ordre ; aucun des chiffres propres
+    // à la méthode effective.
+    let ordre: Vec<u16> = delta.figures.iter().map(|c| c.chiffre).collect();
+    assert_eq!(ordre, CHIFFRES_DU_FORMULAIRE_SIMPLE.to_vec());
+    for b in [400, 405, 410, 420] {
+        assert!(!ordre.contains(&b), "chiffre {b}");
+    }
+    let c200 = delta.figures.iter().find(|c| c.chiffre == 200).unwrap();
+    assert_eq!(c200.delta, dec!(65.45));
+    // L'activité 1 et l'activité 3 (sans taux) : une ligne chacune.
+    assert_eq!(delta.supplies_per_activity.len(), 2);
+    let a1 = &delta.supplies_per_activity[0];
+    assert_eq!(
+        (a1.chiffre, a1.activity_id, a1.activity_number.as_str()),
+        (323, 1, "10001")
+    );
+    assert_eq!(a1.rate, Some(dec!(6.2)));
+    assert_eq!(
+        (a1.previous_base, a1.current_base, a1.delta_base),
+        (dec!(1234.55), dec!(1300), dec!(65.45))
+    );
+    assert_eq!(a1.previous_tax, Some(dec!(76.5421)));
+    assert_eq!(a1.current_tax, Some(dec!(80.6)));
+    assert_eq!(a1.delta_tax, Some(dec!(4.0579)));
+    let a3 = &delta.supplies_per_activity[1];
+    assert_eq!(a3.activity_id, 3);
+    assert_eq!(
+        (a3.rate, a3.previous_tax, a3.current_tax, a3.delta_tax),
+        (None, None, None, None)
+    );
+    assert!(a3.est_nulle());
+    assert!(!delta.est_nul());
+    let v = serde_json::to_value(&delta).unwrap();
+    assert_eq!(v["suppliesPerActivity"][0]["box"], 323);
+    assert_eq!(v["suppliesPerActivity"][0]["activityId"], 1);
+    assert_eq!(
+        v["suppliesPerActivity"][0]["deltaTax"]
+            .as_str()
+            .unwrap()
+            .parse::<Decimal>()
+            .unwrap(),
+        dec!(4.0579)
+    );
+    assert!(v["suppliesPerActivity"][1]["rate"].is_null());
+    assert!(v["suppliesPerActivity"][1]["deltaTax"].is_null());
+}
+
+#[test]
+fn delta_tdfn_d_un_taux_net_change_donne_deux_lignes() {
+    let precedent = instantane_tdfn_a(dec!(1000));
+    let mut courant = precedent.clone();
+    courant.supplies_per_activity[0].rate = Some(dec!(6.50));
+    courant.supplies_per_activity[0].tax = Some(dec!(65));
+    courant.supplies_per_activity[0].label = "Libellé neuf".into();
+    // Le même taux écrit autrement (`6.20` contre `6.2`) : la même clé.
+    let mut ecrit_autrement = precedent.clone();
+    ecrit_autrement.supplies_per_activity[0].rate = Some(dec!(6.20));
+    assert!(delta_entre_instantanes(&precedent, &ecrit_autrement).est_nul());
+    let delta = delta_entre_instantanes(&precedent, &courant);
+    let a1: Vec<&DeltaParActivite> = delta
+        .supplies_per_activity
+        .iter()
+        .filter(|a| a.activity_id == 1)
+        .collect();
+    assert_eq!(a1.len(), 2, "l'ancien taux et le nouveau");
+    // Taux décroissant : 6,5 avant 6,2.
+    assert_eq!(a1[0].rate, Some(dec!(6.5)));
+    assert_eq!(
+        (a1[0].previous_base, a1[0].current_base),
+        (dec!(0), dec!(1000))
+    );
+    assert_eq!(a1[1].rate, Some(dec!(6.2)));
+    assert_eq!(
+        (a1[1].previous_base, a1[1].current_base),
+        (dec!(1000), dec!(0))
+    );
+    assert_eq!(a1[1].delta_tax, Some(dec!(-62)));
+    // Le libellé du courant, à défaut celui du précédent.
+    assert_eq!(a1[0].label, "Libellé neuf");
+    assert_eq!(a1[1].label, "Activité de fixture 1");
+    // Seule la ligne par activité change : le delta n'est pas nul.
+    assert!(delta.figures.iter().all(|c| c.delta.is_zero()));
+    assert!(!delta.est_nul());
+}
+
+#[test]
+fn delta_effectif_sans_lignes_par_activite_a_l_octet() {
+    let i = instantane_de(&entree_ecrite());
+    let delta = delta_entre_instantanes(&i, &i);
+    assert!(delta.supplies_per_activity.is_empty());
+    let json = serde_json::to_string(&delta).unwrap();
+    assert!(!json.contains("suppliesPerActivity"), "{json}");
+    assert!(!json.contains("activityId"), "{json}");
+}
+
+#[test]
+fn l_ordre_par_activite_numero_taux_puis_identifiant() {
+    let mut v = vec![
+        ("10002", None, 7),
+        ("10001", Some(dec!(1.0)), 9),
+        ("10002", Some(dec!(2.0)), 8),
+        ("10001", Some(dec!(3.0)), 2),
+        ("10001", Some(dec!(3.0)), 1),
+        ("1001", None, 3),
+    ];
+    ordonner_par_activite(&mut v, |&(n, r, id)| (n, r, id));
+    assert_eq!(
+        v,
+        vec![
+            ("10001", Some(dec!(3.0)), 1),
+            ("10001", Some(dec!(3.0)), 2),
+            ("10001", Some(dec!(1.0)), 9),
+            ("10002", Some(dec!(2.0)), 8),
+            ("10002", None, 7),
+            ("1001", None, 3),
+        ]
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-5a2 (AC-8) — le taux net changé après un dépôt
+// ---------------------------------------------------------------------------
+
+#[test]
+fn le_decompte_qui_compte_l_activite() {
+    let avec = instantane_tdfn_a(dec!(1000));
+    let mut sans = avec.clone();
+    sans.supplies_per_activity.clear();
+    let (h1, f1, h2, f2) = (
+        d(2026, 1, 1),
+        d(2026, 6, 30),
+        d(2026, 7, 1),
+        d(2026, 12, 31),
+    );
+    assert_eq!(decompte_qui_compte_l_activite(&[], 1), None);
+    assert_eq!(
+        decompte_qui_compte_l_activite(&[(7, h1, f1, sans.clone())], 1),
+        None
+    );
+    let un = [(7, h2, f2, avec.clone())];
+    assert_eq!(decompte_qui_compte_l_activite(&un, 1), Some((7, h2, f2)));
+    assert_eq!(
+        decompte_qui_compte_l_activite(&un, 99),
+        None,
+        "activité absente"
+    );
+    // Deux décomptes : le plus tôt, puis le plus petit identifiant ; la
+    // concordance annuelle (période de l'année) comptée comme les autres.
+    let deux = [
+        (9, h2, f2, avec.clone()),
+        (8, h1, f1, avec.clone()),
+        (3, h1, f2, sans.clone()),
+    ];
+    assert_eq!(decompte_qui_compte_l_activite(&deux, 1), Some((8, h1, f1)));
+    let egaux = [(9, h1, f1, avec.clone()), (8, h1, f2, avec.clone())];
+    assert_eq!(decompte_qui_compte_l_activite(&egaux, 1), Some((8, h1, f2)));
+    let annuelle = [(5, h1, f2, avec)];
+    assert_eq!(
+        decompte_qui_compte_l_activite(&annuelle, 1),
+        Some((5, h1, f2))
+    );
+}
+
+#[test]
+fn l_avertissement_du_taux_net_change_apres_un_depot() {
+    let compte = Some((7, d(2026, 1, 1), d(2026, 6, 30)));
+    let t = |m: &'static str, r: Decimal| Some((m, r));
+    let avertissement = AvertissementTauxNet::ChangeApresDepot {
+        year: 2026,
+        vat_return_id: 7,
+        period_start: d(2026, 1, 1),
+        period_end: d(2026, 6, 30),
+    };
+    let attendu = Some(avertissement);
+    let net = "net_tax_rate";
+    // Taux changé, méthode changée, création, suppression : avertit.
+    for (avant, apres) in [
+        (t(net, dec!(6.2)), t(net, dec!(6.5))),
+        (t(net, dec!(6.2)), t("flat_rate", dec!(6.2))),
+        (None, t(net, dec!(6.2))),
+        (t(net, dec!(6.2)), None),
+    ] {
+        assert_eq!(
+            avertissement_taux_net_apres_depot(avant, apres, compte, 2026),
+            attendu,
+            "{avant:?} → {apres:?}"
+        );
+    }
+    assert_eq!(avertissement.code(), "VAT_NET_RATE_CHANGED_AFTER_FILING");
+    // Même taux écrit autrement : rien.
+    assert_eq!(
+        avertissement_taux_net_apres_depot(t(net, dec!(7.80)), t(net, dec!(7.8)), compte, 2026),
+        None
+    );
+    assert!(!taux_net_change(t(net, dec!(7.80)), t(net, dec!(7.8))));
+    assert!(!taux_net_change(None, None));
+    // Aucun décompte qui compte : rien.
+    assert_eq!(
+        avertissement_taux_net_apres_depot(t(net, dec!(6.2)), t(net, dec!(6.5)), None, 2026),
+        None
+    );
+}
+
+/// Story 86-9 (R-16a ; revue P1 de 86-5a2, T1-L5) — le décompte se juge contre
+/// le taux **déposé** (méthode de l'instantané, taux de la ligne de l'activité),
+/// non contre la valeur précédente.
+#[test]
+fn le_decompte_depose_a_un_autre_taux() {
+    let avec = instantane_tdfn_a(dec!(1000));
+    let act = avec.supplies_per_activity[0].clone();
+    let depose = act.rate.expect("taux déposé de la fixture");
+    let (id_act, net) = (act.activity_id, "net_tax_rate");
+    let (h1, f1, h2, f2) = (
+        d(2026, 1, 1),
+        d(2026, 6, 30),
+        d(2026, 7, 1),
+        d(2026, 12, 31),
+    );
+    let un = [(7, h1, f1, avec.clone())];
+    let t = |m: &'static str, r: Decimal| Some((m, r));
+    // Le taux déposé, écrit autrement ou recréé : rien.
+    assert_eq!(
+        decompte_depose_a_un_autre_taux(&un, id_act, t(net, depose)),
+        None
+    );
+    assert_eq!(
+        decompte_depose_a_un_autre_taux(&un, id_act, t(net, dec!(6.20))),
+        None,
+        "6.20 contre le taux déposé {depose}"
+    );
+    // Revue P2 de 86-9 (L1) : les deux écritures diffèrent bien, sans quoi
+    // l'assertion ne testerait rien.
+    assert_eq!(depose, dec!(6.2));
+    assert_ne!(depose.to_string(), dec!(6.20).to_string());
+    // Un autre taux, une autre méthode, la suppression : ce décompte.
+    for apres in [t(net, depose + dec!(0.3)), t("flat_rate", depose), None] {
+        assert_eq!(
+            decompte_depose_a_un_autre_taux(&un, id_act, apres),
+            Some((7, h1, f1)),
+            "{apres:?}"
+        );
+    }
+    // Une autre activité : rien.
+    assert_eq!(decompte_depose_a_un_autre_taux(&un, 99, None), None);
+    // Deux décomptes à deux taux (6,2 puis 6,5) : revenir à 6,2 désigne le
+    // second, revenir à 6,5 le premier, un troisième taux le plus tôt.
+    let mut second = avec.clone();
+    second.supplies_per_activity[0].rate = Some(depose + dec!(0.3));
+    let deux = [(9, h2, f2, second), (7, h1, f1, avec.clone())];
+    assert_eq!(
+        decompte_depose_a_un_autre_taux(&deux, id_act, t(net, depose)),
+        Some((9, h2, f2))
+    );
+    assert_eq!(
+        decompte_depose_a_un_autre_taux(&deux, id_act, t(net, depose + dec!(0.3))),
+        Some((7, h1, f1))
+    );
+    assert_eq!(
+        decompte_depose_a_un_autre_taux(&deux, id_act, t(net, dec!(1))),
+        Some((7, h1, f1))
+    );
+    // Une ligne déposée sans taux : la suppression y revient, rien.
+    let mut sans_taux = avec;
+    sans_taux.supplies_per_activity[0].rate = None;
+    let s = [(5, h1, f1, sans_taux)];
+    assert_eq!(decompte_depose_a_un_autre_taux(&s, id_act, None), None);
+    assert_eq!(
+        decompte_depose_a_un_autre_taux(&s, id_act, t(net, depose)),
+        Some((5, h1, f1))
+    );
+}
+
+/// Revue de code P1 (T1-L1) — le delta lit l'impôt **figé** de chaque
+/// instantané, jamais un recalcul `base × taux / 100` : un impôt figé qui
+/// diffère du recalcul passe tel quel, et l'impôt du delta égale celui de
+/// l'instantané, échelle comprise.
+#[test]
+fn delta_tdfn_lit_l_impot_fige() {
+    let precedent = instantane_tdfn_a(dec!(1000));
+    let mut courant = precedent.clone();
+    courant.supplies_per_activity[0].tax = Some(dec!(62.01));
+    let delta = delta_entre_instantanes(&precedent, &courant);
+    let a1 = &delta.supplies_per_activity[0];
+    assert_eq!(a1.previous_tax, precedent.supplies_per_activity[0].tax);
+    assert_eq!(a1.current_tax, Some(dec!(62.01)));
+    assert_eq!(a1.delta_tax, Some(dec!(0.01)));
+    assert_eq!(
+        a1.previous_tax.unwrap().to_string(),
+        precedent.supplies_per_activity[0].tax.unwrap().to_string(),
+        "même échelle que l'instantané"
     );
 }

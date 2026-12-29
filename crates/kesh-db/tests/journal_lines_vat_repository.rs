@@ -67,6 +67,7 @@ fn tva(code_id: i64, role: VatLineRole, group: i16, base: Option<Decimal>) -> Op
         role,
         group,
         base_amount: base,
+        activity_id: None,
     })
 }
 

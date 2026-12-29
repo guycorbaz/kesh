@@ -3,7 +3,8 @@
 	 * Story 55-3b (D11, AC-2, AC-3, AC-5) — la visionneuse des justificatifs d'une écriture : la liste
 	 * **en haut**, à partir de deux justificatifs seulement, et `DocumentPreview` dessous sur l'élément
 	 * choisi (le premier par défaut) ; une facture pas encore émise est signalée « PDF pas encore émis »
-	 * à la place de `DocumentPreview`, **sans rien lire** (D12).
+	 * à la place de `DocumentPreview`, **sans rien lire** (D12). La liste peut dater : la lecture ne fige
+	 * jamais non plus (`freeze: false`, Story 115-2a), et le refus du serveur montre la même phrase.
 	 *
 	 * ⚠️ **Lecture unique** : le justificatif affiché est tenu par deux primitives (`kind`, `id`), et la
 	 * fonction `load` n'est dérivée que d'elles. Une liste remplacée par des objets égaux (rapport rechargé,
@@ -11,12 +12,16 @@
 	 */
 	import DocumentPreview from '$lib/features/imported-supplier-invoices/DocumentPreview.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import {
 		entryDocumentErrorMessage,
 		entryDocumentFileName,
 		entryDocumentItemLabel,
 		entryDocumentLoader,
+		isMissingOriginal,
 		isNotIssuedInvoice,
+		missingOriginalText,
+		notIssuedInvoiceText,
 		preferredDocument,
 	} from './entry-documents';
 	import type { EntryDocument, EntryDocumentKind } from './reports.types';
@@ -70,7 +75,7 @@
 						class:bg-gray-100={selected}
 						aria-current={selected ? 'true' : undefined}
 						data-testid="entry-documents-item-{doc.kind}-{doc.id}"
-						onclick={() => choose(doc)}>{entryDocumentItemLabel(doc)}</button
+						onclick={() => choose(doc)}>{isolateName(entryDocumentItemLabel(doc))}</button
 					>
 				</li>
 			{/each}
@@ -79,13 +84,9 @@
 
 	{#if notIssued}
 		<p class="rounded border border-border bg-surface p-3 text-sm" role="status" data-testid="entry-documents-not-issued">
-			{i18nMsg(
-				'reports-nav-documents-not-issued',
-				"PDF pas encore émis : cette facture n'a pas encore de PDF figé ; son prochain téléchargement, ou son prochain envoi par e-mail, le figera.",
-			)}
+			{isMissingOriginal(kind, pdfStatus) ? missingOriginalText() : notIssuedInvoiceText()}
 		</p>
 	{:else}
-		<!-- AC-11 — sans le panneau des vignettes (constaté dans Chromium avec tête, T0 R-9). -->
-		<DocumentPreview {load} {fileName} {errorMessage} hideThumbnails />
+		<DocumentPreview {load} {fileName} {errorMessage} />
 	{/if}
 </div>

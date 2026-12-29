@@ -180,6 +180,8 @@ La clôture \textbf{verrouille} l'exercice. Elle ne passe aucune écriture. Les 
     \item Les rapports de l'exercice restent consultables et exportables. % R041
     \item Un administrateur peut rouvrir l'exercice (\S\ref{sec:reouverture-exercice}). % R042
     \item Si Kesh n'a pas pu lire les contrôles, \emph{Clôturer} reste actif. Kesh refait alors les deux contrôles bloquants avant de clôturer. % R043
+    \item Des \textbf{pièces à rattacher} peuvent venir d'écritures de l'exercice (\S\ref{sec:pieces-justificatives}). Le dialogue en dit le nombre et mène aux écritures comptables. Il n'empêche pas la clôture. % R1735
+    \item Après la clôture, une pièce se rattache encore à une écriture de l'exercice, mais ne s'en efface plus. % R1736
 \end{itemize}
 
 \begin{keshrefus}
@@ -245,6 +247,7 @@ Sinon, demandez à un administrateur de rouvrir les exercices clôturés.
     \item Le refus vaut pour tout ce qui passe ou supprime une écriture~: saisie, facture, règlement, paiement, complément des soldes de départ, modification, suppression. % R051
     \item Certains boutons restent affichés, puis Kesh refuse au clic. C'est le cas d'\emph{Annuler le règlement}, d'\emph{Annuler le rapprochement} et d'\emph{Annuler la facture}, pour une facture fournisseur. C'est aussi le cas de \emph{Contre-passer} et de \emph{Compléter}. \emph{Contre-passer au début de l'exercice suivant} est refusé de même, si l'exercice clôturé vient après ce dernier. Le message nomme l'exercice clôturé, et rien n'est enregistré. % R052
     \item C'est l'exercice où tombe la nouvelle écriture qui compte. Une contre-passation du jour reste donc possible si aucun exercice clôturé ne suit l'exercice du jour. Une annulation, elle, porte la date de l'écriture d'origine~: c'est l'exercice de cette écriture qui compte. % R053
+    \item La contre-passation d'une transition TVA prend la date de la transition, un 1\textsuperscript{er} janvier (\S\ref{sec:recu-transition}). C'est donc l'exercice de ce jour qui compte. % R1737
 \end{itemize}
 
 %%── 8 ──

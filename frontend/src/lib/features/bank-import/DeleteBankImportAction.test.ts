@@ -17,6 +17,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 import * as api from './bank-import.api';
 import DeleteBankImportAction from './DeleteBankImportAction.svelte';
 import type { BankImportDetailResponse, BankTransactionDto } from './bank-import.types';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 const mockApi = vi.mocked(api);
 
@@ -293,5 +294,14 @@ describe('DeleteBankImportAction — relevé saisi à la main (Story v016-2b)', 
 		await waitFor(() =>
 			expect(getByTestId('bank-import-delete-error').textContent).toContain("Ce relevé n'existe plus"),
 		);
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('DeleteBankImportAction — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le dialogue de suppression (mutation : `isolateName` retiré)', async () => {
+		const { getByTestId, findByTestId } = monter({ ...detail([tx(1)]), filename: NOM_TROMPEUR });
+		await fireEvent.click(getByTestId('bank-import-delete-button'));
+		expectNomLisible((await findByTestId('bank-import-delete-dialog-body')).textContent);
 	});
 });

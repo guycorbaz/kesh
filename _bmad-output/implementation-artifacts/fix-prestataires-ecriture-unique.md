@@ -193,6 +193,10 @@ celle déjà passée. Journal : `kesh-gate-logs/s39-pr/`.
   `a327b158d`) ; boucle close. LOW en issues : `kesh-gate-logs/s39-pr/issues-a-ouvrir.md`. Mutations :
   `kesh-gate-logs/s39-pr/mut/BILAN.md`.
 
+- 2026-12-28 — story 120-9 (#1577) : second chemin du défaut, « **banque d'abord** » (la réception imputée par la
+  banque au compte du plan du prestataire avant que celui-ci l'ait écrite) ; couvert par la même règle, et par le test
+  `reception_imputee_par_la_banque_d_abord_jamais_reecrite`.
+
 ## Notes de version
 
 - **Fixed** — Prestataires (PayPal) : une transaction déjà comptabilisée de l'autre côté — typiquement un retrait, ou

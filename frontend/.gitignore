@@ -25,3 +25,6 @@ test-results/
 
 # Artefacts des bancs de mutations (scripts/mutants-*.mjs)
 scripts/.tmp/
+
+# Fichiers d'appoint de pdf.js, copiés à la construction (scripts/copy-pdfjs-assets.js)
+/static/pdfjs/

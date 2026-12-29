@@ -60,6 +60,14 @@ vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatSettings: 
 const fiscalYearsMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: () => fiscalYearsMock() }));
 
+// Story 41-5 (#235) — le bandeau « Pièces à rattacher ».
+const unattachedMock = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+vi.mock('$lib/features/journal-entries/entry-pieces.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/journal-entries/entry-pieces.api')>()),
+	listUnattachedPieces: () => unattachedMock(),
+	deleteEntryPiece: async () => {},
+}));
+
 import Page from './+page.svelte';
 
 function entry(id: number, entryDate: string) {
@@ -474,5 +482,99 @@ describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', 
 		expect(listProjectsMock.mock.calls.length).toBe(projetsAvant);
 		expect(fetchAccountsMock).toHaveBeenLastCalledWith(false);
 		await authState.logout();
+	});
+});
+
+// Story 41-5 (#235, AC8, AC10) — le bandeau « Pièces à rattacher » au-dessus de la liste.
+describe('journal — pièces à rattacher', () => {
+	const PIECE = {
+		id: 3,
+		fileName: 'ticket.pdf',
+		formerEntry: { number: 142, date: '2026-03-15', description: 'Loyer mars' },
+	};
+
+	for (const [role, boutons] of [
+		['Comptable', true],
+		['Consultation', false],
+	] as const) {
+		it(`${role} : le bandeau au-dessus du filtre, Rattacher ${boutons ? 'offert' : 'absent'}`, async () => {
+			authState.login({ userId: '1', username: 'x', role, expiresIn: 3600 });
+			unattachedMock.mockResolvedValueOnce([PIECE]);
+			const { container, findByTestId, queryByTestId } = render(Page);
+			const bandeau = await findByTestId('unattached-pieces');
+			const filtre = container.querySelector('#filter-date-from')!;
+			expect(bandeau.compareDocumentPosition(filtre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+			expect(queryByTestId('unattached-piece-attach-3') !== null).toBe(boutons);
+			await authState.logout();
+		});
+	}
+
+	it('la dernière pièce partie, le titre de la page reprend le focus', async () => {
+		authState.login({ userId: '1', username: 'x', role: 'Comptable', expiresIn: 3600 });
+		unattachedMock.mockResolvedValueOnce([PIECE]);
+		const { findByTestId, queryByTestId, getByRole } = render(Page);
+		await fireEvent.click(await findByTestId('unattached-piece-delete-3'));
+		await fireEvent.click(await findByTestId('entry-piece-delete-confirm'));
+		await waitFor(() => expect(queryByTestId('unattached-pieces')).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(getByRole('heading', { level: 1 })));
+		await authState.logout();
+	});
+});
+
+// #2134 — la société non lue se dit, au lieu de passer pour une société sans verrou.
+describe('liste du journal — réglages de la société non lus (#2134)', () => {
+	const AVIS = 'journal-entries-company-load-error';
+
+	it('échec : l’avis au-dessus de la liste, qui reste ; Réessayer réussit : l’avis part, le bandeau paraît', async () => {
+		companyMock.mockRejectedValueOnce(new Error('réseau'));
+		const { container, findByTestId, getByTestId, queryByTestId } = render(Page);
+		const avis = await findByTestId(AVIS);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		expect(avis.getAttribute('role')).toBe('alert');
+		expect(avis.textContent).toContain('il ne peut pas dire si les livres sont verrouillés');
+		expect(avis.compareDocumentPosition(container.querySelector('table')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(queryByTestId('books-locked-banner')).toBeNull();
+
+		const lectures = fetchEntriesMock.mock.calls.length;
+		await fireEvent.click(getByTestId('journal-entries-company-retry'));
+		expect((await findByTestId('books-locked-banner')).textContent).toContain('31.12.2025');
+		expect(queryByTestId(AVIS)).toBeNull();
+		// Seule la société est relue.
+		expect(fetchEntriesMock.mock.calls.length).toBe(lectures);
+	});
+
+	it('Réessayer échoue encore : l’avis reste', async () => {
+		companyMock.mockRejectedValueOnce(new Error('réseau')).mockRejectedValueOnce(new Error('réseau'));
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('journal-entries-company-retry'));
+		await waitFor(() => expect(companyMock).toHaveBeenCalledTimes(2));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(getByTestId(AVIS)).toBeTruthy();
+	});
+
+	// Mutation : retirer la comparaison de `companySeq`.
+	it('deux Réessayer : la réponse tardive du premier n’écrase pas celle du second', async () => {
+		let echouer: (e: unknown) => void = () => {};
+		companyMock
+			.mockRejectedValueOnce(new Error('réseau'))
+			.mockReturnValueOnce(new Promise((_, rej) => (echouer = rej)));
+		const { findByTestId, getByTestId, queryByTestId } = render(Page);
+		const reessayer = await findByTestId('journal-entries-company-retry');
+		await fireEvent.click(reessayer);
+		await fireEvent.click(reessayer);
+		await findByTestId('books-locked-banner');
+		echouer(new Error('tardif'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(getByTestId('books-locked-banner')).toBeTruthy();
+		expect(queryByTestId(AVIS)).toBeNull();
+	});
+
+	it('témoin : une société lue sans verrou n’affiche ni avis ni bandeau', async () => {
+		companyMock.mockResolvedValueOnce({ company: { booksLockedThrough: null } });
+		const { container, queryByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(queryByTestId(AVIS)).toBeNull();
+		expect(queryByTestId('books-locked-banner')).toBeNull();
 	});
 });

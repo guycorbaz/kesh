@@ -189,6 +189,26 @@ describe('JournalEntryForm — montant ambigu (Story 36-3)', () => {
 		expect(valider().disabled).toBe(true);
 	});
 
+	// #1213 — un collage porte souvent une espace au bord : elle est ignorée, à l'écran comme à l'envoi.
+	it('« 1250 » bordé d’espaces des deux côtés → équilibré, envoyé en 1250', async () => {
+		const montants = await saisir(' 1250', '1250 ');
+		expect(screen.queryByText(/Montant illisible/)).toBeNull();
+		expect(montants[0].getAttribute('aria-invalid')).toBeNull();
+		expect(montants[3].getAttribute('aria-invalid')).toBeNull();
+		expect(valider().disabled).toBe(false);
+		await fireEvent.click(valider());
+		await new Promise((r) => setTimeout(r, 0));
+		expect(createMock).toHaveBeenCalledTimes(1);
+		const { lines } = createMock.mock.calls[0][0] as { lines: { debit: string; credit: string }[] };
+		expect(lines.map((l) => [l.debit, l.credit])).toEqual([['1250', '0'], ['0', '1250']]);
+	});
+
+	it('« 1 250 » → illisible, et le message dit « sans espace entre eux »', async () => {
+		await saisir('1 250', '1 250');
+		expect(screen.getAllByText(/chiffres sans espace entre eux/).length).toBeGreaterThan(0);
+		expect(valider().disabled).toBe(true);
+	});
+
 	it('« 1’234,50 » des deux côtés → équilibré, envoyé en 1234.50', async () => {
 		const montants = await saisir("1'234,50", "1'234,50");
 		expect(screen.getByText(/Équilibré/)).toBeTruthy();

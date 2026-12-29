@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { seedTestState, authedApiContext, disposeContextSafe, clearAuthStorage } from './helpers/test-state';
+import { PDF_SANS_QR } from './helpers/inbox';
 import { todayInZurich, wiredBankAccountViaApi } from './helpers/api-fixtures';
 import {
 	codesDeRecette,
@@ -51,8 +52,8 @@ import {
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'camt053_v04_minimal.xml');
 const TEST_IBAN = 'CH4431999123000889012';
-/** Le PDF du portail joint au dépôt (synthétique, patron de `vat-return-documents.spec.ts`). */
-const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% confirmation du portail, recette\n%%EOF\n');
+/** Le PDF du portail joint au dépôt (synthétique, une page). */
+const PDF = PDF_SANS_QR;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -382,12 +383,13 @@ test('payer un décompte de TVA au rapprochement : proposition, acceptation, fic
 		await page.screenshot({ path: capturePath(testInfo, '07-fiche-ecriture-de-decompte'), fullPage: true });
 		await expect(page.getByTestId('entry-documents-open')).toHaveText('Voir les justificatifs');
 		await page.getByTestId('entry-documents-open').click();
-		const frame = page.getByTestId('document-preview-frame');
-		await expect(frame).toHaveAttribute('title', `portail-t2-${unique}.pdf`);
+		await expect(page.getByTestId('pdf-preview-pages')).toHaveAttribute(
+			'aria-label',
+			`Aperçu de portail-t2-${unique}.pdf, lecture seule`,
+		);
+		await expect(page.getByTestId('pdf-preview-pages').locator('[data-page="1"]')).toHaveAttribute('data-drawn', 'true');
 		// Revue de code P1 (L2) — les deux pièces du dépôt listées, dans l'ordre du serveur (le XML
 		// d'abord), le PDF du portail sélectionné d'office et libellé précisément (C-6-9, C-6-21).
-		// ⚠️ Limite de la capture : le navigateur sans tête ne rend pas le PDF dans le cadre (cadre
-		// blanc) ; le `title` du cadre et la sélection de la liste sont ce qui se vérifie.
 		const liste = page.getByTestId('entry-documents-list');
 		await expect(liste.getByRole('button')).toHaveCount(2);
 		await expect(liste.getByRole('button').nth(0)).toContainText(`Pièce du décompte TVA (XML envoyé) — depot-t2-${unique}.xml`);

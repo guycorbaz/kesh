@@ -139,6 +139,8 @@ case "${1:-}" in
       *"FROM invoice_settlements WHERE journal_entry_line_id IS NOT NULL"*) echo 2 ;;
       "SELECT COUNT(*) FROM vat_returns WHERE status = 'filed'") echo "${NB_DECOMPTES:-1}" ;;
       "SELECT COUNT(*) FROM vat_return_settlement_cancellations") echo "${NB_ANNULATIONS_TVA:-1}" ;;
+      "SELECT MIN(id) FROM journal_entries") echo "${ECRITURE_PIECE:-1}" ;;
+      "SELECT COUNT(*) FROM journal_entry_documents WHERE journal_entry_id IS NOT NULL") echo "${NB_PIECES:-1}" ;;
       "SELECT COUNT(*) FROM credit_notes") echo "${NB_AVOIRS:-1}" ;;
       # Revue P1 (B3) : « un seul principal » et « lié au 1020 » se règlent séparément.
       *"FROM bank_accounts WHERE is_primary"*"journal_account_id ="*) echo "${LIEN_1020:-1}" ;;
@@ -369,9 +371,14 @@ case "${1:-}" in
     [ "${MUTOOL_AVERTISSEMENT:-non}" != oui ] || echo "warning: repairing PDF document" >&2
     case "$fmt" in
       txt)
-        if [ "${RENDU_VIDE:-non}" = oui ]; then echo "texte sans numero"; else cat "$f"; fi
+        # Story 120-6b (S23c) : les mêmes mots dans un autre ordre, au seul rendu du binaire neuf.
+        reordonne=non
+        case "$f" in */apres-*) reordonne=${TEXTE_REORDONNE:-non} ;; esac
+        if [ "${RENDU_VIDE:-non}" = oui ]; then echo "texte sans numero"
+        elif [ "$reordonne" = oui ]; then { cat "$f"; echo; } | tr -s '[:space:]' '\n' | tac
+        else cat "$f"; fi
         # Revue P2 (E-P2-3) : un texte rendu qui diffère, numéro gardé.
-        case "$f" in */apres-*) [ "${TEXTE_ECART:-non}" != oui ] || echo "ligne de plus" ;; esac ;;
+        case "$f" in */apres-*) [ "${TEXTE_ECART:-non}" != oui ] || printf '\nligne de plus\n' ;; esac ;;
       pnm)
         # Une trame vide, code 0 : deux empreintes de rien seraient égales (S6c).
         [ "${TRAME_VIDE:-non}" != oui ] || exit 0
@@ -383,6 +390,18 @@ case "${1:-}" in
         # Revue P3 (E-P3-1) : la seule page 2 de F4 diffère au rendu.
         if [ "${RENDU_ECART_P2:-non}" = oui ] && [ "$page" = 2 ] && /usr/bin/grep -q 'invoices/4/' "$f"; then
           case "$f" in */apres-*) echo "pixel different en page 2" ;; esac
+        fi
+        # Story 120-6b (S23a) : F4 diffère en tête de trame ; le bulletin (les 9 229 320 derniers
+        # octets) est le même des deux côtés.
+        if [ "${RENDU_ECART_HAUT:-non}" = oui ] && /usr/bin/grep -q 'invoices/4/' "$f"; then
+          case "$f" in */apres-*) echo "pixel different en haut" ;; esac
+          head -c 9229320 /dev/zero
+        fi
+        # S23d : F4 diffère par le seul premier octet du bulletin, suivi de zéros égaux : une
+        # hauteur comparée trop petite, même d'un octet, ne le verrait pas.
+        if [ "${RENDU_ECART_BULLETIN:-non}" = oui ] && /usr/bin/grep -q 'invoices/4/' "$f"; then
+          case "$f" in */apres-*) printf 'X' ;; *) printf 'O' ;; esac
+          head -c 9229319 /dev/zero
         fi ;;
       *) exit 2 ;;
     esac
@@ -855,6 +874,15 @@ scenario() { # $1 = titre, $2 = code attendu, $3 = texte attendu, reste = conf�
 }
 RELEASE=(--diff-attendu 'migrations,invoice_lines,credit_note_lines,api')
 
+# === Partie 1, suite (la plus courte des trois) : la pièce jointe du peuplement =======
+if partie 1; then
+echo "  S22 : la pièce jointe à une écriture (Epic 41, #235)"
+scenario "S22a jonction refusée par l'API" 11 "pièce jointe : refus de l'API" API_ECHEC=/documents -- "${BASE_ARGS[@]}"
+scenario "S22b jonction sans pièce en base" 11 "pièce jointe : une pièce attendue en base" NB_PIECES=0 -- "${BASE_ARGS[@]}"
+scenario "S22c aucune écriture" 11 "aucune écriture à laquelle la joindre" ECRITURE_PIECE=NULL -- "${BASE_ARGS[@]}"
+scenario "S22d image sans la table : rien n'est joint" 0 "table journal_entry_documents absente avant la montée" TABLE_ABSENTE_AVANT=journal_entry_documents API_ECHEC=/documents -- "${BASE_ARGS[@]}"
+fi # partie 1, suite
+
 # === Partie 2 : les données, avant et après ===========================================
 if partie 2; then
 echo "  S1 à S4 : --diff-attendu n'admet qu'un ajout (D2)"
@@ -927,6 +955,13 @@ scenario "S6e mutool signale une réparation (avertissement autre que l'ICC)" 16
 scenario "S6f texte rendu différent, numéro gardé" 16 "texte rendu différent" TEXTE_ECART=oui -- "${BASE_ARGS[@]}"
 scenario "S6g une page de plus au rendu" 16 "page(s) en référence" PAGES_RENDU=2 -- "${BASE_ARGS[@]}"
 scenario "S6h deux pages, la page 2 diffère au rendu" 16 "F4 : page 2, trame différente" PAGES=2 RENDU_ECART_P2=oui -- "${BASE_ARGS[@]}"
+echo "  S23 : --rendus-changes déclare un changement de dessin (Story 120-6b, #1423) ; témoins sans l'option : S6, S17a"
+scenario "S23a haut de la page de F4 différent, bulletin égal" 0 "rendus : CHANGEMENT DÉCLARÉ (F4 p. 1)" RENDU_ECART_HAUT=oui -- "${BASE_ARGS[@]}" --rendus-changes
+scenario "S23b texte différent malgré l'option" 16 "texte rendu différent" TEXTE_ECART=oui -- "${BASE_ARGS[@]}" --rendus-changes
+scenario "S23c mêmes mots, autre ordre, avec l'option" 0 "" TEXTE_REORDONNE=oui -- "${BASE_ARGS[@]}" --rendus-changes
+scenario "S23c mêmes mots, autre ordre, sans l'option" 16 "texte rendu différent" TEXTE_REORDONNE=oui -- "${BASE_ARGS[@]}"
+scenario "S23d bulletin de F4 différent malgré l'option" 16 "bulletin de versement différent" RENDU_ECART_BULLETIN=oui -- "${BASE_ARGS[@]}" --rendus-changes
+scenario "S23e aucun écart, avec l'option" 0 "rendus : CHANGEMENT DÉCLARÉ (aucune page)" -- "${BASE_ARGS[@]}" --rendus-changes
 scenario "S7a texte sans le numéro de la pièce" 16 "0 paire(s)" RENDU_VIDE=oui -- "${BASE_ARGS[@]}"
 scenario "S7a' zéro page" 16 "0 paire(s)" PAGES=0 -- "${BASE_ARGS[@]}"
 scenario "S7b un 200 qui n'est pas un PDF" 11 "pas un PDF" PDF_PAS_PDF=oui -- "${BASE_ARGS[@]}"

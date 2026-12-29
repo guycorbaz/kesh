@@ -122,8 +122,20 @@
 		if (untrack(() => searchInput).trim() !== term.trim()) searchInput = term;
 	});
 
+	/**
+	 * #1340 — la borne du serveur, en caractères, sur le texte envoyé (rogné). Au-delà, aucune
+	 * recherche ne part : la liste affichée reste, et le motif se lit sous le champ.
+	 */
+	const SEARCH_MAX = 128;
+	const tropLongue = (value: string) => [...value.trim()].length > SEARCH_MAX;
+	const searchTooLong = $derived(tropLongue(searchInput));
+
 	function onSearchInput(value: string): void {
 		searchInput = value;
+		if (tropLongue(value)) {
+			cancelPendingSearch();
+			return;
+		}
 		clearTimeout(searchTimer);
 		searchTimer = setTimeout(() => {
 			searchTimer = undefined;
@@ -348,9 +360,20 @@
 		data-testid="supplier-invoices-search"
 		value={searchInput}
 		oninput={(e) => onSearchInput(e.currentTarget.value)}
-		maxlength="128"
+		aria-invalid={searchTooLong}
+		aria-describedby={searchTooLong ? 'supplier-invoices-search-too-long' : undefined}
 	/>
 </label>
+{#if searchTooLong}
+	<p
+		id="supplier-invoices-search-too-long"
+		class="-mt-3 mb-4 text-sm text-destructive"
+		role="alert"
+		data-testid="supplier-invoices-search-too-long"
+	>
+		{i18nMsg('supplier-invoices-search-too-long', 'Recherche trop longue : 128 caractères au plus.')}
+	</p>
+{/if}
 
 {#if loading && items.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>

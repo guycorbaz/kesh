@@ -36,7 +36,12 @@ const PDF_ERROR_KEYS: Record<string, string> = {
  * besoin. Ce module ne traite que les refus de téléchargement, jamais le message de la
  * validation.
  */
-const SERVER_RESOLVED_CODES = new Set(['INVOICE_TOO_MANY_LINES_FOR_PDF', 'INVOICE_PDF_GONE']);
+const SERVER_RESOLVED_CODES = new Set([
+	'INVOICE_TOO_MANY_LINES_FOR_PDF',
+	'INVOICE_PDF_GONE',
+	// Story 115-2b (#1609) — la facture émise hors de Kesh n'a pas (ou plus) son original.
+	'INVOICE_ORIGINAL_PDF_MISSING',
+]);
 
 /**
  * Le texte à afficher pour un échec de téléchargement de PDF.

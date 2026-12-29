@@ -1145,6 +1145,38 @@ where
     .map_err(map_db_error)
 }
 
+/// La facture émise hors de Kesh dont l'original porte la référence QR `qrr`
+/// (Story 120-1, #2092). `qrr` est donnée **sans blancs** ; la référence gardée
+/// (`external_payment_reference`) se compare tous blancs retirés — `\h` et `\v` de
+/// PCRE couvrent ceux de [`char::is_whitespace`], l'espace insécable compris, comme la
+/// notation de la réconciliation.
+///
+/// Si plusieurs factures la portent : une facture validée non soldée d'abord, puis le
+/// plus petit identifiant. Lecture ordinaire, bornée par `company_id`, quel que soit
+/// l'état de la facture.
+pub async fn find_invoice_by_external_qrr<'e, E>(
+    executor: E,
+    company_id: i64,
+    qrr: &str,
+) -> Result<Option<Invoice>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_as::<_, Invoice>(&format!(
+        "SELECT {INVOICE_COLUMNS} FROM invoices \
+         WHERE company_id = ? AND external_payment_reference IS NOT NULL \
+           AND REGEXP_REPLACE(external_payment_reference, ?, '') = ? \
+         ORDER BY (status = 'validated' AND paid_at IS NULL) DESC, id \
+         LIMIT 1"
+    ))
+    .bind(company_id)
+    .bind(r"[\h\v]+")
+    .bind(qrr)
+    .fetch_optional(executor)
+    .await
+    .map_err(map_db_error)
+}
+
 /// Cap maximum de la liste `ids` pour éviter un IN clause unbounded
 /// (M9 Pass 1 code review). MariaDB tolère des IN larges mais le
 /// chemin nominal de réconciliation traite des batches < 100 ; cap
@@ -1630,6 +1662,11 @@ mod tests {
             pdf_sha256: None,
             pdf_frozen_at: None,
             pdf_language: None,
+            pdf_origin: Default::default(),
+            external_request_sha256: None,
+            external_total: None,
+            external_vat_total: None,
+            external_payment_reference: None,
             vat_rounding: Default::default(),
             supply_country: None,
             customer_vat_number: None,

@@ -48,6 +48,11 @@ pub struct VatCode {
     /// Attribut « autoliquidation par le preneur » (Story 85-6b1) : le code propose
     /// la case de la facture.
     pub reverse_charge: bool,
+    /// Code d'activité (Story 86-1a) : l'activité TVA dont le taux net de
+    /// l'année sert au décompte, en TDFN ou au taux forfaitaire ; le taux de la
+    /// ligne reste le taux légal de `rate_category` (le taux net ne s'applique
+    /// jamais sur un document : art. 37 LTVA). `None` hors de ces méthodes.
+    pub activity_id: Option<i64>,
 }
 
 impl VatCode {
@@ -109,4 +114,8 @@ pub struct VatCodeFields {
     pub active: bool,
     /// Attribut d'autoliquidation (Story 85-6b1, règle de `valider_code`).
     pub reverse_charge: bool,
+    /// Code d'activité (Story 86-1a) ; sa règle est posée par `valider_code` en
+    /// Story 86-1b. En attendant, les routes posent `None` à la création et
+    /// gardent la valeur lue à la modification (C-1-18).
+    pub activity_id: Option<i64>,
 }

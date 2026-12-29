@@ -40,7 +40,9 @@
 //!    (Story tva4b-1, AC-20) **et la paire d'une comptabilisation annulée**
 //!    (l'écriture annulée et sa contre-passation, nommées par
 //!    `vat_return_settlement_cancellations`) : un attribut de TVA qui change y
-//!    rend `409 OWNED_BY_VAT_RETURN` (5 bis) ;
+//!    rend `409 OWNED_BY_VAT_RETURN` (5 bis) ; **ni** une écriture de transition
+//!    convenu ↔ reçu (art. 106 OTVA) ou sa contre-passation (Story 87-3a, revue
+//!    P5, M-1) : `409 VAT_TRANSITION_ENTRY` (5 bis, avant le décompte) ;
 //! 6. **comptes analytiques nouveaux** (absents de l'écriture avant) :
 //!    `projects::validate_taggable_in_tx` — jugés **avant** les gels, au rang de
 //!    36-16a (le `PUT`, lui, diffère ce refus après eux) ;
@@ -251,6 +253,8 @@ fn set_vat_columns(l: &mut JournalEntryLine, vat: Option<&LineVat>) {
     l.vat_role = vat.map(|v| v.role.as_str().to_string());
     l.vat_group = vat.map(|v| v.group);
     l.vat_base_amount = vat.and_then(|v| v.base_amount);
+    // Story 86-3b (AC-5) : l'activité voyage avec `vat`.
+    l.vat_activity_id = vat.and_then(|v| v.activity_id);
 }
 
 /// L'état d'après d'une ligne demandée, et si son `vat` ou son compte
@@ -588,7 +592,11 @@ pub async fn apply_in_tx(
     }
     // (5 bis) Story tva4b-1 (AC-20) — l'écriture de décompte d'un décompte de
     //     TVA ne se recode pas : un code posé en ferait une ligne comptée par
-    //     un décompte suivant (double comptage). Les attributs de TVA restent
+    //     un décompte suivant (double comptage). Story 87-3a (revue P5, M-1,
+    //     D-18) : une écriture de transition convenu ↔ reçu (art. 106 OTVA), ou
+    //     sa contre-passation, non plus — ses lignes de TVA disent le compte et
+    //     le montant que la transition a portés, lus par le formulaire, la
+    //     concordance et le solde du règlement. Les attributs de TVA restent
     //     libres sur toute autre écriture de pièce. Revue de code P1 (M1) : la
     //     paire d'une comptabilisation annulée (l'écriture annulée et sa
     //     contre-passation) non plus — remise à `NULL`, `settlement_entry_id` ne
@@ -596,6 +604,16 @@ pub async fn apply_in_tx(
     //     période déposée (date déplacée, période rouverte), un code posé sur
     //     l'une des deux serait compté par un décompte suivant.
     for p in plans.iter().filter(|p| p.vat_changed) {
+        if let Some(year) = super::vat_mode_transitions::annee_de_l_ecriture_de_transition_in(
+            tx, company_id, p.entry.id,
+        )
+        .await
+        .map_err(refus(p.entry.id))?
+        {
+            return Err(refus(p.entry.id)(modification_refusal(
+                ModificationGuard::VatTransitionEntry { year },
+            )));
+        }
         let proprietaire = document_owners(tx, company_id, &[p.entry.id])
             .await
             .map_err(refus(p.entry.id))?
@@ -861,18 +879,21 @@ async fn write_attributes_in_tx(
             && avant.vat_role == apres.vat_role
             && avant.vat_group == apres.vat_group
             && avant.vat_base_amount == apres.vat_base_amount
+            && avant.vat_activity_id == apres.vat_activity_id
             && avant.project_id == apres.project_id;
         if inchangee {
             continue;
         }
         let fait = sqlx::query(
             "UPDATE journal_entry_lines SET vat_code_id = ?, vat_role = ?, vat_group = ?, \
-             vat_base_amount = ?, project_id = ? WHERE id = ? AND entry_id = ?",
+             vat_base_amount = ?, vat_activity_id = ?, project_id = ? \
+             WHERE id = ? AND entry_id = ?",
         )
         .bind(apres.vat_code_id)
         .bind(apres.vat_role.as_deref())
         .bind(apres.vat_group)
         .bind(apres.vat_base_amount)
+        .bind(apres.vat_activity_id)
         .bind(apres.project_id)
         .bind(apres.id)
         .bind(p.entry.id)
@@ -963,6 +984,7 @@ mod tests {
             vat_role: None,
             vat_group: None,
             vat_base_amount: None,
+            vat_activity_id: None,
             account_currency: None,
         };
         set_vat_columns(&mut l, vat.as_ref());
@@ -975,6 +997,7 @@ mod tests {
             role,
             group: 1,
             base_amount: base,
+            activity_id: None,
         }
     }
 

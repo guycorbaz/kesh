@@ -219,6 +219,24 @@ describe('AC-3 — colonnes', () => {
 		expect(l2.querySelector('b')).toBeNull();
 	});
 
+	// Story 120-10 (#2284) — un ancien nom, enregistré avec U+202E, se lit dans l'ordre de ses caractères ;
+	// un nom choisi, avant l'envoi, aussi. Mutation : `isolateName` retiré d'un des quatre endroits.
+	it('un nom trompeur se lit dans l’ordre de ses caractères : liste, bouton, fichier choisi, zone', async () => {
+		m.list.mockResolvedValue([piece({ originalFilename: 'quittance\u202Elmx.pdf' })]);
+		rendre();
+		const ligne = await screen.findByTestId('vat-return-documents-row-1');
+		expect(within(ligne).getByTestId('vat-return-documents-name').textContent).toBe('quittancelmx.pdf');
+		expect(screen.getByTestId('vat-return-documents-download-1').getAttribute('aria-label')).toBe('Télécharger quittancelmx.pdf');
+
+		await choisirFichier(fichier('facture\u202Elmx.pdf', 2048));
+		const choisi = screen.getByTestId('vat-return-documents-file-name').textContent;
+		expect(choisi).toContain('facturelmx.pdf');
+		expect(choisi).not.toContain('\u202E');
+		const zone = screen.getByTestId('vat-return-documents-drop-zone').getAttribute('aria-label');
+		expect(zone).toContain('facturelmx.pdf');
+		expect(zone).not.toContain('\u202E');
+	});
+
 	it('auteur absent : un tiret', async () => {
 		m.list.mockResolvedValue([piece({ uploadedBy: { id: 9, username: null } })]);
 		rendre();

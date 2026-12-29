@@ -9,7 +9,7 @@
 // ⚠️ `i18nMsg` rend le repli : les assertions portent sur le texte français.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, cleanup, within } from '@testing-library/svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
 import type {
 	EditPermission,
@@ -56,7 +56,7 @@ vi.mock('svelte-sonner', () => ({ toast: toastMock }));
 
 const getJournalEntryMock = vi.fn<() => Promise<JournalEntryDetailResponse>>();
 const reverseNextYearMock = vi.fn<(id: number) => Promise<{ id: number }>>();
-const reverseTodayMock = vi.fn<(id: number) => Promise<{ id: number }>>();
+const reverseTodayMock = vi.fn<(id: number, ack?: boolean) => Promise<{ id: number }>>();
 // Story 82-2b (AC-1) — le geste « attributs de ligne » et le statut TVA de la date.
 const patchLineAttributesMock = vi.hoisted(() => vi.fn());
 const getVatStatusMock = vi.hoisted(() => vi.fn());
@@ -67,7 +67,8 @@ vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({
 	getJournalEntry: () => getJournalEntryMock(),
 	deleteJournalEntry: vi.fn(),
 	patchLineAttributes: (...a: unknown[]) => patchLineAttributesMock(...a),
-	reverseJournalEntry: (id: number) => reverseTodayMock(id),
+	// Le second argument (87-7a, la confirmation) n'est transmis que s'il est vrai.
+	reverseJournalEntry: (id: number, ack?: boolean) => (ack ? reverseTodayMock(id, ack) : reverseTodayMock(id)),
 	reverseJournalEntryAtNextFiscalYearStart: (id: number) => reverseNextYearMock(id)
 }));
 const fetchAccountsMock = vi.fn<() => Promise<AccountResponse[]>>();
@@ -91,6 +92,12 @@ vi.mock('$lib/features/settings/settings.api', () => ({ fetchCompanyCurrent: vi.
 // Story 74-4b (AC-2) — la lecture de la bulle « i », simulée.
 const summaryMock = vi.hoisted(() => vi.fn());
 // Story tva4b-6 (revue de code P1, L4 d) — la liste des justificatifs, lue à l'ouverture du dialogue.
+// Story 41-5 (#235) — l'effacement d'une pièce, pour éprouver la relecture de la fiche.
+const deleteEntryPieceMock = vi.hoisted(() => vi.fn());
+vi.mock('$lib/features/journal-entries/entry-pieces.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/journal-entries/entry-pieces.api')>()),
+	deleteEntryPiece: (id: number) => deleteEntryPieceMock(id),
+}));
 const fetchEntryDocumentsMock = vi.hoisted(() => vi.fn(async (_id: number): Promise<unknown[]> => []));
 vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 	const orig = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
@@ -164,6 +171,8 @@ const SANS_GEL: EditPermission = {
 	amounts: PERMIS,
 	vatAttributes: PERMIS,
 	otherAttributes: PERMIS,
+	attachDocument: PERMIS,
+	deleteDocument: PERMIS,
 	freezes: []
 };
 
@@ -178,6 +187,8 @@ function sousExerciceClos(): EditPermission {
 		amounts: { verdict: 'refused', cause },
 		vatAttributes: { verdict: 'refused', cause },
 		otherAttributes: { verdict: 'needsAcknowledgement', cause },
+		attachDocument: PERMIS,
+		deleteDocument: { verdict: 'refused', cause },
 		freezes: [cause]
 	};
 }
@@ -193,7 +204,7 @@ function span(tr: Element): number {
 async function renderEntry(e: JournalEntryDetailResponse) {
 	getJournalEntryMock.mockResolvedValue(e);
 	const r = render(Page);
-	await waitFor(() => expect(screen.getByText(`Écriture n°${e.entryNumber}`)).toBeTruthy());
+	await waitFor(() => expect(screen.getByText(`Écriture n° ${e.entryNumber}`)).toBeTruthy());
 	return r;
 }
 
@@ -531,7 +542,7 @@ async function navigateToEntry5() {
 		entry({ id: 5, entryNumber: 10, description: 'Loyer' })
 	);
 	pageState.params.id = '5';
-	await waitFor(() => expect(screen.getByText('Écriture n°10')).toBeTruthy());
+	await waitFor(() => expect(screen.getByText('Écriture n° 10')).toBeTruthy());
 	await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
@@ -585,7 +596,7 @@ describe('fiche d’écriture — revue de code P1 de la 29-1b', () => {
 		await waitFor(() => expect(screen.getByTestId('delete-entry-confirm')).toBeTruthy());
 		getJournalEntryMock.mockResolvedValue(entry());
 		pageState.params.id = '7';
-		await waitFor(() => expect(screen.getByText('Écriture n°12')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 12')).toBeTruthy());
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(screen.queryByTestId('delete-entry-confirm')).toBeNull();
 		expect(screen.queryByRole('dialog')).toBeNull();
@@ -673,19 +684,30 @@ describe('fiche d’écriture — le document de la facture fournisseur (30-2c, 
 		originalFilename: 'facture-44.png'
 	};
 
-	it('achat ou règlement d’une facture à document : le lien vers la facture et « Voir le document », qui lit le document de CETTE facture', async () => {
-		vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:doc');
-		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-		fetchSupplierDocMock.mockResolvedValue(new Blob(['x'], { type: 'image/png' }));
+	it('achat ou règlement d’une facture à document : le lien vers la facture, et aucun aperçu dans ce bloc (120-7c, #2285)', async () => {
 		await renderEntry(entry({ sourceDocument: DOC }));
 		const link = screen.getByTestId('entry-supplier-invoice-link');
 		// Story 33-1b (#926) : le numéro interne, non celui du fournisseur.
 		expect(link.textContent?.trim()).toBe('Facture fournisseur FF-2026-044');
 		expect(link.getAttribute('href')).toBe('/supplier-invoices/44');
-		await fireEvent.click(screen.getByTestId('entry-source-document-view'));
-		expect(await screen.findByTestId('document-preview-image')).toBeTruthy();
-		expect(fetchSupplierDocMock).toHaveBeenCalledWith(44);
 		expect(keysAsked.has('journal-entries-supplier-invoice-link')).toBe(true);
+		// Le document s'ouvre par *Pièces justificatives*, et par là seulement.
+		expect(screen.queryByTestId('entry-source-document-view')).toBeNull();
+		expect(screen.getByTestId('entry-source-document').querySelector('button')).toBeNull();
+		expect(fetchSupplierDocMock).not.toHaveBeenCalled();
+	});
+
+	it('le document s’ouvre par « Pièces justificatives », qui lit celui de CETTE facture', async () => {
+		vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:doc');
+		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+		fetchSupplierDocMock.mockResolvedValue(new Blob(['x'], { type: 'image/png' }));
+		fetchEntryDocumentsMock.mockResolvedValueOnce([
+			{ kind: 'supplierDocument', id: 44, number: 'FF-2026-044', fileName: 'facture-44.png' }
+		]);
+		await renderEntry(entry({ sourceDocument: DOC }));
+		await fireEvent.click(await screen.findByTestId('entry-pieces-view-supplierDocument-44'));
+		expect(await screen.findByTestId('document-preview-image')).toBeTruthy();
+		expect(fetchSupplierDocMock).toHaveBeenCalledExactlyOnceWith(44);
 		vi.restoreAllMocks();
 	});
 
@@ -702,22 +724,6 @@ describe('fiche d’écriture — le document de la facture fournisseur (30-2c, 
 		await renderEntry(entry());
 		expect(screen.queryByTestId('entry-source-document')).toBeNull();
 		expect(fetchSupplierDocMock).not.toHaveBeenCalled();
-	});
-
-	it('naviguer vers une autre écriture referme l’aperçu', async () => {
-		vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:doc');
-		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-		fetchSupplierDocMock.mockResolvedValue(new Blob(['x'], { type: 'image/png' }));
-		await renderEntry(entry({ sourceDocument: DOC }));
-		await fireEvent.click(screen.getByTestId('entry-source-document-view'));
-		expect(await screen.findByTestId('document-preview')).toBeTruthy();
-		getJournalEntryMock.mockResolvedValue(
-			entry({ id: 5, entryNumber: 10, sourceDocument: { ...DOC, supplierInvoiceId: 45 } })
-		);
-		pageState.params.id = '5';
-		await waitFor(() => expect(screen.getByText('Écriture n°10')).toBeTruthy());
-		expect(screen.queryByTestId('document-preview')).toBeNull();
-		vi.restoreAllMocks();
 	});
 });
 
@@ -836,7 +842,8 @@ describe('fiche d’écriture — la ligne surlignée à l’arrivée (56-5, AC-
 			expect(surlignees()).toHaveLength(0);
 			expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
 			expect(screen.getByTestId('journal-entry-line-account-2')).toBeTruthy();
-			expect(screen.queryByRole('status')).toBeNull();
+			// Story 41-5 : le bloc des pièces annonce son chargement, puis plus rien.
+			await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
 		});
 	}
 
@@ -870,7 +877,7 @@ describe('fiche d’écriture — la ligne surlignée à l’arrivée (56-5, AC-
 		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
 		pageState.params.id = '5';
 		pageState.url = new URL('http://localhost/journal-entries/5');
-		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 3')).toBeTruthy());
 		// Le cadre suivant ne vient jamais : seul le premier rendu est observé.
 		vi.stubGlobal('requestAnimationFrame', () => 0);
 		vi.stubGlobal('cancelAnimationFrame', () => undefined);
@@ -1029,7 +1036,7 @@ describe('fiche d’écriture — toujours la vue (56-5, AC-7, R-3)', () => {
 		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
 		pageState.params.id = '5';
 		pageState.url = new URL('http://localhost/journal-entries/5');
-		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 3')).toBeTruthy());
 		// Mutation : `editing` non remis à faux → le formulaire de l'écriture 5, rouge.
 		expect(screen.getByTestId('edit-entry')).toBeTruthy();
 		expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
@@ -1049,7 +1056,7 @@ describe('fiche d’écriture — toujours la vue (56-5, AC-7, R-3)', () => {
 		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
 		pageState.params.id = '5';
 		pageState.url = new URL('http://localhost/journal-entries/5');
-		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 3')).toBeTruthy());
 		resoudre([]);
 		await new Promise((r) => setTimeout(r, 10));
 		// Mutation : `editing = true` posé sans contrôle à la reprise → le formulaire de l'écriture 5, rouge.
@@ -1134,6 +1141,8 @@ describe('fiche d’écriture — pourquoi en lecture seule (88-2, AC-7, AC-8)',
 			amounts: refuse,
 			vatAttributes: attributs ? PERMIS : refuse,
 			otherAttributes: attributs ? PERMIS : refuse,
+			attachDocument: attributs ? PERMIS : refuse,
+			deleteDocument: attributs ? PERMIS : refuse,
 			freezes
 		};
 	}
@@ -1301,12 +1310,35 @@ describe('fiche d’écriture — colonne « Code TVA » (81-5a, AC-10)', () => 
 		const base = screen.getByTestId('entry-line-vat-2');
 		expect(base.textContent).toContain('TVA');
 		expect(base.querySelector('[title="Ventes au taux normal"]')).not.toBeNull();
+		// Story 87-6a2 (AC-5) : la ligne de base montre son rôle.
+		expect(screen.getByTestId('entry-line-vat-role-2').textContent?.trim()).toBe('· Base');
 		const tax = screen.getByTestId('entry-line-vat-3');
 		expect(tax.textContent).toContain('TVA · TVA');
 		expect(tax.textContent).toContain('100.00');
 		expect(screen.getByTestId('entry-line-vat-4').textContent).toContain('#99');
 		const rows = container.querySelectorAll('table tbody tr, table tfoot tr');
 		for (const tr of rows) expect(span(tr)).toBe(ths.length);
+	});
+
+	// Story 87-6a2 (AC-5, 87-2a n° 5) — les rôles différés : libellés de `lineRoleLabel`. Mutation :
+	// « TVA » pour `tax` et `tax_deferred` seulement, rien pour une base.
+	it('rôles : « Base », « TVA », « Base différée », « TVA différée »', async () => {
+		listVatCodesMock.mockResolvedValue([TVA]);
+		const e = entry({
+			lines: [
+				line({ id: 1, accountId: 10, debit: '216.20', credit: '0.00' }),
+				line({ id: 2, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 2, vat: { codeId: 5, role: 'base', group: 1 } }),
+				line({ id: 3, accountId: 12, debit: '0.00', credit: '8.10', lineOrder: 3, vat: { codeId: 5, role: 'tax', group: 1 } }),
+				line({ id: 4, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 4, vat: { codeId: 5, role: 'base_deferred', group: 2 } }),
+				line({ id: 5, accountId: 12, debit: '0.00', credit: '8.10', lineOrder: 5, vat: { codeId: 5, role: 'tax_deferred', group: 2 } })
+			]
+		});
+		await renderEntry(e);
+		const role = (id: number) => screen.getByTestId(`entry-line-vat-role-${id}`).textContent?.replace(/\s+/g, ' ').trim();
+		expect(role(2)).toBe('· Base');
+		expect(role(3)).toBe('· TVA');
+		expect(role(4)).toBe('· Base différée');
+		expect(role(5)).toBe('· TVA différée');
 	});
 });
 
@@ -1323,9 +1355,9 @@ describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', (
 	const ACK = (cause: FreezeCause) => ({ verdict: 'needsAcknowledgement' as const, cause });
 	const REF = (cause: FreezeCause) => ({ verdict: 'refused' as const, cause });
 	// Sous verrou de période : montants et codes TVA refusés, autres attributs avec accusé (Epic 84).
-	const sousVerrou: EditPermission = { amounts: REF(VERROU), vatAttributes: REF(VERROU), otherAttributes: ACK(VERROU), freezes: [VERROU] };
-	const sousMontants: EditPermission = { amounts: REF(MONTANTS), vatAttributes: PERMIS, otherAttributes: PERMIS, freezes: [MONTANTS] };
-	const sousComplet: EditPermission = { amounts: REF(COMPLET), vatAttributes: REF(COMPLET), otherAttributes: REF(COMPLET), freezes: [COMPLET] };
+	const sousVerrou: EditPermission = { amounts: REF(VERROU), vatAttributes: REF(VERROU), otherAttributes: ACK(VERROU), attachDocument: PERMIS, deleteDocument: REF(VERROU), freezes: [VERROU] };
+	const sousMontants: EditPermission = { amounts: REF(MONTANTS), vatAttributes: PERMIS, otherAttributes: PERMIS, attachDocument: PERMIS, deleteDocument: PERMIS, freezes: [MONTANTS] };
+	const sousComplet: EditPermission = { amounts: REF(COMPLET), vatAttributes: REF(COMPLET), otherAttributes: REF(COMPLET), attachDocument: REF(COMPLET), deleteDocument: REF(COMPLET), freezes: [COMPLET] };
 	/** Un code actif quelconque : seul `active` compte pour le prédicat. */
 	const ACTIF = { id: 1, code: 'X', label: 'x', kind: 'sale', formBox: null, rateCategory: 'normal', methods: ['effective'], deductiblePct: '100.00', active: true, version: 1, inUse: false, equivalences: [] };
 	const sansPiece = () => entry({ reversalBlockedBy: null, reversable: false });
@@ -1432,7 +1464,7 @@ describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', (
 		expect(await screen.findByTestId('line-attributes-dialog')).toBeTruthy();
 		getJournalEntryMock.mockResolvedValue({ ...verrouillee(), id: 8, entryNumber: 13 });
 		pageState.params.id = '8';
-		await waitFor(() => expect(screen.getByText('Écriture n°13')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 13')).toBeTruthy());
 		expect(screen.queryByTestId('line-attributes-dialog')).toBeNull();
 	});
 
@@ -1565,8 +1597,11 @@ describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)
 		await renderEntry(decompte());
 		const bouton = screen.getByTestId('entry-documents-open');
 		expect(bouton.textContent?.trim()).toBe('Voir les justificatifs');
+		// Story 41-5 — le bloc des pièces lit déjà la liste au montage : c'est la lecture DU CLIC qu'on compte.
+		await waitFor(() => expect(fetchEntryDocumentsMock).toHaveBeenCalledTimes(1));
 		await fireEvent.click(bouton);
-		await waitFor(() => expect(fetchEntryDocumentsMock).toHaveBeenCalledWith(7));
+		await waitFor(() => expect(fetchEntryDocumentsMock).toHaveBeenCalledTimes(2));
+		expect(fetchEntryDocumentsMock).toHaveBeenLastCalledWith(7);
 		await waitFor(() =>
 			expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Justificatifs de l'écriture n° 12")
 		);
@@ -1584,6 +1619,8 @@ describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)
 		amounts: { verdict: 'refused', cause: GEL_TVA },
 		vatAttributes: { verdict: 'refused', cause: GEL_TVA },
 		otherAttributes: { verdict: 'needsAcknowledgement', cause: GEL_TVA },
+		attachDocument: PERMIS,
+		deleteDocument: PERMIS,
 		freezes: [GEL_TVA]
 	});
 
@@ -1631,6 +1668,8 @@ describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)
 				amounts: { verdict: 'refused', cause: VERROU },
 				vatAttributes: { verdict: 'refused', cause: VERROU },
 				otherAttributes: { verdict: 'needsAcknowledgement', cause: VERROU },
+				attachDocument: PERMIS,
+				deleteDocument: { verdict: 'refused', cause: VERROU },
 				freezes: [VERROU]
 			}
 		});
@@ -1648,11 +1687,219 @@ describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)
 	});
 });
 
+// Story 87-7a (AC-2, AC-8, V-1) — une écriture de transition TVA se contre-passe à sa date, et la
+// facture qui a bougé depuis se confirme.
+describe('fiche d’écriture — contre-passer une transition TVA (87-7a)', () => {
+	const refus = (since: unknown[], over: Record<string, unknown> = {}) => ({
+		status: 409,
+		code: 'VAT_TRANSITION_ENTRY_SETTLED',
+		message: 'Depuis cette transition, la facture F-1 a été réglée.',
+		details: {
+			pieceKind: 'invoice',
+			pieceId: 1,
+			pieceLabel: 'F-1',
+			direction: 'agreed_to_received',
+			entryDate: '2027-01-01',
+			period: { from: '2027-01-01', to: '2027-03-31' },
+			vat: [{ accountNumber: '2200', accountName: 'TVA due', amount: '81.00' }],
+			since,
+			...over
+		}
+	});
+	const encaissement = { kind: 'settlement', journalEntryId: 42, entryNumber: 12, date: '2027-05-10' };
+	const texte = (id: string) => screen.getByTestId(id).textContent?.replace(/\s+/g, ' ').trim();
+
+	beforeEach(() => {
+		reverseTodayMock.mockReset();
+		toastMock.error.mockReset();
+		vi.mocked(goto).mockClear();
+	});
+
+	// Mutation M-10b : lire `isVatTransitionEntry` — l'exercice clos masque ce motif-là.
+	it.each([
+		['exercice ouvert', 'VAT_TRANSITION_ENTRY'],
+		['exercice clos', 'FISCAL_YEAR_CLOSED']
+	])('%s : la date de la transition dans la fenêtre, pas de geste « exercice suivant » ni de motif', async (_n, motif) => {
+		for (const annees of [[N, N1], [N]]) {
+			listFiscalYearsMock.mockResolvedValue(annees);
+			await renderWithYears(
+				entry({
+					modifiable: false,
+					modificationBlockedBy: motif as JournalEntryDetailResponse['modificationBlockedBy'],
+					vatTransitionDate: '2026-01-01'
+				})
+			);
+			expect(screen.queryByTestId(BUTTON)).toBeNull();
+			expect(screen.queryByTestId(REASON)).toBeNull();
+			await fireEvent.click(screen.getByTestId('reverse-entry'));
+			const corps = document.getElementById('reverse-confirm-desc')?.textContent;
+			expect(corps).toContain("au 01.01.2026, date de l'écriture");
+			expect(corps).not.toContain('date du jour');
+			cleanup();
+		}
+	});
+
+	// Mutation M-10 : confirmation envoyée dès le premier clic.
+	it('l’avis garde la fenêtre ouverte ; le second clic confirme', async () => {
+		listFiscalYearsMock.mockResolvedValue([N, N1]);
+		reverseTodayMock.mockRejectedValueOnce(refus([encaissement])).mockResolvedValueOnce({ id: 98 });
+		await renderWithYears(entry({ vatTransitionDate: '2027-01-01' }));
+		await fireEvent.click(screen.getByTestId('reverse-entry'));
+		await fireEvent.click(screen.getByTestId('reverse-entry-confirm'));
+		await waitFor(() => expect(screen.getByTestId('reverse-settled-transition')).toBeTruthy());
+		expect(reverseTodayMock).toHaveBeenNthCalledWith(1, 7);
+		expect(toastMock.error).not.toHaveBeenCalled();
+		expect(texte('reverse-settled-transition-notice')).toContain('la facture F-1 a été réglée');
+		expect(texte('reverse-settled-transition-vat')).toBe(
+			'TVA retirée du décompte par cette transition : 81.00 (2200 TVA due)'
+		);
+		expect(texte('reverse-settled-transition')).toContain('Période : du 01.01.2027 au 31.03.2027');
+		expect(texte('reverse-settled-transition-since')).toBe('Encaissement du 10.05.2027, écriture n° 12');
+		expect(screen.getByTestId('reverse-settled-transition-since').getAttribute('href')).toBe('/journal-entries/42');
+		expect(texte('reverse-settled-transition-remedy')).toContain('en commençant par le plus récent');
+		expect(texte('reverse-entry-confirm')).toBe('Contre-passer quand même');
+		await fireEvent.click(screen.getByTestId('reverse-entry-confirm'));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/journal-entries/98'));
+		expect(reverseTodayMock).toHaveBeenNthCalledWith(2, 7, true);
+	});
+
+	it('avec un avoir, sans impôt ni période, reçu → convenu : les phrases propres ; Annuler efface l’avis', async () => {
+		listFiscalYearsMock.mockResolvedValue([N, N1]);
+		const avoir = { kind: 'credit_note', journalEntryId: 43, entryNumber: 13, date: '2027-06-10' };
+		reverseTodayMock.mockRejectedValue(
+			refus([avoir, encaissement], { period: null, vat: [], direction: 'received_to_agreed' })
+		);
+		await renderWithYears(entry({ vatTransitionDate: '2027-01-01' }));
+		await fireEvent.click(screen.getByTestId('reverse-entry'));
+		await fireEvent.click(screen.getByTestId('reverse-entry-confirm'));
+		await waitFor(() => expect(screen.getByTestId('reverse-settled-transition')).toBeTruthy());
+		expect(texte('reverse-settled-transition-no-vat')).toContain('que le montant hors TVA');
+		expect(texte('reverse-settled-transition')).toContain('Date de la transition : 01.01.2027');
+		expect(texte('reverse-settled-transition-remedy')).toBe(
+			'Un avoir émis ne s\'annule pas : faites vérifier ce point avant de contre-passer.'
+		);
+		await fireEvent.click(screen.getByText('Annuler'));
+		expect(screen.queryByTestId('reverse-entry-confirm')).toBeNull();
+		await fireEvent.click(screen.getByTestId('reverse-entry'));
+		expect(screen.queryByTestId('reverse-settled-transition')).toBeNull();
+		// Rouverte, la fenêtre repart sans confirmation.
+		await fireEvent.click(screen.getByTestId('reverse-entry-confirm'));
+		await waitFor(() => expect(reverseTodayMock).toHaveBeenCalledTimes(2));
+		expect(reverseTodayMock).toHaveBeenLastCalledWith(7);
+	});
+
+	it('reçu → convenu : la TVA est dite portée au décompte', async () => {
+		listFiscalYearsMock.mockResolvedValue([N, N1]);
+		reverseTodayMock.mockRejectedValueOnce(refus([encaissement], { direction: 'received_to_agreed' }));
+		await renderWithYears(entry({ vatTransitionDate: '2027-01-01' }));
+		await fireEvent.click(screen.getByTestId('reverse-entry'));
+		await fireEvent.click(screen.getByTestId('reverse-entry-confirm'));
+		await waitFor(() => expect(texte('reverse-settled-transition-vat')).toContain('TVA portée au décompte'));
+	});
+});
+
+// Story 41-5 (#235) — les pièces justificatives sur la fiche.
+describe('fiche d’écriture — pièces justificatives (41-5)', () => {
+	const arriver = (suite: string) => (pageState.url = new URL(`http://localhost/journal-entries/7${suite}`));
+	const finNavigation = (type: string) => {
+		for (const fn of [...nav.after]) fn({ type });
+	};
+	let scroll: ReturnType<typeof vi.fn>;
+	beforeEach(() => {
+		scroll = vi.fn();
+		HTMLElement.prototype.scrollIntoView = scroll as unknown as HTMLElement['scrollIntoView'];
+	});
+	afterEach(() => {
+		arriver('');
+		delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+	});
+
+	it('exercice clos : joindre permis, effacer refusé avec la raison', async () => {
+		await renderEntry(entry({ editPermission: sousExerciceClos() }));
+		expect(screen.getByTestId('entry-pieces-attach')).toBeTruthy();
+		expect(screen.queryByTestId('entry-pieces-attach-refused')).toBeNull();
+		expect(screen.getByTestId('entry-pieces-delete-refused').textContent).toContain(
+			'Une pièce jointe à cette écriture ne peut pas être effacée : ',
+		);
+	});
+
+	it('écriture tenue par un objet, non modifiable, sans gel : le bouton est là (M14)', async () => {
+		await renderEntry(
+			entry({ modifiable: false, modificationBlockedBy: 'OWNED_BY_VAT_RETURN', editPermission: SANS_GEL }),
+		);
+		expect(screen.queryByTestId('edit-entry')).toBeNull();
+		expect(screen.getByTestId('entry-pieces-attach')).toBeTruthy();
+	});
+
+	it('la confirmation de suppression de l’écriture parle des pièces, au conditionnel', async () => {
+		await renderEntry(entry());
+		await fireEvent.click(screen.getByTestId('delete-entry'));
+		await waitFor(() => expect(screen.getByTestId('delete-entry-confirm')).toBeTruthy());
+		expect(screen.getByTestId('delete-entry-pieces').textContent?.trim()).toBe(
+			'Si des pièces y sont jointes, elles ne sont pas effacées : vous les retrouverez dans « Pièces à rattacher ».',
+		);
+		expect(screen.getByRole('dialog').getAttribute('aria-describedby')).toBe('delete-confirm-desc');
+	});
+
+	it('`#pieces` : le bloc vient à l’écran, une fois, même si la navigation finit avant la lecture (M19)', async () => {
+		arriver('#pieces');
+		let rendre: (e: JournalEntryDetailResponse) => void = () => {};
+		getJournalEntryMock.mockReturnValue(new Promise((r) => (rendre = r)));
+		render(Page);
+		finNavigation('goto');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).not.toHaveBeenCalled();
+		rendre(entry());
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		expect((scroll.mock.contexts[0] as HTMLElement).id).toBe('pieces');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).toHaveBeenCalledTimes(1);
+	});
+
+	it('un gel posé entre-temps : la fiche est relue, sans ramener le bloc à l’écran une seconde fois (M19)', async () => {
+		arriver('#pieces');
+		fetchEntryDocumentsMock.mockResolvedValueOnce([
+			{ kind: 'entryDocument', id: 12, number: null, fileName: 'ticket.pdf' },
+		]);
+		await renderEntry(entry({ editPermission: SANS_GEL }));
+		finNavigation('goto');
+		await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+		getJournalEntryMock.mockClear();
+		getJournalEntryMock.mockResolvedValue(entry({ editPermission: sousExerciceClos() }));
+		deleteEntryPieceMock.mockRejectedValueOnce({
+			code: 'JOURNAL_ENTRY_DOCUMENT_FROZEN',
+			status: 409,
+			message: 'Exercice clos.',
+		});
+		await fireEvent.click(await screen.findByTestId('entry-pieces-delete-entryDocument-12'));
+		await fireEvent.click(await screen.findByTestId('entry-piece-delete-confirm'));
+		await waitFor(() => expect(getJournalEntryMock).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(screen.getByTestId('entry-pieces-delete-refused')).toBeTruthy());
+		expect(toastMock.error).toHaveBeenCalled();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scroll).toHaveBeenCalledTimes(1);
+	});
+
+	for (const [suite, type] of [
+		['#pieces', 'popstate'],
+		['', 'link'],
+	]) {
+		it(`« ${suite} » par ${type} : aucun défilement`, async () => {
+			arriver(suite);
+			await renderEntry(entry());
+			finNavigation(type);
+			await new Promise((r) => setTimeout(r, 0));
+			expect(scroll).not.toHaveBeenCalled();
+		});
+	}
+});
+
+
 // Story 114-6 (#1778) — les en-têtes du tableau des lignes et leurs voisins à clé existante passent
 // par le catalogue. `keysAsked` est un `Set` de module jamais vidé, et le formulaire d'édition demande
 // les mêmes clés : le test le vide avant son rendu et reste en lecture (aucun clic sur `edit-entry`).
 describe('fiche d’écriture — libellés traduits (114-6, #1778)', () => {
-	it('les quatre en-têtes et les cinq voisins demandent leur clé ; la cellule « Total » reste en dur', async () => {
+	it('les quatre en-têtes, les cinq voisins et la cellule « Total » demandent leur clé', async () => {
 		const e = entry();
 		e.lines[0].projectId = 3;
 		keysAsked.clear();
@@ -1667,12 +1914,246 @@ describe('fiche d’écriture — libellés traduits (114-6, #1778)', () => {
 			'common-loading',
 			'journal-entries-col-date',
 			'journal-entries-col-journal',
-			'journal-entries-col-description'
+			'journal-entries-col-description',
+			// #2224 : la ligne des sommes a sa clé propre.
+			'journal-entry-detail-total-row'
 		]) {
 			expect(keysAsked.has(key), key).toBe(true);
 		}
-		// Q6 : `journal-entries-col-total` vaut « Betrag » en de-CH ; la ligne des sommes reste en dur (#2224).
+		// `journal-entries-col-total` vaut « Betrag » en de-CH : elle ne convient pas à la ligne des sommes.
 		expect(keysAsked.has('journal-entries-col-total')).toBe(false);
 		expect(screen.queryByTestId('journal-entry-fields')).toBeNull();
+	});
+
+	// #2231 — le titre, dans la page et dans l'onglet, et les deux refus de lecture.
+	it('titre de la fiche et de l’onglet, à la lecture comme en modification : la clé, et le numéro sans séparateur', async () => {
+		const { fetchCompanyCurrent } = await import('$lib/features/settings/settings.api');
+		const { getInvoiceSettings } = await import('$lib/features/invoices/invoices.api');
+		vi.mocked(fetchCompanyCurrent).mockResolvedValue({ company: { booksLockedThrough: null } } as never);
+		vi.mocked(getInvoiceSettings).mockResolvedValue({ defaultVatRecoverableAccountId: null } as never);
+		keysAsked.clear();
+		await renderEntry(entry({ entryNumber: 12345 }));
+		expect(keysAsked.has('journal-entry-detail-title')).toBe(true);
+		expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Écriture n° 12345');
+		await waitFor(() => expect(document.title).toBe('Écriture n° 12345 — Kesh'));
+		await fireEvent.click(screen.getByTestId('edit-entry'));
+		await waitFor(() => expect(screen.queryByTestId('edit-entry')).toBeNull());
+		expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Écriture n° 12345');
+	});
+
+	it('identifiant invalide : la phrase et le titre demandent leur clé, rien n’est lu', async () => {
+		keysAsked.clear();
+		getJournalEntryMock.mockClear();
+		pageState.params.id = 'abc';
+		render(Page);
+		await waitFor(() => expect(screen.getByText("Identifiant d'écriture invalide")).toBeTruthy());
+		expect(keysAsked.has('journal-entry-detail-invalid-id')).toBe(true);
+		expect(keysAsked.has('journal-entry-detail-title-unknown')).toBe(true);
+		expect(document.title).toBe('Écriture — Kesh');
+		expect(getJournalEntryMock).not.toHaveBeenCalled();
+	});
+
+	it('lecture en échec sans message du serveur : la phrase demande sa clé', async () => {
+		keysAsked.clear();
+		getJournalEntryMock.mockRejectedValue(new Error('réseau'));
+		render(Page);
+		await waitFor(() => expect(screen.getByText("Erreur de chargement de l'écriture")).toBeTruthy());
+		expect(keysAsked.has('journal-entry-detail-load-error')).toBe(true);
+	});
+});
+
+// #1848 — *Contre-passer* et *Supprimer* se confirment dans la fenêtre commune (`Dialog`).
+describe('fiche d’écriture — les deux fenêtres de confirmation (#1848)', () => {
+	const FENETRES = [
+		{
+			nom: 'Contre-passer',
+			bouton: 'reverse-entry',
+			confirmer: 'reverse-entry-confirm',
+			titre: 'Contre-passer cette écriture ?'
+		},
+		{
+			nom: 'Supprimer',
+			bouton: 'delete-entry',
+			confirmer: 'delete-entry-confirm',
+			titre: "Supprimer l'écriture n° 12 ?"
+		}
+	];
+	const fenetre = () => screen.queryByRole('dialog');
+
+	async function ouvrir(f: (typeof FENETRES)[number]) {
+		await renderEntry(entry());
+		const bouton = screen.getByTestId(f.bouton);
+		// `fireEvent.click` ne donne pas le focus : sans ce geste, il n'y aurait rien à rendre.
+		bouton.focus();
+		await fireEvent.click(bouton);
+		// Le nom accessible de la fenêtre est son titre.
+		const dialogue = await screen.findByRole('dialog', { name: f.titre });
+		await waitFor(() => expect(dialogue.contains(document.activeElement)).toBe(true));
+		return { bouton, dialogue };
+	}
+
+	/** Un clic sur le fond : `pointerdown` hors du contenu, jugé 10 ms plus tard (bits-ui). */
+	async function cliquerACote() {
+		const fond = document.querySelector('[data-slot="dialog-overlay"]') ?? document.body;
+		await new Promise((r) => setTimeout(r, 20));
+		await fireEvent.pointerDown(fond, { button: 0, pointerType: 'mouse', clientX: 400, clientY: 400 });
+		await fireEvent.pointerUp(fond, { button: 0, pointerType: 'mouse', clientX: 400, clientY: 400 });
+	}
+
+	async function serveur() {
+		const { deleteJournalEntry } = await import('$lib/features/journal-entries/journal-entries.api');
+		return { effacer: vi.mocked(deleteJournalEntry), contrePasser: reverseTodayMock };
+	}
+
+	const FERMETURES: [string, (d: HTMLElement) => Promise<unknown>][] = [
+		['Échap', (d) => fireEvent.keyDown(d, { key: 'Escape' })],
+		['la croix', (d) => fireEvent.click(within(d).getByRole('button', { name: 'Fermer' }))],
+		['un clic à côté', () => cliquerACote()]
+	];
+
+	for (const f of FENETRES) {
+		it.each(FERMETURES)(`« ${f.nom} » : %s ferme sans rien envoyer, et le focus revient au bouton`, async (_n, fermer) => {
+			const { effacer, contrePasser } = await serveur();
+			effacer.mockClear();
+			contrePasser.mockClear();
+			const { bouton, dialogue } = await ouvrir(f);
+			await fermer(dialogue);
+			await waitFor(() => expect(fenetre()).toBeNull());
+			await waitFor(() => expect(document.activeElement).toBe(bouton));
+			expect(effacer).not.toHaveBeenCalled();
+			expect(contrePasser).not.toHaveBeenCalled();
+			// Rouverte : l'état dérivé a bien été remis.
+			await fireEvent.click(bouton);
+			expect(await screen.findByRole('dialog', { name: f.titre })).toBeTruthy();
+		});
+
+		// Mutation : retirer les deux `…Behavior` ou `showCloseButton`. Le témoin (hors envoi, chacun ferme) est
+		// le cas précédent.
+		it(`« ${f.nom} » pendant l'envoi : ni Échap ni un clic à côté ne ferment, et la croix n'est plus là`, async () => {
+			const { effacer, contrePasser } = await serveur();
+			let finir: () => void = () => {};
+			const enVol = new Promise<void>((r) => (finir = r));
+			effacer.mockReturnValueOnce(enVol as never);
+			contrePasser.mockReturnValueOnce(enVol.then(() => ({ id: 99 })));
+			const { dialogue } = await ouvrir(f);
+			const confirmer = screen.getByTestId(f.confirmer) as HTMLButtonElement;
+			await fireEvent.click(confirmer);
+			await waitFor(() => expect(confirmer.disabled).toBe(true));
+			expect(within(dialogue).queryByRole('button', { name: 'Fermer' })).toBeNull();
+			await fireEvent.keyDown(dialogue, { key: 'Escape' });
+			await cliquerACote();
+			await new Promise((r) => setTimeout(r, 50));
+			expect(fenetre()).toBe(dialogue);
+			finir();
+			await waitFor(() => expect(fenetre()).toBeNull());
+			// Le simulacre rendu une seule fois l'a été ici, non dans un test suivant.
+			expect(f.nom === 'Supprimer' ? effacer : contrePasser).toHaveBeenCalled();
+			effacer.mockReset();
+			contrePasser.mockReset();
+		});
+	}
+});
+
+// #2134 — la fiche lit elle aussi la société : sans l'avis, *Supprimer* manquait à une réévaluation sans que
+// rien ne le dise.
+describe('fiche d’écriture — réglages de la société non lus (#2134)', () => {
+	const AVIS = 'journal-entry-company-load-error';
+	const reevaluation = () =>
+		entry({
+			modifiable: false,
+			modificationBlockedBy: 'ENTRY_IS_FX_REVALUATION',
+			lines: [line({ id: 1 }), line({ id: 2, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 2 })]
+		});
+
+	async function societe() {
+		const { fetchCompanyCurrent } = await import('$lib/features/settings/settings.api');
+		const m = vi.mocked(fetchCompanyCurrent);
+		m.mockReset();
+		m.mockResolvedValue({ company: { booksLockedThrough: null } } as never);
+		return m;
+	}
+
+	it('échec : l’avis, et la fiche reste ; Réessayer réussit : l’avis part, *Supprimer* paraît sur une réévaluation', async () => {
+		const m = await societe();
+		m.mockRejectedValueOnce(new Error('réseau'));
+		await renderEntry(reevaluation());
+		const avis = await screen.findByTestId(AVIS);
+		expect(avis.getAttribute('role')).toBe('alert');
+		expect(avis.textContent).toContain('il ne peut pas dire si les livres sont verrouillés');
+		expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
+		expect(screen.queryByTestId('delete-entry')).toBeNull();
+
+		const lectures = getJournalEntryMock.mock.calls.length;
+		await fireEvent.click(screen.getByTestId('journal-entry-company-retry'));
+		expect(await screen.findByTestId('delete-entry')).toBeTruthy();
+		expect(screen.queryByTestId(AVIS)).toBeNull();
+		// Seule la société est relue.
+		expect(getJournalEntryMock.mock.calls.length).toBe(lectures);
+	});
+
+	// Mutation : retirer la comparaison de `companySeq`.
+	it('deux Réessayer : la réponse tardive du premier n’écrase pas celle du second', async () => {
+		let echouer: (e: unknown) => void = () => {};
+		const m = await societe();
+		m.mockRejectedValueOnce(new Error('réseau')).mockReturnValueOnce(
+			new Promise((_, rej) => (echouer = rej)) as never
+		);
+		await renderEntry(reevaluation());
+		const reessayer = await screen.findByTestId('journal-entry-company-retry');
+		await fireEvent.click(reessayer);
+		await fireEvent.click(reessayer);
+		await screen.findByTestId('delete-entry');
+		echouer(new Error('tardif'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(screen.getByTestId('delete-entry')).toBeTruthy();
+		expect(screen.queryByTestId(AVIS)).toBeNull();
+	});
+
+	// Revue P2 (L1) — la saisie suit la borne de la page : une seule lecture de référence.
+	const VERROU = { company: { booksLockedThrough: '2026-01-31' } } as never;
+	async function modifier() {
+		const { getInvoiceSettings } = await import('$lib/features/invoices/invoices.api');
+		vi.mocked(getInvoiceSettings).mockResolvedValue({ defaultVatRecoverableAccountId: null } as never);
+		await fireEvent.click(screen.getByTestId('edit-entry'));
+		await waitFor(() => expect(screen.queryByTestId('edit-entry')).toBeNull());
+		return document.querySelector<HTMLInputElement>('input[type="date"]')!;
+	}
+
+	it('verrou lu par la fiche, lecture de *Modifier* en échec : l’avis, et la borne lue tient au champ de date', async () => {
+		const m = await societe();
+		m.mockResolvedValueOnce(VERROU);
+		await renderEntry(entry());
+		await waitFor(() => expect(m).toHaveBeenCalledTimes(1));
+		await new Promise((r) => setTimeout(r, 0));
+		m.mockRejectedValueOnce(new Error('réseau'));
+		const date = await modifier();
+		expect(m).toHaveBeenCalledTimes(2);
+		expect(await screen.findByTestId(AVIS)).toBeTruthy();
+		expect(date.min).toBe('2026-02-01');
+	});
+
+	it('les deux lectures en échec, puis Réessayer pendant la saisie : la borne arrive au champ, la saisie reste', async () => {
+		const m = await societe();
+		m.mockRejectedValueOnce(new Error('réseau')).mockRejectedValueOnce(new Error('réseau'));
+		m.mockResolvedValue(VERROU);
+		await renderEntry(entry());
+		await screen.findByTestId(AVIS);
+		const date = await modifier();
+		expect(screen.getByTestId(AVIS)).toBeTruthy();
+		expect(date.min).toBe('');
+		const libelle = document.getElementById('entry-description') as HTMLInputElement;
+		await fireEvent.input(libelle, { target: { value: 'Libellé en cours' } });
+
+		await fireEvent.click(screen.getByTestId('journal-entry-company-retry'));
+		await waitFor(() => expect(screen.queryByTestId(AVIS)).toBeNull());
+		await waitFor(() => expect(date.min).toBe('2026-02-01'));
+		expect((document.getElementById('entry-description') as HTMLInputElement).value).toBe('Libellé en cours');
+	});
+
+	it('témoin : la société lue, aucun avis', async () => {
+		await societe();
+		await renderEntry(reevaluation());
+		await screen.findByTestId('delete-entry');
+		expect(screen.queryByTestId(AVIS)).toBeNull();
 	});
 });

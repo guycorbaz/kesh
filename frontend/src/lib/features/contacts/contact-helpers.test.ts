@@ -4,7 +4,8 @@ import {
 	formatIdeNumber,
 	formatVatNumber,
 	normalizeIdeForApi,
-	validateIdeFormat
+	validateIdeFormat,
+	contactNameTooLong,
 } from './contact-helpers';
 
 // Story 85-4b (AC-11) — la seule écriture d'un numéro TVA de contact.
@@ -92,5 +93,47 @@ describe('contactTypeI18nKey', () => {
 	it('retourne la clé i18n pour chaque variant', () => {
 		expect(contactTypeI18nKey('Personne')).toBe('contact-type-personne');
 		expect(contactTypeI18nKey('Entreprise')).toBe('contact-type-entreprise');
+	});
+});
+
+// #2297 — la limite de la QR-facture et de la banque, jugée comme le serveur la juge.
+describe('contactNameTooLong', () => {
+	const entreprise = (name: string, enregistre?: string | null) =>
+		contactNameTooLong('Entreprise', { name, firstName: '', lastName: '' }, enregistre);
+	const personne = (firstName: string, lastName: string, enregistre?: string | null) =>
+		contactNameTooLong('Personne', { name: '', firstName, lastName }, enregistre);
+
+	it('entreprise : 70 passent, 71 sont refusés avec leur nombre', () => {
+		expect(entreprise('x'.repeat(70))).toBeNull();
+		expect(entreprise('x'.repeat(71))).toEqual({ type: 'Entreprise', count: 71 });
+	});
+
+	it('personne : prénom, espace et nom comptent ensemble', () => {
+		expect(personne('P'.repeat(34), 'N'.repeat(35))).toBeNull();
+		expect(personne('P'.repeat(35), 'N'.repeat(35))).toEqual({ type: 'Personne', count: 71 });
+	});
+
+	it('personne : les blancs de bord de chaque champ ne comptent pas', () => {
+		expect(personne(' ' + 'P'.repeat(34) + '  ', ' ' + 'N'.repeat(35))).toBeNull();
+	});
+
+	it('compte les points de code, accents composés', () => {
+		expect(entreprise('e\u0301'.repeat(70))).toBeNull();
+		expect(entreprise('𝔸'.repeat(70))).toBeNull();
+		expect(entreprise('𝔸'.repeat(71))?.count).toBe(71);
+	});
+
+	it('un ancien nom inchangé passe, même en accents décomposés ; changé, il est refusé', () => {
+		const ancien = 'e\u0301'.repeat(80);
+		expect(entreprise(ancien, ancien)).toBeNull();
+		expect(entreprise('é'.repeat(80), ancien)).toBeNull();
+		expect(entreprise('é'.repeat(79), ancien)?.count).toBe(79);
+		expect(personne('P'.repeat(70), 'N'.repeat(70), `${'P'.repeat(70)} ${'N'.repeat(70)}`)).toBeNull();
+	});
+
+	it('ne juge que les champs du type affiché', () => {
+		expect(
+			contactNameTooLong('Personne', { name: 'x'.repeat(80), firstName: 'Jean', lastName: 'Dupont' }),
+		).toBeNull();
 	});
 });

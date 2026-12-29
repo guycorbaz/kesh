@@ -23,6 +23,8 @@
 
 use std::fmt;
 
+use crate::text::repli_de_la_base;
+
 /// Longueur max du template, en **octets** (`template.len()`).
 pub const MAX_TEMPLATE_LEN: usize = 64;
 /// Longueur max du rendu final, en **octets** (`String::len`). La colonne `VARCHAR(64)`
@@ -394,6 +396,52 @@ pub fn render(template: &str, year: i32, fy_name: &str, seq: i64) -> Result<Stri
         return Err(FormatError::RenderedTooLong(out.len()));
     }
     Ok(out)
+}
+
+/// Le format rend-il `number`, pour cet exercice, au rang `next_seq` ou à un rang
+/// plus grand (Story 115-3b) ? Alors Kesh l'attribuera un jour.
+///
+/// Les chiffres qui suivent le début du numéro donnent un rang candidat, à chaque
+/// longueur possible (`{SEQ}{YEAR}`) ; le format rendu avec ce rang tranche. Un
+/// format sans compteur (toléré, [`validate_template_change`]) se compare tel quel.
+/// La casse, les accents et l'espace final ne comptent pas, comme pour la base
+/// ([`repli_de_la_base`]). Un format
+/// illisible, ou un rendu refusé, ne donnera aucun numéro : `false`.
+pub fn renders_from(template: &str, year: i32, fy_name: &str, next_seq: i64, number: &str) -> bool {
+    let number = repli_de_la_base(number);
+    let rend = |seq: i64| {
+        render(template, year, fy_name, seq)
+            .is_ok_and(|r| repli_de_la_base(r.trim_end_matches(' ')) == number)
+    };
+    let Ok(tokens) = parse(template) else {
+        return false;
+    };
+    let mut avant_le_compteur = 0usize;
+    let mut compteur = false;
+    for tok in &tokens {
+        avant_le_compteur += match tok {
+            Token::Literal(s) => s.chars().count(),
+            Token::Year => year.to_string().chars().count(),
+            Token::Fy => repli_de_la_base(fy_name).chars().count(),
+            Token::Seq(_) => {
+                compteur = true;
+                break;
+            }
+        };
+    }
+    if !compteur {
+        return rend(next_seq.max(1));
+    }
+    let chiffres: String = number
+        .chars()
+        .skip(avant_le_compteur)
+        .take_while(char::is_ascii_digit)
+        .collect();
+    (1..=chiffres.len()).any(|n| {
+        chiffres[..n]
+            .parse::<i64>()
+            .is_ok_and(|seq| seq >= next_seq.max(1) && rend(seq))
+    })
 }
 
 /// Rend le template de libellé d'écriture comptable.
@@ -777,6 +825,49 @@ mod tests {
                 supplier_invoice_long_label(interne, fournisseur).as_deref(),
                 longue,
                 "longue : {interne:?}, {fournisseur:?}"
+            );
+        }
+    }
+
+    /// Story 115-3b — les numéros que le format rendra encore, et les autres.
+    #[test]
+    fn renders_from_dit_ce_que_le_format_rendra_encore() {
+        for (format, fy, rang, numero, attendu) in [
+            ("F-{YEAR}-{SEQ:04}", "2026", 12, "F-2026-0012", true),
+            ("F-{YEAR}-{SEQ:04}", "2026", 12, "F-2026-0011", false),
+            ("F-{YEAR}-{SEQ:04}", "2026", 12, "F-2026-0900", true),
+            ("F-{YEAR}-{SEQ:04}", "2026", 12, "f-2026-0012", true),
+            ("F-{YEAR}-{SEQ:04}", "2026", 1, "F-2026-12345", true),
+            ("F-{YEAR}-{SEQ:04}", "2026", 1, "F-2026-012", false),
+            ("F-{YEAR}-{SEQ:04}", "2026", 1, "F-2025-0012", false),
+            ("F-{YEAR}-{SEQ:04}", "2026", 1, "X-2026-0012", false),
+            ("F-{YEAR}-{SEQ:04}", "2026", 1, "F-2026-0012-B", false),
+            ("{YEAR}{SEQ}", "2026", 7, "20267", true),
+            ("{YEAR}{SEQ}", "2026", 7, "20266", false),
+            ("{SEQ}{YEAR}", "2026", 7, "72026", true),
+            ("{SEQ}{YEAR}", "2026", 7, "202026", true),
+            ("{SEQ}{YEAR}", "2026", 7, "62026", false),
+            ("{FY}/{SEQ}", "Été 2026", 1, "Été 2026/3", true),
+            // Ce que la base tient pour égal : accents, pleine chasse, ß.
+            ("{FY}/{SEQ}", "Été 2026", 1, "ete 2026/3", true),
+            ("{FY}/{SEQ}", "Straße", 1, "STRASSE/3", true),
+            ("F-{YEAR}-{SEQ:04}", "2026", 1, "Ｆ-2026-0012", true),
+            ("F-{YEAR}-{SEQ:04}", "2026", 1, "É-2026-0012", false),
+            ("{FY}/{SEQ}", "2025/2026", 1, "2025/2026/3", true),
+            ("{SEQ}-{SEQ:03}", "2026", 1, "5-005", true),
+            ("{SEQ}-{SEQ:03}", "2026", 1, "5-006", false),
+            ("F-{SEQ} ", "2026", 1, "F-3", true),
+            ("FACT-{YEAR}", "2026", 1, "fact-2026", true),
+            ("FACT-{YEAR}", "2026", 1, "FACT-2027", false),
+            ("{FY}-{SEQ}", "20{26", 1, "20{26-3", false),
+            ("{INCONNU}", "2026", 1, "{INCONNU}", false),
+            ("F-{SEQ}", "2026", 1, "F-99999999999999999999", false),
+            ("F-{SEQ}", "2026", 1, "F-", false),
+        ] {
+            assert_eq!(
+                renders_from(format, 2026, fy, rang, numero),
+                attendu,
+                "{format} dès {rang} : {numero}"
             );
         }
     }

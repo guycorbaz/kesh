@@ -17,15 +17,18 @@
 	import { goto } from '$app/navigation';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import { formatSwissRate } from '$lib/shared/utils/amount-format';
+	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+	import { isSimpleVatMethod } from '$lib/shared/utils/vat-method-label';
 	import EntryLink from '$lib/shared/navigation/EntryLink.svelte';
 	import { formatReportAmount } from '$lib/features/reports/reports.api';
 	import { buildVatFormSearch } from '$lib/features/vat-form/vat-form-url';
 	import {
-		vatFormBoxLabel,
+		vatFormActivityLineLabel,
+		vatFormBoxLabelFor,
+		vatFormNetRateText,
 		vatFormRateLineLabel,
 		vatFormUnavailableLabel,
 		VAT_FORM_UNAVAILABLE_LABELS,
@@ -54,7 +57,6 @@
 	} from './vat-annual';
 	import type {
 		VatAnnualFigure,
-		VatAnnualRateLine,
 		VatAnnualReconciliation,
 		VatAnnualTotal,
 		VatReturnDetail,
@@ -97,6 +99,39 @@
 	const figuresSplit = $derived(shown ? splitByDifference(shown.figures) : { different: [], same: [] });
 	const supplies = $derived(shown ? nonZeroRateLines(shown.suppliesPerRate) : []);
 	const acquisitions = $derived(shown ? nonZeroRateLines(shown.acquisitions) : []);
+	/** Story 86-5b (AC-15) — les lignes par activité qui diffèrent (méthode simple). */
+	const activites = $derived(shown ? nonZeroRateLines(shown.suppliesPerActivity ?? []) : []);
+	/** Story 86-5b (passe P2, M1) — la méthode de l'année est simple : les totaux parlent de crédit d'impôt. */
+	const simple = $derived(shown !== null && isSimpleVatMethod(shown.method));
+
+	/**
+	 * Story 86-5b (AC-15) — les lignes du tableau, **une seule forme** : libellé et taux déjà
+	 * calculés (taux par la règle unique, AC-26 ; rendu d'un bloc, revue P1 T2-L1), ventes par taux,
+	 * puis activités, puis acquisitions.
+	 */
+	const lignesDuTableau = $derived([
+		...supplies.map((l, i) => ({
+			key: `supply-${l.box}-${l.category}-${l.rate}-${i}`,
+			testId: `vat-returns-annual-rate-supply-${l.box}`,
+			label: `${l.box} ${vatFormRateLineLabel('supply', l.category)}`,
+			taux: libelleTaux(l.rate, i18nLocale()),
+			l,
+		})),
+		...activites.map((l, i) => ({
+			key: `activity-${l.activityId}-${l.rate}-${i}`,
+			testId: `vat-returns-annual-activity-${l.activityId}`,
+			label: vatFormActivityLineLabel(l),
+			taux: vatFormNetRateText(l.rate),
+			l,
+		})),
+		...acquisitions.map((l, i) => ({
+			key: `acquisition-${l.box}-${l.category}-${l.rate}-${i}`,
+			testId: `vat-returns-annual-rate-acquisition-${l.box}`,
+			label: `${l.box} ${vatFormRateLineLabel('acquisition', l.category)}`,
+			taux: libelleTaux(l.rate, i18nLocale()),
+			l,
+		})),
+	]);
 
 	/** Lit la concordance de l'année ; une réponse tardive est ignorée. */
 	async function load(y: number): Promise<void> {
@@ -221,9 +256,6 @@
 		void goto(adresse(n), { keepFocus: true, noScroll: true });
 	}
 
-	function libelleDuTaux(kind: 'supply' | 'acquisition', l: VatAnnualRateLine): string {
-		return `${vatFormRateLineLabel(kind, l.category)} ${formatSwissRate(l.rate, i18nLocale())} %`;
-	}
 
 	function staleLabels(blocking: NonNullable<VatReturnStaleDetails['blocking']>): string[] {
 		return vatAnnualStaleBlockingLabels(blocking, year, periodicity);
@@ -249,7 +281,7 @@
 
 {#snippet ligneDeChiffre(f: VatAnnualFigure)}
 	<tr data-testid="vat-returns-annual-figure-{f.box}" data-box={f.box}>
-		<th scope="row" class="px-2 py-1 text-left font-normal">{f.box} {vatFormBoxLabel(f.box)}</th>
+		<th scope="row" class="px-2 py-1 text-left font-normal">{f.box} {vatFormBoxLabelFor(f.box, shown?.method ?? '')}</th>
 		<td class="px-2 py-1 text-right tabular-nums">{montant(f.filed)}</td>
 		<td class="px-2 py-1 text-right tabular-nums">{montant(f.ledger)}</td>
 		<td class="px-2 py-1 text-right tabular-nums font-medium">{montant(f.delta)}</td>
@@ -287,10 +319,12 @@
 	</thead>
 {/snippet}
 
-{#snippet lignesParTaux(kind: 'supply' | 'acquisition', lines: VatAnnualRateLine[])}
-	{#each lines as l, i (`${kind}-${l.box}-${l.category}-${l.rate}-${i}`)}
-		<tr data-testid="vat-returns-annual-rate-{kind}-{l.box}">
-			<th scope="row" class="px-2 py-1 text-left font-normal">{l.box} {libelleDuTaux(kind, l)}</th>
+{#snippet lignesParTaux(lines: typeof lignesDuTableau)}
+	{#each lines as { key, testId, label, taux, l } (key)}
+		<tr data-testid={testId}>
+			<th scope="row" class="px-2 py-1 text-left font-normal"
+				>{label} <span class="whitespace-nowrap" data-testid="vat-returns-annual-line-rate">{taux}</span></th
+			>
 			<td class="px-2 py-1 text-right tabular-nums">{montant(l.filedBase)}</td>
 			<td class="px-2 py-1 text-right tabular-nums">{montant(l.ledgerBase)}</td>
 			<td class="px-2 py-1 text-right tabular-nums font-medium">{montant(l.deltaBase)}</td>
@@ -305,6 +339,13 @@
 	<h2 id="vat-returns-annual-title" class="text-lg font-semibold">
 		{i18nMsg('vat-returns-annual-title', 'Concordance annuelle { $year }', { year })}
 	</h2>
+	<!-- Story 86-5b (passe P2, M2) : l'année civile entière, non la période affichée plus bas. -->
+	<p class="text-sm text-muted-foreground" data-testid="vat-returns-annual-span">
+		{i18nMsg('vat-returns-annual-span', 'Année civile entière, toutes les périodes : du { $from } au { $till }.', {
+			from: formatSwissDate(`${year}-01-01`),
+			till: formatSwissDate(`${year}-12-31`),
+		})}
+	</p>
 
 	{#if message}
 		<p class="text-sm text-destructive" role="alert" data-testid="vat-returns-annual-message">{message}</p>
@@ -431,15 +472,20 @@
 					</tbody>
 					<tbody class="border-t">
 						{@render ligneDeTotal('vat-returns-annual-total-tax-due', i18nMsg('vat-returns-annual-total-tax-due', 'Impôt dû'), shown.totals.taxDue, false)}
+						<!-- Story 86-5b (passe P2, M1) : en méthode simple, le crédit d'impôt du 479, jamais « impôt préalable ». -->
 						{@render ligneDeTotal(
 							'vat-returns-annual-total-input-tax',
-							i18nMsg('vat-returns-annual-total-input-tax', 'Impôt préalable'),
+							simple
+								? i18nMsg('vat-returns-annual-total-input-tax-simple', 'Total du crédit d’impôt')
+								: i18nMsg('vat-returns-annual-total-input-tax', 'Impôt préalable'),
 							shown.totals.inputTax,
 							false,
 						)}
 						{@render ligneDeTotal(
 							'vat-returns-annual-total-payable',
-							i18nMsg('vat-returns-annual-total-payable', 'Solde (impôt dû moins impôt préalable)'),
+							simple
+								? i18nMsg('vat-returns-annual-total-payable-simple', 'Solde (impôt dû moins total du crédit d’impôt)')
+								: i18nMsg('vat-returns-annual-total-payable', 'Solde (impôt dû moins impôt préalable)'),
 							shown.totals.payable,
 							true,
 						)}
@@ -468,7 +514,7 @@
 					</table>
 				</details>
 			{/if}
-			{#if supplies.length + acquisitions.length > 0}
+			{#if lignesDuTableau.length > 0}
 				<div class="overflow-x-auto">
 					<table class="w-full text-sm" data-testid="vat-returns-annual-rates">
 						<caption class="py-1 text-left font-medium">{i18nMsg('vat-returns-annual-rates-title', 'Lignes par taux')}</caption>
@@ -484,8 +530,7 @@
 							</tr>
 						</thead>
 						<tbody>
-							{@render lignesParTaux('supply', supplies)}
-							{@render lignesParTaux('acquisition', acquisitions)}
+							{@render lignesParTaux(lignesDuTableau)}
 						</tbody>
 					</table>
 				</div>
@@ -526,7 +571,7 @@
 											{i18nMsg(
 												'vat-returns-annual-period-figure',
 												'{ $box } { $label } : déposé { $filed }, grand livre { $ledger }, différence { $delta }',
-												{ box: f.box, label: vatFormBoxLabel(f.box), filed: montant(f.filed), ledger: montant(f.ledger), delta: montant(f.delta) },
+												{ box: f.box, label: vatFormBoxLabelFor(f.box, shown?.method ?? ''), filed: montant(f.filed), ledger: montant(f.ledger), delta: montant(f.delta) },
 											)}
 										</li>
 									{/each}
@@ -582,7 +627,7 @@
 									<td class="px-2 py-1">{l.accountNumber}</td>
 									<td class="px-2 py-1">{l.vatCode || '—'}</td>
 									<td class="px-2 py-1">{l.formBox ?? '—'}</td>
-									<td class="px-2 py-1 text-right tabular-nums">{l.rate === null ? '—' : `${formatSwissRate(String(l.rate), i18nLocale())} %`}</td>
+									<td class="px-2 py-1 text-right tabular-nums whitespace-nowrap" data-testid="vat-returns-annual-delta-line-rate">{l.rate === null ? '—' : libelleTaux(String(l.rate), i18nLocale())}</td>
 									<td class="px-2 py-1 text-right tabular-nums">{montant(l.baseAmount)}</td>
 									<td class="px-2 py-1 text-right tabular-nums">{montant(l.amount)}</td>
 								</tr>
@@ -606,7 +651,7 @@
 				<VatReturnXmlButton vatReturnId={filedId} onGone={relire} />
 				<VatReturnDocumentsPanel returnId={filedId} status="filed" onStale={relire} />
 				<!-- tva4b-5 : comptabiliser et payer la concordance (C-5-2 (b)) -->
-				<VatReturnSettlementPanel returnId={filedId} {canWrite} onStale={relire} />
+				<VatReturnSettlementPanel returnId={filedId} {canWrite} onStale={relire} method={shown.method ?? 'effective'} deltaOnly />
 				<VatReturnPaymentPanel returnId={filedId} {canWrite} onStale={relire} />
 			</div>
 		{:else if draftId !== null}

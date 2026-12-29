@@ -5,8 +5,8 @@ import { ensurePrimaryBankAccountViaApi, createUser, USER_PASSWORD } from './hel
 /**
  * Tests E2E — Story 108-3 (#2111 à #2114) : un rôle ne voit pas ce qu'il ne peut pas faire. Au rôle
  * Consultation, les règles d'affectation, les profils bancaires et les comptes bancaires n'offrent aucun
- * geste d'écriture ; l'adresse de création d'un profil renvoie à la liste. La page *Réconciliation* ouvre
- * sur le refus du serveur (la preuve de #2114 est le test de composant). Captures : `KESH_CAPTURES_DIR`.
+ * geste d'écriture ; l'adresse de création d'un profil renvoie à la liste. La page *Réconciliation*
+ * renvoie à la liste des imports (Story 120-5a, #2176 ; la preuve de #2114 est le test de composant). Captures : `KESH_CAPTURES_DIR`.
  */
 
 test.beforeAll(async () => {
@@ -132,13 +132,10 @@ test.describe('Règles, profils, comptes bancaires, rapprochement selon le rôle
 		}
 		await capture(page, '7-comptes-consultation');
 
-		// Réconciliation : le serveur refuse la lecture (Q1) ; aucun geste n'apparaît.
+		// Réconciliation (120-5a, #2176) : ni entrée au menu, ni page — l'adresse mène aux imports.
 		await page.goto('/reconciliation');
-		// Le premier compte est choisi d'office.
-		await expect(page.getByTestId('bank-account-select')).toBeVisible();
-		await expect(page.getByTestId('reconciliation-error')).toBeVisible();
-		await expect(page.getByTestId('reconciliation-accept-btn')).toHaveCount(0);
-		await expect(page.getByTestId('reconciliation-reject-btn')).toHaveCount(0);
+		await expect(page).toHaveURL(/\/bank-import$/);
+		await expect(page.getByTestId('nav-link-reconciliation')).toHaveCount(0);
 		await capture(page, '8-reconciliation-consultation');
 	});
 });

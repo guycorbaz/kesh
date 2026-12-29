@@ -78,6 +78,7 @@ vi.mock(
 );
 
 import Page from "./+page.svelte";
+import { NOM_LU, NOM_TROMPEUR, expectNomLisible } from "$lib/shared/utils/nom-trompeur.test-helper";
 
 // Story v017-4b — `sourceDocument` porte aussi l'identifiant du document, l'origine
 // du lien et son QR (contrat de la 4a) : un document joint après coup, sans QR.
@@ -572,5 +573,34 @@ describe("fiche facture fournisseur — total sous le centime dans le sélecteur
     expect(
       (await findByTestId("attach-document-invoice-total")).textContent,
     ).toContain("Total de la facture : 100.0040");
+  });
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe("fiche facture fournisseur — nom trompeur (Story 120-7a, #2284)", () => {
+  it("le document de la facture (mutation : `isolateName` retiré)", async () => {
+    getMock.mockResolvedValue(
+      inv({ sourceDocument: { ...DOC, originalFilename: NOM_TROMPEUR } }),
+    );
+    const { findByTestId } = render(Page);
+    expectNomLisible(
+      (await findByTestId("supplier-invoice-document-name")).textContent,
+    );
+  });
+
+  it("le sélecteur de document et sa confirmation (mutation : `isolateName` retiré)", async () => {
+    getMock.mockResolvedValue(inv({ sourceDocument: null }));
+    listImportedMock.mockResolvedValue([
+      staged({ originalFilename: NOM_TROMPEUR }),
+    ]);
+    confirmSpy.mockReturnValue(false);
+    const { findByTestId, getByTestId } = render(Page);
+    await fireEvent.click(await findByTestId("supplier-invoice-attach"));
+    const joindre = await findByTestId("attach-document-submit");
+    expectNomLisible(getByTestId("attach-document-picker").textContent);
+    await fireEvent.click(joindre);
+    expect(confirmSpy).toHaveBeenCalledWith(
+      `Joindre le document « ${NOM_LU} » à cette facture ?`,
+    );
   });
 });

@@ -18,6 +18,7 @@
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { notifyError, notifyInfo, notifySuccess, notifyWarning } from '$lib/shared/utils/notify';
 	import { formatSwissDateTime } from '$lib/shared/utils/swiss-date';
@@ -107,7 +108,7 @@
 	/** Revue de code P1 (L3) : le nom accessible de la zone dit le fichier choisi. */
 	const dropZoneName = $derived(
 		file
-			? i18nMsg('vat-returns-documents-file-chosen', 'Fichier choisi : { $name }. Cliquez pour en choisir un autre.', { name: file.name })
+			? i18nMsg('vat-returns-documents-file-chosen', 'Fichier choisi : { $name }. Cliquez pour en choisir un autre.', { name: isolateName(file.name) })
 			: dropZoneLabel,
 	);
 
@@ -281,7 +282,7 @@
 							<Table.Row data-testid="vat-return-documents-row-{doc.id}">
 								<Table.Cell>{vatReturnDocumentKindLabel(doc.kind)}</Table.Cell>
 								<Table.Cell class="wrap-anywhere">
-									<span data-testid="vat-return-documents-name">{doc.originalFilename}</span>
+									<span data-testid="vat-return-documents-name">{isolateName(doc.originalFilename)}</span>
 									{#if doc.kind === 'xml_sent' && doc.xmlMatchesSnapshot === false}
 										<span
 											class="mt-1 block rounded border border-warning bg-warning-soft px-2 py-1 text-xs font-medium text-warning"
@@ -313,7 +314,7 @@
 										class="rounded border px-2 py-1 text-sm disabled:opacity-50"
 										data-testid="vat-return-documents-download-{doc.id}"
 										disabled={downloading.includes(doc.id)}
-										aria-label={i18nMsg('vat-returns-documents-download-label', 'Télécharger { $name }', { name: doc.originalFilename })}
+										aria-label={i18nMsg('vat-returns-documents-download-label', 'Télécharger { $name }', { name: isolateName(doc.originalFilename) })}
 										onclick={() => void download(doc)}>{i18nMsg('vat-returns-documents-download', 'Télécharger')}</button
 									>
 								</Table.Cell>
@@ -389,7 +390,7 @@
 						onchange={(e) => chooseFile((e.currentTarget as HTMLInputElement).files?.[0])}
 					/>
 					{#if file}
-						<span data-testid="vat-return-documents-file-name">{file.name} ({formatBackupSize(file.size, locale)})</span>
+						<span data-testid="vat-return-documents-file-name">{isolateName(file.name)} ({formatBackupSize(file.size, locale)})</span>
 					{:else}
 						<span class="text-muted-foreground">{dropZoneLabel}</span>
 					{/if}

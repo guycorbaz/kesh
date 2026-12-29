@@ -48,7 +48,10 @@ Swiss QR bill & SIX specification 2.2. Kesh generates the invoice as a PDF with 
 Bank statements & ISO 20022 camt.053, versions 001.04 and 001.08. CSV files in UTF-8 (with or without BOM) or ISO-8859-1/Windows-1252, detected automatically. Dedicated readers for Wise, PayPal and Stripe CSV files. \\
 Supplier payments & ISO 20022 pain.001.001.09 file, Swiss Payment Standards variant; debited account with a Swiss or Liechtenstein IBAN, no QR-IBAN. \\
 VAT codes & One code per line of invoice, credit note, product and supplier invoice (Swiss set of 31 codes), VAT number on contacts, VAT rounded per rate, reverse charge by the recipient with a notice on the PDF. \\
-VAT return & Federal Tax Administration form, effective method, drawn from the general ledger; eCH-0217 2.0.0 XML file to import into its portal, amended returns and annual reconciliation included. Filed return frozen and posted; payment proposed in bank reconciliation. \\
+VAT return & Federal Tax Administration form, effective method (agreed or received consideration) and net tax rate method (agreed consideration), drawn from the general ledger; eCH-0217 2.0.0 XML file to import into its portal, amended returns and annual reconciliation included. Filed return frozen, and posted under the effective method; payment proposed in bank reconciliation. \\
+VAT deadlines & Schedule for the year, instalments of the annual return, corrections proposed when moving from agreed to received consideration or back (art. 106 VAT Ordinance). \\
+Supporting documents & Files of any type attached to journal entries: up to 10 MiB per file, 50 per entry; PDF, PNG and JPEG files are displayed in Kesh. \\
+Invoices issued by another tool & Recorded on screen or through the API, with their number, amounts and original PDF, kept and sent as is; net lines, in CHF. \\
 Exports & Accounting data and audit log as a ZIP archive of CSV files, with SHA-256 fingerprints; attached documents and invoice PDFs are in the full backup. Reserved to the accountant and the administrator, closed to API keys. Reports as PDF or CSV. \\
 \end{tabular}
 
@@ -65,12 +68,11 @@ In production & HTTPS only, behind a reverse proxy that terminates TLS. Never ex
 Sign-in & Passwords hashed with Argon2id. Session by short-lived token (15 minutes by default), renewed with rotation; closed after an adjustable inactivity period, or a long session (a checkbox on the sign-in screen, or a request through the API) with an adjustable absolute deadline (1 to 30 days). \\
 Roles & Administrator, Accountant (enter and view), Viewer (read-only). \\
 API keys & One key per company, read-only or read-write, acting for its creator; only its SHA-256 fingerprint is stored. \\
-Full backup & One \texttt{.keshbackup} file holds the company, the users, the system data and the attached documents (supplier documents, PDFs of issued invoices). Reserved to the administrator, closed to API keys. \\
+Full backup & One \texttt{.keshbackup} file holds the company, the users, the system data and the attached documents (files attached to journal entries, supplier documents, PDFs of issued invoices). Reserved to the administrator, closed to API keys. \\
 Automatic backup & On by default: daily, seven copies kept (frequency and number adjustable). A copy before any update that migrates the database; if it fails, Kesh does not migrate. \\
 What it does not cover & The \texttt{.env} configuration file. The copies sit on Kesh's own disk: copy them elsewhere. These files are confidential. \\
 \end{tabular}
 
-\clearpage
 \fsection{Integration}
 \begin{tabular}{LW}
 API & HTTP API under \texttt{/api/v1/}, the same routes as the web interface, with an API key in the \texttt{Authorization: Bearer} header. Some are closed to keys, including administration, the audit log and the data export. \\
@@ -87,16 +89,17 @@ Tests & cargo test, Vitest, Playwright. \\
 Licence & EUPL 1.2 (European Union Public Licence): free use, modification and redistribution, commercial use included. No licence fee. \\
 \end{tabular}
 
+\enlargethispage{2\baselineskip}
 \fsection{Known limits}
 \begin{itemize}
-    \item Swiss VAT is not complete: only the return under the effective method (agreed consideration) is supported. Still to come: the net tax rate and flat tax rate methods, and consideration received; documents of those years are written without a code, with a warning.
+    \item Swiss VAT is not complete. Still to come: the return under the flat tax rate, and net tax rates on received consideration; under the net tax rate method, the settlement entry is posted by hand, as are the corrections when the method changes.
     \item Payroll is not handled in Kesh.
     \item The legal presentation of annual accounts is to be produced with your accountant.
     \item No fiscal year has been closed in Kesh yet.
     \item One installation per database: two Kesh processes on the same database are not supported.
 \end{itemize}
 
-\vspace{0.6em}
-{\footnotesize\color{keshTextMuted}Source code and documentation: \keshaddrlink{\keshWebsite}. This datasheet describes Kesh as of the version and date shown at the top.}
+\vspace{0.1em}
+{\footnotesize\color{keshTextMuted}Source code and documentation: \keshaddrlink{\keshWebsite}. Datasheet for the version shown at the top.}
 
 \end{document}

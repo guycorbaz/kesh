@@ -83,6 +83,7 @@
 						<li>Factures en PDF, avec la QR-facture selon la norme SIX 2.2.</li>
 						<li>Envoi par e-mail depuis Kesh, dans la langue du client, une fois votre serveur d'envoi (SMTP) renseigné.</li>
 						<li>Suivi des échéances et rappels.</li>
+						<li>Une facture émise par un autre outil s'enregistre avec son numéro, ses montants et son PDF d'origine.</li>
 						<li>Une facture validée s'annule par un avoir, qui passe son écriture.</li>
 						<li>Un code TVA par ligne de facture et d'avoir, le numéro TVA du client, et l'autoliquidation pour un client de l'Union européenne.</li>
 					</ul>
@@ -111,7 +112,9 @@
 					<h3>Tenir les comptes</h3>
 					<ul class="ticks">
 						<li>Partie double, sur un plan comptable suisse : PME, indépendant ou association.</li>
-						<li>TVA suisse : taux, codes TVA sur les factures, les avoirs et les factures reçues, et décompte AFC (méthode effective) tiré du grand livre, avec son fichier XML ; le décompte déposé se fige, se comptabilise et se paie par le rapprochement bancaire.</li>
+						<li>TVA suisse : taux, codes TVA sur les factures, les avoirs et les factures reçues, et décompte AFC (méthode effective, contre-prestations convenues ou reçues ; méthode TDFN, contre-prestations convenues) tiré du grand livre, avec son fichier XML ; le décompte déposé se fige, se comptabilise (méthode effective) et se paie par le rapprochement bancaire.</li>
+						<li>Un échéancier de la TVA : dates de remise et de paiement, acomptes du décompte annuel. Kesh propose les corrections au passage des contre-prestations convenues aux reçues, ou l'inverse.</li>
+						<li>Joignez à une écriture ses pièces justificatives : reçu, contrat, tout fichier jusqu'à 10 Mio.</li>
 						<li>Comptes analytiques : un immeuble, un véhicule, une activité.</li>
 						<li>Plusieurs devises, si vous l'activez.</li>
 						<li>Un compte se gèle jusqu'à une date : plus aucune écriture ne le touche.</li>
@@ -185,7 +188,7 @@
 				</div>
 				<div class="readiness">
 					<h3>Pour qui Kesh est-il prêt aujourd'hui ?</h3>
-					<p>Kesh convient dès aujourd'hui aux indépendants, aux associations, aux particuliers et aux petites entreprises qui ne sont pas assujettis à la TVA. La TVA suisse n'y est pas encore complète : Kesh établit le décompte selon la méthode effective, avec son fichier pour le portail de l'AFC, le garde tel qu'il a été déposé, le comptabilise et en suit le paiement ; les autres méthodes, les contre-prestations reçues et les factures codées dès la saisie restent à venir. Et aucun exercice n'a encore été clos dans Kesh ; la première clôture figure à la <a href="roadmap.html">feuille de route</a>.</p>
+					<p>Kesh convient dès aujourd'hui aux indépendants, aux associations, aux particuliers et aux petites entreprises qui ne sont pas assujettis à la TVA. La TVA suisse n'y est pas encore complète : Kesh établit le décompte selon la méthode effective, sur les contre-prestations convenues ou reçues, et selon la méthode des taux de la dette fiscale nette (TDFN), sur les contre-prestations convenues, avec son fichier pour le portail de l'AFC, le garde tel qu'il a été déposé et en suit le paiement ; il comptabilise le décompte de la méthode effective. Restent à venir la TDFN et le taux forfaitaire sur les contre-prestations reçues, la méthode des taux forfaitaires et l'écriture du décompte TDFN. Et aucun exercice n'a encore été clos dans Kesh ; la première clôture figure à la <a href="roadmap.html">feuille de route</a>.</p>
 				</div>
 			</div>
 		</section>
@@ -198,7 +201,7 @@
 						<p>Sur une machine de votre réseau local où Docker est installé, cinq étapes suffisent ; un NAS Synology suit la procédure du manuel d'administration. N'exposez pas Kesh à Internet avant d'avoir suivi ce manuel. Vous gardez ensuite la main sur les mises à jour : c'est vous qui choisissez la version.</p>
 						<div class="actions">
 							<a class="btn btn-primary" href="installer.html">Voir la procédure <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-							<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.31.0/kesh-manuel-administrateur-0.31.0.pdf" target="_blank" rel="noopener">Manuel d'administration</a>
+							<a class="btn btn-secondary" href="https://github.com/guycorbaz/kesh/releases/download/v0.32.0/kesh-manuel-administrateur-0.32.0.pdf" target="_blank" rel="noopener">Manuel d'administration</a>
 						</div>
 					</div>
 					<div>
@@ -252,8 +255,8 @@
 			<div>
 				<h3>Aide</h3>
 				<ul>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.31.0/kesh-manuel-utilisateur-0.31.0.pdf" target="_blank" rel="noopener">Manuel de l'utilisateur (PDF)</a></li>
-					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.31.0/kesh-manuel-administrateur-0.31.0.pdf" target="_blank" rel="noopener">Manuel d'administration (PDF)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.32.0/kesh-manuel-utilisateur-0.32.0.pdf" target="_blank" rel="noopener">Manuel de l'utilisateur (PDF)</a></li>
+					<li><a href="https://github.com/guycorbaz/kesh/releases/download/v0.32.0/kesh-manuel-administrateur-0.32.0.pdf" target="_blank" rel="noopener">Manuel d'administration (PDF)</a></li>
 					<li><a href="issues.html">Signaler un problème</a></li>
 					<li><a href="https://github.com/guycorbaz/kesh/discussions" target="_blank" rel="noopener">Poser une question</a></li>
 				</ul>

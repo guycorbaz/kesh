@@ -2973,3 +2973,220 @@ async fn list_pagine_avec_un_ordre_total_et_borne_a_la_societe(pool: MySqlPool) 
         "un lot d'une autre société n'entre pas"
     );
 }
+
+// ---------------------------------------------------------------------------
+// #2297 — un nom trop long pour la banque se dit à la création du lot
+// ---------------------------------------------------------------------------
+
+/// Pose le nom d'un contact par SQL : la saisie n'admet plus un nom trop long, mais une
+/// ancienne version ou une sauvegarde a pu en laisser.
+async fn poser_nom(pool: &MySqlPool, contact_id: i64, nom: &str) {
+    sqlx::query("UPDATE contacts SET name = ? WHERE id = ?")
+        .bind(nom)
+        .bind(contact_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Un second fournisseur, nommé par SQL.
+async fn autre_fournisseur(pool: &MySqlPool, ctx: &Ctx, nom: &str) -> i64 {
+    sqlx::query(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client, is_supplier) \
+         VALUES (?, 'Entreprise', ?, FALSE, TRUE)",
+    )
+    .bind(ctx.seeded.company_id)
+    .bind(nom)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+/// Une facture payable du fournisseur `contact_id`.
+async fn facture_de(pool: &MySqlPool, ctx: &Ctx, contact_id: i64) -> i64 {
+    let id = make_invoice(pool, ctx, Some(IBAN_A), None, Some("N"), dec!(10.00)).await;
+    sqlx::query("UPDATE supplier_invoices SET contact_id = ? WHERE id = ?")
+        .bind(contact_id)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
+async fn creer(pool: &MySqlPool, ctx: &Ctx, ids: Vec<i64>) -> payment_batches::CreateBatchOutcome {
+    payment_batches::create_batch(
+        pool,
+        new_batch(ctx, ids),
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+    .unwrap()
+}
+
+async fn telechargement(pool: &MySqlPool, ctx: &Ctx, batch_id: i64) -> Result<String, DbError> {
+    payment_batches::download_pain001(
+        pool,
+        ctx.seeded.company_id,
+        batch_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
+    )
+    .await
+}
+
+const NOM_TROP_LONG: &str = "SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG";
+
+/// AC-1, AC-2 — aucun lot, ni ligne, ni audit ; tous les fournisseurs en cause nommés,
+/// dans l'ordre de la demande ; la facture valide n'est pas dans `failed[]`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn a_long_creditor_name_creates_no_batch_and_names_all(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let bonne = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("B"), dec!(50.00)).await;
+    let nom1 = "x".repeat(71);
+    let nom2 = "é".repeat(83);
+    let c1 = autre_fournisseur(&pool, &ctx, &nom1).await;
+    let c2 = autre_fournisseur(&pool, &ctx, &nom2).await;
+    let f1 = facture_de(&pool, &ctx, c1).await;
+    let f2 = facture_de(&pool, &ctx, c2).await;
+    let avant = ecritures_de_lot(&pool, &ctx).await;
+
+    let outcome = creer(&pool, &ctx, vec![f2, bonne, f1]).await;
+
+    assert!(
+        outcome.batch.is_none(),
+        "aucun lot, même pour la facture valide"
+    );
+    let refus: Vec<_> = outcome
+        .failed
+        .iter()
+        .map(|f| {
+            (
+                f.supplier_invoice_id,
+                f.error_code.as_str(),
+                f.details.clone().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        refus,
+        vec![
+            (
+                f2,
+                NOM_TROP_LONG,
+                serde_json::json!({
+                    "contactId": c2, "contactName": nom2, "length": 83, "maxLength": 70
+                })
+            ),
+            (
+                f1,
+                NOM_TROP_LONG,
+                serde_json::json!({
+                    "contactId": c1, "contactName": nom1, "length": 71, "maxLength": 70
+                })
+            ),
+        ]
+    );
+    assert_eq!(ecritures_de_lot(&pool, &ctx).await, avant, "rien d'écrit");
+}
+
+/// AC-3 — une facture déjà refusée pour un autre motif garde ce motif et ne bloque pas
+/// le lot des autres, même si son fournisseur a un nom trop long. (Filet.)
+#[sqlx::test(migrations = "./test-schema")]
+async fn another_refusal_comes_before_the_name(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let bonne = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("B"), dec!(50.00)).await;
+    let long = autre_fournisseur(&pool, &ctx, &"x".repeat(71)).await;
+    let sans_iban = facture_de(&pool, &ctx, long).await;
+    sqlx::query("UPDATE supplier_invoices SET creditor_iban = NULL WHERE id = ?")
+        .bind(sans_iban)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Le dernier des autres motifs : la dette au compte de banque du lot.
+    let dette = facture_de(&pool, &ctx, long).await;
+    sqlx::query(
+        "UPDATE journal_entry_lines jel \
+         JOIN supplier_invoices si ON si.purchase_journal_entry_id = jel.entry_id \
+         SET jel.account_id = ? WHERE si.id = ? AND jel.credit > 0",
+    )
+    .bind(ctx.seeded.accounts["1100"])
+    .bind(dette)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let outcome = creer(&pool, &ctx, vec![sans_iban, dette, bonne]).await;
+
+    let lot = outcome.batch.as_ref().expect("le lot des autres existe");
+    assert_eq!(lot.items.len(), 1);
+    assert_eq!(lot.items[0].supplier_invoice_id, bonne);
+    assert_eq!(
+        code_de(&outcome, sans_iban).as_deref(),
+        Some("NO_PAYMENT_COORDINATES")
+    );
+    assert_eq!(
+        code_de(&outcome, dette).as_deref(),
+        Some("SETTLEMENT_COUNTERPARTY_IS_CLAIM_ACCOUNT")
+    );
+}
+
+/// AC-1, AC-4 — le nom raccourci à 70, la même demande crée le lot des deux factures.
+#[sqlx::test(migrations = "./test-schema")]
+async fn the_batch_is_created_once_the_name_is_shortened(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let bonne = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("B"), dec!(50.00)).await;
+    let long = autre_fournisseur(&pool, &ctx, &"é".repeat(71)).await;
+    let f = facture_de(&pool, &ctx, long).await;
+    assert!(creer(&pool, &ctx, vec![f, bonne]).await.batch.is_none());
+
+    poser_nom(&pool, long, &"é".repeat(70)).await;
+    let outcome = creer(&pool, &ctx, vec![f, bonne]).await;
+
+    assert!(outcome.failed.is_empty());
+    let lot = outcome.batch.expect("lot créé");
+    let ids: Vec<i64> = lot.items.iter().map(|i| i.supplier_invoice_id).collect();
+    assert_eq!(ids, vec![f, bonne]);
+    telecharger(&pool, &ctx, lot.batch.id).await;
+}
+
+/// AC-7 — un fichier gardé se rend à l'identique, même si les noms se sont allongés.
+/// (Filet.)
+#[sqlx::test(migrations = "./test-schema")]
+async fn a_kept_file_ignores_a_longer_name(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let f = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("B"), dec!(50.00)).await;
+    let lot = creer(&pool, &ctx, vec![f]).await.batch.unwrap().batch.id;
+    let premier = telecharger(&pool, &ctx, lot).await;
+    poser_nom(&pool, ctx.supplier_id, &"x".repeat(200)).await;
+    sqlx::query("UPDATE companies SET name = ? WHERE id = ?")
+        .bind("y".repeat(200))
+        .bind(ctx.seeded.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(telecharger(&pool, &ctx, lot).await, premier);
+}
+
+/// AC-4 — 71 caractères en base, 70 dans le fichier (un invisible retiré) : le nom passe
+/// à la création et au téléchargement, celui de la société au téléchargement. (Filet.)
+#[sqlx::test(migrations = "./test-schema")]
+async fn a_name_that_fits_once_cleaned_creates_and_downloads(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let nom = format!("{}\u{200B}{}", "é".repeat(35), "é".repeat(35));
+    poser_nom(&pool, ctx.supplier_id, &nom).await;
+    sqlx::query("UPDATE companies SET name = ? WHERE id = ?")
+        .bind(format!("{}\u{200B}{}", "ü".repeat(35), "ü".repeat(35)))
+        .bind(ctx.seeded.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let f = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("B"), dec!(50.00)).await;
+    let outcome = creer(&pool, &ctx, vec![f]).await;
+    assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
+    let xml = telechargement(&pool, &ctx, outcome.batch.unwrap().batch.id)
+        .await
+        .expect("le fichier se produit");
+    assert!(xml.contains(&format!("<Nm>{}</Nm>", "é".repeat(70))));
+    assert!(xml.contains(&format!("<Nm>{}</Nm>", "ü".repeat(70))));
+}

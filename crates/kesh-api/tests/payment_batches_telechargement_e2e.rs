@@ -2251,3 +2251,127 @@ async fn le_telechargement_d_un_compte_devenu_etranger_rend_le_fichier(pool: MyS
 async fn le_telechargement_d_un_compte_devenu_a_qr_iban_rend_le_fichier(pool: MySqlPool) {
     le_telechargement_rend_le_fichier_apres_changement_d_iban(&pool, "CH4431999123000889012").await;
 }
+
+// ---------------------------------------------------------------------------
+// #2297 — un nom trop long pour la banque : `409` nommé, jamais `500`
+// ---------------------------------------------------------------------------
+
+/// Pose un nom par SQL : la saisie n'en admet plus de trop long, une ancienne version ou
+/// une sauvegarde a pu en laisser.
+async fn poser_nom(pool: &MySqlPool, table: &str, id: i64, nom: &str) {
+    sqlx::query(&format!("UPDATE {table} SET name = ? WHERE id = ?"))
+        .bind(nom)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Le fichier du lot n'est ni gardé, ni daté, ni audité.
+async fn fichier_absent(pool: &MySqlPool, batch: i64) {
+    let (garde, date): (bool, bool) = sqlx::query_as(
+        "SELECT pain001_xml IS NOT NULL, pain001_first_downloaded_at IS NOT NULL \
+         FROM payment_batches WHERE id = ?",
+    )
+    .bind(batch)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert!(!garde, "aucun fichier gardé");
+    assert!(!date, "aucune date de téléchargement");
+    assert_eq!(
+        audits(pool, "payment_batch.pain001_downloaded", batch).await,
+        0
+    );
+}
+
+/// AC-1 — `200`, `batch: null`, le fournisseur nommé ; la facture valide n'est nulle part.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_fournisseur_trop_long_ne_cree_aucun_lot(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let long = supplier(&pool, &m.seeded).await;
+    let nom = "x".repeat(83);
+    poser_nom(&pool, "contacts", long, &nom).await;
+    let f3 = open_invoice(&pool, &m.seeded, long, "FF-3").await;
+
+    let body = creer_lot(&m, &m.compta, &[m.f1, f3]).await;
+
+    assert!(body["batch"].is_null(), "{body}");
+    assert_eq!(body["failed"].as_array().map(Vec::len), Some(1), "{body}");
+    let refus = refus_de(&body, f3);
+    assert_eq!(
+        refus["errorCode"],
+        "SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG"
+    );
+    assert_eq!(
+        refus["details"],
+        json!({ "contactId": long, "contactName": nom, "length": 83, "maxLength": 70 })
+    );
+    assert_eq!(lots_ecrits(&pool).await, 0);
+}
+
+/// AC-5 — un lot déjà créé : chaque fournisseur nommé une fois, dans l'ordre du lot ;
+/// rien d'écrit ; le nom corrigé, le fichier sort.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_telechargement_nomme_chaque_fournisseur_trop_long_une_fois(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let autre = supplier(&pool, &m.seeded).await;
+    let f3 = open_invoice(&pool, &m.seeded, autre, "FF-3").await;
+    let batch = lot(&m, &[f3, m.f1, m.f2]).await;
+    let nom_a = format!("Alpha, Bêta {}", "x".repeat(60));
+    let nom_b = "é".repeat(71);
+    poser_nom(&pool, "contacts", autre, &nom_a).await;
+    poser_nom(&pool, "contacts", m.supplier, &nom_b).await;
+
+    let (statut, body) = code(telecharger(&m, &m.compta, batch).await).await;
+
+    assert_eq!(statut, 409, "{body}");
+    assert_eq!(
+        body["error"]["code"],
+        "PAYMENT_BATCH_CREDITOR_NAME_TOO_LONG"
+    );
+    assert_eq!(
+        body["error"]["details"],
+        json!({
+            "paymentBatchId": batch,
+            "maxLength": 70,
+            "creditors": [
+                { "contactId": autre, "contactName": nom_a, "length": 72 },
+                { "contactId": m.supplier, "contactName": nom_b, "length": 71 },
+            ]
+        })
+    );
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains(&format!("({nom_a} ; {nom_b})")),
+        "{message}"
+    );
+    fichier_absent(&pool, batch).await;
+
+    poser_nom(&pool, "contacts", autre, "Alpha SA").await;
+    poser_nom(&pool, "contacts", m.supplier, &"é".repeat(70)).await;
+    assert_eq!(telecharger(&m, &m.compta, batch).await.status(), 200);
+}
+
+/// AC-6 — la société au nom trop long, jugée avant les fournisseurs.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_telechargement_refuse_une_societe_au_nom_trop_long(pool: MySqlPool) {
+    let m = montage(&pool).await;
+    let batch = lot(&m, &[m.f1]).await;
+    poser_nom(&pool, "companies", m.seeded.company_id, &"y".repeat(90)).await;
+    poser_nom(&pool, "contacts", m.supplier, &"x".repeat(71)).await;
+
+    let (statut, body) = code(telecharger(&m, &m.compta, batch).await).await;
+
+    assert_eq!(statut, 409, "{body}");
+    assert_eq!(body["error"]["code"], "PAYMENT_BATCH_COMPANY_NAME_TOO_LONG");
+    assert_eq!(
+        body["error"]["details"],
+        json!({ "paymentBatchId": batch, "length": 90, "maxLength": 70 })
+    );
+    fichier_absent(&pool, batch).await;
+
+    poser_nom(&pool, "companies", m.seeded.company_id, "Ma PME SA").await;
+    poser_nom(&pool, "contacts", m.supplier, "Fournisseur SA").await;
+    assert_eq!(telecharger(&m, &m.compta, batch).await.status(), 200);
+}

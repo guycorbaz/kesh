@@ -322,18 +322,25 @@ Le \textbf{rôle} dit à Kesh à quoi sert un compte~: créances clients, TVA du
 
 \keshconcept
 
-Selon les \textbf{contre-prestations reçues}, la TVA n'est due qu'une fois la facture payée. Deux rôles préparent ce décompte~: \emph{TVA due sur créances ouvertes} et \emph{Impôt préalable sur dettes ouvertes}. Kesh ne sait pas encore l'établir.
+Selon les \textbf{contre-prestations reçues}, la TVA n'est due qu'une fois la facture payée. D'ici là, Kesh la garde sur un compte d'attente. Deux rôles désignent ces comptes~: \emph{TVA due sur créances ouvertes} pour les ventes, \emph{Impôt préalable sur dettes ouvertes} pour les achats. Le règlement transfère ensuite la TVA (\S\ref{sec:recu-tva}).
 
 \keshmiseenoeuvre
 
-Vous pouvez déjà attribuer ces rôles, comme les autres (\S\ref{sec:roles-comptes}). Rien ne l'exige.
+Attribuez chaque rôle à un compte (\S\ref{sec:roles-comptes}) avant de valider la première pièce d'une année réglée ainsi, en méthode effective.
 
 \keshregles
 
 \begin{itemize}
     \item Ces rôles se posent sur un compte d'actif ou de passif. Plusieurs comptes peuvent les porter. % R061
+    \item Pour valider une pièce, Kesh exige \textbf{un seul} compte par rôle, actif, imputable et en CHF. Il ne choisit jamais à votre place. % R182
+    \item Les comptes de TVA due et d'impôt préalable de \emph{Administration} → \emph{Facturation} restent exigés. Le règlement y transfère la TVA. % R183
     \item Un tel compte ne porte pas de code TVA par défaut (\S\ref{sec:code-tva-defaut}). % R062
 \end{itemize}
+
+\begin{keshrefus}
+    aucun compte ne porte le rôle (\texttt{VAT\_DEFERRED\_ACCOUNT\_MISSING}) & Kesh ne saurait où écrire la TVA en attente & donnez le rôle à un compte, puis validez \\ % R184
+    plusieurs comptes portent le rôle (\texttt{VAT\_DEFERRED\_ACCOUNT\_AMBIGUOUS}) & Kesh ne sait pas lequel employer & retirez le rôle aux comptes en trop, puis validez \\ % R185
+\end{keshrefus}
 
 %%── 9 ──
 \subsection{Les rôles de TVA étrangère}\label{sec:roles-tva-etrangere}
@@ -737,9 +744,10 @@ Pour lever un gel, en tant qu'administrateur~:
     \item Ils refusent de même d'amener une écriture dans la période gelée, ou d'y ajouter une ligne sur le compte. % R157
     \item Le gel des montants laisse modifier le journal, le libellé, les codes TVA, les comptes analytiques et le lettrage. % R158
     \item Le gel complet refuse aussi ces changements, y compris le lettrage et le délettrage à la main. % R159
-    \item Un gel ne change rien aux justificatifs~: ils se joignent et se détachent comme sans gel. % R180
+    \item Sous un gel des montants, une pièce se joint à une écriture et s'en efface comme sans gel. Un gel complet refuse les deux (\S\ref{sec:ecriture-lecture-seule}). % R180
     \item Une facture dont l'écriture est gelée ne revient pas en brouillon, qu'elle soit client ou fournisseur. % R160
     \item L'annulation d'un règlement, d'un paiement ou d'une facture fournisseur prend la date d'origine. Elle est donc refusée si cette date est gelée. Il en va de même d'une réconciliation qu'on défait. % R161
+    \item La contre-passation d'une transition TVA prend la date de la transition. Elle est donc refusée si le gel couvre cette date. % R181
     \item Dans un lot de réconciliations, seule la proposition gelée est refusée. % R162
 \end{itemize}
 

@@ -716,7 +716,7 @@ pub struct BankAccountJson {
     /// Story 34-11a1 (#972) — quatre derniers chiffres d'une carte, `null` sinon.
     pub card_last4: Option<String>,
     /// Story 38-11d (AC-1) — prestataire dont le compte est le solde
-    /// (`"paypal"`), `null` pour un compte ordinaire : les écrans d'import
+    /// (`"paypal"`, `"stripe"` ou `"wise"`), `null` pour un compte ordinaire : les écrans d'import
     /// bancaire et de réconciliation qui lisent cette liste n'offrent pas un
     /// compte de prestataire (`withoutProviders`).
     pub provider: Option<String>,

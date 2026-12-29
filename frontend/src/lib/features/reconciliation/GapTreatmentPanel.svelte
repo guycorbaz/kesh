@@ -17,6 +17,8 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { FormField } from '$lib/components/ui/form-field';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
@@ -189,21 +191,23 @@
 		</p>
 	{:else if panelCase?.kind === 'account'}
 		<div class="mt-2">
-			<label class="mb-1 block text-xs text-text-muted" for={`gap-panel-account-${txId}`}>
-				{i18nMsg('reconciliation-group-account-label', 'Compte de l’écart')}
-			</label>
-			<AccountAutocomplete
+			<FormField
 				id={`gap-panel-account-${txId}`}
-				accounts={offered}
-				value={accountId}
-				onSelect={(id) => (choice = selectAccount(id))}
-				allowClear={true}
-				excludeForeignCurrency={true}
-				describedBy={hint ? `gap-panel-hint-${txId}` : undefined}
-			/>
-			{#if hint}
-				<p class="mt-1 text-text-muted" id={`gap-panel-hint-${txId}`} data-testid="gap-panel-hint">{hint}</p>
-			{/if}
+				label={i18nMsg('reconciliation-group-account-label', 'Compte de l’écart')}
+				help={hint ?? undefined}
+			>
+				{#snippet children(control)}
+					<AccountAutocomplete
+						id={control.id}
+						accounts={offered}
+						value={accountId}
+						onSelect={(id) => (choice = selectAccount(id))}
+						allowClear={true}
+						excludeForeignCurrency={true}
+						describedBy={control['aria-describedby']}
+					/>
+				{/snippet}
+			</FormField>
 			<p class="mt-2">
 				{i18nMsg('reconciliation-gap-panel-settles', 'La facture sera soldée ; l’écart va au compte choisi.')}
 			</p>
@@ -230,24 +234,17 @@
 		<p class="mt-2 text-text-muted" id={`gap-panel-block-${txId}`} data-testid="gap-panel-block">{blockText}</p>
 	{/if}
 
-	<div class="mt-3 flex gap-2">
-		<button
-			type="button"
-			class="rounded bg-primary px-3 py-1 text-white disabled:opacity-50"
+	<div class="mt-3 flex justify-end gap-2">
+		<Button variant="outline" onclick={onCancel} data-testid="gap-panel-cancel">
+			{i18nMsg('reconciliation-group-cancel', 'Annuler')}
+		</Button>
+		<Button
 			disabled={!canConfirm}
 			aria-describedby={blockText || panelCase?.kind === 'window' ? `gap-panel-block-${txId}` : undefined}
 			onclick={confirm}
 			data-testid="gap-panel-confirm"
 		>
 			{i18nMsg('reconciliation-gap-panel-confirm', 'Confirmer')}
-		</button>
-		<button
-			type="button"
-			class="rounded border border-text px-3 py-1"
-			onclick={onCancel}
-			data-testid="gap-panel-cancel"
-		>
-			{i18nMsg('reconciliation-group-cancel', 'Annuler')}
-		</button>
+		</Button>
 	</div>
 </div>

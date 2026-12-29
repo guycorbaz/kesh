@@ -6,6 +6,7 @@
 #     --static frontend/build --port-api 3190 --port-base 3391 \
 #     --migrations-attendues N --diff-attendu migrations,supplier_invoices \
 #     [--apres ../kesh-gate-logs/relXYZ/verifs.sh] [--import] [--prefixe kesh-recette]
+#     [--rendus-changes]
 #
 # Phases, chacune vérifiée, chacune son code de sortie :
 #   1 Avant   (11) : l'image précédente sur une base neuve, peuplement (huit factures client,
@@ -26,7 +27,10 @@
 #                    le crochet `--apres` y est rejoué.
 #   6 Rendus  (16) : chaque PDF rendu de nouveau par le binaire neuf a, page à page, la même
 #                    trame à 300 dpi, le même texte et le même nombre de pages que sa
-#                    référence ; exactement 5 paires.
+#                    référence ; exactement 5 paires. Option `--rendus-changes`, pour la
+#                    seule release qui change à dessein le dessin des PDF : mêmes pages, mêmes
+#                    mots et même bulletin de versement au pixel près, le reste de la trame
+#                    n'est pas exigé égal ; le verdict nomme les pages qui diffèrent.
 #
 # Limite assumée : le retour joué ici passe par le dump. La procédure du manuel, par le
 # `.keshbackup` de `pre-upgrade/` dans une installation neuve, relève d'une autre recette.
@@ -108,7 +112,7 @@ refus() {
 }
 
 # --- Les options : tout ce qui n'est pas nommé ici est refusé ---------------------------
-IMAGE="" BINAIRE="" STATIQUE="" PORT_API="" PORT_BASE="" MIGRATIONS="" DIFF_ATTENDU="" APRES="" IMPORT=0
+IMAGE="" BINAIRE="" STATIQUE="" PORT_API="" PORT_BASE="" MIGRATIONS="" DIFF_ATTENDU="" APRES="" IMPORT=0 RENDUS_CHANGES=0
 PREFIXE=kesh-recette
 valeur() { [ "$#" -ge 2 ] || refus "$1 sans valeur"; }
 while [ "$#" -gt 0 ]; do
@@ -123,6 +127,7 @@ while [ "$#" -gt 0 ]; do
     --apres) valeur "$@"; APRES=$2; shift 2 ;;
     --prefixe) valeur "$@"; PREFIXE=$2; shift 2 ;;
     --import) IMPORT=1; shift ;;
+    --rendus-changes) RENDUS_CHANGES=1; shift ;;
     *) refus "option inconnue : $1" ;;
   esac
 done
@@ -426,7 +431,24 @@ lancer_binaire() { # $1 = suffixe du journal, $2 = port de la base, $3 = dossier
 
 # --- L'empreinte -------------------------------------------------------------------------
 # Ce qu'elle couvre est dit à `docs/testing.md` : y tenir la liste à jour.
-TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines vat_returns vat_return_settlement_cancellations"
+TABLES="journal_entries journal_entry_lines invoices invoice_lines invoice_settlements supplier_invoices supplier_invoice_lines bank_imports bank_transactions bank_accounts contacts accounts companies fiscal_years company_invoice_settings credit_notes credit_note_lines vat_returns vat_return_settlement_cancellations vat_years vat_registrations vat_codes vat_rates vat_return_lines invoice_number_sequences credit_note_number_sequences journal_entry_number_sequences journal_entry_documents"
+# Story 87-6a1 (AC-6) — les tables du schéma (CREATE TABLE du squash `crates/kesh-db/test-schema/`)
+# absentes de `TABLES`, chacune avec sa raison. Une table de `TABLES` doit être peuplée à l'empreinte
+# d'avant (sinon elle se comparerait à vide, code 11) : n'y entre qu'une table que le peuplement
+# ci-dessous écrit à coup sûr (inscription, année, jeu de codes, vente codée et décompte déposé,
+# numérotations des factures, de l'avoir et des écritures).
+#   comparées à part : users (sans condensat ni dates), audit_log (entrées d'avant), _kesh_version
+#     (min_required) ;
+#   état de l'installation, réécrit au démarrage, au login ou par une tâche : _kesh_backup_schedule,
+#     _kesh_exchange_rate_fetch, _kesh_fetched_exchange_rates, _kesh_installation_settings,
+#     refresh_tokens, password_reset_tokens, onboarding_state ;
+#   non peuplées par la recette (comparées à vide) : api_keys, mcp_keys, mcp_prompts,
+#     mcp_prompt_versions, mcp_sends, mcp_server_settings, bank_profiles, contact_persons,
+#     exchange_rates, imported_supplier_invoices, invoice_reminders, payment_batches,
+#     payment_batch_items, products, projects, reconciliation_rules, vat_return_documents,
+#     vat_instalments (acomptes de TVA, Epic 87 : aucun acompte au peuplement) ;
+#   peuplement non garanti (valeurs par défaut selon la version de départ) : company_dunning_settings,
+#     dunning_levels, email_templates, vat_code_equivalences.
 AUDIT_N=0
 AUDIT_DECALAGE=0
 # Les colonnes d'une table, relevées à l'empreinte `avant`, dans l'ordre de `SELECT *`, chaque nom
@@ -849,6 +871,20 @@ if [ "$(table_presente vat_returns)" = 1 ]; then
     || echec 1 "décompte de TVA : une comptabilisation annulée attendue"
 fi
 
+# Epic 41 (#235) : une pièce jointe à une écriture, quand l'image de départ connaît la table. Sans elle,
+# `journal_entry_documents` serait vide à l'empreinte d'avant, et la recette s'arrêterait plus bas. L'envoi
+# est un `multipart`, comme le relevé CAMT : `api` force `application/json`.
+if [ "$(table_presente journal_entry_documents)" = 1 ]; then
+  ECRITURE=$(SQL "SELECT MIN(id) FROM journal_entries")
+  [[ "$ECRITURE" =~ ^[0-9]+$ ]] || echec 1 "pièce jointe : aucune écriture à laquelle la joindre"
+  printf '%%PDF-1.4\n%% piece de recette\n%%%%EOF\n' > "$D/piece.pdf"
+  R=$(C --fail-with-body -X POST "$URL/api/v1/journal-entries/$ECRITURE/documents" -H "Authorization: Bearer $TOKEN" \
+    -F "file=@$D/piece.pdf;type=application/pdf") \
+    || echec 1 "pièce jointe : refus de l'API : $(printf '%s' "$R" | head -c 300)"
+  [ "$(SQL 'SELECT COUNT(*) FROM journal_entry_documents WHERE journal_entry_id IS NOT NULL')" = 1 ] \
+    || echec 1 "pièce jointe : une pièce attendue en base"
+fi
+
 empreinte avant || echec 1 "empreinte avant"
 # Une table vide des deux côtés serait égale à vide (revue P2, B-P2-1) : chaque table de l'empreinte est peuplée.
 for t in $TABLES; do
@@ -1024,10 +1060,28 @@ fi
 # page, la même trame à 300 dpi (empreinte MD5 prise sur la sortie standard de `mutool` : aucune
 # trame n'est écrite). « Même trame » : le même dessin au pixel près, avec ce `mutool` — non le
 # même fichier (dictionnaire `Info`, `/ID`, structure). Exactement 5 paires, avec ou sans import.
+#
+# `--rendus-changes` (Story 120-6b, #1423) déclare un changement voulu du dessin. Le texte se compare
+# alors par mots triés (`mutool` range les textes selon leur place : un montant déplacé peut changer
+# de rang sans changer), et une page peut différer, sauf le bulletin de versement.
 echo "▶ phase 6 : rendus (trame à 300 dpi, texte, pages)"
 "$MUTOOL" -v > "$L/mutool-version.txt" 2>&1 || echec 6 "mutool -v en échec"
 pages_de() { "$MUTOOL" info "$1" 2>>"$L/mutool.log" | awk '/^Pages:/ {print $2}'; }
 MD5_VIDE=$(printf '' | md5sum | awk '{print $1}')
+# Le bulletin de versement, bas de la dernière page d'une facture : 105 mm à 300 dpi, soit 1240 rangées
+# de 2481 pixels de trois octets, les derniers de la trame.
+OCTETS_BULLETIN=9229320
+# ⚠️ Pas de `tail -c N` : celui d'uutils (0.10, station) rend, depuis un tube, quelques octets de trop
+# selon le découpage des écritures. La trame est donc comptée, puis lue à partir de son décalage.
+bulletin_de() { # $1 = PDF, $2 = page
+  local octets debut
+  octets=$("$MUTOOL" draw -q -r 300 -c rgb -F pnm -o - "$1" "$2" 2>>"$L/mutool.log" | wc -c) || return 1
+  debut=$((octets - OCTETS_BULLETIN + 1))
+  [ "$debut" -ge 1 ] || debut=1
+  "$MUTOOL" draw -q -r 300 -c rgb -F pnm -o - "$1" "$2" 2>>"$L/mutool.log" | tail -c "+$debut" | md5sum
+}
+mots_tries() { tr -s '[:space:]' '\n' < "$1" | sed '/^$/d' | sort; }
+PAGES_CHANGEES=""
 PAIRES=0
 for paire in "F2 retour-F2 apres-F2" "F4 retour-F4 apres-F4" "F6 retour-F6 apres-F6" "A1 retour-A1 apres-A1" "F8 avant-F8 apres-F8-regel"; do
   read -r piece ref ren <<< "$paire"
@@ -1045,16 +1099,38 @@ for paire in "F2 retour-F2 apres-F2" "F4 retour-F4 apres-F4" "F6 retour-F6 apres
   if [ -z "$num" ] || ! /usr/bin/grep -qF -- "$num" "$L/rendu-$piece-reference.txt" || ! /usr/bin/grep -qF -- "$num" "$L/rendu-$piece-rendu.txt"; then
     echo "  $piece : paire non comptée (le texte ne contient pas le numéro « $num »)"; continue
   fi
-  diff -- "$L/rendu-$piece-reference.txt" "$L/rendu-$piece-rendu.txt" > "$L/diff-rendu-$piece.txt" \
-    || echec 6 "$piece : texte rendu différent ($L/diff-rendu-$piece.txt)"
+  if [ "$RENDUS_CHANGES" = 1 ]; then
+    for cote in reference rendu; do
+      mots_tries "$L/rendu-$piece-$cote.txt" > "$L/mots-$piece-$cote.txt" || echec 6 "$piece : mots du texte illisibles ($cote)"
+    done
+    diff -- "$L/mots-$piece-reference.txt" "$L/mots-$piece-rendu.txt" > "$L/diff-rendu-$piece.txt" \
+      || echec 6 "$piece : texte rendu différent ($L/diff-rendu-$piece.txt)"
+  else
+    diff -- "$L/rendu-$piece-reference.txt" "$L/rendu-$piece-rendu.txt" > "$L/diff-rendu-$piece.txt" \
+      || echec 6 "$piece : texte rendu différent ($L/diff-rendu-$piece.txt)"
+  fi
+  changees=""
   for p in $(seq 1 "$pr"); do
     hr=$("$MUTOOL" draw -q -r 300 -c rgb -F pnm -o - "$ref" "$p" 2>>"$L/mutool.log" | md5sum) || echec 6 "$piece : trame de la référence, page $p"
     hn=$("$MUTOOL" draw -q -r 300 -c rgb -F pnm -o - "$ren" "$p" 2>>"$L/mutool.log" | md5sum) || echec 6 "$piece : trame du rendu, page $p"
     # Une trame vide des deux côtés aurait la même empreinte : celle de rien ne compte pas.
     [ "${hr%% *}" != "$MD5_VIDE" ] && [ "${hn%% *}" != "$MD5_VIDE" ] || echec 6 "$piece : page $p, trame vide"
-    [ "$hr" = "$hn" ] || echec 6 "$piece : page $p, trame différente à 300 dpi (texte égal)"
+    [ "$hr" != "$hn" ] || continue
+    [ "$RENDUS_CHANGES" = 1 ] || echec 6 "$piece : page $p, trame différente à 300 dpi (texte égal)"
+    # L'avoir n'a pas de bulletin.
+    if [ "$piece" != A1 ] && [ "$p" = "$pr" ]; then
+      br=$(bulletin_de "$ref" "$p") || echec 6 "$piece : bulletin de la référence, page $p"
+      bn=$(bulletin_de "$ren" "$p") || echec 6 "$piece : bulletin du rendu, page $p"
+      [ "$br" = "$bn" ] || echec 6 "$piece : page $p, bulletin de versement différent à 300 dpi"
+    fi
+    changees="${changees:+$changees, }$piece p. $p"
   done
-  echo "  $piece : $pr page(s), même dessin"
+  if [ -z "$changees" ]; then
+    echo "  $piece : $pr page(s), même dessin"
+  else
+    echo "  $piece : $pr page(s), mêmes mots, changement déclaré ($changees)"
+    PAGES_CHANGEES="${PAGES_CHANGEES:+$PAGES_CHANGEES, }$changees"
+  fi
   PAIRES=$((PAIRES + 1))
 done
 [ "$PAIRES" -eq 5 ] || echec 6 "$PAIRES paire(s) de rendus comptée(s), 5 exigées"
@@ -1074,6 +1150,7 @@ if [ -n "$APRES" ]; then
   [ "$IMPORT" != 1 ] || CROCHET_DIT="joué en phases 2 et 5"
 fi
 VERDICT="vert ; phase 3 : $PHASE3_DIT ; import : $IMPORT_DIT ; crochet : $CROCHET_DIT ; --diff-attendu : ${DIFF_ATTENDU:-(aucun)}"
+[ "$RENDUS_CHANGES" != 1 ] || VERDICT="$VERDICT ; rendus : CHANGEMENT DÉCLARÉ (${PAGES_CHANGEES:-aucune page})"
 printf '%s\n' "$VERDICT" > "$L/verdict"
 echo "✅ recette-montee : phases jouées, $MIGRATIONS migration(s), $PAIRES paires de rendus, journaux sous $L"
 echo "   $VERDICT"

@@ -582,8 +582,10 @@ async fn group_account_number(
         })
 }
 
-/// La borne du verrou de période, lue ordinairement.
-async fn books_locked_through(
+/// La borne du verrou de période, lue ordinairement (sans verrou). Aussi lue par
+/// les gestes sur les pièces d'une écriture (Story 41-4a), après le verrou de
+/// l'écriture.
+pub async fn books_locked_through(
     conn: &mut MySqlConnection,
     company_id: i64,
 ) -> Result<Option<NaiveDate>, DbError> {

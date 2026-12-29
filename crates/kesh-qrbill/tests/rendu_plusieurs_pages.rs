@@ -6,7 +6,7 @@
 
 use chrono::NaiveDate;
 use kesh_qrbill::empreinte::{nombre_de_pages, operations_par_page, textes_par_page};
-use kesh_qrbill::fixtures::pied_du_recapitulatif;
+use kesh_qrbill::fixtures::{EN_TETES_ANGLAIS, montants_ramenes_a_gauche, pied_du_recapitulatif};
 use kesh_qrbill::pdf::format_ch;
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
@@ -178,6 +178,13 @@ fn chf(montant: Decimal) -> String {
     )
 }
 
+/// Story 120-6b — les textes page par page, montants ramenés à l'abscisse de leur colonne
+/// d'avant l'alignement à droite : pour les seuls tests qui lisent une colonne chiffrée par
+/// son abscisse (sans cela, « rien à une colonne chiffrée » serait vrai à vide).
+fn pages_ramenees(pdf: &[u8]) -> Vec<Vec<Texte>> {
+    textes_par_page(&montants_ramenes_a_gauche(pdf, EN_TETES_ANGLAIS))
+}
+
 /// Le texte de la colonne `x` à l'ordonnée `y` de la page.
 fn a(page: &[Texte], x: f32, y: f32) -> Option<String> {
     page.iter()
@@ -224,7 +231,7 @@ fn verifier_en_tete_court(page: &[Texte], numero_de_page: usize, titre: &str) {
 /// page, si `avec_section` ; sur la dernière, aucun texte du tableau ni du bloc de fin sous
 /// le séparateur.
 fn verifier_les_planchers(pdf: &[u8], avec_section: bool) {
-    let pages = textes_par_page(pdf);
+    let pages = pages_ramenees(pdf);
     let n = pages.len();
     for (i, page) in pages.iter().enumerate() {
         let derniere = i + 1 == n;
@@ -332,7 +339,7 @@ fn ac2_facture_de_trois_pages() {
     let (data, inv) = facture(prestations(80, Decimal::ZERO));
     let pdf = rendre(&data, &inv);
     assert_eq!(nombre_de_pages(&pdf), 3);
-    let pages = textes_par_page(&pdf);
+    let pages = pages_ramenees(&pdf);
     let mut lues = Vec::new();
     for page in &pages {
         for (x, y, t) in page {
@@ -389,7 +396,7 @@ fn ac5_section_de_paiement_seule() {
     let (data, inv) = facture(prestations(12, Decimal::ZERO));
     let pdf = rendre(&data, &inv);
     assert_eq!(nombre_de_pages(&pdf), 2);
-    let pages = textes_par_page(&pdf);
+    let pages = pages_ramenees(&pdf);
     // Story 85-11 (C-6-23) : sans taux positif, le total s'intitule « Total ».
     assert!(contient(&pages[0], "Total"));
     assert!(
@@ -405,7 +412,7 @@ fn ac5_section_de_paiement_seule() {
     // La même section qu'une facture d'une page au même montant.
     let mut une_page = inv.clone();
     une_page.lines = vec![ligne("Forfait", inv.pied.total, Decimal::ZERO)];
-    let reference = textes_par_page(&rendre(&data, &une_page));
+    let reference = pages_ramenees(&rendre(&data, &une_page));
     assert_eq!(section(&pages[1]), section(&reference[0]));
     verifier_les_numeros(&pdf);
     verifier_les_planchers(&pdf, true);
@@ -472,7 +479,7 @@ fn ac7_report_du_sous_total() {
         .collect();
     let (data, inv) = facture(lignes.clone());
     let pdf = rendre(&data, &inv);
-    let pages = textes_par_page(&pdf);
+    let pages = pages_ramenees(&pdf);
     assert_eq!(pages.len(), 3);
     let mut cumul = Decimal::ZERO;
     let mut deja = 0;
@@ -529,7 +536,7 @@ fn ac7_report_a_zero_et_negatif() {
         ligne("Prestation finale", dec!(50.00), Decimal::ZERO),
     ]);
     let pdf = rendre(&data, &inv);
-    let pages = textes_par_page(&pdf);
+    let pages = pages_ramenees(&pdf);
     let (_, y, _) = pages[0]
         .iter()
         .find(|(_, _, t)| t == "Carried forward")
@@ -543,7 +550,7 @@ fn ac7_report_a_zero_et_negatif() {
     let (_, mut avoir) = facture(lignes);
     avoir.payment_terms = None;
     let pdf = rendre_avoir(&avoir);
-    let pages = textes_par_page(&pdf);
+    let pages = pages_ramenees(&pdf);
     let somme: Decimal = (1..=26).map(|i| Decimal::from(10 + i)).sum::<Decimal>() - dec!(1000.00);
     let (_, y, _) = pages[0]
         .iter()
@@ -804,7 +811,7 @@ fn montants_sur_la_premiere_rangee() {
         ligne("Suivante", dec!(20), dec!(8.10)),
     ]);
     let pdf = rendre(&data, &inv);
-    let page = &textes_par_page(&pdf)[0];
+    let page = &pages_ramenees(&pdf)[0];
     let premiere = page
         .iter()
         .find(|(x, _, t)| proche(*x, COL_DESC) && t.starts_with("Entretien"))
@@ -961,7 +968,7 @@ fn seuil_de_44_et_45_rangees() {
 fn designation_sans_rien_d_imprimable() {
     let (data, inv) = facture(vec![ligne("\u{200B}", dec!(10), Decimal::ZERO)]);
     let pdf = rendre(&data, &inv);
-    let page = &textes_par_page(&pdf)[0];
+    let page = &pages_ramenees(&pdf)[0];
     assert!(
         page.iter()
             .any(|(x, _, t)| proche(*x, COL_TOT) && t == "10.00"),

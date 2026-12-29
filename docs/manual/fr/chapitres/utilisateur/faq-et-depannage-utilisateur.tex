@@ -141,7 +141,7 @@ Si votre banque propose un jour un fichier, lisez d'abord la \S\ref{sec:releve-m
 
 \keshconcept
 
-Oui. Kesh ne propose une facture que si le montant et la date s'accordent, et si un indice la relie au paiement. Il propose aussi le paiement d'un décompte de TVA déposé, dès que son montant est confirmé (\S\ref{sec:matching-tva}). Sans l'un ni l'autre, il propose une règle d'affectation, s'il en trouve une. Sinon, la ligne dit «~Aucune correspondance~».
+Oui. Kesh ne propose une facture que si le montant et la date s'accordent, et si un indice la relie au paiement. Il propose aussi le paiement d'un décompte de TVA déposé, dès que son montant est confirmé (\S\ref{sec:matching-tva}). Sans l'un ni l'autre, il propose une règle d'affectation, s'il en trouve une. Sinon, la ligne dit «~Aucune correspondance~», ou nomme la facture que désigne la référence QR du paiement (\S\ref{sec:facture-designee-qr}).
 
 \keshmiseenoeuvre
 
@@ -191,12 +191,13 @@ Pour des frais, des intérêts, un virement interne ou un apport privé, cliquez
 
 \begin{itemize}
     \item Une règle ne s'affiche que si aucune facture ni aucun décompte de TVA ne correspond. % R022
-    \item Kesh ne propose pas non plus de règle quand la référence ou le nom désigne une facture dont le montant diffère de quelques centimes (\S\ref{sec:algorithme-matching}). % R050
+    \item Kesh ne propose pas non plus de règle quand la référence ou le nom désigne une facture dont le montant diffère de quelques centimes (\S\ref{sec:algorithme-matching}), ni quand la référence QR du paiement désigne une de vos factures (\S\ref{sec:facture-designee-qr}). % R050
+    \item Pour une facture émise ailleurs, Kesh cherche dans le paiement la référence de l'original, ou son numéro en mot entier. À une description près, le numéro compte à moitié~: «~RE-2026118~» pour «~RE-2026118-Exemple~». % R051
     \item Si une proposition est refusée au moment de l'accepter, Kesh dit pourquoi sous \emph{Échecs partiels}. Si la facture a changé entre-temps, rechargez la page. % R023
 \end{itemize}
 
 \begin{keshwarning}
-Pour un paiement de client, n'employez ni \emph{Écriture manuelle}, ni \emph{Éclater}, ni une règle d'affectation. La facture resterait due, et le produit pourrait être compté deux fois, sans que rien le signale. % R024
+Ni une règle ni une écriture manuelle ne règle une facture~: elle resterait due (\S\ref{sec:ecriture-manuelle-facture}). % R024
 \end{keshwarning}
 
 %%── 8 ──

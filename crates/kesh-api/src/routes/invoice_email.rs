@@ -39,6 +39,7 @@ use crate::middleware::auth::CurrentUser;
 use crate::routes::invoice_pdf_service;
 use crate::routes::invoices::InvoiceResponse;
 use crate::routes::issued_invoice_pdf::{self, PdfContext};
+use crate::tache_detachee::mener_a_terme;
 
 use super::tx::{begin, commit};
 
@@ -507,11 +508,34 @@ pub async fn preview_reminder_email(
 /// (rate-limit, SMTP, éligibilité + niveau sous verrou bref) sont AVANT le SMTP ;
 /// après le SMTP l'e-mail est parti → enregistrement best-effort (jamais de rejet
 /// métier post-envoi ; échec d'enregistrement → trace best-effort + 409).
+///
+/// Story 120-2 (#2273) : le geste entier est détaché ([`mener_a_terme`]) — un client qui part
+/// n'interrompt ni l'envoi ni son enregistrement.
 pub async fn send_reminder(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
     Json(req): Json<SendReminderRequest>,
+) -> Result<
+    (
+        StatusCode,
+        Json<crate::routes::dunning_reminders::ReminderResponse>,
+    ),
+    AppError,
+> {
+    mener_a_terme(
+        "envoi d'un rappel par e-mail",
+        envoyer_un_rappel(state, current_user, id, req),
+    )
+    .await
+}
+
+/// Le corps de [`send_reminder`], à arguments possédés pour être détaché.
+async fn envoyer_un_rappel(
+    state: AppState,
+    current_user: CurrentUser,
+    id: i64,
+    req: SendReminderRequest,
 ) -> Result<
     (
         StatusCode,
@@ -807,11 +831,28 @@ async fn best_effort_reminder_audit(
 /// → contenu vide 422 → PDF émis (`issued_invoice_pdf`, `Usage::Send` ; erreurs
 /// de rendu 20-3a inchangées) → envoi SMTP (échec 500, facture NON marquée,
 /// mais le gel survit) → marquage `emailed_at` + audit → 200.
+///
+/// Story 120-2 (#2273) : le geste entier est détaché ([`mener_a_terme`]) — un client qui part
+/// n'interrompt ni l'envoi ni son enregistrement.
 pub async fn send_invoice_email(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
     Json(req): Json<SendInvoiceEmailRequest>,
+) -> Result<(StatusCode, Json<InvoiceResponse>), AppError> {
+    mener_a_terme(
+        "envoi d'une facture par e-mail",
+        envoyer_une_facture(state, current_user, id, req),
+    )
+    .await
+}
+
+/// Le corps de [`send_invoice_email`], à arguments possédés pour être détaché.
+async fn envoyer_une_facture(
+    state: AppState,
+    current_user: CurrentUser,
+    id: i64,
+    req: SendInvoiceEmailRequest,
 ) -> Result<(StatusCode, Json<InvoiceResponse>), AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
 
@@ -959,7 +1000,17 @@ pub async fn send_invoice_email(
             }
             return Err(AppError::EmailSentInvoiceGone);
         }
-        Err(e) => return Err(e.into()),
+        Err(e) => {
+            // L'e-mail EST parti. Si le client l'est aussi, cette ligne est la seule à dire
+            // de quelle facture il s'agit (Story 120-2).
+            tracing::error!(
+                company_id = company.id,
+                invoice_id = id,
+                error = %e,
+                "e-mail de facture parti mais enregistrement échoué"
+            );
+            return Err(e.into());
+        }
     };
 
     // AC 9 (21-5b) — rétrofit : l'envoi de facture d'Epic 20 ne laissait aucune trace
@@ -1044,6 +1095,13 @@ struct BatchItemError {
     /// Story 71-1a (D3) : vrai ssi l'envoi a atteint l'échéance de Kesh
     /// ([`AppError::SmtpSendTimeout`]) — la boucle du lot s'arrête alors.
     timeout: bool,
+}
+
+/// Le code d'erreur : ce que [`mener_a_terme`] journalise quand le client est parti.
+impl std::fmt::Display for BatchItemError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.error_code)
+    }
 }
 
 impl BatchItemError {
@@ -1309,6 +1367,10 @@ struct ReglesDuLot<'a> {
 ///
 /// Story 118-8 (#2272) : le délai se juge sous le même verrou que le niveau, avant le rendu, le
 /// quota et l'envoi. Facture refusée : rien n'est envoyé ni consommé.
+///
+/// Story 120-2 (#2273) : l'envoi et son enregistrement sont détachés, facture par facture. Si le
+/// client part, la facture en vol va au bout et la boucle s'arrête là : détachée elle aussi,
+/// elle doublerait les rappels d'un lot relancé entre-temps.
 async fn send_one_batch_reminder(
     state: &AppState,
     current_user: &CurrentUser,
@@ -1483,6 +1545,8 @@ async fn send_one_batch_reminder(
 
     // Rate-limit : consomme 1 slot par e-mail (le pré-check a garanti la capacité, mais un
     // envoi concurrent peut avoir consommé entre-temps → RATE_LIMITED per-facture).
+    // ⛔ Aucun `.await` entre ce jeton et `mener_a_terme` : un client parti ne doit pas laisser
+    // un jeton consommé sans envoi (Story 120-2).
     if let Err(reject) = state
         .rate_limiter_send_email
         .check_and_record((company.id, current_user.user_id))
@@ -1506,63 +1570,62 @@ async fn send_one_batch_reminder(
         }),
     };
 
-    // (b) SMTP. L'erreur est journalisée ici : contrairement à l'unitaire, elle ne
-    // remonte pas jusqu'à `IntoResponse` (qui loggue `SmtpSendFailed`), donc sans ça
-    // une panne SMTP produisait 20 échecs dans un HTTP 200 et zéro ligne de log
-    // (review Pass 3). Le code reste per-facture — AC 12 l'impose.
-    if let Err(e) = state.mailer.send_email(&email).await {
-        tracing::error!(invoice_id, error = %e, "échec SMTP en cours de lot");
-        let mut item = BatchItemError::failed("SMTP_SEND_FAILED");
-        item.timeout = matches!(e, AppError::SmtpSendTimeout(_));
-        return Err(item);
-    }
-
-    // (c) Enregistrement best-effort post-SMTP.
-    match record_reminder_email(
-        state,
-        current_user,
-        company.id,
-        invoice_id,
-        next_level,
-        &level_fee,
-        &level_fee,
-        &to,
-        &subject,
-        &body,
-    )
-    .await
-    {
-        Ok(created) => {
-            tracing::info!(
-                company_id = company.id,
-                invoice_id,
-                level_number = next_level,
-                channel = "email",
-                to = %to,
-                "rappel (lot) envoyé"
-            );
-            Ok(AcceptedReminder {
-                invoice_id,
-                reminder_id: created.id,
-                level_number: next_level,
-            })
+    let etat = state.clone();
+    let auteur = current_user.clone();
+    let company_id = company.id;
+    // Détaché : une fois lancé, l'envoi va jusqu'à son enregistrement, client parti ou non.
+    let envoi_et_enregistrement = async move {
+        // (b) SMTP. L'erreur est journalisée ici : contrairement à l'unitaire, elle ne
+        // remonte pas jusqu'à `IntoResponse` (qui loggue `SmtpSendFailed`), donc sans ça
+        // une panne SMTP produisait 20 échecs dans un HTTP 200 et zéro ligne de log
+        // (review Pass 3). Le code reste per-facture — AC 12 l'impose.
+        if let Err(e) = etat.mailer.send_email(&email).await {
+            tracing::error!(invoice_id, error = %e, "échec SMTP en cours de lot");
+            let mut item = BatchItemError::failed("SMTP_SEND_FAILED");
+            item.timeout = matches!(e, AppError::SmtpSendTimeout(_));
+            return Err(item);
         }
-        Err(e) => {
-            // L'e-mail EST parti : jamais d'escalade globale ici, sinon on perdrait
-            // les factures déjà acceptées du lot. Reste un échec per-facture.
-            tracing::error!(invoice_id, error = %e, "rappel lot parti mais enregistrement échoué");
-            let _ = best_effort_reminder_audit(state, current_user, invoice_id, next_level).await;
-            // Même distinction que l'unitaire (review Pass 5) : « facture disparue »
-            // et « hoquet DB » n'appellent pas la même action au dossier de
-            // recouvrement. La FK saute quand la facture a réellement disparu.
-            match e {
-                AppError::Database(DbError::NotFound | DbError::ForeignKeyViolation(_)) => {
-                    Err(BatchItemError::failed("REMINDER_SENT_BUT_INVOICE_GONE"))
+
+        // (c) Enregistrement best-effort post-SMTP.
+        match record_reminder_email(
+            &etat, &auteur, company_id, invoice_id, next_level, &level_fee, &level_fee, &to,
+            &subject, &body,
+        )
+        .await
+        {
+            Ok(created) => {
+                tracing::info!(
+                    company_id,
+                    invoice_id,
+                    level_number = next_level,
+                    channel = "email",
+                    to = %to,
+                    "rappel (lot) envoyé"
+                );
+                Ok(AcceptedReminder {
+                    invoice_id,
+                    reminder_id: created.id,
+                    level_number: next_level,
+                })
+            }
+            Err(e) => {
+                // L'e-mail EST parti : jamais d'escalade globale ici, sinon on perdrait
+                // les factures déjà acceptées du lot. Reste un échec per-facture.
+                tracing::error!(invoice_id, error = %e, "rappel lot parti mais enregistrement échoué");
+                let _ = best_effort_reminder_audit(&etat, &auteur, invoice_id, next_level).await;
+                // Même distinction que l'unitaire (review Pass 5) : « facture disparue »
+                // et « hoquet DB » n'appellent pas la même action au dossier de
+                // recouvrement. La FK saute quand la facture a réellement disparu.
+                match e {
+                    AppError::Database(DbError::NotFound | DbError::ForeignKeyViolation(_)) => {
+                        Err(BatchItemError::failed("REMINDER_SENT_BUT_INVOICE_GONE"))
+                    }
+                    _ => Err(BatchItemError::failed("RECORD_FAILED_EMAIL_SENT")),
                 }
-                _ => Err(BatchItemError::failed("RECORD_FAILED_EMAIL_SENT")),
             }
         }
-    }
+    };
+    mener_a_terme("envoi d'un rappel d'un lot", envoi_et_enregistrement).await
 }
 
 #[cfg(test)]
@@ -1708,6 +1771,11 @@ mod tests {
             pdf_sha256: None,
             pdf_frozen_at: None,
             pdf_language: None,
+            pdf_origin: Default::default(),
+            external_request_sha256: None,
+            external_total: None,
+            external_vat_total: None,
+            external_payment_reference: None,
             vat_rounding: Default::default(),
             supply_country: None,
             customer_vat_number: None,

@@ -257,6 +257,35 @@ pub fn effective_trimestrielle(year: i32) -> Annee {
     )
 }
 
+/// Règle une année, déjà réglée ou non, en TDFN, semestrielle, contre-prestations
+/// convenues.
+pub async fn passer_en_tdfn(pool: &MySqlPool, company_id: i64, year: i32) {
+    sqlx::query(
+        "INSERT INTO vat_years (company_id, year, method, periodicity, consideration) \
+         VALUES (?, ?, 'net_tax_rate', 'half_yearly', 'agreed') \
+         ON DUPLICATE KEY UPDATE method = 'net_tax_rate', periodicity = 'half_yearly', \
+         consideration = 'agreed'",
+    )
+    .bind(company_id)
+    .bind(year)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Les codes à catégorie de taux de la société, valables en méthode effective
+/// seulement, comme ceux du jeu suisse ([`code`] les crée pour les trois).
+pub async fn codes_imposables_en_effective_seule(pool: &MySqlPool, company_id: i64) {
+    sqlx::query(
+        "UPDATE vat_codes SET valid_net_tax_rate = FALSE, valid_flat_rate = FALSE \
+         WHERE company_id = ? AND rate_category IS NOT NULL",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// Inscrit la société dès `du` et règle les années, par le dépôt.
 pub async fn inscrire(pool: &MySqlPool, company_id: i64, du: NaiveDate, annees: &[Annee]) {
     let mut tx = pool.begin().await.unwrap();
@@ -522,8 +551,9 @@ pub async fn derniere_trace(pool: &MySqlPool) -> (String, String, Option<i64>, V
 /// Story 85-4a — valide une facture **comme avant l'Epic 85** : écriture sans
 /// ligne codée, pour les tests qui portent sur une vente non codée (recodage,
 /// appariement, concordance, formulaire). L'année de la facture passe le temps de
-/// la validation en méthode des taux de la dette fiscale nette (année non
-/// servie : l'ancien générateur), puis reprend sa méthode. Montage de test
+/// la validation au taux de la dette fiscale nette **et** en contre-prestations
+/// reçues (seule année encore non servie depuis la réunion des Epics 86 et 87 :
+/// l'ancien générateur), puis reprend sa méthode et son mode. Montage de test
 /// seulement ; la réponse porte l'avertissement `VAT_DOCUMENT_NOT_CODED`.
 pub async fn valider_sans_codes(
     pool: &MySqlPool,
@@ -536,21 +566,38 @@ pub async fn valider_sans_codes(
         .fetch_one(pool)
         .await
         .unwrap();
-    let methode: Option<String> =
-        sqlx::query_scalar("SELECT method FROM vat_years WHERE company_id = ? AND year = ?")
-            .bind(company_id)
-            .bind(annee)
-            .fetch_optional(pool)
-            .await
-            .unwrap();
-    let changer = |m: &str| {
-        sqlx::query("UPDATE vat_years SET method = ? WHERE company_id = ? AND year = ?")
-            .bind(m.to_string())
-            .bind(company_id)
-            .bind(annee)
+    // La TDFN convenue est servie depuis 86-4a, la méthode effective en reçu
+    // depuis 87-1a : il faut les deux réglages à la fois.
+    type Reglage = (String, String, Option<NaiveDate>, Option<String>);
+    let reglage: Option<Reglage> = sqlx::query_as(
+        "SELECT method, consideration, received_authorized_on, afc_reference FROM vat_years \
+         WHERE company_id = ? AND year = ?",
+    )
+    .bind(company_id)
+    .bind(annee)
+    .fetch_optional(pool)
+    .await
+    .unwrap();
+    let changer = |(methode, mode, le, reference): &Reglage| {
+        sqlx::query(
+            "UPDATE vat_years SET method = ?, consideration = ?, received_authorized_on = ?, \
+             afc_reference = ? WHERE company_id = ? AND year = ?",
+        )
+        .bind(methode.clone())
+        .bind(mode.clone())
+        .bind(*le)
+        .bind(reference.clone())
+        .bind(company_id)
+        .bind(annee)
     };
-    if methode.is_some() {
-        changer("net_tax_rate").execute(pool).await.unwrap();
+    if reglage.is_some() {
+        let recu: Reglage = (
+            "net_tax_rate".into(),
+            "received".into(),
+            Some(d(annee - 1, 12, 1)),
+            Some("Décision fictive".into()),
+        );
+        changer(&recu).execute(pool).await.unwrap();
     }
     let v = kesh_db::repositories::invoices::validate_invoice(
         pool,
@@ -560,8 +607,8 @@ pub async fn valider_sans_codes(
     )
     .await
     .expect("validation sans codes");
-    if let Some(m) = methode {
-        changer(&m).execute(pool).await.unwrap();
+    if let Some(r) = &reglage {
+        changer(r).execute(pool).await.unwrap();
     }
     v
 }

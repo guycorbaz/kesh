@@ -18,6 +18,7 @@ import { apiHealth } from '$lib/shared/utils/api-health.svelte';
 // `apiClient`. Aucun des deux modules n'utilise l'autre au niveau supérieur,
 // seulement à l'appel — l'ordre d'évaluation est donc sans effet.
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { SESSION_RENEWAL_TIMEOUT } from './api-error';
 
 // Le garde-type vit dans un module sans dépendance (Story 28-2, C-28-2-2) ;
 // il est réexporté ici pour ses importeurs existants. Le texte d'une erreur
@@ -38,8 +39,11 @@ const AUTH_EXCLUDED_URLS = ['/api/v1/auth/login', '/api/v1/auth/logout', '/api/v
  */
 export const DEGRADED_RETRY_DELAYS_MS = [300, 1000, 3000, 10000] as const;
 
-/** Timeout par défaut pour les requêtes fetch (30 secondes). */
-const REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * Timeout par défaut pour les requêtes fetch (30 secondes). Borne aussi l'attente du
+ * renouvellement de la session et le premier `/auth/me` du démarrage (Story 120-5b, #2288).
+ */
+export const REQUEST_TIMEOUT_MS = 30_000;
 
 /**
  * Délai d'un envoi d'e-mail par le serveur (Story 71-1a, #1784, H1) : l'échéance de Kesh
@@ -111,6 +115,18 @@ let refreshPromise: Promise<boolean> | null = null;
  *   `authState.updateExpiresIn()` (T6.7) pour bumper `_expiresIn` sans
  *   toucher à `_currentUser` (qui reste inchangé, même utilisateur, juste
  *   nouveau JWT refreshed côté cookie).
+ *
+ * ⚠️ Story 120-5b (#2288) — ces deux `fetch` n'ont **ni échéance ni `signal`**, à
+ * dessein : c'est l'attente des appelants qui est bornée (`waitForRenewal`). Le
+ * serveur change le jeton à chaque renouvellement ; en abandonner un qu'il a
+ * traité laisserait l'ancien jeton au navigateur, et le présenter de nouveau plus
+ * de 30 secondes après ferait fermer **toutes** les sessions du compte
+ * (`ROTATION_GRACE_SECS`, `routes/auth.rs`).
+ *
+ * Story 120-5b (#903) — pendant la fermeture pour inactivité
+ * (`authState.idleClosing`), rend toujours `false`, même si le serveur a accepté :
+ * `true` ferait rejouer la requête, écriture comprise, et `login()` rendrait une
+ * identité à une session qui se ferme. Le drapeau se relit après chaque attente.
  */
 async function doRefresh(): Promise<boolean> {
 	let res: Response;
@@ -138,6 +154,7 @@ async function doRefresh(): Promise<boolean> {
 		if (typeof data?.expiresIn !== 'number') {
 			return false;
 		}
+		if (authState.idleClosing) return false; // Story 120-5b (#903)
 
 		// CR Pass 3 BH3-M2 — re-fetch `/me` post-refresh pour rafraîchir
 		// `_currentUser`. Sans ça, le frontend conserve le `role` snapshotté au
@@ -166,6 +183,7 @@ async function doRefresh(): Promise<boolean> {
 					idleExpiresIn?: number | null;
 					rememberDevice?: boolean;
 				};
+				if (authState.idleClosing) return false; // Story 120-5b (#903)
 				// Refresh ne doit pas broadcast cross-tab (option `broadcast: false`)
 				// — sinon chaque refresh proactif ferait re-hydrate les autres tabs
 				// alors qu'elles partagent déjà le même cookie HttpOnly. Le
@@ -200,7 +218,8 @@ async function doRefresh(): Promise<boolean> {
 			);
 			authState.updateExpiresIn(data.expiresIn);
 		}
-		return true;
+		// Story 120-5b (#903) — `/me` refusé ou coupé pendant que la fermeture commençait.
+		return !authState.idleClosing;
 	}
 
 	// Refresh échoué (401 INVALID_REFRESH_TOKEN ou autre erreur)
@@ -210,14 +229,41 @@ async function doRefresh(): Promise<boolean> {
 /**
  * Mutex de refresh : si un refresh est déjà en cours, rend la même Promise ;
  * sinon, en lance un. Partagé par le chemin 401 et par `tryRefresh`.
+ *
+ * Il reste partagé tant qu'il vit, même quand plus personne ne l'attend (Story
+ * 120-5b, #2288) : aucun second renouvellement ne part pendant ce temps.
+ *
+ * Pendant la fermeture pour inactivité (#903), rend `false` sans rien lancer ; un
+ * renouvellement déjà en vol n'est pas interrompu.
  */
 function sharedRefresh(): Promise<boolean> {
+	if (authState.idleClosing) return Promise.resolve(false);
 	if (!refreshPromise) {
 		refreshPromise = doRefresh().finally(() => {
 			refreshPromise = null;
 		});
 	}
 	return refreshPromise;
+}
+
+/**
+ * Attend un renouvellement `REQUEST_TIMEOUT_MS` au plus (Story 120-5b, #2288) et
+ * rend son résultat, ou `null` au délai dépassé : issue **inconnue**, ni réussi ni
+ * refusé ; le bandeau « Kesh ne répond pas » est alors posé. Seule l'attente
+ * s'arrête : le renouvellement continue (cf. `doRefresh`).
+ */
+async function waitForRenewal(renewal: Promise<boolean>): Promise<boolean | null> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const delay = new Promise<null>((resolve) => {
+		timer = setTimeout(() => resolve(null), REQUEST_TIMEOUT_MS);
+	});
+	try {
+		const outcome = await Promise.race([renewal, delay]);
+		if (outcome === null) apiHealth.setDegraded();
+		return outcome;
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /**
@@ -229,11 +275,34 @@ function sharedRefresh(): Promise<boolean> {
  * (`authState.restoreHold`), le renouvellement est **toujours tenté** (réussi,
  * la requête est rejouée) ; échoué, ni effacement ni redirection : la requête
  * rejetée jette `UNAUTHENTICATED`, et le compte rendu de l'import reste lu.
+ *
+ * Story 120-5b (#2288) — l'attente est bornée, non le renouvellement. Au délai
+ * dépassé, la requête jette `SESSION_RENEWAL_TIMEOUT`, sans effacer la session ni
+ * rediriger, et **n'est jamais rejouée**, même si le renouvellement réussit
+ * ensuite. La fin de session est accrochée au renouvellement (`fin`), non à
+ * l'attente : un refus tardif termine la session comme un refus à temps, même si
+ * plus personne n'attend — sinon l'ancien jeton serait présenté de nouveau au
+ * clic suivant.
+ *
+ * Pendant la fermeture pour inactivité (`authState.idleClosing`, #903), ni
+ * renouvellement ni redirection : `session-idle` mène lui-même à la connexion,
+ * avec le bon motif ; la requête jette `UNAUTHENTICATED`.
+ *
+ * @throws {ApiError} `SESSION_RENEWAL_TIMEOUT` au délai dépassé.
  */
 async function refreshTokens(): Promise<boolean> {
-	const refreshed = await sharedRefresh();
-	if (!refreshed && !authState.restoreHold) {
-		expireSession();
+	const fin = sharedRefresh().then((ok) => {
+		if (!ok && !authState.restoreHold && !authState.idleClosing) expireSession();
+		return ok;
+	});
+	const refreshed = await waitForRenewal(fin);
+	if (refreshed === null) {
+		const error: ApiError = {
+			code: SESSION_RENEWAL_TIMEOUT,
+			message: timeoutMessage(),
+			status: 0,
+		};
+		throw error;
 	}
 	return refreshed;
 }
@@ -254,10 +323,17 @@ export function expireSession(): void {
  * effacement ni redirection, sous le même mutex que le chemin 401 : employé
  * par `authState.hydrate()` au démarrage, quand `/me` rend 401 parce que le
  * jeton d'accès a expiré alors que la session vit encore. Rend `true` si le
- * renouvellement a réussi (même si la relecture de `/me` a échoué).
+ * renouvellement a réussi (même si la relecture de `/me` a échoué), `false` s'il
+ * a été refusé, ou pendant la fermeture pour inactivité (`authState.idleClosing`),
+ * où rien n'est lancé et où même une réussite est tenue pour nulle.
+ *
+ * Story 120-5b (#2288) — l'attente est bornée, non le renouvellement : `null` au
+ * délai dépassé, bandeau posé. L'issue est alors inconnue : l'appelant ne doit
+ * rien en conclure contre une identité rétablie entre-temps. Un refus tardif n'a
+ * pas de suite ici ; une réussite tardive peuple l'état (`doRefresh`).
  */
-export function tryRefresh(): Promise<boolean> {
-	return sharedRefresh();
+export function tryRefresh(): Promise<boolean | null> {
+	return waitForRenewal(sharedRefresh());
 }
 
 /**
@@ -384,6 +460,11 @@ async function fetchWithTimeout(
 	}
 }
 
+/** Le message d'un serveur qui ne répond pas à temps (requête, ou renouvellement de la session). */
+function timeoutMessage(): string {
+	return i18nMsg('error-timeout', 'Le serveur ne répond pas. Réessayez ultérieurement.');
+}
+
 /**
  * Construit l'ApiError correspondant à un fetch échoué (network ou timeout).
  * Les messages sont traduits à la source (Story 28-2, AC2) ; leur repli est le
@@ -395,7 +476,7 @@ function toFetchApiError(err: unknown): ApiError {
 	return {
 		code: isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR',
 		message: isTimeout
-			? i18nMsg('error-timeout', 'Le serveur ne répond pas. Réessayez ultérieurement.')
+			? timeoutMessage()
 			: i18nMsg('error-network', 'Impossible de contacter le serveur. Vérifiez votre connexion.'),
 		status: 0,
 	};
@@ -697,11 +778,25 @@ export const apiClient = {
 		return request<T>(url, { method: 'POST', body: form }, false, call);
 	},
 
-	put<T>(url: string, body?: unknown): Promise<T> {
-		return request<T>(url, {
-			method: 'PUT',
-			body: body !== undefined ? JSON.stringify(body) : undefined,
-		});
+	/** PUT avec body `FormData` : le jumeau de `postFormData` (Story 115-2b). */
+	putFormData<T>(url: string, form: FormData, call?: CallOptions): Promise<T> {
+		return request<T>(url, { method: 'PUT', body: form }, false, call);
+	},
+
+	/**
+	 * PUT JSON. `call` (Story 87-5b) : `{ retry: false }` pour un geste qui écrit — une méthode
+	 * non idempotente n'est de toute façon jamais rejouée ; le paramètre le dit à l'appel.
+	 */
+	put<T>(url: string, body?: unknown, call?: CallOptions): Promise<T> {
+		return request<T>(
+			url,
+			{
+				method: 'PUT',
+				body: body !== undefined ? JSON.stringify(body) : undefined,
+			},
+			false,
+			call,
+		);
 	},
 
 	/**
@@ -715,10 +810,16 @@ export const apiClient = {
 		});
 	},
 
-	delete<T = void>(url: string, body?: unknown): Promise<T> {
-		return request<T>(url, {
-			method: 'DELETE',
-			body: body !== undefined ? JSON.stringify(body) : undefined,
-		});
+	/** DELETE, corps JSON facultatif. `call` : comme pour `put` (Story 87-5b). */
+	delete<T = void>(url: string, body?: unknown, call?: CallOptions): Promise<T> {
+		return request<T>(
+			url,
+			{
+				method: 'DELETE',
+				body: body !== undefined ? JSON.stringify(body) : undefined,
+			},
+			false,
+			call,
+		);
 	},
 };
