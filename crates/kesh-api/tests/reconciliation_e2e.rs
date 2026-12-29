@@ -16286,3 +16286,125 @@ async fn accepter_sans_confirmation_reste_admis(pool: MySqlPool) {
         ]
     );
 }
+
+/// Un loyer payé en moins garde les règles d'avant : ni confirmation pour un autre client,
+/// ni dispense pour une personne du bail. Témoins au montant exact (M25).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_paye_en_moins_payeur_inchange(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Moins", "CH4431999123000889012", Role::Comptable).await;
+    let muller = client_1166(&pool, &ctx, "Muller", None, None).await;
+    client_1166(&pool, &ctx, "Muller Sàrl", None, None).await;
+    let anna = client_1166(&pool, &ctx, "Anna Rossi", None, None).await;
+    let joanna = client_1166(&pool, &ctx, "Joanna Rossi", None, None).await;
+    loyer_1162b(&pool, &ctx, muller, "L-1", (5, 5), dec!(1500), None).await;
+    let du_couple = loyer_1162b(&pool, &ctx, anna, "L-2", (5, 5), dec!(1700), None).await;
+    noter_au_bail_1162c(&pool, du_couple, joanna, "spouse").await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "moins",
+        &[
+            (dec!(1500), "", "", "Muller Sàrl"),
+            (dec!(1000), "", "", "Muller Sàrl"),
+            (dec!(1700), "", "", "Joanna Rossi"),
+            (dec!(1100), "", "", "Joanna Rossi"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let douteux = serde_json::json!({ "kind": "confirm", "reason": "doubtful_name" });
+    for (tx, attendu) in [
+        (txs[0], confirme_1162c("Muller Sàrl")),
+        (txs[1], RIEN_1162C),
+        (txs[2], RIEN_1162C),
+        (txs[3], (douteux, Value::Null)),
+    ] {
+        assert_eq!(geste_1162c(&app, &ctx, tx).await, attendu, "{tx}");
+    }
+}
+
+/// Rossi a une facture ouverte d'un montant éloigné, donc non candidate : la question reste
+/// posée (M26).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn client_connu_avec_une_facture_eloignee_se_confirme(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Eloignee", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let rossi = client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let loyer = loyer_1162b(&pool, &ctx, duval, "L-1", (5, 5), dec!(1500), None).await;
+    invoice_of_1166(&pool, &ctx, rossi, "F-2026-0100", dec!(320)).await;
+    let txs = seed_txs_1165(&pool, &ctx, "loin", &[(dec!(1500), "", "", "Marc Rossi")]).await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    assert_eq!(factures_1162a(&lues[0]), vec![loyer], "seul candidat");
+    assert_eq!(
+        geste_1162c(&app, &ctx, txs[0]).await,
+        confirme_1162c("Marc Rossi")
+    );
+}
+
+/// Rossi a une facture à trois centimes, ou un loyer plus élevé : le choix passe avant la
+/// question sur le payeur (M27).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn client_connu_avec_sa_facture_proche_ou_son_loyer_choix(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Proche", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let rossi = client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    loyer_1162b(&pool, &ctx, duval, "L-1", (5, 5), dec!(1500), None).await;
+    let txs = seed_txs_1165(&pool, &ctx, "proche", &[(dec!(1500), "", "", "Marc Rossi")]).await;
+    let app = spawn_app(pool.clone()).await;
+    assert_eq!(
+        geste_1162c(&app, &ctx, txs[0]).await,
+        confirme_1162c("Marc Rossi"),
+        "témoin"
+    );
+    let proche = invoice_of_1166(&pool, &ctx, rossi, "F-2026-0100", dec!(1500.03)).await;
+    assert_eq!(
+        geste_1162c(&app, &ctx, txs[0]).await,
+        (choix_1162b(), Value::Null),
+        "facture à trois centimes"
+    );
+    sqlx::query("UPDATE invoices SET total_amount = 9000 WHERE id = ?")
+        .bind(proche)
+        .execute(&pool)
+        .await
+        .unwrap();
+    loyer_1162b(&pool, &ctx, rossi, "L-2", (5, 5), dec!(1700), None).await;
+    assert_eq!(
+        geste_1162c(&app, &ctx, txs[0]).await,
+        (choix_1162b(), Value::Null),
+        "loyer plus élevé"
+    );
+}
+
+/// Le reste dû et les frais de rappel, exactement : c'est aussi le montant exact (M28).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_et_frais_de_rappel_payes_par_un_autre_client_se_confirme(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Rappel", "CH4431999123000889012", Role::Comptable).await;
+    designate_fee_account_671(&pool, ctx.company_id).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let loyer = loyer_1162b(&pool, &ctx, duval, "L-1", (5, 5), dec!(1500), None).await;
+    add_reminder_671(&pool, ctx.company_id, loyer, 1, dec!(20)).await;
+    let txs = seed_txs_1165(&pool, &ctx, "rappel", &[(dec!(1520), "", "", "Marc Rossi")]).await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    assert_eq!(factures_1162a(&lues[0]), vec![loyer]);
+    assert_eq!(
+        geste_1162c(&app, &ctx, txs[0]).await,
+        confirme_1162c("Marc Rossi")
+    );
+}
+
+/// AC-5 — sans loyer dans la page, les noms des clients ne se lisent pas : la colonne que
+/// seule cette lecture emploie est retirée, et la page se sert encore (M29).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn page_sans_loyer_ne_lit_aucun_nom(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Sans", "CH4431999123000889012", Role::Comptable).await;
+    seed_txs_1165(&pool, &ctx, "sans", &[(dec!(77), "", "", "Marc Rossi")]).await;
+    let app = spawn_app(pool.clone()).await;
+    sqlx::query("ALTER TABLE contacts RENAME COLUMN is_client TO is_client_retiree")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(proposals_1165(&app, &ctx).await.len(), 1);
+}
