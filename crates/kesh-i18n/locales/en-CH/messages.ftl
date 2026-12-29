@@ -1939,7 +1939,7 @@ reconciliation-labels-rejected-hint = A rejected transaction leaves this list. I
 reconciliation-load-error = The bank accounts could not be loaded.
 reconciliation-retry = Retry
 # Story 29-3 (#527) — the priority of the candidates, stated above the list.
-reconciliation-labels-priority-hint = One proposal is shown per transaction: for a credit, the best-scored customer invoice, for a debit, the best-scored supplier invoice, if there is one, otherwise the matching reconciliation rule. A proposed invoice always comes before a rule. When in doubt, Kesh asks you to choose the invoice or to confirm the customer.
+reconciliation-labels-priority-hint = One proposal is shown per transaction: for a credit, the best-scored customer invoice, for a debit, the best-scored supplier invoice, if there is one, otherwise the matching reconciliation rule. A proposed invoice always comes before a rule. When in doubt, Kesh asks you to choose the invoice or to confirm the proposal.
 reconciliation-labels-supplier-invoice-badge = Supplier invoice
 reconciliation-labels-notice-supplier-invoice-in-batch = Supplier invoice { $invoice } for this amount is in payment batch no. { $batch }, pending on this account. If this transaction is the payment of that batch, cancel the batch (if its file has been downloaded, an administrator cancels it by declaring that its debit is on your statement): the invoice will then be proposed here. Otherwise, post the transaction as a manual entry.
 reconciliation-labels-notice-invoice-designated-open = This payment carries the QR reference of invoice { $invoice }, which is still open: Kesh has not applied any assignment rule. Check what it is for.

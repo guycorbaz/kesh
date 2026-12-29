@@ -850,7 +850,7 @@
 		lostAnswers = next;
 	}
 
-	/** La case « C'est bien ce client » : confirme la première facture, ou retire la confirmation. */
+	/** La case de confirmation : confirme la première facture, ou retire la confirmation. */
 	function toggleConfirmation(p: ReconciliationProposal, confirmed: boolean): void {
 		const invoiceId = p.candidates[0]?.invoiceId ?? null;
 		setAnswer(
@@ -1295,7 +1295,7 @@
 			<p class="mb-2 text-sm text-text-muted" data-testid="reconciliation-priority-hint">
 				{i18nMsg(
 					'reconciliation-labels-priority-hint',
-					'Une seule proposition est affichée par transaction : pour un crédit, la facture client la mieux notée, pour un débit, la facture fournisseur la mieux notée, s’il y en a une, sinon la règle d’affectation qui correspond. Une facture proposée passe toujours devant une règle. Dans le doute, Kesh vous demande de choisir la facture ou de confirmer le client.',
+					'Une seule proposition est affichée par transaction : pour un crédit, la facture client la mieux notée, pour un débit, la facture fournisseur la mieux notée, s’il y en a une, sinon la règle d’affectation qui correspond. Une facture proposée passe toujours devant une règle. Dans le doute, Kesh vous demande de choisir la facture ou de confirmer la proposition.',
 				)}
 			</p>
 		{/if}
