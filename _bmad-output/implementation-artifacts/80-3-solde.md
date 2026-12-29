@@ -208,3 +208,4 @@ et restaurées, trois neuves et quatre rejouées (les trois de cette page, et la
 **Fichiers** : `components/ui/{detail-header,amount-input}/` et `shared/utils/amount-reading.ts` (neufs) ; `ui/{empty-state,page-header}` ;
 `journal-entries/balance.ts` ; `leases/{LeaseForm.svelte,lease-helpers.ts}` ; pages `leases`, `leases/[id]`, `leases/buildings/[id]`,
 `(app)/+layout.svelte`, `design-system` ; quatre catalogues ; deux chapitres du manuel ; leurs tests ; `tests/e2e/leases.spec.ts`.
+- 2026-12-29 : revue de code terminée, deux passes (Sonnet complète, Haiku ciblée) : rien au-dessus de LOW, le MEDIUM de la passe 2 étant réfuté au code (`DetailHeader` ne rend rien sans titre). La seule ligne de production écrite ensuite (`if (loading) return;` dans `retryLoad`) est relue par l'orchestrateur, dérogation déclarée à la passe de plus. Restent l'E2E, les captures et le gate complet.
