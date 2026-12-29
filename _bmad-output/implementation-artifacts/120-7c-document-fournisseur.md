@@ -1,6 +1,6 @@
 # Story 120-7c : le document d'une facture fournisseur (lot de 3 bugs, dont une perte de fichier)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Ni migration, ni route, ni champ, ni code d'erreur neuf, ni calcul de TVA. Un comportement d'API change (§ 1) : ⚠️ aux Notes de version.*
 
@@ -208,7 +208,7 @@ La TVA ne se touche pas pendant que le contributeur y travaille (consigne du Pro
 - [x] 2. Greper chaque symptôme : autre lecture de fichier sans contrôle d'empreinte, autre effacement d'une copie sans contrôle de l'archive, autre message qui ordonne à tous (celui de la pièce de TVA excepté, voir « Hors périmètre »).
 - [x] 3. Compteurs recomptés depuis la source ; guide de l'API et manuel.
 - [ ] 4. Recette visuelle, base de démonstration, captures hors du dépôt : avis du document altéré, page d'une écriture d'achat.
-- [ ] 5. Gate complet et E2E complet à la clôture.
+- [ ] 5. Gate complet et E2E sur la tête finale de la 0.32.0.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
@@ -263,13 +263,16 @@ Aucune.
 - Message qui ordonne à tous : aucun autre, hors celui de la pièce de TVA. `reports-nav-documents-original-missing` a déjà sa variante de lecture (`entry-documents.ts:219`) ; `error-invoice-pdf-integrity` ne sort que du refigeage, réservé à l'Administrateur.
 
 **Compilé et joué sur le serveur d'exécution** (tête `970606e42`, périmètre : les binaires nommés).
-- Rouges vus sur chaque commit de test, pour la raison attendue. Celui des dossiers communs est un défaut de compilation : sa fonction n'existait pas encore.
-- Verts : `kesh-api` (`--lib`, `inbox_import_e2e`, `demarrage_dossiers`, `demarrage_mariadb`, les deux binaires de PDF de facture, `journal_entry_attachments_e2e`) ; gardes de textes et du manuel ; `fmt` ; `clippy -p kesh-api --all-targets` ; `lint-i18n-ownership` ; les quatre fichiers Vitest touchés.
+- Rouges vus sur chaque commit de test, pour la raison attendue. Échecs Rust : § 2, 3 ; § 1, 1 ; § 4, 4 ; P1, 5 ; EINVAL, 1 ; P2, 2 ; P3, 1. Échecs Vitest : § 1, 1 ; § 3, 1 ; P1, 2 ; P2, 1 ; P3, 2. Celui des dossiers communs est un défaut de compilation : sa fonction n'existait pas encore.
+- Verts : `kesh-api` (`--lib`, `inbox_import_e2e`, `demarrage_dossiers`, `demarrage_mariadb`, les deux binaires de PDF de facture, `journal_entry_attachments_e2e`), 1300 passés, 6 ignorés ; gardes de textes et du manuel, 142 et 1 passés ; `fmt` ; `clippy -p kesh-api --all-targets` ; `lint-i18n-ownership` ; les quatre fichiers Vitest touchés, 166 passés.
 - Quinze mutations, jouées par groupes de tests disjoints, toutes tuées : synchronisation ignorée ; EINVAL tenu pour une panne ; toute erreur tolérée ; empreinte ignorée ; `restore_document` retiré, puis remplacé par `store_document` ; erreur de réparation avalée ; `keepFile` retiré, côté serveur et côté écran ; doublon muet ; document altéré servi ; dossiers comparés par leur texte ; `failed/` admis ; contrôle retiré de `main.rs` ; avertissement de l'écran retiré.
 - Vitest entier : deux gardes d'inventaire rougies par la story, recomptées ensuite (631 clés du domaine, trois lectures de `movedTo` inscrites).
+- Vitest entier, le reste : 12604 passés, 3 échecs (les deux gardes, et `VatRecodingScreen.test.ts` qui a dépassé son délai) ; 2 fichiers non chargés, `copy-pdfjs-assets.test.ts` et `pdf-reader.test.ts`, faute de `pdfjs-dist` sur le serveur. `npm run check` y rend une erreur, la même absence : il n'est donc pas prouvé vert.
+- Second lot, tête `1bc5e994e`, 2026-12-29 : les deux gardes recomptées et `i18n-keys.test.ts`, 20 passés ; `VatRecodingScreen.test.ts` joué seul, 51 passés (le test en délai dépassé prend 2,3 s).
 
 **Reste à prouver.**
-- `build`, E2E (`supplier-documents.spec.ts`), captures (tâche 4), gate complet.
+- `npm run check`, `build`, `pdf-reader.test.ts` et `copy-pdfjs-assets.test.ts`, captures (tâche 4).
+- Gate complet et E2E sur la tête finale de la 0.32.0. Specs à lire d'abord : `supplier-documents`, `inbox-import`, `entry-pieces`, puis `document-preview-readonly` et `backup-restore-new-install`.
 - Non testables : une coupure de courant, les lignes du journal du serveur, deux montages d'un même dossier.
 
 ## Change Log
@@ -282,3 +285,4 @@ Aucune.
 - 2026-12-28 : revue de code P3, ciblée (0/0/0/3), les trois LOW corrigés, sans compilation : fichier illisible à garder, document à joindre de nouveau, phrase du manuel sur `failed/`.
 - 2026-12-28 : revue de code P4, ciblée (Haiku, 0/0/0/3), boucle terminée. L-a : angle mort écrit. L-b : troisième cas nommé au guide de l'API. L-c, sans suite : ce fichier a été lu et importé, il est donc sain.
 - 2026-12-28 : compilé et joué sur le serveur ; deux gardes d'inventaire du frontend recomptées. Aucun code de production changé depuis la passe P4.
+- 2026-12-29 : second lot vert, statut `review`. La branche d'epic porte déjà le code de cette story (fusion à `970606e42`) et y a recompté les deux gardes : à la fusion de la fin de branche, garder pour ces deux fichiers la version de l'epic. Gate complet et E2E sur la tête finale de la 0.32.0.
