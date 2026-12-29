@@ -1,9 +1,9 @@
 # Story 116-4b : solde de l'Epic 116 — une liste des propositions lisible
 
-Status: draft
+Status: ready-for-dev
 
 *Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers) et comparé à la 0.32.0 en intégration
-(`08dea5c20`). Née de la coupe de la 116-4 (Change Log). Passe 3 à faire.*
+(`08dea5c20`). Née de la coupe de la 116-4 (Change Log). Validation terminée, trois passes.*
 
 Epic : `_bmad-output/planning-artifacts/epic-116-reglement-loyers.md` (plafond du solde, décidé : quatre issues ; la 116-4a et la
 116-4b en portent une chacune). Issue : **#2278**. Commits : `refs #2278`, aucun mot-clé de fermeture. **Ni migration, ni règle
@@ -44,7 +44,7 @@ afin d'accepter les loyers reçus en sachant ce que j'accepte.
 | « déjà comptabilisée » | `Notice` `attention`, `id` et `data-testid` gardés |
 | titre « Échecs partiels » | texte, jeton `text-error` ; la liste ne change pas |
 | score | `StatusBadge` : D3 |
-| *Accepter* (`text-white`, 1167) et *Rejeter*, au-dessus de la liste | composant `Button`, plein et `outline` |
+| *Accepter* (`text-white`, 1167) et *Rejeter*, au-dessus de la liste | composant `Button`, plein et `outline` ; *Afficher aussi les plus anciennes* reste en l'état |
 
   L'inventaire des pastilles range *Règle*, *Facture fournisseur* et le score parmi les « étiquettes », hors de `StatusBadge`. Elles y passent
   quand même : ce sont les dernières couleurs brutes de l'écran, et le composant donne leurs tons sans en créer un autre.
@@ -63,7 +63,7 @@ afin d'accepter les loyers reçus en sachant ce que j'accepte.
 
 1. La table est `ui/table`, chaque en-tête a `scope="col"`, la colonne de sélection a un nom lisible par un lecteur d'écran.
 2. *Contrepartie* et *Proposition* passent à la ligne. À 1280 px, une proposition à phrase longue (loyer à choisir, code TVA, écart) n'élargit
-   pas la page.
+   pas la page : `main.scrollWidth <= main.clientWidth`. C'est `main` qui défile, jamais le document.
 3. La liste vide est un `EmptyState`, au même texte.
 4. Plus aucune couleur brute dans P ni dans `ScoreBadge.svelte` ; chaque site a la cible de D1.
 5. Les gestes de ligne gardent leur libellé, leur ordre, leurs conditions, leur raison d'être éteints (l'avis sous la ligne) et leur
@@ -89,7 +89,9 @@ afin d'accepter les loyers reçus en sachant ce que j'accepte.
   `pastilles-inventory.test.ts` (P et `ScoreBadge` sortent de la table `RESTE`), `sitesTotal`.
 - [ ] **T5 — Mutations**, chacune rouge : seuil du score déplacé ; `scope` retiré ; nom de la colonne de sélection retiré ; couleur brute
   remise ; raison d'un bouton éteint retirée ; cellule de texte laissée sur une ligne ; *Réessayer* retiré.
-- [ ] **T6 — E2E** : toutes les specs `reconciliation-*`, et un contrôle neuf de l'AC 10, rouge sans l'enveloppe de D5.
+- [ ] **T6 — E2E** : toutes les specs `reconciliation-*`, et un contrôle neuf de l'AC 10, rouge sans l'enveloppe de D5 :
+  `toBeInViewport({ ratio: 1 })` sur la liste après défilement, ou clic sur la dernière option. `toBeVisible` passerait sur une liste coupée.
+  L'AC 2 se mesure de même dans le navigateur.
 - [ ] **T7 — Manuel**, `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex` (le `.tex` seul) : les trois couleurs du score, leurs
   seuils, et qu'un score faible demande une vérification, non une correction. Contrôler ce que le chapitre dit déjà des pastilles.
 - [ ] **T8 — Recette visuelle**, thème clair, base de démonstration, captures hors du dépôt, avant et après, à 1280 px : proposition par règle,
@@ -132,6 +134,8 @@ Toute règle de rapprochement ; les fenêtres de la réconciliation ; le règlem
 
 ## Change Log
 
+- 2026-12-29 : **validation terminée**, trois passes en contextes frais. Tendance : passe 1 (sur la 116-4 entière) 0/0/9/7 ; passe 2 (Opus,
+  complète) 0/0/1/5 ; passe 3 (Sonnet, ciblée) 0/0/0/2, deux précisions de test appliquées. Aucun reclassement.
 - 2026-12-29 : validation, passe 2 (Opus, complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, prémisses relues au code dans les deux arbres. M1 : le
   conteneur de `ui/table` aurait coupé la liste des comptes et rendu l'AC 2 toujours vrai (D5, AC 10). LOW 1 à 4 appliqués ; LOW 5, les lignes
   citées à relire à la reprise, était déjà à T0. Passe 3 à faire.

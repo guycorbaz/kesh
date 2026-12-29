@@ -1,9 +1,9 @@
 # Story 116-4a : solde de l'Epic 116 — enregistrer un règlement dans la page
 
-Status: draft
+Status: ready-for-dev
 
 *Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers) et comparé à la 0.32.0 en intégration
-(`08dea5c20`). Née de la coupe de la 116-4 (Change Log). Passe 3 à faire.*
+(`08dea5c20`). Née de la coupe de la 116-4 (Change Log). Validation terminée, trois passes.*
 
 Epic : `_bmad-output/planning-artifacts/epic-116-reglement-loyers.md` (plafond du solde, décidé : quatre issues ; la 116-4a et la
 116-4b en portent une chacune). Issue : **#2277**. Commits : `refs #2277`, aucun mot-clé de fermeture. **Ni migration, ni règle
@@ -50,7 +50,8 @@ afin de passer un loyer reçu sans erreur ni double clic.
 
   **Comment** : les boutons d'en-tête de la fiche ont chacun leur `disabled`. Le reste s'éteint par un `<fieldset disabled class="min-w-0">`,
   patron de `LeaseForm` (526), sans toucher à aucun composant : à la fiche, un autour d'`InvoiceSettlements` et de `ReminderHistory` ; à
-  l'échéancier, un autour des filtres, de l'avis du contact, du tableau et de la pagination. Les liens y restent actifs. *Exporter CSV* s'éteint
+  l'échéancier, un autour des filtres et de l'avis du contact, un autour de la branche du tableau et de la pagination, **sans** l'avis d'échec de
+  lecture, dont le *Réessayer* reste actif. Les liens y restent actifs. *Exporter CSV* s'éteint
   avec le reste, pour ne pas découper le bloc. Les fenêtres de confirmation (`CancelReconciliationDialog`, entre les deux listes) passent hors du
   `fieldset`. Une phrase dit pourquoi les boutons sont éteints, sur le modèle de `buildings-panel-open-note`.
 
@@ -72,7 +73,8 @@ afin de passer un loyer reçu sans erreur ni double clic.
   `leases/buildings/[id]/+page.svelte` 162-171). `PagePanel` seul ne suffit pas : il vise un bouton éteint ou disparu.
   **Après un envoi, le focus se rend une fois la relecture finie** : on recherche le bouton par son `data-testid` (`settle-open`,
   `due-dates-settle-<id>`), car la relecture de l'échéancier en crée un autre. Le bouton d'ouverture reste éteint pendant l'envoi et sa
-  relecture. Le titre de l'échéancier reçoit `tabindex="-1"`.
+  relecture. Après une issue inconnue ou un conflit de version, le focus va au titre, **sans chercher le bouton** : la relecture l'a rendu actif,
+  mais l'avis à lire est sous le titre. Le titre de l'échéancier reçoit `tabindex="-1"`.
 - **D9** — Aucune règle du règlement ne change : ni les bornes, ni les textes de refus, ni la **valeur** envoyée ; son écriture peut prendre deux décimales
   (`1250.00` au lieu de `1250`).
 
@@ -116,7 +118,7 @@ afin de passer un loyer reçu sans erreur ni double clic.
   le motif de D5, et recompter (14 balises dans 12 fichiers, dont 9 avec `loadError`, sauf autre ajout).
 - [ ] **T5 — Mutations**, chacune rouge : jugement à la frappe ; message sous un autre champ ; Échap pendant l'envoi ; un geste de D2 laissé
   actif ; panneau laissé ouvert au changement de facture ; focus rendu au bouton éteint ; toast remis ; garde de départ retirée ; départ pendant l'envoi non
-  retenu ; focus rendu avant la relecture ; `fieldset` retiré ; message gardé après correction ;
+  retenu ; focus rendu avant la relecture, ou au bouton après une issue inconnue ; `fieldset` retiré ; message gardé après correction ;
   réinitialisation à la relecture ; *Réessayer* retiré.
 - [ ] **T6 — E2E.** Specs qui emploient l'écran, par recherche de ses `data-testid` : `invoices`, `invoices_echeancier`,
   `invoices-settle-unknown-outcome`, `invoices-settle-version`, `invoices-settlement-cancel`, `invoice-role-consultation`,
@@ -132,7 +134,9 @@ afin de passer un loyer reçu sans erreur ni double clic.
     refusée, la règle des comptes illisibles de la 0.32.0) ; `factures-recurrentes.tex` 629 de même ;
   - règles à écrire : les autres gestes, et les filtres et l'export de l'échéancier, sont éteints tant qu'il est ouvert ; les refus s'affichent sous le
     champ, à l'envoi ; le montant se réécrit à la sortie du champ ; *Compte* se cherche ; le panneau ne se ferme pas pendant l'envoi ;
-    quitter la page avec une saisie changée, ou pendant l'envoi, demande confirmation, *Annuler* non.
+    quitter la page avec une saisie changée, ou pendant l'envoi, demande confirmation, *Annuler* non ;
+    quitter la page pendant l'envoi ne l'annule pas : vérifier la facture avant de ressaisir ; un compte choisi qui n'est plus dans la liste
+    après *Réessayer* est à choisir de nouveau.
 - [ ] **T8 — Recette visuelle**, thème clair, base de démonstration, captures hors du dépôt, avant et après, sur les deux pages : panneau
   ouvert, gestes éteints et leur phrase, chaque refus, refus du serveur, comptes illisibles, frais de rappel, loyer d'avance, recherche d'un compte,
   envoi en cours.
@@ -170,6 +174,10 @@ Aucune en suspens.
 
 ## Change Log
 
+- 2026-12-29 : **validation terminée**, trois passes en contextes frais. Tendance : passe 1 (sur la 116-4 entière) 0/0/9/7 ; passe 2 (Opus,
+  complète) 0/0/5/6 ; passe 3 (Sonnet, ciblée) 0/0/1/3. Tous appliqués, prémisses relues au code. **Reclassement** : le MEDIUM de la passe 3
+  (D8 et l'AC 2 se contredisaient sur le curseur après une issue inconnue ou un conflit) est reclassé LOW par l'orchestrateur : accessibilité,
+  sans effet sur les données, remède d'une phrase. LOW : *Réessayer* de la liste hors du `fieldset`, deux règles de plus au manuel.
 - 2026-12-29 : validation, passe 2 (Opus, complète) : 0 CRITICAL, 0 HIGH, 5 MEDIUM, 6 LOW, tous appliqués, prémisses relues au code dans les deux
   arbres. M1 : départ pendant l'envoi. M2 : focus après la relecture. M3 : deux `<fieldset disabled>`, aucun composant touché. M4 : *Compte* sans
   `loadError`, garde d'inventaire. M5 : valeur envoyée, `montants-ambigus`, `settle-account`. A3 ajouté à la relecture. Passe 3 à faire.
