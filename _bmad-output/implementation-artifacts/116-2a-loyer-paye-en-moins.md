@@ -105,7 +105,7 @@ VO3, CO2 (orange pour ce qui reste à traiter seulement), AC7. Écarts des fichi
 ### Serveur
 
 1. **AC-1 — Une lecture de plus.** `find_underpaid_rents_for_window` : même SQL commun (`unpaid_invoices_in_window_sql`,
-   dont le `LIMIT` devient un **paramètre**, 50 pour les lectures actuelles), condition `lease_kind <=> 'rent'` et reste dû
+   dont le `LIMIT` devient un **paramètre**, 50 pour les lectures actuelles), condition `lease_kind = 'rent'` (au `WHERE`) et reste dû
    **supérieur** au montant payé plus la tolérance de cinq centimes ; crédits seulement, même fenêtre de dates que la
    116-1, même ordre d'imputation. Aucun recouvrement avec la lecture actuelle. Elle ne sert ni une carte de crédit, ni une
    devise étrangère. Une lecture par crédit, sautée si la société n'a aucun loyer ouvert (une vérification par page).
@@ -221,6 +221,8 @@ VO3, CO2 (orange pour ce qui reste à traiter seulement), AC7. Écarts des fichi
 | `reconciliation-rents-truncated` | Trop de loyers sont ouverts pour les comparer tous à ce paiement. Cherchez le loyer par « Régler des factures… ». | Es sind zu viele Mietzinse offen, um alle mit dieser Zahlung zu vergleichen. Suchen Sie den Mietzins über «Rechnungen begleichen…». | Ci sono troppe pigioni aperte per confrontarle tutte con questo pagamento. Cercate la pigione con «Salda fatture…». | Too many rents are open to compare them all with this payment. Look for the rent with “Settle invoices…”. |
 | `reconciliation-rent-partial-success` | Paiement partiel de la facture { $number } enregistré ; il reste { $rest } à payer. | Teilzahlung der Rechnung { $number } erfasst; es bleiben { $rest } zu zahlen. | Pagamento parziale della fattura { $number } registrato; restano { $rest } da pagare. | Partial payment of invoice { $number } recorded; { $rest } remains to be paid. |
 | `reconciliation-rent-partial-link-failed` | Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : { $reason }. Rattachez-la depuis sa ligne (« Rattacher à une écriture existante »). Le reste de { $rest } demeure dû. | Zahlung auf der Rechnung erfasst, aber die Transaktion wurde nicht abgeglichen: { $reason }. Ordnen Sie sie über ihre Zeile zu («Einer bestehenden Buchung zuordnen»). Der Rest von { $rest } bleibt geschuldet. | Pagamento registrato sulla fattura, ma la transazione non è stata riconciliata: { $reason }. Collegatela dalla sua riga («Collega a una scrittura esistente»). Il resto di { $rest } rimane dovuto. | Payment recorded on the invoice, but the transaction was not reconciled: { $reason }. Link it from its row (“Link to an existing entry”). The remaining { $rest } is still owed. |
+| `reconciliation-group-refusal-invoices` | Factures { $numbers } : { $label } | Rechnungen { $numbers }: { $label } | Fatture { $numbers }: { $label } | Invoices { $numbers }: { $label } |
+| `reconciliation-group-nothing-saved` | Rien n’a été enregistré. { $reason } | Es wurde nichts gespeichert. { $reason } | Non è stato registrato nulla. { $reason } | Nothing was saved. { $reason } |
 
 Dans les quatre langues, `reconciliation-rents-truncated` reprend le libellé exact du bouton
 (`reconciliation-group-button-label`). Le compte, sous *Abandonner* et sur la ligne traitée, se dit par `reconciliation-gap-treated`.
@@ -304,6 +306,19 @@ Deux textes existants gagnent une phrase, devenus faux sans elle pour un loyer :
 | M22 : abandon retenu envoyé malgré un seuil abaissé | `proposal-gap.test.ts`, seuil mis à 0 |
 | M23 : *Abandonner* envoie le compte du sélecteur | `GroupSettlementModal.test.ts`, une facture retirée |
 | M24 : compte d'arrondi rempli d'avance pour un lot de loyers | `group-settlement.test.ts`, `prefillAccount`, deux loyers |
+| M25 : la référence QR d'un autre document ignorée | `reference_qr_d_un_autre_document_aucun_loyer_partiel` |
+| M26 : succès annoncé à la fermeture sur une issue | `GroupSettlementModal.test.ts`, paiement refusé puis Annuler |
+| M27 : succès compté pour une issue d'arrière-plan | `GroupSettlementModal.test.ts`, refusé, fenêtre fermée pendant l'envoi |
+| M28 : le parent compte toute fin d'envoi | `ReconciliationProposals.test.ts`, paiement non abouti en arrière-plan |
+| M29 : message perdu à la fermeture | `GroupSettlementModal.test.ts`, solde refusé après le paiement |
+| M30 : « aucun compte désigné » affirmé sans la liste (fenêtre, panneau) | les deux fichiers, liste des comptes pas encore lue |
+| M31 : l'issue précédente gardée au nouvel envoi | `GroupSettlementModal.test.ts`, garder refusé puis abandonner refusé |
+| M32 : aucune relecture due après une issue effacée | `GroupSettlementModal.test.ts`, issue inconnue puis une facture ajoutée |
+| M33 : refus groupé muet, fenêtre fermée | `GroupSettlementModal.test.ts`, abandonner, refusé |
+| M34 : issue inconnue de l'envoi groupé dite « rien d'enregistré » | `GroupSettlementModal.test.ts`, abandonner, sans réponse |
+| M35 : refus muet, fenêtre fermée pendant la relecture | `GroupSettlementModal.test.ts`, fermée pendant la relecture |
+| M36 : échecs d'un lot effacés par un paiement non abouti | `ReconciliationProposals.test.ts`, après un lot en partie refusé |
+| M37 : erreur en toast qui s'efface | `GroupSettlementModal.test.ts`, garder, rattachement refusé |
 
 ## Recette visuelle
 
@@ -381,6 +396,10 @@ montant ni les dates », gagne l'exception du loyer.
   plus cher, du même locataire peut alors être proposé en partiel, la ligne montrant sa période et le reste ; un seuil ou un compte changé
   entre deux lectures fait dire « La facture retenue pour ce paiement a changé », alors que ce sont les réglages ; *Accepter* et
   *Enregistrer* attendent la lecture des réglages, et *Abandonner* celle des comptes, grisés sans raison dite.
+  **Ajoutés à la revue P2** : un ordre permanent qui répète la référence QR d'un mois déjà payé n'est pas proposé en partiel, même au nom du
+  locataire, et une règle d'affectation peut prendre la ligne ; *Régler des factures…* reste ouvert (sa recherche et son règlement ne lisent ni la référence
+  ni la note) ; au-delà de 200 loyers, un paiement partiel qui porte la référence QR d'une autre facture affiche la lecture coupée et retient la règle :
+  la même référence peut désigner un loyer au-delà du plafond, et rien ne les distingue sans une lecture de plus.
 - **Sauvegarde, export, audit** : rien ne change ; le règlement partiel garde sa trace d'audit.
 - **Une lecture par crédit, non une par page** : la fenêtre de dates dépend du paiement, et sa condition de TVA n'existe qu'en
   SQL (116-1, AC-2). Une lecture par page demanderait une seconde lecture de l'ancre et de cette condition, à tenir d'accord
@@ -512,6 +531,14 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
   L3, L11, angles morts. **Tests de la 101-9b adaptés** : « solde refusé après le paiement » et « délai dépassé au règlement »
   attendaient `onSuccess` à la fermeture ; ils attendent une relecture sans succès et le message gardé. Le toast du règlement groupé
   change de forme dans les quatre langues, pour une ou plusieurs factures.
+- 2026-12-29 — **Revue de code, passe 2 complète** (deux moitiés, contexte frais) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 13 LOW (serveur 1 et 4,
+  écran 2 et 9). **Remédiation**, en un lot, sans code du serveur.
+  *Serveur* : M1, phrase au manuel (R3314) et angle mort, le geste *Régler des factures…* relu au code ; L1, angle mort ; L2, AC-1 ; L3, L4, manuel.
+  *Écran* : M1, M2, **une règle unique** : fenêtre fermée pendant l'envoi, toute issue autre qu'un succès complet laisse un message d'erreur qui reste,
+  nomme les factures et dit ce qui est enregistré ou non, et la liste est relue ; les sorties de l'envoi groupé, celle d'une fermeture pendant la relecture des
+  restes dus comprise, y passent ; un test par sortie. L1, relecture due même si le message a été effacé ; L2, L3, les échecs d'un lot restent, le compte de
+  succès ancien tombe ; L4, séparateur de milliers partout dans la fenêtre, et dans les écarts du dialogue d'annulation, qui partage ces fonctions ; L5, région
+  annoncée ; L6, tableau des mutations ; L7, L8, poste (la seconde moitié de L8 réfutée : `timeout` tue tout son groupe, serveur compris) ; L9, déjà déclaré.
 
 ## Dev Agent Record
 
