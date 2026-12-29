@@ -364,6 +364,9 @@ README, les brochures et les fiches techniques, sans occurrence.
   permission d'un loyer n'est lue que si la borne d'un jour est dépassée (règlement groupé, acceptation unitaire).
   **L6** : prémisse écartée au code, la catégorie d'un code employé ne change pas ; test de cloisonnement ajouté pour les
   deux lectures. **L7** : le test de concurrence dit ce qu'il garde. Aucune règle ne change.
+- 2026-12-29 : **revue de code, passe 2** (ciblée sur 6e51752a6..8d6f5f88c, Sonnet) 0/0/0/3 : règle de la période de TVA déposée mise sur sa propre
+  ligne ; repères du manuel renumérotés R3300 à R3312 (R2270 à R2273 et R2282 pris ailleurs) ; la borne redite chez deux appelants est laissée, la condition reste
+  lisible. **Revue terminée** : P1 Fable 0/0/0/7, P2 Sonnet ciblée 0/0/0/3. Restent le second lot au serveur, le gate complet et l'E2E complet.
 
 ## Dev Agent Record
 
