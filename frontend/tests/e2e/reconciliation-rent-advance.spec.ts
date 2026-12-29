@@ -1,7 +1,7 @@
 /**
  * Story 116-1 (#223) — un loyer payé d'avance : la facture du 1er, sans TVA, se propose au
  * paiement reçu quatre jours plus tôt, et « Accepter » la solde à la date du paiement. Une
- * facture ordinaire du même jour n'est pas proposée. Sur la fiche, le dialogue de règlement
+ * facture ordinaire du même jour n'est pas proposée. Sur la fiche, le panneau de règlement
  * nomme le premier jour admis et refuse le jour d'avant.
  *
  * Le mois est le mois courant : le paiement est toujours passé. Captures en thème clair, dans
