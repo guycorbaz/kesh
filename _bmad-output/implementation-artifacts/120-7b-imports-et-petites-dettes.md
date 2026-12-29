@@ -169,7 +169,7 @@ Aucune.
 
 **Exécuté au serveur, sur `fc118af3f`** : tests de `routes/(app)/bank-import` verts (83) ; la mutation `echec-garde-lignes` rougit le test ajouté, et lui seul ; E2E des écrans touchés, douze fichiers : 49 verts, 0 rouge, 2 sautés (les deux `test.skip` de `bank-import-confirms.spec.ts`, d'avant la story).
 
-**Captures** (hors du dépôt, données inventées) : panneau d'écart, compte et perte, avant et après ; liste des imports à une page. @@LISTE@@
+**Captures** (hors du dépôt, données inventées) : panneau d'écart, compte et perte, avant et après ; liste des imports à une page. Les captures de la liste à 120 imports sont en cours (`poste-120-7b-c`) : les deux premiers essais avaient un format de relevé inconnu dans les données d’essai.
 
 **Reste** : gate complet et E2E complet, sur la tête finale de la 0.32.0.
 
