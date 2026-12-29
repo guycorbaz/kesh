@@ -2106,7 +2106,8 @@ const ATTENDU = {
 	// Réunion de la 116-4a : 7180 + 5 = **7185**, relevé par la garde.
 	// Story 116-4b (#2278) : + 1 — le nom de la colonne de sélection des propositions = **7165**, relevé par la garde.
 	// Réunion de la 116-4b : 7185 + 1 = **7186**, relevé par la garde.
-	sitesTotal: 7186,
+	// Story 116-2c (#223) : 7186 + 2 = **7188** — la phrase et la case du loyer payé par un autre client.
+	sitesTotal: 7188,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

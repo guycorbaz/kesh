@@ -238,10 +238,11 @@ export interface AlreadyBooked {
  * Story 116-6 (#223, AC-4) — ce que la ligne demande avant d'être acceptée : choisir une facture
  * (le nom du payeur correspond à plusieurs clients), ou confirmer le client (nom douteux). Story 116-2b :
  * un loyer n'est pas la seule facture possible, ou un ancien loyer dont le payeur n'est pas reconnu.
+ * Story 116-2c : le nom du payeur désigne plutôt un client étranger au bail (`payerCustomerName`).
  */
 export type ProposalReview =
 	| { kind: 'choose'; reason: 'several_customers' | 'rent_uncertain' }
-	| { kind: 'confirm'; reason: 'doubtful_name' | 'old_rent_unknown_payer' };
+	| { kind: 'confirm'; reason: 'doubtful_name' | 'old_rent_unknown_payer' | 'rent_other_customer' };
 
 export interface ReconciliationProposal {
 	bankTransactionId: number;
@@ -251,6 +252,11 @@ export interface ReconciliationProposal {
 	notice: ProposalNotice | null;
 	/** Story 116-6 — `null` si rien ne fait doute ; facultatif : un serveur antérieur ne l'envoie pas. */
 	review?: ProposalReview | null;
+	/**
+	 * Story 116-2c (#223) — le client que nomme la raison `rent_other_customer`, `null` pour toute autre ;
+	 * facultatif : un serveur antérieur ne l'envoie pas.
+	 */
+	payerCustomerName?: string | null;
 	/**
 	 * Story 116-2a (#223) — trop de loyers ouverts dépassent ce paiement pour être tous comparés, et
 	 * aucune facture client n'est sûrement identifiée ; facultatif : un serveur antérieur ne l'envoie pas.

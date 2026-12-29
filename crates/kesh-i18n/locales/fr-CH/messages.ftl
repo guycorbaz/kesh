@@ -2294,6 +2294,8 @@ reconciliation-rent-partial-link-failed = Paiement enregistré sur la facture, m
 # Story 116-2b (#223) — le loyer réglé, ceux qui resteront dus, et le choix d'un autre.
 reconciliation-review-rent-uncertain = Plusieurs factures peuvent correspondre à ce paiement. Choisissez la bonne.
 reconciliation-review-old-rent = Ce loyer est échu depuis plus de 30 jours et le payeur n’est pas reconnu. Banque : { $bank }. Client : { $contact }.
+reconciliation-review-rent-other-customer = Le nom du payeur, « { $bank } », ressemble à celui de votre client { $payer }, qui n’est pas noté dans ce bail. Ce loyer est dû par { $tenant }.
+reconciliation-review-confirm-rent = Ce paiement règle bien ce loyer
 reconciliation-review-option-rent = { $client }{ $unit }, loyer du { $start } au { $end }, facture { $number }, { $due } dû, échéance { $dueDate }
 reconciliation-rent-settles = Ce paiement réglera le loyer : { $period }.
 reconciliation-rent-settles-partly = Ce paiement réglera une partie du loyer : { $period }.

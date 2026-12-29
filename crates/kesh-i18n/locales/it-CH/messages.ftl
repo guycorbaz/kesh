@@ -2203,6 +2203,8 @@ reconciliation-rent-partial-link-failed = Pagamento registrato sulla fattura, ma
 # Story 116-2b (#223) — le loyer réglé, ceux qui resteront dus, et le choix d'un autre.
 reconciliation-review-rent-uncertain = Più fatture possono corrispondere a questo pagamento. Scegliete quella giusta.
 reconciliation-review-old-rent = Questa pigione è scaduta da più di 30 giorni e chi ha pagato non è riconosciuto. Banca: { $bank }. Cliente: { $contact }.
+reconciliation-review-rent-other-customer = Il nome di chi ha pagato, «{ $bank }», somiglia a quello del vostro cliente { $payer }, che non è indicato in questo contratto di locazione. Questa pigione è dovuta da { $tenant }.
+reconciliation-review-confirm-rent = Questo pagamento salda proprio questa pigione
 reconciliation-review-option-rent = { $client }{ $unit }, pigione dal { $start } al { $end }, fattura { $number }, { $due } dovuto, scadenza { $dueDate }
 reconciliation-rent-settles = Questo pagamento salderà la pigione: { $period }.
 reconciliation-rent-settles-partly = Questo pagamento salderà una parte della pigione: { $period }.

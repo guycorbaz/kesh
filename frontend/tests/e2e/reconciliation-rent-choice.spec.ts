@@ -2,6 +2,7 @@
  * Story 116-2b (#223) — l'ancien et le nouveau locataire : un paiement inconnu peut régler deux loyers,
  * Kesh demande lequel et ne solde que le choisi. Puis un loyer face à une facture ordinaire, et un vieux
  * loyer au payeur inconnu, à confirmer.
+ * Story 116-2c : un loyer payé par un autre client, à confirmer ; noté au bail, il ne l'est plus.
  *
  * Chaque test repart d'une société neuve. Captures en thème clair, dans `KESH_E2E_CAPTURES_DIR` s'il
  * est posé, sinon dans la sortie du test.
@@ -167,4 +168,63 @@ test('un loyer échu depuis plus de 30 jours, payeur inconnu : confirmé, puis a
 	await expect(l).toHaveCount(0, { timeout: 15000 });
 	await expect(page.getByTestId('reconciliation-failed')).toHaveCount(0);
 	expect(await reste(factures[0].id)).toBe(0);
+});
+
+/** Note `contactId` au bail de `locataire`, le contact du locataire (Story 116-3). */
+async function noterAuBail(locataire: number, contactId: number): Promise<void> {
+	const { items } = (await (await ctx.get('/api/v1/leases?limit=100')).json()) as {
+		items: Array<{ id: number; contact: { id: number } }>;
+	};
+	const url = `/api/v1/leases/${items.find((b) => b.contact.id === locataire)!.id}`;
+	const res = await ctx.put(url, {
+		data: { ...(await (await ctx.get(url)).json()), parties: [{ contactId, role: 'spouse' }] },
+	});
+	expect(res.ok(), `${res.status()} ${await res.text()}`).toBeTruthy();
+}
+
+test('le loyer payé par un autre client : confirmé, puis accepté (Story 116-2c)', async ({ page }, testInfo) => {
+	const { factures } = await loyers(page, 'Alix Perret', [moisAvant(0)]);
+	await createContactWithAddressViaApi(page, 'Boris Savoy');
+	const tx = await credit('1500.00', 'Savoy Pia Boris');
+
+	await ouvrirListe(page, tx);
+	const l = ligne(page, tx);
+	const accepter = page.getByTestId('reconciliation-accept-btn');
+	await expect(l.getByTestId('proposal-review-reason')).toHaveText(
+		'Le nom du payeur, « Savoy Pia Boris », ressemble à celui de votre client Pia Boris Savoy, qui n’est pas noté dans ce bail. Ce loyer est dû par Pia Alix Perret.',
+	);
+	const confirmer = l.getByLabel('Ce paiement règle bien ce loyer');
+	await expect(confirmer).not.toBeChecked();
+	await l.getByTestId('tx-checkbox').check();
+	await expect(accepter).toBeDisabled();
+	await capture(page, testInfo, '116-2c-autre-client-avant');
+	await confirmer.check();
+	await expect(accepter).toBeEnabled();
+	await capture(page, testInfo, '116-2c-autre-client-apres');
+	await accepter.click();
+	await expect(l).toHaveCount(0, { timeout: 15000 });
+	await expect(page.getByTestId('reconciliation-failed')).toHaveCount(0);
+	expect(await reste(factures[0].id)).toBe(0);
+});
+
+test('deux mois du même bail payés par un autre client, puis le conjoint noté au bail (Story 116-2c)', async ({
+	page,
+}, testInfo) => {
+	const { contactId } = await loyers(page, 'Alix Perret', [moisAvant(1), moisAvant(0)]);
+	const conjoint = await createContactWithAddressViaApi(page, 'Boris Savoy');
+	const tx = await credit('1500.00', 'Savoy Pia Boris');
+
+	await ouvrirListe(page, tx);
+	const l = ligne(page, tx);
+	await expect(l.getByLabel('Ce paiement règle bien ce loyer')).toBeVisible();
+	await expect(l.getByTestId('proposal-review-other')).toHaveText('Choisir une autre facture');
+	await capture(page, testInfo, '116-2c-deux-mois');
+
+	await noterAuBail(contactId, conjoint);
+	await ouvrirListe(page, tx);
+	await expect(l.getByTestId('candidate-top-1')).toBeVisible();
+	await expect(l.getByTestId('proposal-review-reason')).toHaveCount(0);
+	await l.getByTestId('tx-checkbox').check();
+	await expect(page.getByTestId('reconciliation-accept-btn')).toBeEnabled();
+	await capture(page, testInfo, '116-2c-conjoint-au-bail');
 });

@@ -2203,6 +2203,8 @@ reconciliation-rent-partial-link-failed = Payment recorded on the invoice, but t
 # Story 116-2b (#223) — le loyer réglé, ceux qui resteront dus, et le choix d'un autre.
 reconciliation-review-rent-uncertain = Several invoices may match this payment. Choose the right one.
 reconciliation-review-old-rent = This rent has been due for more than 30 days and the payer is not recognised. Bank: { $bank }. Customer: { $contact }.
+reconciliation-review-rent-other-customer = The payer’s name, “{ $bank }”, resembles that of your customer { $payer }, who is not listed on this lease. This rent is owed by { $tenant }.
+reconciliation-review-confirm-rent = This payment does settle this rent
 reconciliation-review-option-rent = { $client }{ $unit }, rent from { $start } to { $end }, invoice { $number }, { $due } due, payable by { $dueDate }
 reconciliation-rent-settles = This payment will settle the rent: { $period }.
 reconciliation-rent-settles-partly = This payment will settle part of the rent: { $period }.

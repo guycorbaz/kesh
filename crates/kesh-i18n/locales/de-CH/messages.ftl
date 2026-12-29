@@ -2203,6 +2203,8 @@ reconciliation-rent-partial-link-failed = Zahlung auf der Rechnung erfasst, aber
 # Story 116-2b (#223) — le loyer réglé, ceux qui resteront dus, et le choix d'un autre.
 reconciliation-review-rent-uncertain = Mehrere Rechnungen können zu dieser Zahlung passen. Wählen Sie die richtige.
 reconciliation-review-old-rent = Dieser Mietzins ist seit mehr als 30 Tagen fällig und der Zahler wurde nicht erkannt. Bank: { $bank }. Kunde: { $contact }.
+reconciliation-review-rent-other-customer = Der Name des Zahlers, «{ $bank }», ähnelt dem Ihres Kunden { $payer }, der in diesem Mietvertrag nicht aufgeführt ist. Diesen Mietzins schuldet { $tenant }.
+reconciliation-review-confirm-rent = Diese Zahlung begleicht diesen Mietzins
 reconciliation-review-option-rent = { $client }{ $unit }, Mietzins vom { $start } bis { $end }, Rechnung { $number }, { $due } geschuldet, fällig am { $dueDate }
 reconciliation-rent-settles = Diese Zahlung begleicht den Mietzins: { $period }.
 reconciliation-rent-settles-partly = Diese Zahlung begleicht einen Teil des Mietzinses: { $period }.

@@ -820,6 +820,13 @@
 				{ bank: names.bank, contact: names.contact },
 			);
 		}
+		if (p.review?.reason === 'rent_other_customer') {
+			return i18nMsg(
+				'reconciliation-review-rent-other-customer',
+				'Le nom du payeur, « { $bank } », ressemble à celui de votre client { $payer }, qui n’est pas noté dans ce bail. Ce loyer est dû par { $tenant }.',
+				{ bank: names.bank, payer: p.payerCustomerName?.trim() || noName, tenant: names.contact },
+			);
+		}
 		return i18nMsg(
 			'reconciliation-review-doubtful-name',
 			'Le nom du payeur ne correspond pas exactement. Banque : { $bank }. Client : { $contact }.',
@@ -1653,7 +1660,9 @@
 													onchange={(e) => toggleConfirmation(p, e.currentTarget.checked)}
 													data-testid="proposal-review-confirm"
 												/>
-												{i18nMsg('reconciliation-review-confirm', 'C’est bien ce client')}
+												{p.review.reason === 'rent_other_customer'
+													? i18nMsg('reconciliation-review-confirm-rent', 'Ce paiement règle bien ce loyer')
+													: i18nMsg('reconciliation-review-confirm', 'C’est bien ce client')}
 											</label>
 										{/if}
 									{/if}
