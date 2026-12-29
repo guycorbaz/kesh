@@ -2017,6 +2017,7 @@ reconciliation-failed-rule-masked-designated = The rule is not applied: this pay
 reconciliation-failed-rule-masked = The rule is not applied: an invoice matches this transaction. Reload the page and handle the invoice. Use “Manual entry” only if this transaction settles no recorded invoice.
 reconciliation-failed-transaction-not-pending = This transaction is no longer awaiting reconciliation.
 reconciliation-failed-unknown = Unrecognised refusal ({ $code }).
+reconciliation-cols-select = Selection
 reconciliation-cols-tx-date = Date
 reconciliation-cols-tx-amount = Amount
 reconciliation-cols-tx-counterparty = Counterparty

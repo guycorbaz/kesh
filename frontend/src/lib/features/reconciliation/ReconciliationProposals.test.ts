@@ -2235,7 +2235,7 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 // Story 74-2 (#1596, D6, AC10) — la réception d'un versement de prestataire déjà comptabilisée
 // (`providerPostedCount > 0`) : le serveur refuse les gestes d'écriture ; l'écran le dit d'avance.
 // Forme « versement » de l'avertissement, *Écriture manuelle*, *Éclater* et *Régler des
-// factures…* désactivés (`title` et `aria-describedby` vers l'avertissement), *Accepter* sans
+// factures…* désactivés (`aria-describedby` vers l'avertissement), *Accepter* sans
 // confirmation pour une ligne seulement « versement » (le serveur la rend dans `failed[]`),
 // *Rejeter* avec sa confirmation.
 describe('ReconciliationProposals — versement de prestataire déjà comptabilisé (Story 74-2, #1596)', () => {
@@ -2525,8 +2525,9 @@ describe('ReconciliationProposals — la contrepartie d’une règle ouvre le gr
 		const v = monter(ruleCandidate(9, 3000), '2026-05-15', null);
 		await lien(v);
 		const top = v.getByTestId('candidate-top-1');
-		// Relevé sur le composant d'avant la story (2026-11-28, même cas) : la même chaîne, blancs compris.
-		expect(top.textContent).toBe('Dubois\n\t\t\t\t\t\t\t\t\t\t→ 3000 Ventes');
+		// Relevé sur le composant d'avant la story (2026-11-28, même cas). Les blancs du source, que l'écran réduit
+		// à une espace, ne comptent plus (Story 116-4b : le tableau est d'un cran plus à droite dans le fichier).
+		expect(top.textContent?.replace(/\s+/g, ' ')).toBe('Dubois → 3000 Ventes');
 		expect(top.getAttribute('data-candidate-type')).toBe('rule');
 		expect(top.getAttribute('data-rule-id')).toBe('9');
 	});
@@ -4947,7 +4948,8 @@ describe('ReconciliationProposals — une liste lisible (Story 116-4b, #2278)', 
 			['group-settlement-button', 'Régler des factures…'],
 		]);
 		for (const b of gestes) {
-			expect(b.getAttribute('data-slot')).toBe('button');
+			// La forme du `Button` en contour ; la bulle de « Régler des factures… » pose son propre `data-slot`.
+			expect([...b.classList]).toEqual(expect.arrayContaining(['group/button', 'border-input']));
 			expect(b.getAttribute('data-tx-id')).toBe('1');
 		}
 		expect(new Set(gestes.map((b) => b.parentElement)).size).toBe(1);

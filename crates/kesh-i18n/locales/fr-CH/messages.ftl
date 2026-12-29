@@ -2107,6 +2107,7 @@ reconciliation-failed-rule-masked-designated = La règle n’est pas appliquée 
 reconciliation-failed-rule-masked = La règle n’est pas appliquée : une facture correspond à cette transaction. Rechargez la page et traitez la facture. N’utilisez « Écriture manuelle » que si cette transaction ne règle aucune facture saisie.
 reconciliation-failed-transaction-not-pending = Cette transaction n’est plus en attente de rapprochement.
 reconciliation-failed-unknown = Refus non reconnu ({ $code }).
+reconciliation-cols-select = Sélection
 reconciliation-cols-tx-date = Date
 reconciliation-cols-tx-amount = Montant
 reconciliation-cols-tx-counterparty = Contrepartie

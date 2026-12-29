@@ -1,33 +1,28 @@
 <!--
-  Story 8-4 — Badge de score de matching (vert ≥0.90, jaune 0.70-0.90, rouge <0.70).
-  Indicateur visuel du niveau de confiance d'une proposition de réconciliation.
-  H3 Pass 1 code review : seuils 0.90/0.70 alignés sur §matching-algo
-  (cf. spec L25 IEEE 754 note — combinaison 0.50 amount + 0.40 reference
-  produit 0.90 exactement en f64 pour le cas nominal QR-Bill).
+  Story 8-4 — la pastille du score d'une proposition : 90 % et plus en vert, de 70 à 89 % en orange, au-dessous
+  en rouge. H3 Pass 1 code review : seuils 0.90/0.70 alignés sur §matching-algo (cf. spec L25 IEEE 754 note —
+  combinaison 0.50 amount + 0.40 reference produit 0.90 exactement en f64 pour le cas nominal QR-Bill).
+  Story 116-4b (#2278) — la pastille commune `StatusBadge` ; ni les seuils ni le sens des couleurs n'ont changé.
 -->
 <script lang="ts">
+	import { StatusBadge, type StatusTone } from '$lib/components/ui/status-badge';
+
 	type Props = {
 		score: number;
 	};
 	let { score }: Props = $props();
 
-	const tier = $derived(
-		score >= 0.9 ? 'high' : score >= 0.7 ? 'medium' : 'low',
-	);
-	const colorClass = $derived(
-		tier === 'high'
-			? 'bg-green-100 text-green-800'
-			: tier === 'medium'
-				? 'bg-yellow-100 text-yellow-800'
-				: 'bg-red-100 text-red-800',
-	);
-	const percent = $derived(Math.round(score * 100));
+	const tier = $derived(score >= 0.9 ? 'high' : score >= 0.7 ? 'medium' : 'low');
+	const TONES: Record<'high' | 'medium' | 'low', StatusTone> = {
+		high: 'success',
+		medium: 'warning',
+		low: 'danger',
+	};
 </script>
 
-<span
-	class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium {colorClass}"
+<StatusBadge
+	tone={TONES[tier]}
+	label={`${Math.round(score * 100)}%`}
 	data-testid="score-badge"
 	data-score-tier={tier}
->
-	{percent}%
-</span>
+/>

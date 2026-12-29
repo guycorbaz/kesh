@@ -47,7 +47,6 @@ const TABLES_A_LA_MAIN: Record<string, number> = {
 	'lib/features/provider/ProviderReviewPage.svelte': 3,
 	'lib/features/reconciliation/GroupSettlementModal.svelte': 2,
 	'lib/features/reconciliation/LinkSettlementModal.svelte': 2,
-	'lib/features/reconciliation/ReconciliationProposals.svelte': 1,
 	'lib/features/reconciliation/TransactionSplitModal.svelte': 1,
 	'lib/features/reconciliation/rules/RulesList.svelte': 1,
 	'lib/features/reminders/ReminderHistory.svelte': 1,
