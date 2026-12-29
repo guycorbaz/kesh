@@ -96,10 +96,19 @@ test('le loyer du 1er est proposé pour un paiement reçu quatre jours plus tôt
 		ligne(txLoyer).locator(`[data-testid="candidate-top-1"][data-invoice-id="${loyer}"]`),
 	).toBeVisible({ timeout: 10000 });
 	await expect(ligne(txOrdinaire)).toBeVisible();
+	// Une facture ordinaire garde un jour : elle n'est candidate nulle part, ni en tête, ni au choix. Le
+	// paiement du locataire est proposé pour son loyer, payé en moins (Story 116-2a).
+	const { proposals } = (await (
+		await ctx.get(`/api/v1/reconciliation/proposals?bankAccountId=${bankAccountId}`)
+	).json()) as { proposals: Array<{ bankTransactionId: number; candidates: Array<{ invoiceId: number | null }> }> };
+	expect(
+		proposals.find((p) => p.bankTransactionId === txOrdinaire)!.candidates.map((c) => c.invoiceId),
+		'le loyer seul, sans la facture ordinaire',
+	).toEqual([loyer]);
+	await expect(ligne(txOrdinaire).locator(`[data-invoice-id="${ordinaire.id}"]`)).toHaveCount(0);
 	await expect(
-		ligne(txOrdinaire).getByTestId('candidate-top-1'),
-		'une facture ordinaire garde un jour',
-	).toHaveCount(0);
+		ligne(txOrdinaire).locator(`[data-testid="candidate-top-1"][data-invoice-id="${loyer}"]`),
+	).toBeVisible();
 	await ligne(txLoyer).scrollIntoViewIfNeeded();
 	await capture(page, testInfo, 'rapprochement-loyer-a-venir');
 

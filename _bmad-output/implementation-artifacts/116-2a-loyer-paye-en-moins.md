@@ -554,6 +554,9 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
 - 2026-12-29 — **Revue de code terminée, quatre passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : passe 1 complète (Opus 5.6) 0/0/2/17 ; passe 2 complète
   0/0/3/13 ; passe 3 ciblée (Opus) 0/0/1/7 ; passe 4 ciblée (Sonnet) 0/0/0/4. Passe 4 : L1 à L3, texte (manuel R1242, note de version, angle mort de la
   page quittée) ; L4, angle mort. Aucun reclassement. Un recyclage, à la passe 3, résolu par la variante la plus simple.
+- 2026-12-29 — **Spec E2E de la 116-1 adaptée** : au premier passage du poste, `reconciliation-rent-advance.spec.ts` a rougi. Son paiement de
+  1480 francs, du même locataire, est proposé depuis la 116-2a pour le loyer de 1500 francs payé en moins ; elle n'attendait aucune
+  proposition. Le code est juste, l'assertion change : le loyer est la seule candidate, la facture ordinaire n'y figure pas.
 
 ## Dev Agent Record
 

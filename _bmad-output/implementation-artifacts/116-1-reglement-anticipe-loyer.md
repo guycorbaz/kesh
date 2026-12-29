@@ -367,6 +367,9 @@ README, les brochures et les fiches techniques, sans occurrence.
 - 2026-12-29 : **revue de code, passe 2** (ciblée sur 6e51752a6..8d6f5f88c, Sonnet) 0/0/0/3 : règle de la période de TVA déposée mise sur sa propre
   ligne ; repères du manuel renumérotés R3300 à R3312 (R2270 à R2273 et R2282 pris ailleurs) ; la borne redite chez deux appelants est laissée, la condition reste
   lisible. **Revue terminée** : P1 Fable 0/0/0/7, P2 Sonnet ciblée 0/0/0/3. Restent le second lot au serveur, le gate complet et l'E2E complet.
+- 2026-12-29 — **Spec E2E adaptée à la 116-2a** : au premier passage du poste, `reconciliation-rent-advance.spec.ts` a rougi. Son paiement de
+  1480 francs, du même locataire, est proposé depuis la 116-2a pour le loyer de 1500 francs payé en moins ; elle n'attendait aucune
+  proposition. Le code est juste, l'assertion change : le loyer est la seule candidate, la facture ordinaire n'y figure pas.
 
 ## Dev Agent Record
 
