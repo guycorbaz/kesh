@@ -217,7 +217,7 @@ dépôt, `kesh-gate-logs/s116-4a/` : `poste-116-4a.sh` (quatorze specs) et `capt
   La fin d'un envoi ne compte qu'une fois : une relecture supplantée ne rouvre pas l'envoi suivant (test et mutation).
 - Une recherche tapée juste avant *Régler* part aussitôt : plus tard, son changement d'adresse aurait posé la question du départ.
 - Le curseur ne se rend que s'il est perdu, ou resté sur un bouton éteint ; posé ailleurs, il y reste.
-- Le refus du serveur s'efface aussi quand un contrôle fait à l'envoi suivant refuse : un seul message à la fois.
+- Le refus du serveur se masque tant qu'un refus de champ s'affiche, et reparaît si ce champ est corrigé, jusqu'à l'envoi suivant.
 - Page quittée pendant l'envoi : l'échéancier notifie une issue inconnue ou un conflit, la fiche non, comme avant.
 - Deux cas de l'échéancier (#1007, #963 : une autre ligne ouverte pendant l'envoi) sont devenus impossibles ; leurs tests sont réécrits.
 - Manuel : règles neuves R3430 à R3437 ; `reconciliation-bancaire.tex` touché pour un mot.
