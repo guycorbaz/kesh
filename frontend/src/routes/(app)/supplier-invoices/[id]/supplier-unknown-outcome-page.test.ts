@@ -889,6 +889,7 @@ describe('fiche fournisseur — un seul geste à la fois (#1018)', () => {
 		await fireEvent.change(select);
 		// `.click()` natif, sans rendu entre les deux : seule la garde peut arrêter le second.
 		bouton(v, 'supplier-invoice-pay-submit').click();
+		bouton(v, 'supplier-invoice-pay-submit').click();
 		bouton(v, 'supplier-invoice-detach').click();
 		expect(payMock).toHaveBeenCalledTimes(1);
 		expect(detachMock).not.toHaveBeenCalled();
@@ -983,4 +984,17 @@ describe('fiche fournisseur — un refus effacé par la relecture se dit (#1019)
 			expect(v.queryByTestId('supplier-unknown-outcome')).toBeNull();
 		});
 	}
+
+	it('statut changé sans refus affiché ⇒ pas d’avis « modifiée entre-temps »', async () => {
+		// *Repasser en brouillon* : son refus n'est pas un des trois que la relecture efface.
+		getMock.mockResolvedValueOnce(GESTURES[4].start).mockResolvedValueOnce(inv(PAID));
+		unvalidateMock.mockRejectedValue({ code: 'ILLEGAL_STATE_TRANSITION', status: 409, message: 'Refus.' });
+		const v = render(Page);
+		await GESTURES[4].act(v);
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Payée'),
+		);
+		await vidange();
+		expect(v.queryByTestId('supplier-unknown-outcome')).toBeNull();
+	});
 });
