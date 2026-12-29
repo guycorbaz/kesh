@@ -557,11 +557,10 @@ sont pas réécrites.
    cette date.
 2. Les numéros de ligne de `lib.rs` sont périmés ; les routes citées sont `GET /api/v1/invoices/{id}/pdf`,
    `GET /api/v1/credit-notes/{id}/pdf` et `GET /api/v1/supplier-invoices/{id}/source-document`.
-3. Le test R-11 de `EntryDocuments.test.ts` porte en titre la mutation « sélection tenue par l'objet ». Lu au code,
-   non rejoué à la date de cette ligne : un rechargement du rapport ne change pas la liste que le dialogue a lue
-   (`phase.documents`, posée à la seule ouverture), la visionneuse ne reçoit donc aucun objet neuf et la mutation
-   survivrait à ce test. Le test qui la vise est « lecture unique » de `EntryDocumentsViewer.test.ts`, qui remplace
-   la liste par des objets égaux.
+3. Le test R-11 de `EntryDocuments.test.ts` portait en titre la mutation « sélection tenue par l'objet ». Rejouée le
+   2026-12-28 (`EntryDocumentsViewer.svelte`, `load` dérivé de l'objet `current`) : elle **survit** aux 12 tests de ce
+   fichier, et elle est tuée par « lecture unique » de `EntryDocumentsViewer.test.ts` (1 rouge sur 25, trois lectures
+   au lieu d'une). La mention de la mutation est retirée du titre de R-11.
 4. « Pas de vignettes » n'a été constaté que sous Chromium : le repli `#pagemode=none&navpanes=0` ne dit rien des
    autres lecteurs PDF.
 
