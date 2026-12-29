@@ -27,13 +27,49 @@ fn document_chiffre_ou_illisible_ecarte() {
     assert!(verifier_assemblable(&bonne).is_ok());
     assert!(verifier_assemblable(b"%PDF-1.7 rien").is_err());
 
-    let mut chiffre = Document::load_mem(&bonne).unwrap();
-    let cle = chiffre.add_object(dictionary! { "Filter" => "Standard", "V" => 1, "R" => 2 });
-    chiffre.trailer.set("Encrypt", cle);
+    let cle = || dictionary! { "Filter" => "Standard", "V" => 1, "R" => 2 };
+    let chiffrer = |forme: &str| {
+        let mut chiffre = Document::load_mem(&bonne).unwrap();
+        let entree: Object = match forme {
+            "renvoi" => chiffre.add_object(cle()).into(),
+            // La norme n'impose pas de renvoi.
+            "direct" => cle().into(),
+            // L'objet que `lopdf` n'aurait pas su lire : le renvoi ne mène nulle part.
+            _ => Object::Reference((chiffre.max_id + 100, 0)),
+        };
+        chiffre.trailer.set("Encrypt", entree);
+        let mut octets = Vec::new();
+        chiffre.save_to(&mut octets).unwrap();
+        octets
+    };
+    for forme in ["renvoi", "direct", "renvoi perdu"] {
+        let octets = chiffrer(forme);
+        assert!(verifier_assemblable(&octets).is_err(), "{forme}");
+        assert!(assembler(&[bonne.clone(), octets]).is_err(), "{forme}");
+    }
+}
+
+/// Une page sans `MediaBox`, ni à elle ni dans l'arbre, n'a pas de format : le document est
+/// écarté au contrôle, avant le lot, que la case recto verso soit cochée ou non.
+#[test]
+fn document_sans_format_de_page_ecarte() {
+    use kesh_qrbill::verifier_assemblable;
+    let mut doc = Document::load_mem(&facture("F-1", 1)).unwrap();
+    let pages: Vec<_> = doc.page_iter().collect();
+    for page in pages {
+        let fiche = doc.get_dictionary_mut(page).unwrap();
+        assert!(fiche.remove(b"MediaBox").is_some(), "à la page même");
+    }
     let mut octets = Vec::new();
-    chiffre.save_to(&mut octets).unwrap();
-    assert!(verifier_assemblable(&octets).is_err());
-    assert!(assembler(&[bonne, octets]).is_err());
+    doc.save_to(&mut octets).unwrap();
+    let Err(QrBillError::PdfGeneration(cause)) = verifier_assemblable(&octets) else {
+        panic!("accepté");
+    };
+    assert!(cause.contains("MediaBox"), "{cause}");
+    for lot in [vec![octets.clone()], vec![facture("F-2", 1), octets]] {
+        assert!(assembler(&lot).is_err());
+        assert!(kesh_qrbill::assembler(&lot, true).is_err());
+    }
 }
 
 fn assembler_recto_verso(documents: &[Vec<u8>]) -> Vec<u8> {
@@ -478,4 +514,24 @@ fn page_blanche_vide_et_a4() {
         formats.iter().all(|f| f.starts_with("[0 0 595.2")),
         "{formats:?}"
     );
+}
+
+/// La page blanche a la taille **visible** de la page qui la précède, non de la première du
+/// fichier : `MediaBox`, `CropBox` et `Rotate`. L'original d'un autre outil, ici de deux
+/// pages de formats différents, tournées et rognées.
+#[test]
+fn page_blanche_au_format_visible_de_la_precedente() {
+    let original = aux_attributs_herites();
+    let reuni = assembler_recto_verso(&[original, facture("F-1", 1)]);
+    let doc = Document::load_mem(&reuni).unwrap();
+    let pages: Vec<_> = doc.page_iter().collect();
+    assert_eq!(pages.len(), 5, "1, B, 2, B, facture");
+    for (i, format) in [(1, [0, 0, 595, 842]), (3, [0, 0, 300, 200])] {
+        let fiche = doc.get_dictionary(pages[i]).unwrap();
+        assert!(fiche.get(b"Contents").is_err(), "page {}", i + 1);
+        assert_eq!(cotes(fiche, b"MediaBox"), format, "page {}", i + 1);
+        assert_eq!(cotes(fiche, b"CropBox"), [10, 10, 90, 90], "page {}", i + 1);
+        let rotation = fiche.get(b"Rotate").and_then(Object::as_i64);
+        assert_eq!(rotation.ok(), Some(90), "page {}", i + 1);
+    }
 }

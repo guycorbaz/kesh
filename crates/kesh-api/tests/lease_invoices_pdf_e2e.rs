@@ -442,6 +442,26 @@ async fn fichier_fige_perdu_ou_altere_ecarte(pool: MySqlPool) {
     assert_eq!(fige(&m, perdue).await, avant);
 }
 
+/// Joint `octets` à la `facture` comme PDF d'origine, à la place du sien.
+async fn joindre(m: &M, facture: i64, octets: Vec<u8>) {
+    let piece = reqwest::multipart::Part::bytes(octets)
+        .file_name("facture.pdf")
+        .mime_str("application/pdf")
+        .unwrap();
+    let r =
+        m.c.client
+            .put(format!(
+                "{}/api/v1/invoices/{facture}/original-pdf?replace=true",
+                m.c.base_url
+            ))
+            .bearer_auth(&m.c.admin)
+            .multipart(reqwest::multipart::Form::new().part("file", piece))
+            .send()
+            .await
+            .unwrap();
+    assert_eq!(r.status().as_u16(), 200, "{}", r.text().await.unwrap());
+}
+
 /// Le PDF d'un autre outil, joint à un loyer validé, entre tel quel au fichier s'il se lit ;
 /// illisible, il n'écarte que sa facture, que le sommaire nomme.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -449,25 +469,7 @@ async fn original_joint_illisible_n_ecarte_que_sa_facture(pool: MySqlPool) {
     let (m, _dossier) = montage(&pool).await;
     let bonne = loyer_valide(&m, m.contact, "Appartement 1").await.1;
     let jointe = loyer_valide(&m, m.contact, "Appartement 2").await.1;
-    let joindre = async |octets: Vec<u8>| {
-        let piece = reqwest::multipart::Part::bytes(octets)
-            .file_name("facture.pdf")
-            .mime_str("application/pdf")
-            .unwrap();
-        let r =
-            m.c.client
-                .put(format!(
-                    "{}/api/v1/invoices/{jointe}/original-pdf?replace=true",
-                    m.c.base_url
-                ))
-                .bearer_auth(&m.c.admin)
-                .multipart(reqwest::multipart::Form::new().part("file", piece))
-                .send()
-                .await
-                .unwrap();
-        assert_eq!(r.status().as_u16(), 200, "{}", r.text().await.unwrap());
-    };
-    joindre(b"%PDF-1.7\nillisible\n%%EOF\n".to_vec()).await;
+    joindre(&m, jointe, b"%PDF-1.7\nillisible\n%%EOF\n".to_vec()).await;
     let (s, _) = exiger(&m, DECEMBRE, &[bonne]).await;
     assert_eq!(s["complete"], false);
     let (raison, code, message) = absente(&s, jointe);
@@ -478,7 +480,7 @@ async fn original_joint_illisible_n_ecarte_que_sa_facture(pool: MySqlPool) {
     assert!(!message.is_empty());
 
     let lisible = pdf_seul(&m, bonne).await;
-    joindre(lisible).await;
+    joindre(&m, jointe, lisible).await;
     let s = sommaire(&m, DECEMBRE).await;
     assert_eq!(imprimables(&s), [bonne, jointe], "{s}");
     let f = fichier(&m, DECEMBRE).await;
@@ -801,4 +803,64 @@ async fn recto_verso_absente_ignoree(pool: MySqlPool) {
     let f = fichier_recto_verso(&m, DECEMBRE).await;
     let attendu = [Some(numero(&m, a).await), None, Some(numero(&m, b).await)];
     assert_eq!(pages_du_fichier(&m, &f.octets).await, attendu);
+}
+
+/// Un original chiffré, sa clé écrite dans le `trailer` même, ou sans format de page, n'écarte
+/// que sa facture : le fichier sort, case cochée comme décochée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn original_chiffre_ou_sans_format_ecarte_en_recto_verso(pool: MySqlPool) {
+    use printpdf::lopdf::{Document, dictionary};
+    let (m, _dossier) = montage(&pool).await;
+    let bonne = loyer_valide(&m, m.contact, "Appartement 1").await.1;
+    let jointe = loyer_valide(&m, m.contact, "Appartement 2").await.1;
+    let lisible = pdf_seul(&m, bonne).await;
+    let abime = |geste: fn(&mut Document)| {
+        let mut document = Document::load_mem(&lisible).unwrap();
+        geste(&mut document);
+        let mut octets = Vec::new();
+        document.save_to(&mut octets).unwrap();
+        octets
+    };
+    let chiffre = abime(|d| {
+        let cle = dictionary! { "Filter" => "Standard", "V" => 1, "R" => 2 };
+        d.trailer.set("Encrypt", cle);
+    });
+    let sans_format = abime(|d| {
+        for page in d.page_iter().collect::<Vec<_>>() {
+            d.get_dictionary_mut(page).unwrap().remove(b"MediaBox");
+        }
+    });
+    for octets in [chiffre, sans_format] {
+        joindre(&m, jointe, octets).await;
+        let s = sommaire(&m, DECEMBRE).await;
+        let (raison, code, _) = absente(&s, jointe);
+        assert_eq!(
+            (raison.as_str(), code.as_str()),
+            ("notPrintable", "PDF_GENERATION_FAILED")
+        );
+        let f = fichier_recto_verso(&m, DECEMBRE).await;
+        assert!(f.nom.contains("incomplet"), "{}", f.nom);
+        let attendu = [Some(numero(&m, bonne).await)];
+        assert_eq!(pages_du_fichier(&m, &f.octets).await, attendu);
+    }
+}
+
+/// L'original de plusieurs pages suit la règle des pages : pair, une blanche avant sa
+/// dernière ; impair, aucune.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn original_de_plusieurs_pages_en_recto_verso(pool: MySqlPool) {
+    let (m, _dossier) = montage(&pool).await;
+    let bonne = loyer_valide(&m, m.contact, "Appartement 1").await.1;
+    let jointe = loyer_valide(&m, m.contact, "Appartement 2").await.1;
+    let page = pdf_seul(&m, bonne).await;
+    let n = Some(numero(&m, bonne).await);
+    for (pages, attendu) in [
+        (2, [n.clone(), None, n.clone(), None, n.clone()]),
+        (3, [n.clone(), None, n.clone(), n.clone(), n.clone()]),
+    ] {
+        let original = kesh_qrbill::assembler(&vec![page.clone(); pages], false).unwrap();
+        joindre(&m, jointe, original).await;
+        let f = fichier_recto_verso(&m, DECEMBRE).await;
+        assert_eq!(pages_du_fichier(&m, &f.octets).await, attendu, "{pages} pages");
+    }
 }
