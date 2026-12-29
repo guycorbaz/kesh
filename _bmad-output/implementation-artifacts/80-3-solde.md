@@ -131,6 +131,8 @@ corrigées ici ; un travail existe dans la branche de l'Epic 70, hors de celle-c
 - **A4** — Ctrl+S reste sans effet dans les autres formulaires ; le manuel le dit.
 - **A5** — Ctrl+S pressé depuis un champ de contact ou de compte, puis refus général : le focus rendu au champ rouvre sa liste de choix. Rien
   n'est désigné ni changé ; Tab ou Échap la ferme. On ne simule pas de touche pour la refermer (revue, passe 1, L1).
+- **A6** — La fiche d'un bail ne se relit pas si l'identifiant de l'adresse change dans la même page : aucun lien de l'écran n'y mène
+  (celui de l'avis de chevauchement ouvre un nouvel onglet).
 
 ## Hors périmètre
 
@@ -151,6 +153,11 @@ compte « à créer » (`DetailHeader`, `AmountInput`) et n'a pas de bouton dans
 
 ## Change Log
 
+- 2026-12-29 : revue de code, passe 2 ciblée sur `61ae9c637` (Haiku) : 0/0/1/3 rendus ; passe 1 : 0/0/0/3. Le MEDIUM (*Réactiver* offert
+  sans bail lu) est **réfuté** : sans bail, `title` est absent et `DetailHeader` ne rend que le retour (`{#if title !== undefined}`) ; l'assertion
+  écrite pour lui était verte avant tout correctif. Elle reste comme garde, sans changement de code. LOW appliqués : `retryLoad` sans effet
+  pendant une lecture ; test du 404 à la première lecture ; Dev Agent Record corrigé (un seul test rouge d'abord). Changement d'identifiant
+  dans la même page : angle mort A6.
 - 2026-12-29 : revue de code, passe 1 complète (Sonnet) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW. L2 appliqué (avis et *Réessayer* quand la
   fiche d'un bail ne se lit pas) ; L3 appliqué (commentaire d'`amount-ambiguity.ts`) ; L1 assumé, angle mort A5.
 - 2026-12-29 : **validation terminée**, deux passes complètes en contextes frais. Tendance : passe 1, 0/0/0/7 ; passe 2 (Opus), 0/0/0/3. Aucun
@@ -179,7 +186,7 @@ prémisse de chaque issue tient.
   survivait, masquée par la garde de l'envoi : une assertion ajoutée (`requestSubmit` non appelé), rouge depuis. Toutes restaurées.
 - Gardes du manuel : `textes_coherents`, 87 tests verts. `kesh-i18n` : non lancé ici, il est au poste.
 
-**Remédiation de la passe 1** : deux tests (panne puis *Réessayer*, rouge d'abord ; relecture en échec, qui garde la fiche et son toast).
+**Remédiation de la passe 1** : deux tests, un seul rouge d'abord (panne puis *Réessayer*) ; l'autre garde l'existant (relecture en échec : fiche et toast).
 vitest ciblé (baux, `components/ui`, `shared`, inventaires compris) : 103 fichiers, 1722 verts ; `check` : 0 erreur ;
 `lint-i18n-ownership` : vert. `sitesTotal` 7165 → 7166, `notice-` : `leases/[id]/+page.svelte` 1 → 2. Mutations : sept, toutes rouges
 et restaurées, trois neuves et quatre rejouées (les trois de cette page, et la garde `readonly` du seul raccourci). vitest complet : non rejoué.

@@ -235,10 +235,22 @@ describe('retour et état (80-3, #2236)', () => {
 		const r = render(Page);
 		await r.findByTestId('leases-loading');
 		expect(r.getByTestId('lease-back').getAttribute('href')).toBe('/leases');
+		expect(r.queryByTestId('lease-reactivate')).toBeNull();
 		echouer(new Error('panne'));
 		await waitFor(() => expect(r.queryByTestId('leases-loading')).toBeNull());
 		expect(r.getByTestId('lease-back').getAttribute('href')).toBe('/leases');
 		expect(r.container.querySelector('h1')).toBeNull();
+		// Sans bail lu, aucun geste : *Réactiver* n'aurait aucun effet.
+		expect(r.queryByTestId('lease-reactivate')).toBeNull();
+		expect(r.queryByTestId('lease-archive')).toBeNull();
+	});
+
+	it('un bail inexistant dès la première lecture : « Fiche introuvable », ni avis ni toast', async () => {
+		api.getLease.mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'introuvable', status: 404 });
+		const r = render(Page);
+		await r.findByTestId('lease-notfound');
+		expect(r.queryByTestId('lease-load-error')).toBeNull();
+		expect(notify.error).not.toHaveBeenCalled();
 	});
 
 	it('lecture en échec : un avis et *Réessayer*, qui relit la fiche ; aucun toast', async () => {
