@@ -256,7 +256,8 @@ test('la réception d’un retrait PayPal déjà comptabilisé : avertissement �
 	await expect(avertissement).toHaveText(VERSEMENT_UNE);
 	for (const bouton of ['manual-match-button', 'split-button', 'group-settlement-button']) {
 		await expect(ligne.getByTestId(bouton), bouton).toBeDisabled();
-		await expect(ligne.getByTestId(bouton), bouton).toHaveAttribute('title', VERSEMENT_UNE);
+		// Story 116-4b (#2278) : la raison est l'avis sous la ligne, que le bouton désigne ; plus de bulle.
+		await expect(ligne.getByTestId(bouton), bouton).toHaveAccessibleDescription(VERSEMENT_UNE);
 	}
 	await expect(ligne.getByTestId('link-settlement-button')).toBeEnabled();
 
