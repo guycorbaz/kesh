@@ -1467,8 +1467,8 @@ describe('ReconciliationProposals — espacement des colonnes (#1016)', () => {
 		for (const tr of [entetes[0], ...rangees]) {
 			const cellules = [...tr.children];
 			for (const [i, cellule] of cellules.entries()) {
-				// La colonne Actions (7e) peut retirer sa marge de droite, rien d'autre.
-				const derniere = tr.parentElement!.tagName === 'TBODY' && i === 6;
+				// La colonne Actions peut retirer sa marge de droite ; un avis ou un panneau (`colspan="6"`), non.
+				const derniere = tr.parentElement!.tagName === 'TBODY' && i === cellules.length - 1 && cellule.getAttribute('colspan') !== '6';
 				const classes = [...cellule.classList].filter((c) => !(derniere && c === 'pr-0'));
 				expect(classes, cellule.outerHTML).toContain('px-2');
 				expect(classes.filter((c) => /^(p|px|pl|pr)-/.test(c) && c !== 'px-2')).toEqual([]);
