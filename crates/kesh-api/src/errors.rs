@@ -7206,7 +7206,7 @@ impl IntoResponse for AppError {
                 "VAT_RETURN_DOCUMENT_GONE",
                 t(
                     "error-vat-return-document-gone",
-                    "Le fichier de cette pièce est absent ou altéré dans le dossier des documents : restaurez la sauvegarde complète.",
+                    "Le fichier de cette pièce est absent ou altéré dans le dossier des documents : un administrateur peut le recopier depuis une sauvegarde.",
                 ),
                 serde_json::json!({ "documentId": document_id }),
             ),

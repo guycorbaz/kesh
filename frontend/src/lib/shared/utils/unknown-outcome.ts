@@ -27,7 +27,8 @@ import { isApiError } from './api-error';
  * aucun tort. Pour une écriture qu'un rejeu doublerait, voir
  * {@link isSettlementOutcomeUnknown}.
  *
- * Story 118-1 (#2270) — l'**envoi d'un rappel**, seul ou en lot, emploie cette règle étroite, bien
+ * Story 118-1 (#2270) — l'**envoi d'un rappel**, seul ou en lot, emploie la règle étroite
+ * {@link isUnknownOutcomeOrUnreadable}, une réponse illisible comprise, bien
  * qu'un rejeu envoie un second e-mail : un 503 de Kesh y précède tout envoi, et un 500
  * `SMTP_SEND_FAILED` dit déjà que le message a pu partir. La règle large fermerait la fenêtre,
  * et perdrait le texte retouché, pour un simple refus du serveur d'envoi.
