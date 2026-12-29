@@ -414,7 +414,7 @@
 	 * brouillon (`not-draft`). Ces deux-là figent. Jamais `unknownOutcome`, qui est l'état de la création.
 	 */
 	let editNotice = $state<'lost-reply' | 'already-saved' | 'not-draft' | null>(null);
-	/** Le message que Kesh a joint à une issue inconnue (500, 503) ; rien d'une coupure ni d'un proxy. */
+	/** Le message que Kesh a joint à une issue inconnue (500, 503) ; rien d'une coupure, d'un délai, d'un 502 ni d'un 504. */
 	let lostReplyMessage = $state<string | null>(null);
 	let noticeEl = $state<HTMLElement | null>(null);
 	/** Plus rien ne s'envoie de ce formulaire : création à vérifier, ou modification close (D7). */

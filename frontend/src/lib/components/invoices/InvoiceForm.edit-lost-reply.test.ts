@@ -350,6 +350,25 @@ describe('la facture changée par un autre (AC 5, 8)', () => {
 		expect(api.update.mock.calls[1][1]).toMatchObject({ version: 2, contactId: 2 });
 	});
 
+	it('*Recharger* en échec : le motif dans la fenêtre, *Annuler* de nouveau actif, saisie intacte, l’ancienne version repart', async () => {
+		api.update.mockRejectedValue(CONFLIT);
+		api.get.mockResolvedValueOnce(AUTRE()).mockRejectedValueOnce(PERDUE).mockResolvedValue(AUTRE());
+		await monter();
+		await saisir('10 jours');
+		await enregistrer();
+		await dansLaFenetre('Recharger');
+		expect(fenetre()?.textContent).toContain('message NETWORK_ERROR');
+		expect(gele(el('invoice-conflict-cancel')!)).toBe(false);
+		expect(gele(el('invoice-conflict-reload')!)).toBe(false);
+		el('invoice-conflict-cancel')!.click();
+		await settle();
+		expect(fenetre()).toBeNull();
+		expect(conditions().value).toBe('10 jours');
+		await enregistrer();
+		expect(api.update).toHaveBeenCalledTimes(2);
+		expect(api.update.mock.calls[1][1]).toMatchObject({ version: 1, contactId: 1, paymentTerms: '10 jours' });
+	});
+
 	it('*Recharger* en cours, fenêtre fermée malgré tout : *Enregistrer* n’envoie rien (seconde garde)', async () => {
 		api.update.mockRejectedValue(CONFLIT);
 		api.get.mockResolvedValue(AUTRE());

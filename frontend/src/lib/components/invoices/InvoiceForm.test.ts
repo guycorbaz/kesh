@@ -2431,7 +2431,7 @@ describe('InvoiceForm — réordonner les lignes (Story 49-2)', () => {
 		expect(ordre(container)).toEqual(['Prestation A', 'Merci de votre confiance', 'Article B']);
 	});
 
-	it('AC5 (L10) — « Annuler » pendant un rechargement : ↑, ↓ et poubelle restent verrouillés, la réponse rend l’ordre du serveur', async () => {
+	it('AC5 (L10) — fenêtre fermée de force pendant un rechargement (« Annuler » y est inactif depuis le correctif 1828) : ↑, ↓ et poubelle restent verrouillés, la réponse rend l’ordre du serveur', async () => {
 		updateInvoiceMock.mockRejectedValue({
 			code: 'OPTIMISTIC_LOCK_CONFLICT',
 			status: 409,
@@ -2456,6 +2456,8 @@ describe('InvoiceForm — réordonner les lignes (Story 49-2)', () => {
 		const annuler = Array.from(dialogue.querySelectorAll('button')).find(
 			(b) => b.textContent?.trim() === 'Annuler',
 		) as HTMLButtonElement;
+		// `fireEvent` atteint l'écouteur d'un bouton inactif ; un vrai clic n'y peut rien.
+		expect(isDisabled(annuler)).toBe(true);
 		await fireEvent.click(annuler);
 		await settle();
 

@@ -165,6 +165,13 @@ Relevé par recherche des conflits de version **sans relecture comparée** ; cha
   Le lien permet de le voir (écrit au manuel).
 - **A9** — Un défaut du serveur qui se répète (500) donne à chaque envoi « peut-être enregistrée ». Le message du serveur, joint à l'avis, le
   laisse voir.
+- **A10** — Page quittée, puis conflit de version : la notification donne le message du serveur, même si la modification est déjà enregistrée
+  (réponse perdue, puis second envoi). Le manuel dit d'ouvrir la facture.
+- **A11** — *Recharger* sur une connexion très lente : la fenêtre reste sans sortie jusqu'à la fin des nouveaux essais (2 min 44 s au pire
+  par lecture). L'attente est bornée, et rien n'est écrit.
+- **A12** — Fenêtre fermée alors qu'*Enregistrer* est inactif (compte de produit invalide ramené par *Recharger*) : le curseur est perdu.
+- **A13** — Modification enregistrée, mais ouverture de la facture en échec : le bouton garde « Enregistrement… », à côté de « Facture
+  modifiée ».
 
 ## Hors périmètre
 
@@ -214,6 +221,9 @@ contrôlée.
   n'envoie rien) ; L2 (curseur à *Enregistrer* à la fermeture de la fenêtre, quelle qu'elle soit) ; L3 (« Enregistrement… », phrase existante) ;
   L5 et L6 (manuel) ; L7 (message du serveur sous l'avis, hors coupure, délai, 502 et 504) ; L8 (`VAT_CODE_NOT_FOUND` testé là où la colonne est
   rendue) ; L9 (`onDestroy`). Angles morts : L4 (A7), L5 (A8), L7 (A9). Passe 2 à faire.
+- 2026-12-29 : revue de code, passe 2 (Opus, ciblée sur la remédiation) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW. Angles morts : L1 (A10), L2 (A11),
+  L3 (A12), L4 (A13). Corrigés, sans changement du code de production : L5 (commentaire), L6 (manuel, R1829), L7 (test de *Recharger* en échec ;
+  titre d'« AC5 (L10) »). **Revue terminée en deux passes** ; au-dessus de LOW : 1, 0 (Sonnet 0/0/1/9, Opus 0/0/0/7). Aucun reclassement.
 
 ## Dev Agent Record
 
@@ -249,3 +259,7 @@ complet. Aucun fichier Rust n'est touché.
 **Après la passe 1 de revue** (2026-12-29, sur la station) : quatorze tests rouges constatés avant le code ; vitest complet, 720 fichiers et
 13459 tests verts ; `check`, 0 erreur ; `lint-i18n-ownership`, vert ; `textes_coherents`, 87 sur 87 ; `kesh-i18n`, 46 sur 46 ; mutations, 16 neuves
 sur les points touchés et les 19 premières rejouées, 35 rouges sur 35, restaurées. `npm run build`, E2E et captures : non rejoués ou non lancés.
+
+**Après la passe 2** (2026-12-29) : vitest ciblé (`components/invoices`, `features/invoices`), 969 tests verts ; `textes_coherents`, 87 sur 87 ; une
+mutation de plus (*Recharger* en échec qui laisse la fenêtre close), rouge, restaurée. Vitest complet et `check` non rejoués : un commentaire, des
+tests et le manuel ont seuls changé.
