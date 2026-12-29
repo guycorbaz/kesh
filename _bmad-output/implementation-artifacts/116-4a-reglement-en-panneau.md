@@ -166,6 +166,11 @@ Trois modules : `features/invoices`, les pages des factures, `kesh-i18n`.
   n'annule pas. Le manuel le dit (R3436).
 - **A7** (LOW 7) — À l'échéancier, si la relecture d'après un règlement partiel est supplantée ou se replie sur la page précédente, un curseur
   perdu va au titre, non au bouton de la ligne.
+- **A8** (passe 2, LOW 1) — À l'échéancier quitté pendant l'envoi, la notification d'une issue inconnue ou d'un conflit attend la fin de la
+  relecture (jusqu'à 30 s de plus, réseau coupé) ; quitté pendant la relecture, l'avis déjà affiché se notifie une seconde fois.
+- **A9** (passe 2, LOW 2) — Page quittée, la notification d'un succès ou d'un refus ordinaire ne nomme pas la facture.
+- **A10** (passe 2, LOW 3) — Après *Réessayer*, un compte bancaire présélectionné tardivement efface le refus du serveur, sans geste sur un
+  champ. Sans effet sur les données.
 
 ## Hors périmètre
 
@@ -183,6 +188,10 @@ Aucune en suspens.
 
 ## Change Log
 
+- 2026-12-29 : **revue terminée en deux passes**. Tendance : passe 1 (Sonnet, complète) 0/0/3/8 ; passe 2 (Opus, ciblée) 0/0/0/4. Passe 2 : LOW 1
+  à 3 en angles morts (A8 à A10) ; LOW 4, texte seul : le reste dû se dit « offener Betrag » et « saldo dovuto », comme sur la fiche, dans la
+  notification du conflit et les deux avis de l'échéancier. L'autre notification ne nomme pas de montant : inchangée. Aucun code de production
+  touché ; tests i18n ciblés seuls rejoués.
 - 2026-12-29 : revue de code, passe 1 (Sonnet, complète) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW, prémisses relues au code. M1 : angle mort
   temporaire A4 (#2300). M2 : le titre du panneau nomme la facture et le client, à l'échéancier. M3 : issue inconnue et conflit notifiés, avec
   le numéro, quand la page est quittée ou passée à une autre facture pendant l'envoi ; l'échéancier prend les mêmes textes. LOW 2 : le refus du
