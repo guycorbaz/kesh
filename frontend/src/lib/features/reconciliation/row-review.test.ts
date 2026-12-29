@@ -158,6 +158,43 @@ describe('carryAnswers — au rechargement (AC-8)', () => {
 		expect([...autre.lost]).toEqual([1]);
 	});
 
+	// Story 116-2c, revue P1 — la confirmation répond à une question : la raison et les noms montrés.
+	describe('la question d’une confirmation', () => {
+		const tiers = { kind: 'confirm', reason: 'rent_other_customer' } as const;
+		const loyer = (nom: string | null, review: ReconciliationProposal['review'] = tiers, tenant = 'Client 1') => ({
+			...ligne(review, [facture(1, { contactName: tenant })]),
+			payerCustomerName: nom,
+		});
+		const oui = (p: ReconciliationProposal) => new Map([[1, answerFor(p, 1, 'confirmation')!]]);
+		const vieux = { kind: 'confirm', reason: 'old_rent_unknown_payer' } as const;
+
+		it.each([
+			['une autre raison', loyer(null, CONFIRM), loyer('Boris Savoy')],
+			['l’autre confirmation du même client', loyer(null, CONFIRM), loyer(null, vieux)],
+			['un autre client nommé', loyer('Boris Savoy'), loyer('Alix Perret')],
+			['le locataire renommé', loyer('Boris Savoy'), loyer('Boris Savoy', tiers, 'Client neuf')],
+		])('change, la réponse tombe et la ligne le dit : %s', (_, avant, apres) => {
+			const { answers, lost } = carryAnswers([apres], oui(avant), new Set());
+			expect(answers.size).toBe(0);
+			expect([...lost]).toEqual([1]);
+			// Sans rechargement non plus, l'ancienne réponse ne vaut pas.
+			expect(awaitingGesture(apres, { answers: oui(avant), treatments: new Map() })).toBe('confirm');
+		});
+
+		it('inchangée, la réponse tient ; disparue puis autre, elle ne vaut plus, sans rien dire entre-temps', () => {
+			const avant = loyer('Boris Savoy');
+			expect(carryAnswers([loyer('Boris Savoy')], oui(avant), new Set()).answers.size).toBe(1);
+			const sans = carryAnswers([loyer(null, null)], oui(avant), new Set());
+			expect(sans.lost.size).toBe(0);
+			expect(carryAnswers([loyer('Alix Perret')], sans.answers, new Set()).answers.size).toBe(0);
+		});
+
+		it('un choix de facture ne dépend pas de la question', () => {
+			const choix = new Map([[1, answerFor(loyer(null, CONFIRM), 1, 'choice')!]]);
+			expect(carryAnswers([loyer('Boris Savoy')], choix, new Set()).answers.size).toBe(1);
+		});
+	});
+
 	it('la phrase tient d’un rechargement à l’autre ; une transaction partie s’oublie', () => {
 		expect([...carryAnswers([p], new Map(), new Set([1])).lost]).toEqual([1]);
 		const { answers, lost } = carryAnswers([], choix, new Set([1]));

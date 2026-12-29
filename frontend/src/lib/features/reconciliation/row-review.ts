@@ -4,7 +4,7 @@
  * Le serveur dit quand il ne tranche pas (`review`, `row_review` de `routes/reconciliation.rs`) ;
  * l'écran retient la réponse par transaction, avec la **clé** de la facture qu'elle vise
  * (`candidateKey` : transaction, facture, reste dû et frais). Une réponse ne vaut que pour cette
- * facture inchangée.
+ * facture inchangée ; une confirmation, que pour la question alors posée (`questionOf`).
  *
  * **Une définition par règle** : ce que la ligne attend (`awaitingGesture`, que le bouton grisé, la
  * phrase et la garde d'`onAccept` emploient), la facture choisie mise en tête (`withChoice`, dont
@@ -29,6 +29,8 @@ export interface ReviewAnswer {
 	kind: 'choice' | 'confirmation';
 	invoiceId: number;
 	key: string;
+	/** Story 116-2c — la question confirmée (`questionOf`) ; un choix de facture vaut pour toutes. */
+	question: string;
 }
 
 /** Les réponses, par transaction. */
@@ -53,7 +55,17 @@ export function answerFor(
 ): ReviewAnswer | null {
 	const c = p.candidates.find((x) => x.candidateType === 'invoice' && x.invoiceId === invoiceId);
 	const key = c ? candidateKey(p.bankTransactionId, c) : null;
-	return key === null ? null : { kind, invoiceId, key };
+	return key === null ? null : { kind, invoiceId, key, question: questionOf(p) };
+}
+
+/** Ce qu'une ligne demande de confirmer : la raison du serveur et les noms que sa phrase montre. */
+function questionOf(p: ReconciliationProposal): string {
+	return JSON.stringify([p.review?.reason, p.payerCustomerName, p.candidates[0]?.contactName].map((v) => v ?? null));
+}
+
+/** La réponse vaut-elle pour la question que la ligne pose ? Une ligne qui ne demande pas de confirmer n'en pose pas. */
+function answersQuestion(p: ReconciliationProposal, a: ReviewAnswer): boolean {
+	return a.kind === 'choice' || p.review?.kind !== 'confirm' || a.question === questionOf(p);
 }
 
 /**
@@ -80,7 +92,7 @@ export function displayedProposals(
 /** La réponse retenue pour la facture en tête de la ligne **affichée**, s'il y en a une. */
 export function currentAnswer(p: ReconciliationProposal, answers: ReviewAnswers): ReviewAnswer | null {
 	const a = answers.get(p.bankTransactionId);
-	return a !== undefined && a.key === treatmentKey(p) ? a : null;
+	return a !== undefined && a.key === treatmentKey(p) && answersQuestion(p, a) ? a : null;
 }
 
 /**
@@ -98,7 +110,7 @@ export function awaitingGesture(p: ReconciliationProposal, state: GestureState):
 /**
  * Au rechargement : les réponses qui valent encore, et les lignes dont la réponse est tombée, que
  * l'écran dit (`lost`, gardées jusqu'au geste suivant). Un choix se cherche parmi **toutes** les
- * candidates, une confirmation sur la première seule. Une transaction partie de la liste s'oublie.
+ * candidates, une confirmation sur la première seule, pour la même question. Une transaction partie de la liste s'oublie.
  */
 export function carryAnswers(
 	served: readonly ReconciliationProposal[],
@@ -113,7 +125,7 @@ export function carryAnswers(
 		const a = answers.get(tx);
 		if (a === undefined) continue;
 		const candidates = a.kind === 'choice' ? p.candidates : p.candidates.slice(0, 1);
-		if (candidates.some((c) => candidateKey(tx, c) === a.key)) kept.set(tx, a);
+		if (answersQuestion(p, a) && candidates.some((c) => candidateKey(tx, c) === a.key)) kept.set(tx, a);
 		else dropped.add(tx);
 	}
 	return { answers: kept, lost: dropped };
