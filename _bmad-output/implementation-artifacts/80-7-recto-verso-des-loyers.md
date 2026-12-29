@@ -1,6 +1,6 @@
 # Story 80-7 : PDF des loyers du mois, impression recto verso
 
-Status: review (développée le 2026-12-27 ; revue de l'état réuni remédiée le 2026-12-29, passe ciblée à faire ; gate complet et E2E complet à l'intégration des loyers)
+Status: review (développée le 2026-12-27 ; revue de l'état réuni close le 2026-12-29 en deux passes ; reste le gate complet et l'E2E complet à l'intégration des loyers)
 
 *Née d'une décision du Project Lead, qui répond à l'angle mort « recto verso » de la 80-5b (revue de code, L1). Sources :
 les fiches 80-5b et 80-5c, le code relu à `70ac6b0d9` (branche des loyers réunis).*
@@ -175,6 +175,7 @@ parle »).
 - **Clé `Encrypt` nulle** : un document qui écrirait `/Encrypt null` serait écarté comme chiffré, et sa facture nommée.
 - Le téléchargement d'**une** facture depuis sa fiche n'a pas la case : hors périmètre, question posée à part au Project
   Lead.
+- **`UserUnit`** (P2, L3) : la page blanche ne le reprend pas ; un original qui en porte un est rare.
 
 ## Questions au Project Lead
 
@@ -221,6 +222,7 @@ d'un fichier réel aux factures de 1, 2, 3 et 4 pages, et la lecture du fichier 
   Boucle neuve sur ce contenu. M1 (clé `Encrypt` directe ou perdue), L1 (page sans `MediaBox`), L3 (page blanche) et L6
   (tests) corrigés au code, tests rouges d'abord ; L2 et L4 en angles morts ; L5 et L7 au manuel et au guide de l'API ;
   L8 ici ; L9 clos. Passe suivante à faire.
+- 2026-12-29, clôture de la revue de l'état réuni : passe 1 (Opus) 0/0/1/9, remédiée ; passe 2 ciblée (Sonnet) 0/0/0/3, trois retouches de texte.
 
 ## Dev Agent Record
 

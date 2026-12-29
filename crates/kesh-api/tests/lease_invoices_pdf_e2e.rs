@@ -806,7 +806,7 @@ async fn recto_verso_absente_ignoree(pool: MySqlPool) {
 }
 
 /// Un original chiffré, sa clé écrite dans le `trailer` même, ou sans format de page, n'écarte
-/// que sa facture : le fichier sort, case cochée comme décochée.
+/// que sa facture : le fichier sort, case cochée.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn original_chiffre_ou_sans_format_ecarte_en_recto_verso(pool: MySqlPool) {
     use printpdf::lopdf::{Document, dictionary};
