@@ -1,6 +1,6 @@
 # Correctif : à la modification d'une facture client, une réponse perdue n'est plus un échec (#1828)
 
-Status: ready-for-dev
+Status: review
 
 *Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers). La 0.32.0 en intégration (`08dea5c20`) porte le même
 défaut. Validation : passes 1 à 3 appliquées (Change Log) ; passe 4 à faire.*
@@ -96,39 +96,40 @@ afin de ne pas la croire perdue, ni la perdre en rechargeant.
 10. La création n'est pas touchée : son avis, son gel et *Réessayer* (facture émise ailleurs) restent.
 11. Un refus expliqué (taux, champ manquant, **compte analytique archivé entre-temps**) reste un refus, au même endroit, formulaire
     modifiable ; le curseur est au bandeau, ou à la ligne nommée.
-12. Pendant l'envoi et la relecture, les champs sont figés et un second envoi est impossible. Quitter la page n'affiche rien après coup.
+12. Pendant l'envoi et la relecture, les champs sont figés et un second envoi est impossible. Quitter la page n'y ramène pas, mais
+    le résultat de l'envoi s'annonce toujours par une notification (amendé le 2026-12-29, Change Log).
 
 ## Tâches
 
-- [ ] **T0 — Reprise.** Relire IF **et les tests** après la 0.32.0 (les numéros de ligne de cette fiche sont ceux de la branche des loyers) et vérifier chaque ligne du tableau de D5 au serveur, preuve citée au Change Log.
-- [ ] **T1 — Tests d'abord, rouges** (dont : la relecture est appelée avec `{ retry: false }` ; après un refus suivi d'une relecture, le curseur est au bandeau) :
+- [x] **T0 — Reprise.** Relire IF **et les tests** après la 0.32.0 (les numéros de ligne de cette fiche sont ceux de la branche des loyers) et vérifier chaque ligne du tableau de D5 au serveur, preuve citée au Change Log.
+- [x] **T1 — Tests d'abord, rouges** (dont : la relecture est appelée avec `{ retry: false }` ; après un refus suivi d'une relecture, le curseur est au bandeau) :
   - `invoiceDifferences` : un test par ligne du tableau, dans les deux sens (égal, différent) ;
   - `InvoiceForm.test.ts` : AC 1 à 12. Les tests qui ouvrent la fenêtre de conflit (593, 764, 925, 1606, 1862, 2069, 2321, 2394,
     2802, plus `InvoiceForm.lease.test.ts` 199 et `InvoiceForm.reverse-charge.test.ts` 337) restent : la relecture leur ajoute un `getInvoice`
     avant la fenêtre, à fournir au simulacre avec une facture qui diffère. **Le test 2791 (« un 504 garde le message d'erreur, sans avis »)
     affirme le défaut : l'inverser.**
-- [ ] **T2 — Comparaison** (D5, D6).
-- [ ] **T3 — Formulaire** (D1 à D4, D7, D8) : garder l'envoi exact pour le comparer ; relire avant d'ouvrir la fenêtre ; vider la
+- [x] **T2 — Comparaison** (D5, D6).
+- [x] **T3 — Formulaire** (D1 à D4, D7, D8) : garder l'envoi exact pour le comparer ; relire avant d'ouvrir la fenêtre ; vider la
   liste des champs différents à chaque envoi, sans quoi une relecture en échec montrerait ceux du conflit précédent ; les avis s'affichent dans le bandeau `role="alert"` qui existe (IF 1576). `reloadFromServer` et la garde d'`onSubmit` sous la fenêtre (IF 1188) ne changent pas.
-- [ ] **T4 — Textes**, quatre langues : trois avis (D1, D2 cas 1 et 2), le libellé de leur lien, la phrase « Champs qui diffèrent de
+- [x] **T4 — Textes**, quatre langues : trois avis (D1, D2 cas 1 et 2), le libellé de leur lien, la phrase « Champs qui diffèrent de
   votre saisie : … », les noms des champs (réemployer les libellés du formulaire), le rang des
   lignes, `invoice-conflict-form-body` réécrite (D4). Aucune clé ne sort des catalogues.
   Recompter `sitesTotal` ; accorder `ecrans-facture-i18n.test.ts` et le commentaire d'`unknown-outcome.ts` (70-74, #986 y est dite à venir).
-- [ ] **T5 — Mutations**, chacune rouge : garde `!invoice` remise ; ordre de D2 inversé ; échéance vide « différente » ; code vide non comparé ;
+- [x] **T5 — Mutations**, chacune rouge : garde `!invoice` remise ; ordre de D2 inversé ; échéance vide « différente » ; code vide non comparé ;
   autoliquidation non comparée ; taux non comparé ; valeur illisible « égale » ; relecture sans `{ retry: false }` ; **version relue adoptée sans *Recharger*** ; saisie vidée par
   *Annuler* ou par une relecture en échec ; champs laissés ouverts pendant l'envoi ; rang de ligne décalé ;
   **gel sur `ILLEGAL_STATE_TRANSITION` sans lire le statut** ; gel sans garde d'`onSubmit` ; liste des champs non vidée à l'envoi ; curseur
   non porté au bandeau.
-- [ ] **T6 — E2E** : `invoice-edit-lost-reply.spec.ts`, sur le modèle de `supplier-invoice-edit-lost-reply.spec.ts` (le serveur reçoit, la
+- [x] **T6 — E2E** : `invoice-edit-lost-reply.spec.ts`, sur le modèle de `supplier-invoice-edit-lost-reply.spec.ts` (le serveur reçoit, la
   réponse est jetée) : AC 1 et 2 ; puis AC 5, l'autre écrivant par l'API : deux *Enregistrer* de suite, et sa modification est toujours là.
-- [ ] **T7 — Manuel**, `docs/manual/fr/chapitres/utilisateur/facturation.tex` (le `.tex` seul) : réécrire R1828 et R1829 — ce que dit
+- [x] **T7 — Manuel**, `docs/manual/fr/chapitres/utilisateur/facturation.tex` (le `.tex` seul) : réécrire R1828 et R1829 — ce que dit
   l'avis, que renvoyer est sans risque, ce que Kesh répond alors, la fenêtre et ses deux gestes, *Recharger* qui remplace la saisie, *Annuler*
   qui la garde sans pouvoir l'enregistrer ; les champs nommés, les lignes par leur rang ; la fenêtre sans noms quand la relecture échoue ;
   les champs figés pendant l'envoi ; après une réponse perdue, une retouche faite avant de renvoyer est à refaire après *Recharger*. **Réécrire aussi R004** (ligne 30 : facture validée ou annulée pendant la saisie : l'avis, le
   lien, le formulaire figé, au lieu de « Transition d'état interdite »). Chercher « Conflit de version », « modifiée ailleurs », « Transition
   d'état interdite » et « validée ailleurs » ; ne pas toucher aux emplois de la dévalidation, des contacts et des comptes analytiques.
 - [ ] **T8 — Recette visuelle**, thème clair, base de démonstration, captures hors du dépôt : les trois avis, la fenêtre avec des champs et des rangs, la
-  fenêtre sans noms.
+  fenêtre sans noms. *Captures écrites dans la spec, non prises.*
 - [ ] **T9 — Gates** : ciblés pendant la boucle ; gate complet et E2E complet au dernier commit de code.
 
 Trois modules : `components/invoices` avec `features/invoices`, `features/supplier-invoices` (deux fonctions partagées), `kesh-i18n`.
@@ -158,6 +159,19 @@ Relevé par recherche des conflits de version **sans relecture comparée** ; cha
 - **A5** — Deux conflits de suite : chaque enregistrement refait une relecture. Aucune limite.
 - **A6** — Facture supprimée entre-temps : le `PUT` rend le message du serveur, comme aujourd'hui. Supprimée entre le refus et la relecture :
   la fenêtre s'ouvre sans noms, et *Recharger* dit qu'elle est introuvable.
+- **A7** — Formulaire figé : l'atténuation du `fieldset` s'ajoute à celle des champs, et les bulles « i » deviennent inactives. À juger sur
+  les captures de T8.
+- **A8** — Facture validée ou annulée entre la réponse perdue et le renvoi : « n'est plus un brouillon » ne dit pas si la modification y est.
+  Le lien permet de le voir (écrit au manuel).
+- **A9** — Un défaut du serveur qui se répète (500) donne à chaque envoi « peut-être enregistrée ». Le message du serveur, joint à l'avis, le
+  laisse voir.
+- **A10** — Page quittée, puis conflit de version : la notification donne le message du serveur, même si la modification est déjà enregistrée
+  (réponse perdue, puis second envoi). Le manuel dit d'ouvrir la facture.
+- **A11** — *Recharger* sur une connexion très lente : la fenêtre reste sans sortie jusqu'à la fin des nouveaux essais (2 min 44 s au pire
+  par lecture). L'attente est bornée, et rien n'est écrit.
+- **A12** — Fenêtre fermée alors qu'*Enregistrer* est inactif (compte de produit invalide ramené par *Recharger*) : le curseur est perdu.
+- **A13** — Modification enregistrée, mais ouverture de la facture en échec : le bouton garde « Enregistrement… », à côté de « Facture
+  modifiée ».
 
 ## Hors périmètre
 
@@ -195,3 +209,58 @@ contrôlée.
 - 2026-12-29 : validation, passe 4 (Haiku, ciblée sur la remédiation) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW, tous appliqués. Le MEDIUM (ordre du
   curseur après la relecture) est **reclassé LOW** : précision d'accessibilité, sans effet sur les données. Validation terminée. Tendance
   au-dessus de LOW : 2, 3, 1, 0 après reclassement.
+- 2026-12-29 : développement. **T0, preuves au serveur** (arbre de la story) : textes rognés et en NFC, vide = `null`
+  (`routes/invoices.rs`, `normalize_optional`) ; autoliquidation envoyée rangée telle quelle, `null` compris (même fichier, `match
+  req.reverse_charge { Some(choix) => choix, … }`) ; échéance vide = date de la facture (`req.due_date.unwrap_or(req.date)`) ; statut contrôlé
+  avant la version (`repositories/invoices.rs`, `status != "draft"` puis `version != expected_version`) ; un compte analytique archivé rend le même
+  `IllegalStateTransition` (`repositories/projects.rs`, « le projet analytique est archivé »). Le tableau de D5 tient.
+  Écarts : § *Dev Agent Record*. Revue de code, E2E et captures à faire.
+- 2026-12-29 : **AC 12 amendé par l'orchestrateur** : quitter la page ne redirige plus, mais le résultat s'annonce toujours.
+- 2026-12-29 : revue de code, passe 1 (Sonnet, complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 9 LOW. Corrigés, tests rouges d'abord : M1 (départ
+  pendant l'envoi ; le refus prononcé avant l'envoi s'annonce aussi) ; L1 (*Recharger* en cours : la fenêtre ne se ferme plus, *Enregistrer*
+  n'envoie rien) ; L2 (curseur à *Enregistrer* à la fermeture de la fenêtre, quelle qu'elle soit) ; L3 (« Enregistrement… », phrase existante) ;
+  L5 et L6 (manuel) ; L7 (message du serveur sous l'avis, hors coupure, délai, 502 et 504) ; L8 (`VAT_CODE_NOT_FOUND` testé là où la colonne est
+  rendue) ; L9 (`onDestroy`). Angles morts : L4 (A7), L5 (A8), L7 (A9). Passe 2 à faire.
+- 2026-12-29 : revue de code, passe 2 (Opus, ciblée sur la remédiation) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW. Angles morts : L1 (A10), L2 (A11),
+  L3 (A12), L4 (A13). Corrigés, sans changement du code de production : L5 (commentaire), L6 (manuel, R1829), L7 (test de *Recharger* en échec ;
+  titre d'« AC5 (L10) »). **Revue terminée en deux passes** ; au-dessus de LOW : 1, 0 (Sonnet 0/0/1/9, Opus 0/0/0/7). Aucun reclassement.
+
+## Dev Agent Record
+
+**Ce qui a tourné** (2026-12-29, sur la station) :
+
+- tests rouges avant le code : constatés, puis commités seuls ;
+- `npm run test:unit` complet : 720 fichiers, 13445 tests, verts ; `npm run check` : 0 erreur, 32 avertissements ; `lint-i18n-ownership` : vert ;
+`npm run build` : réussi ; `kesh-i18n` : 46 tests verts ;
+- gardes `textes_coherents` : une rouge au premier passage (le numéro 1828 d'un commentaire des quatre catalogues, lu comme un compte), commentaire
+  réécrit, puis 87 sur 87 ; après cette retouche, vitest rejoué sur `shared`, `features/invoices` et `components/invoices` : 2044 tests verts ;
+- mutations : les 17 de T5 et deux de plus (formulaire rouvert après le déplacement du curseur ; lignes comparées sans tri par position),
+  19 rouges sur 19, restaurées. Chacune jugée sur trois fichiers : `invoice-differences`, `InvoiceForm.edit-lost-reply`, `InvoiceForm.vat-codes`.
+
+**Ce qui n'a pas tourné** : l'E2E (`invoice-edit-lost-reply.spec.ts`, quatre tests), les captures de T8, `cargo fmt`, `clippy` et le gate
+complet. Aucun fichier Rust n'est touché.
+
+**Écarts à la fiche**
+
+- Les avis passent par `SupplierInvoiceNotice` (qui porte `role="alert"`), en tête du formulaire, et non dans le bandeau rouge : ce ne sont pas
+  des échecs. Le curseur y est porté.
+- Les refus prononcés avant l'envoi (réglages, client, prix) portent aussi le curseur au bandeau ; ils laissent l'avis « réponse perdue » en
+  place, rien n'étant parti.
+- Page quittée pendant l'envoi d'une modification : le résultat s'annonce, sans retour forcé à la facture (AC 12 amendé).
+- *Annuler* et *Recharger* de la fenêtre reçoivent un `data-testid` (garde KF-043).
+
+**Fichiers** : `frontend/src/lib/components/invoices/InvoiceForm.svelte` et ses tests (`InvoiceForm.test.ts`, `InvoiceForm.lease.test.ts`,
+`InvoiceForm.edit-lost-reply.test.ts`) ; `frontend/src/lib/features/invoices/` (`invoice-differences.ts`, `invoices.api.ts`,
+`invoice-differences.test.ts`, `invoices.api.relecture.test.ts`, `ecrans-facture-i18n.test.ts`) ;
+`frontend/src/lib/features/supplier-invoices/supplier-invoice-form.ts` ; `frontend/src/lib/shared/` (`i18n-keys.test.ts`,
+`i18n-libelle-en-dur.test.ts`, `utils/unknown-outcome.ts`) ; `frontend/tests/e2e/invoice-edit-lost-reply.spec.ts` ; les quatre
+`crates/kesh-i18n/locales/*/messages.ftl` ; `docs/manual/fr/chapitres/utilisateur/facturation.tex`.
+
+**Après la passe 1 de revue** (2026-12-29, sur la station) : quatorze tests rouges constatés avant le code ; vitest complet, 720 fichiers et
+13459 tests verts ; `check`, 0 erreur ; `lint-i18n-ownership`, vert ; `textes_coherents`, 87 sur 87 ; `kesh-i18n`, 46 sur 46 ; mutations, 16 neuves
+sur les points touchés et les 19 premières rejouées, 35 rouges sur 35, restaurées. `npm run build`, E2E et captures : non rejoués ou non lancés.
+
+**Après la passe 2** (2026-12-29) : vitest ciblé (`components/invoices`, `features/invoices`), 969 tests verts ; `textes_coherents`, 87 sur 87 ; une
+mutation de plus (*Recharger* en échec qui laisse la fenêtre close), rouge, restaurée. Vitest complet et `check` non rejoués : un commentaire, des
+tests et le manuel ont seuls changé.
+- 2026-12-29 : poste au serveur vert sur aa02da11a (13 460 tests du frontend, 44 parcours ; cinq captures vues et bonnes). Reste le gate complet, avec l'intégration.

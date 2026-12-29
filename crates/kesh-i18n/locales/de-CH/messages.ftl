@@ -945,7 +945,10 @@ invoice-delete-confirm-title = Rechnung löschen?
 invoice-delete-confirm-body = Diese Entwurfsrechnung wird endgültig gelöscht.
 invoice-conflict-title = Versionskonflikt
 invoice-conflict-reload = Neu laden
-invoice-conflict-form-body = Diese Rechnung wurde seit dem Öffnen andernorts geändert. Laden Sie die aktuelle Version neu, um fortzufahren — Ihre nicht gespeicherten lokalen Änderungen gehen verloren.
+invoice-conflict-form-body = Die gespeicherte Rechnung hat sich geändert, seit Sie sie geöffnet haben, durch jemand anderen oder durch Ihr eigenes Speichern. «Neu laden» ersetzt Ihre Eingabe durch die gespeicherte Rechnung. «Abbrechen» behält Ihre Eingabe auf dem Bildschirm, Kesh speichert sie aber erst, wenn Sie neu geladen haben.
+invoice-conflict-fields = Felder, die von Ihrer Eingabe abweichen: { $fields }.
+invoice-conflict-line = Zeile { $line }
+invoice-conflict-lines = Zeilen { $lines }
 invoice-form-lines-title = Zeilen
 invoice-form-create-button = Rechnung erstellen
 invoice-form-payment-terms-placeholder = z. B. 30 Tage netto
@@ -5883,6 +5886,13 @@ audit-log-entity-vat-year = MWST-Jahr
 invoice-form-unknown-outcome = Die Erstellung ist möglicherweise gelungen. Prüfen Sie in der Liste, ob die Rechnung existiert, bevor Sie sie erneut erfassen.
 invoice-form-unknown-outcome-link = Rechnungen dieses Kunden anzeigen
 invoice-form-resume-entry = Geprüft, sie existiert nicht — Eingabe fortsetzen
+
+# Facture client, refs #1828 — l’avis d’une modification dont la réponse s’est perdue, ou qui ne peut plus se faire.
+invoice-form-edit-lost-reply = Die Antwort von Kesh ist nicht eingetroffen. Ihre Änderung ist möglicherweise gespeichert. Speichern Sie erneut, bevor Sie etwas anderes ändern: Kesh sagt Ihnen dann, ob sie gespeichert ist.
+invoice-form-edit-lost-reply-left = Die Antwort von Kesh ist nicht eingetroffen: Die Änderung der Rechnung ist möglicherweise gespeichert. Öffnen Sie die Rechnung, um dies zu prüfen.
+invoice-form-edit-already-saved = Die Rechnung enthält bereits diese Werte: Ihre Änderung ist gespeichert.
+invoice-form-edit-not-draft = Diese Rechnung ist kein Entwurf mehr: Sie lässt sich hier nicht mehr bearbeiten.
+invoice-form-edit-notice-link = Rechnung öffnen
 
 # Story 115-4 (#1609) — enregistrer à l’écran une facture émise ailleurs.
 invoices-external-title = Anderswo ausgestellte Rechnung

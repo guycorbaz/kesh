@@ -2431,14 +2431,15 @@ describe('InvoiceForm — réordonner les lignes (Story 49-2)', () => {
 		expect(ordre(container)).toEqual(['Prestation A', 'Merci de votre confiance', 'Article B']);
 	});
 
-	it('AC5 (L10) — « Annuler » pendant un rechargement : ↑, ↓ et poubelle restent verrouillés, la réponse rend l’ordre du serveur', async () => {
+	it('AC5 (L10) — fenêtre fermée de force pendant un rechargement (« Annuler » y est inactif depuis le correctif 1828) : ↑, ↓ et poubelle restent verrouillés, la réponse rend l’ordre du serveur', async () => {
 		updateInvoiceMock.mockRejectedValue({
 			code: 'OPTIMISTIC_LOCK_CONFLICT',
 			status: 409,
 			message: 'conflit',
 		});
 		let repondre!: (v: InvoiceResponse) => void;
-		getInvoiceMock.mockReturnValue(
+		// La relecture d'avant la fenêtre (correctif 1828), puis celle de « Recharger », qui tarde.
+		getInvoiceMock.mockResolvedValueOnce({ ...brouillonABC(), version: 2 }).mockReturnValueOnce(
 			new Promise<InvoiceResponse>((r) => {
 				repondre = r;
 			}),
@@ -2455,6 +2456,8 @@ describe('InvoiceForm — réordonner les lignes (Story 49-2)', () => {
 		const annuler = Array.from(dialogue.querySelectorAll('button')).find(
 			(b) => b.textContent?.trim() === 'Annuler',
 		) as HTMLButtonElement;
+		// `fireEvent` atteint l'écouteur d'un bouton inactif ; un vrai clic n'y peut rien.
+		expect(isDisabled(annuler)).toBe(true);
 		await fireEvent.click(annuler);
 		await settle();
 
@@ -2829,19 +2832,21 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 		});
 	});
 
-	describe('AC7 — la modification garde son comportement', () => {
-		it('un 504 garde le message d’erreur, sans avis', async () => {
+	describe('AC7 — la modification a son propre chemin', () => {
+		it('un 504 montre l’avis d’une réponse perdue, sans message d’erreur (correctif 1828)', async () => {
 			updateInvoiceMock.mockRejectedValueOnce(erreur('GATEWAY_TIMEOUT', 504));
 			const { container, queryByTestId, getByTestId } = render(InvoiceForm, { invoice: invoiceWith([SERVICES.id]) });
 			await settle();
 			await soumettre(container.querySelector('form')!);
-			expect(getByTestId('invoice-form-error').textContent).toContain('message GATEWAY_TIMEOUT');
+			expect(getByTestId('invoice-edit-lost-reply')).toBeTruthy();
+			expect(queryByTestId('invoice-form-error')).toBeNull();
 			expect(queryByTestId('invoice-unknown-outcome')).toBeNull();
 			expect((getByTestId('create-invoice-button') as HTMLButtonElement).disabled).toBe(false);
 		});
 
 		it('un 409 de version ouvre la modale de conflit', async () => {
 			updateInvoiceMock.mockRejectedValueOnce(erreur('OPTIMISTIC_LOCK_CONFLICT', 409));
+			getInvoiceMock.mockResolvedValue({ ...invoiceWith([null]), version: 2 });
 			const { container } = render(InvoiceForm, { invoice: invoiceWith([SERVICES.id]) });
 			await settle();
 			await soumettre(container.querySelector('form')!);

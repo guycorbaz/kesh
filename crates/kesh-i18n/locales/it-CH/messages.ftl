@@ -945,7 +945,10 @@ invoice-delete-confirm-title = Eliminare la fattura?
 invoice-delete-confirm-body = Questa fattura in bozza sarà eliminata definitivamente.
 invoice-conflict-title = Conflitto di versione
 invoice-conflict-reload = Ricarica
-invoice-conflict-form-body = Questa fattura è stata modificata altrove dopo che l'avete aperta. Ricaricate la versione attuale per continuare — le vostre modifiche locali non salvate andranno perse.
+invoice-conflict-form-body = La fattura registrata è cambiata da quando l’avete aperta, per opera di qualcun altro o del vostro stesso salvataggio. «Ricarica» sostituisce i dati inseriti con la fattura registrata. «Annulla» mantiene i dati inseriti sullo schermo, ma Kesh rifiuterà di salvarli finché non avrete ricaricato.
+invoice-conflict-fields = Campi che differiscono dai dati inseriti: { $fields }.
+invoice-conflict-line = Riga { $line }
+invoice-conflict-lines = Righe { $lines }
 invoice-form-lines-title = Righe
 invoice-form-create-button = Crea la fattura
 invoice-form-payment-terms-placeholder = es. 30 giorni netto
@@ -5884,6 +5887,13 @@ audit-log-entity-vat-year = Anno IVA
 invoice-form-unknown-outcome = La creazione potrebbe essere riuscita. Verifica nell'elenco se la fattura esiste prima di inserirla di nuovo.
 invoice-form-unknown-outcome-link = Vedere le fatture di questo cliente
 invoice-form-resume-entry = Ho verificato, non esiste — riprendere l'inserimento
+
+# Facture client, refs #1828 — l’avis d’une modification dont la réponse s’est perdue, ou qui ne peut plus se faire.
+invoice-form-edit-lost-reply = La risposta di Kesh non è arrivata. La vostra modifica è forse registrata. Salvate di nuovo, prima di cambiare altro: Kesh vi dirà se lo è.
+invoice-form-edit-lost-reply-left = La risposta di Kesh non è arrivata: la modifica della fattura è forse registrata. Aprite la fattura per verificarlo.
+invoice-form-edit-already-saved = La fattura contiene già questi valori: la vostra modifica è registrata.
+invoice-form-edit-not-draft = Questa fattura non è più una bozza: qui non si modifica più.
+invoice-form-edit-notice-link = Aprire la fattura
 
 # Story 115-4 (#1609) — enregistrer à l’écran une facture émise ailleurs.
 invoices-external-title = Fattura emessa altrove
