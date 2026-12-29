@@ -27,7 +27,7 @@ Rien à faire~: chaque geste change l'état.
     \item Un brouillon n'apparaît pas dans les rapports. % R001
     \item Un brouillon n'a pas de numéro, sauf après une dévalidation~: il garde le sien et le reprend à la revalidation. % R002
     \item La validation passe l'écriture \emph{Débit 1100 Débiteurs / Crédit 3000 Ventes de marchandises} (comptes par défaut), plus \emph{2200 TVA due} s'il y a de la TVA. % R003
-    \item L'écran \emph{Modifier} d'une facture validée n'affiche pas le formulaire~: il dit que la facture ne se modifie qu'après dévalidation, si rien ne la retient. Il renvoie à la facture. Si la facture a été validée ailleurs pendant votre saisie, l'enregistrement est refusé, sous le message générique «~Transition d'état interdite~»~: rechargez-la. Les causes de refus de la dévalidation sont au tableau de la section «~Dévalider une facture~» (\S\ref{sec:suppression-facture}). % R004
+    \item L'écran \emph{Modifier} d'une facture validée n'affiche pas le formulaire~: il dit que la facture ne se modifie qu'après dévalidation, si rien ne la retient. Il renvoie à la facture. Si la facture a été validée ou annulée pendant votre saisie, l'enregistrement est refusé~: un avis dit que la facture n'est plus un brouillon, son lien l'ouvre dans un nouvel onglet, et le formulaire se fige. Les causes de refus de la dévalidation sont au tableau de la section «~Dévalider une facture~» (\S\ref{sec:suppression-facture}). % R004
     \item Validée, la colonne \emph{Compte de produit} montre le compte de chaque ligne, ou un tiret. % R005
     \item Sur un brouillon, une ligne sans compte affiche le compte par défaut suivi de \emph{(défaut)}. % R006
     \item Le compte est un lien vers son grand livre, sur l'exercice de la date de facture, lignes de l'écriture surlignées. Un brouillon l'ouvre sans surlignage. % R007 % R008
@@ -127,8 +127,15 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item Un refus que Kesh explique (champ manquant, taux refusé) n'est pas une réponse perdue~: le formulaire reste modifiable. % R1826
     \item Création réussie, mais ouverture de la facture en échec (cas rare)~: la facture est créée et «~Facture créée~» s'affiche. % R1827
     \item \emph{Créer la facture} reste alors grisé~; \emph{Annuler} est la sortie, et la facture se retrouve dans la liste. % R1827
-    \item À la modification d'un brouillon, une réponse perdue s'annonce encore comme un échec. % R1828
-    \item Si la première modification a été écrite, un nouvel enregistrement ouvre l'avis de conflit de version~: rechargez la facture pour voir ce qui est enregistré~; vos modifications non enregistrées sont alors perdues. % R1829
+    \item À la modification d'un brouillon, une réponse perdue ne fige rien~: un avis dit que la modification est peut-être enregistrée, la saisie reste et \emph{Enregistrer} reste actif. % R1828
+    \item Enregistrez alors de nouveau, avant de changer autre chose. C'est sans risque~: une même modification ne s'écrit jamais deux fois. % R1828
+    \item Si la première modification n'était pas enregistrée, la seconde l'est, comme d'habitude. Si elle l'était, Kesh répond «~La facture porte déjà ces valeurs~: votre modification est enregistrée.~», avec un lien vers la facture, et fige le formulaire. % R1828
+    \item Une retouche faite avant de renvoyer ouvre la fenêtre \emph{Conflit de version}, si la première modification était enregistrée~: cliquez sur \emph{Recharger}, puis refaites la retouche. % R1828
+    \item La fenêtre \emph{Conflit de version} s'ouvre quand la facture enregistrée a changé depuis que vous l'avez ouverte et diffère de votre saisie, que le changement vienne d'une autre personne ou de vous. % R1829
+    \item Elle nomme les champs qui diffèrent, sans leurs valeurs, et les lignes par leur rang (\emph{Lignes 2 et 5})~; si le nombre de lignes a changé, elle dit seulement \emph{Lignes}. Si Kesh n'a pas pu relire la facture, elle ne nomme rien. % R1829
+    \item \emph{Recharger} remplace votre saisie par la facture enregistrée. % R1829
+    \item \emph{Annuler} garde votre saisie à l'écran, mais Kesh refuse de l'enregistrer tant que vous n'avez pas rechargé~: la modification d'une autre personne n'est jamais écrasée. % R1829
+    \item Pendant l'enregistrement d'une modification, les champs sont figés. % R1829
     \item La facture fournisseur porte la même forme d'avis (\S\ref{sec:regler-facture-fournisseur}). % R1830
 \end{itemize}
 
