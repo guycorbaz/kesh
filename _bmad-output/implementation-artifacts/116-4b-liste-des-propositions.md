@@ -1,6 +1,6 @@
 # Story 116-4b : solde de l'Epic 116 — une liste des propositions lisible
 
-Status: ready-for-dev
+Status: in-progress
 
 *Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers) et comparé à la 0.32.0 en intégration
 (`08dea5c20`). Née de la coupe de la 116-4 (Change Log). Validation terminée, trois passes.*
@@ -79,20 +79,20 @@ afin d'accepter les loyers reçus en sachant ce que j'accepte.
 
 ## Tâches
 
-- [ ] **T0 — Reprise.** Après la 0.32.0 et la 116-2b, relire les lignes citées. **Contrôler que la fusion a gardé les deux corrections** : AC 8
+- [x] **T0 — Reprise.** Après la 0.32.0 et la 116-2b, relire les lignes citées. **Contrôler que la fusion a gardé les deux corrections** : AC 8
   dans P (la branche des loyers porte encore l'ancienne forme, 1153-1154) et AC 9 dans `GapTreatmentPanel.svelte`, avec leurs tests.
-- [ ] **T1 — Tests d'abord, rouges** : P (AC 1 à 5), avec une sonde des couleurs brutes dont on prouve qu'elle voit un cas posé exprès ;
+- [x] **T1 — Tests d'abord, rouges** : P (AC 1 à 5), avec une sonde des couleurs brutes dont on prouve qu'elle voit un cas posé exprès ;
   `ScoreBadge.test.ts` récrit en test de rendu (AC 6).
-- [ ] **T2 — Table, vide, cellules** (AC 1 à 3).
-- [ ] **T3 — Couleurs, pastilles, score, boutons** (AC 4 à 6).
-- [ ] **T4 — Inventaires** recomptés : `tableaux-inventory.test.ts` (P en sort), `notice-inventory.test.ts`,
+- [x] **T2 — Table, vide, cellules** (AC 1 à 3).
+- [x] **T3 — Couleurs, pastilles, score, boutons** (AC 4 à 6).
+- [x] **T4 — Inventaires** recomptés : `tableaux-inventory.test.ts` (P en sort), `notice-inventory.test.ts`,
   `pastilles-inventory.test.ts` (P et `ScoreBadge` sortent de la table `RESTE`), `sitesTotal`.
-- [ ] **T5 — Mutations**, chacune rouge : seuil du score déplacé ; `scope` retiré ; nom de la colonne de sélection retiré ; couleur brute
+- [x] **T5 — Mutations**, chacune rouge : seuil du score déplacé ; `scope` retiré ; nom de la colonne de sélection retiré ; couleur brute
   remise ; raison d'un bouton éteint retirée ; cellule de texte laissée sur une ligne ; *Réessayer* retiré.
 - [ ] **T6 — E2E** : toutes les specs `reconciliation-*`, et un contrôle neuf de l'AC 10, rouge sans l'enveloppe de D5 :
   `toBeInViewport({ ratio: 1 })` sur la liste après défilement, ou clic sur la dernière option. `toBeVisible` passerait sur une liste coupée.
   L'AC 2 se mesure de même dans le navigateur.
-- [ ] **T7 — Manuel**, `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex` (le `.tex` seul) : les trois couleurs du score, leurs
+- [x] **T7 — Manuel**, `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex` (le `.tex` seul) : les trois couleurs du score, leurs
   seuils, et qu'un score faible demande une vérification, non une correction. Contrôler ce que le chapitre dit déjà des pastilles.
 - [ ] **T8 — Recette visuelle**, thème clair, base de démonstration, captures hors du dépôt, avant et après, à 1280 px : proposition par règle,
   facture fournisseur, loyer ambigu, phrase longue, déjà comptabilisée, les trois scores, réussite, échecs partiels, liste vide, liste
@@ -132,8 +132,53 @@ Toute règle de rapprochement ; les fenêtres de la réconciliation ; le règlem
 
 - La liste des propositions de réconciliation est plus lisible : les textes longs passent à la ligne, et les couleurs sont celles du reste de Kesh.
 
+## Dev Agent Record
+
+### Modèle
+
+Claude Opus 5.6.
+
+### T0 — reprise (tête `260c916cd`)
+
+- AC 8 : P porte l'avis `reconciliation-error` avec *Réessayer* et `gestureError` hors des branches de la liste ; cinq tests « un échec garde la
+  liste (120-6a, #2279) ». AC 9 : `GapTreatmentPanel.svelte` a *Annuler* puis *Confirmer* en `Button`, à droite, et son compte dans un
+  `FormField` ; deux tests (120-7b). Rien n'était à refaire.
+
+### Contrôles joués sur la station, le 2026-12-29
+
+- **Tests d'abord** : 21 rouges avant le code, sonde des couleurs brutes verte.
+- **Vitest complet**, `npm run check` (0 erreur), `lint-i18n-ownership`, `npm run build` : verts au dernier commit de code.
+- **`textes_coherents`** et **`kesh-i18n`** (nextest) : verts.
+- **Mutations**, chacune rouge puis restaurée : seuil 90 → 89, seuil 70 → 69, `scope` retiré, `scope="row"`, nom de la colonne de sélection
+  retiré, couleur brute remise, `aria-describedby` d'un bouton éteint retiré, `id` de l'avis retiré, contrepartie, proposition et lignes fusionnées
+  laissées sur une ligne, *Réessayer* retiré (caché), enveloppe de D5 retirée. Une première écriture de « `scope` retiré » (`scope={undefined}`) survivait :
+  le composant y remet son défaut, elle ne mutait rien ; rejouée avec `scope={null}`.
+
+**Non joués** : l'E2E (AC 2 et AC 10 mesurés au navigateur, specs existantes), les captures, le gate complet, la construction du manuel. Le poste serveur est
+prêt : `kesh-gate-logs/s116-4b/poste-116-4b.sh` (port 3166). Il rejoue l'AC 10 sans l'enveloppe de D5, qui doit rougir, et prend les captures
+« avant » sur l'ancien écran.
+
+### Choix et écarts
+
+- **Le manuel dit « jaune »**, non « orange » : c'est le mot qu'il emploie déjà pour ce ton (*En retard*, chapitre Facturation) ; fond `#fde68a`.
+- **Le manuel promettait la bulle** que D2 retire (« la souris posée sur le bouton en redit la raison ») : phrase corrigée.
+- **`reconciliation-already-booked-provider.spec.ts`** attendait cette bulle (`title`) : il attend désormais la description du bouton. Seule attente d'une
+  spec existante qui change.
+- **Gestes de ligne** : `Button` `outline`, `sm`. La bulle d'aide de *Régler des factures…*, bouton actif, reste.
+- **Test du libellé d'une règle (56-3)** : il comparait les blancs du source ; il compare le texte lu, l'indentation du fichier ayant changé.
+- **AC 10** : le test fait défiler `main`, non la liste (`scrollIntoView` ferait défiler aussi un conteneur qui coupe, et passerait à tort).
+- **Données des captures** : inventées, servies par interception (affichage seul) ; l'AC 10 tourne sur de vraies données.
+- **Clé neuve** : `reconciliation-cols-select`, quatre langues ; `sitesTotal` 7164 → 7165.
+
+### Fichiers
+
+`ReconciliationProposals.svelte` et `.test.ts`, `ScoreBadge.svelte` et `.test.ts`, `already-booked.ts` (commentaire) ; `tableaux-`, `notice-`,
+`pastilles-inventory.test.ts`, `i18n-keys.test.ts` ; quatre `messages.ftl` ; `reconciliation-bancaire.tex` ; `reconciliation-list-readable.spec.ts` (neuf),
+`reconciliation-already-booked-provider.spec.ts`.
+
 ## Change Log
 
+- 2026-12-29 : développement, T0 à T5 et T7 ; specs et poste serveur écrits, non joués (T6, T8, T9 ouverts).
 - 2026-12-29 : **validation terminée**, trois passes en contextes frais. Tendance : passe 1 (sur la 116-4 entière) 0/0/9/7 ; passe 2 (Opus,
   complète) 0/0/1/5 ; passe 3 (Sonnet, ciblée) 0/0/0/2, deux précisions de test appliquées. Aucun reclassement.
 - 2026-12-29 : validation, passe 2 (Opus, complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, prémisses relues au code dans les deux arbres. M1 : le
