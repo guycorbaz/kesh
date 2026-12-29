@@ -4512,6 +4512,7 @@ describe('ReconciliationProposals — loyers ambigus (Story 116-2b)', () => {
 	type P = GetProposalsResponse['proposals'][number];
 	const INCERTAIN = { kind: 'choose', reason: 'rent_uncertain' } as const;
 	const VIEUX = { kind: 'confirm', reason: 'old_rent_unknown_payer' } as const;
+	const AUTRE_CLIENT = { kind: 'confirm', reason: 'rent_other_customer' } as const;
 
 	/** Les loyers de septembre à décembre 2026 de « Marc Rossi », du même bail. */
 	const ouverts = [9, 10, 11, 12].map((m) => ({
@@ -4682,6 +4683,37 @@ describe('ReconciliationProposals — loyers ambigus (Story 116-2b)', () => {
 		expect(accepter(view).disabled).toBe(true);
 		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-confirm'));
 		expect(accepter(view).disabled).toBe(false);
+	});
+
+	// Story 116-2c (#223, AC-6) — le payeur ressemble à un client étranger au bail.
+	it('payé par un autre client : ses trois noms, sa propre case ; Accepter grisé puis libéré', async () => {
+		const p = ligne(1, [9, 10], AUTRE_CLIENT);
+		p.payerCustomerName = 'Boris Savoy';
+		p.transaction.counterpartyName = 'Savoy Boris';
+		const view = await monter([p]);
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toBe(
+			'Le nom du payeur, « Savoy Boris », ressemble à celui de votre client Boris Savoy, qui n’est pas noté dans ce bail. Ce loyer est dû par Marc Rossi.',
+		);
+		const caseACocher = rangee(view, 1).getByTestId('proposal-review-confirm');
+		expect(texte(caseACocher.closest('label'))).toBe('Ce paiement règle bien ce loyer');
+		expect(rangee(view, 1).getByTestId('proposal-review-other')).toBeTruthy();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		await fireEvent.click(caseACocher);
+		expect(accepter(view).disabled).toBe(false);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 9 },
+			]),
+		);
+	});
+
+	it('les autres confirmations gardent « C’est bien ce client »', async () => {
+		const view = await monter([ligne(1, [9], VIEUX), ligne(2, [9], { kind: 'confirm', reason: 'doubtful_name' })]);
+		for (const tx of [1, 2]) {
+			expect(texte(rangee(view, tx).getByTestId('proposal-review-confirm').closest('label'))).toBe('C’est bien ce client');
+		}
 	});
 
 	it('deux lignes pour le même loyer : Accepter grisé, sa raison reliée ; un autre loyer sur l’une le rend', async () => {

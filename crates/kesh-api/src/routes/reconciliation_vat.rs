@@ -264,6 +264,7 @@ pub(super) fn vat_liability_candidates(
                 lease_abandoned_count: None,
                 open_rents: Vec::new(),
                 past_payment_window: false,
+                rent_payer: kesh_reconciliation::RentPayer::Unknown,
                 rule_id: None,
                 rule_label: None,
                 rule_match_type: None,

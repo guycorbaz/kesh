@@ -51,7 +51,8 @@ pub mod wise;
 pub use errors::ReconciliationError;
 pub use manual::build_journal_entry_for_counterparty;
 pub use matching::{
-    MatchProposal, MatchScore, MatchableDocument, carries_kesh_qrr, propose_matches, reference_lue,
+    KnownContact, MatchProposal, MatchScore, MatchableDocument, PreparedName, RentPayer,
+    carries_kesh_qrr, propose_matches, reference_lue, rent_payer,
 };
 pub use mutex::{with_account_lock, with_account_locks};
 pub use rules::{first_matching_rule, rule_matches};

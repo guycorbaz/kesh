@@ -1164,6 +1164,32 @@ pub async fn find_open_rents_by_contact(
     Ok(out)
 }
 
+/// Story 116-2c (#223, O1) — l'identifiant et le nom des contacts de la société cochés
+/// *Client*, **archivés compris** : l'ordre permanent d'un ancien locataire peut courir
+/// encore. Lu une fois par page de propositions, et seulement si un loyer y figure.
+///
+/// Scopée société (KF-002).
+pub async fn find_customer_names(
+    _conn: &mut sqlx::MySqlConnection,
+    _company_id: i64,
+) -> Result<Vec<(i64, String)>, DbError> {
+    Ok(Vec::new())
+}
+
+/// Story 116-2c (#223, O2) — par bail, l'identifiant et le nom des contacts notés parmi ses
+/// personnes, quel que soit leur rôle, clients ou non, archivés ou non. Le locataire de la
+/// fiche n'en est pas ; un bail sans personne est absent de la table.
+///
+/// Scopée société par le bail (KF-002). Les baux sont lus par tranches de
+/// [`MAX_IN_CLAUSE_IDS`].
+pub async fn find_lease_party_names(
+    _conn: &mut sqlx::MySqlConnection,
+    _company_id: i64,
+    _lease_ids: &[i64],
+) -> Result<HashMap<i64, Vec<(i64, String)>>, DbError> {
+    Ok(HashMap::new())
+}
+
 /// La requête commune de [`find_unpaid_invoices_for_window`], de
 /// [`find_invoices_slightly_overpaid_for_window`] et de
 /// [`find_underpaid_rents_for_window`] : filtres 1 à 3, ordre

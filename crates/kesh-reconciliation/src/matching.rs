@@ -70,6 +70,8 @@ use kesh_db::entities::supplier_invoice::SupplierInvoice;
 use kesh_db::repositories::reconciliation::{PayableDocument, imputation_order};
 use kesh_qrbill::validation::{KeshQrrKind, QrrReading, read_qrr};
 use rust_decimal::Decimal;
+use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 /// Un document que [`propose_matches`] sait noter : une facture client ou une
 /// facture fournisseur (Story 30-1b, #686, AC-b1).
@@ -108,7 +110,7 @@ pub trait MatchableDocument: PayableDocument {
     /// La note de contact (`0.0`, `0.5` ou `1.0`) de `contact_name` contre le
     /// nom du payeur : la contenance seule, sauf pour une facture client.
     fn contact_score(&self, payment: &PaymentTexts, contact_name: &str) -> f64 {
-        containment_score(payment, &normalize(contact_name))
+        containment_score(&payment.payer.normalized, &normalize(contact_name))
     }
 }
 
@@ -129,10 +131,8 @@ pub struct PaymentTexts<'a> {
     /// dommage : la condition de [`is_searchable_number`] est plus stricte que
     /// celle de la référence.
     free_texts: [String; 4],
-    /// Le nom du payeur, sous la forme de [`normalize`].
-    payer: String,
-    /// Les mots du nom du payeur ([`name_words`]).
-    payer_words: Vec<String>,
+    /// Le nom du payeur.
+    payer: PreparedName,
 }
 
 impl<'a> PaymentTexts<'a> {
@@ -140,7 +140,6 @@ impl<'a> PaymentTexts<'a> {
     /// autres, à faire une fois avant de noter les candidates.
     pub fn of(tx: &'a BankTransaction) -> Self {
         let retained = reference_lue(tx);
-        let payer = tx.counterparty_name.as_deref().unwrap_or("");
         let texts = [
             tx.details.as_str(),
             tx.reference.as_deref().unwrap_or(""),
@@ -154,8 +153,7 @@ impl<'a> PaymentTexts<'a> {
             qrr: read_qrr(retained),
             retained_searchable: searchable(retained),
             free_texts: texts.map(searchable),
-            payer: normalize(payer),
-            payer_words: name_words(payer),
+            payer: PreparedName::of(tx.counterparty_name.as_deref().unwrap_or("")),
         }
     }
 }
@@ -552,10 +550,28 @@ fn fragment_score(reference: &str, number: &str) -> f64 {
     if common_prefix >= 4 { 0.5 } else { 0.0 }
 }
 
-/// La contenance, dans un sens ou dans l'autre, du nom du payeur et de
-/// `contact_norm`, tous deux sous la forme de [`normalize`].
-fn containment_score(payment: &PaymentTexts, contact_norm: &str) -> f64 {
-    let tx_norm = payment.payer.as_str();
+/// Un nom préparé pour la comparaison : ses formes se calculent une fois, non à
+/// chaque nom qu'on lui compare.
+#[derive(Debug, Clone)]
+pub struct PreparedName {
+    /// Le nom, sous la forme de [`normalize`].
+    normalized: String,
+    /// Ses mots ([`name_words`]).
+    words: Vec<String>,
+}
+
+impl PreparedName {
+    pub fn of(name: &str) -> Self {
+        Self {
+            normalized: normalize(name),
+            words: name_words(name),
+        }
+    }
+}
+
+/// La contenance, dans un sens ou dans l'autre, du nom du payeur et de celui du
+/// contact, tous deux sous la forme de [`normalize`].
+fn containment_score(tx_norm: &str, contact_norm: &str) -> f64 {
     if tx_norm.is_empty() || contact_norm.is_empty() {
         return 0.0;
     }
@@ -577,31 +593,82 @@ fn containment_score(payment: &PaymentTexts, contact_norm: &str) -> f64 {
 /// mots du nom le plus court, deux au moins, sont dans l'autre. Sinon, ou si un
 /// nom est vide : `0.0`.
 fn payer_name_score(payment: &PaymentTexts, contact_name: &str) -> f64 {
-    let contact_norm = normalize(contact_name);
-    if payment.payer.is_empty() || contact_norm.is_empty() {
+    prepared_name_score(&payment.payer, &normalize(contact_name), || {
+        Cow::Owned(name_words(contact_name))
+    })
+}
+
+/// Le noyau de [`payer_name_score`], sur des noms préparés. `contact_words` n'est
+/// appelée que si la contenance en mots entiers ne suffit pas.
+fn prepared_name_score<'c>(
+    payer: &PreparedName,
+    contact_norm: &str,
+    contact_words: impl FnOnce() -> Cow<'c, [String]>,
+) -> f64 {
+    if payer.normalized.is_empty() || contact_norm.is_empty() {
         return 0.0;
     }
-    if contains_whole(&payment.payer, &contact_norm)
-        || contains_whole(&contact_norm, &payment.payer)
+    if contains_whole(&payer.normalized, contact_norm)
+        || contains_whole(contact_norm, &payer.normalized)
     {
         return 1.0;
     }
-    let contact_words = name_words(contact_name);
-    let (short, long) = if payment.payer_words.len() <= contact_words.len() {
-        (&payment.payer_words, &contact_words)
+    let contact_words: &[String] = &contact_words();
+    let (short, long) = if payer.words.len() <= contact_words.len() {
+        (payer.words.as_slice(), contact_words)
     } else {
-        (&contact_words, &payment.payer_words)
+        (contact_words, payer.words.as_slice())
     };
     let included = !short.is_empty() && includes_words(long, short);
     if included && short.len() == long.len() {
         1.0
     } else if (included && short.len() >= DOUBTFUL_NAME_MIN_WORDS)
-        || containment_score(payment, &contact_norm) > 0.0
+        || containment_score(&payer.normalized, contact_norm) > 0.0
     {
         0.5
     } else {
         0.0
     }
+}
+
+/// Un contact dont le nom se compare à celui du payeur d'un loyer ([`rent_payer`]).
+#[derive(Debug, Clone)]
+pub struct KnownContact {
+    name: String,
+    /// Coché *Client*, actif ou archivé.
+    is_customer: bool,
+    prepared: PreparedName,
+}
+
+impl KnownContact {
+    pub fn new(name: String, is_customer: bool) -> Self {
+        Self {
+            prepared: PreparedName::of(&name),
+            name,
+            is_customer,
+        }
+    }
+}
+
+/// Qui paie un loyer, d'après le nom du payeur ([`rent_payer`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RentPayer {
+    /// Ni quelqu'un au bail, ni un autre client.
+    Unknown,
+    /// Le locataire, ou une personne du bail.
+    OnLease,
+    /// Le client de ce nom, étranger au bail.
+    OtherCustomer(String),
+}
+
+/// Qui paie le loyer du locataire `tenant` ? (Story 116-2c, AC-1.)
+pub fn rent_payer(
+    _payer: &PreparedName,
+    _tenant: i64,
+    _parties: &[i64],
+    _contacts: &BTreeMap<i64, KnownContact>,
+) -> RentPayer {
+    RentPayer::Unknown
 }
 
 /// `long` contient-il `short` en mots entiers (Story 116-6, AC-2.2) ? Une au
@@ -2678,5 +2745,284 @@ mod tests {
         };
         assert_eq!(calls("Müller Anna-Maria, Zürich"), 1 + 500);
         assert_eq!(calls("Hélène Müller"), 1);
+    }
+
+    // ----- Story 116-2c (#223) — qui paie un loyer -----
+
+    /// Le locataire, puis les personnes du bail.
+    const AU_BAIL: i64 = 1;
+    /// Les clients absents du bail.
+    const ABSENTS: i64 = 100;
+
+    /// Le verdict pour `payer` : `au_bail`, locataire d'abord, dont `clients_au_bail` dit s'ils
+    /// sont cochés *Client* ; `absents`, clients étrangers au bail.
+    fn verdict(
+        payer: &str,
+        au_bail: &[&str],
+        clients_au_bail: bool,
+        absents: &[&str],
+    ) -> RentPayer {
+        let bail = (AU_BAIL..).zip(au_bail).map(|(id, n)| {
+            let client = clients_au_bail || id == AU_BAIL;
+            (id, KnownContact::new(n.to_string(), client))
+        });
+        let autres = (ABSENTS..)
+            .zip(absents)
+            .map(|(id, n)| (id, KnownContact::new(n.to_string(), true)));
+        let contacts = bail.chain(autres).collect();
+        let personnes: Vec<i64> = (AU_BAIL..).take(au_bail.len()).skip(1).collect();
+        rent_payer(&PreparedName::of(payer), AU_BAIL, &personnes, &contacts)
+    }
+
+    fn autre(nom: &str) -> RentPayer {
+        RentPayer::OtherCustomer(nom.to_string())
+    }
+
+    /// La table des noms de la fiche, ligne par ligne.
+    #[test]
+    fn nom_le_plus_precis() {
+        enum Attendu {
+            Rien,
+            Confirmation,
+            Douteux,
+        }
+        use Attendu::*;
+        let table: [(&str, &[&str], &[&str], Attendu); 24] = [
+            ("Muller", &["Muller"], &["Muller Sàrl"], Rien),
+            ("Muller, 1003 Lausanne", &["Muller"], &["Muller Sàrl"], Rien),
+            ("Muller Sàrl", &["Muller"], &["Muller Sàrl"], Confirmation),
+            (
+                "Muller Sàrl, 1003 Lausanne",
+                &["Muller"],
+                &["Muller Sàrl"],
+                Confirmation,
+            ),
+            ("Muller", &["Muller Sàrl"], &["Muller"], Confirmation),
+            (
+                "Muller, 1003 Lausanne",
+                &["Muller Sàrl"],
+                &["Muller"],
+                Confirmation,
+            ),
+            ("Muller Sàrl", &["Muller Sàrl"], &["Muller"], Rien),
+            (
+                "Muller Sàrl, 1003 Lausanne",
+                &["Muller Sàrl"],
+                &["Muller"],
+                Rien,
+            ),
+            ("Muller", &["Muller Sàrl"], &["Muller SA"], Confirmation),
+            (
+                "Muller",
+                &["Muller Sàrl"],
+                &["Muller Sàrl Lausanne"],
+                Confirmation,
+            ),
+            (
+                "Anna Muster",
+                &["Hans und Anna Muster"],
+                &["Anna Muster"],
+                Confirmation,
+            ),
+            (
+                "Muster Hans und Anna",
+                &["Hans und Anna Muster"],
+                &["Anna Muster"],
+                Rien,
+            ),
+            (
+                "Muster Hans und Anna",
+                &["Hans Muster", "Anna Muster"],
+                &[],
+                Douteux,
+            ),
+            (
+                "Hans und Anna Muster",
+                &["Hans Muster", "Anna Muster"],
+                &[],
+                Rien,
+            ),
+            (
+                "Hans Muster, Bahnhofstrasse 1, 8001 Zürich",
+                &["Hans Muster"],
+                &["Anna Muster"],
+                Rien,
+            ),
+            ("Hans Muster", &["Hans Muster"], &["Hans Muster"], Rien),
+            (
+                "Joanna Rossi",
+                &["Duval", "Anna Rossi"],
+                &["Joanna Rossi"],
+                Confirmation,
+            ),
+            ("Joanna Rossi", &["Anna Rossi"], &["Joanna Rossi"], Douteux),
+            (
+                "Muller SARL Lausanne",
+                &["Muller"],
+                &["Muller Sàrl"],
+                Confirmation,
+            ),
+            (
+                "Regie Dupont SA Geneve",
+                &["Dupont"],
+                &["Régie Dupont SA"],
+                Confirmation,
+            ),
+            (
+                "Rossi Marco Lausanne",
+                &["Rossi"],
+                &["Marco Rossi"],
+                Confirmation,
+            ),
+            ("MUSTER HANS", &["Hans Muster"], &["Hans Muster"], Rien),
+            ("Hans Mueller", &["Hans Müller"], &["Hans Müller"], Rien),
+            (
+                "Anna Muller",
+                &["Hans und Anna Muller"],
+                &["Anna Maria Muller"],
+                Rien,
+            ),
+        ];
+        for (payer, au_bail, absents, attendu) in table {
+            let attendu = match attendu {
+                Rien => RentPayer::OnLease,
+                Confirmation => autre(absents[0]),
+                Douteux => {
+                    // `doubtful_name` se pose sur le locataire au nom douteux.
+                    assert_eq!(name_score(payer, au_bail[0]), 0.5, "{payer}");
+                    RentPayer::Unknown
+                }
+            };
+            assert_eq!(
+                verdict(payer, au_bail, false, absents),
+                attendu,
+                "{payer} / {au_bail:?} / {absents:?}"
+            );
+        }
+    }
+
+    /// D2 — une personne du bail reconnue lève le doute sur le nom du locataire.
+    #[test]
+    fn personne_du_bail_reconnue() {
+        let bail = ["Anna Rossi", "Joanna Rossi"];
+        assert_eq!(name_score("Joanna Rossi", bail[0]), 0.5);
+        for cliente in [false, true] {
+            assert_eq!(
+                verdict("Joanna Rossi", &bail, cliente, &[]),
+                RentPayer::OnLease
+            );
+        }
+    }
+
+    /// AC-1 b — le locataire au nom douteux passe avant un client absent, même reconnu.
+    #[test]
+    fn locataire_douteux_inconnu() {
+        for absent in ["Joanna Rossi", "Rossi Joanna Maria"] {
+            assert!(name_score("Joanna Rossi", absent) > 0.0);
+            assert_eq!(
+                verdict("Joanna Rossi", &["Anna Rossi"], false, &[absent]),
+                RentPayer::Unknown,
+                "{absent}"
+            );
+        }
+    }
+
+    /// AC-1 c — un client absent au nom douteux suffit, qu'une personne du bail soit
+    /// douteuse elle aussi ou non.
+    #[test]
+    fn client_absent_au_nom_douteux() {
+        let (payer, absent) = ("Rossi Marco", "Marco Rossi Genève");
+        assert_eq!(name_score(payer, absent), 0.5);
+        assert_eq!(verdict(payer, &["Duval"], false, &[absent]), autre(absent));
+        let personne = "Marco Antonio Rossi";
+        assert_eq!(name_score(payer, personne), 0.5);
+        assert_eq!(
+            verdict(payer, &["Duval", personne], false, &[absent]),
+            autre(absent)
+        );
+    }
+
+    /// O5 — une personne du bail au nom douteux n'est pas reconnue.
+    #[test]
+    fn personne_du_bail_douteuse_ne_dispense_pas() {
+        let bail = ["Duval", "Marco Rossi"];
+        assert_eq!(name_score("Rossi Marco Lausanne", bail[1]), 0.5);
+        assert_eq!(name_score("Rossi Marco Lausanne", bail[0]), 0.0);
+        assert_eq!(
+            verdict("Rossi Marco Lausanne", &bail, false, &[]),
+            RentPayer::Unknown
+        );
+    }
+
+    /// O2 — cochée *Client*, une personne du bail compte au bail, non parmi les absents.
+    #[test]
+    fn personne_du_bail_douteuse_et_cliente_n_est_pas_un_tiers() {
+        assert_eq!(
+            verdict("Rossi Marco Lausanne", &["Duval", "Marco Rossi"], true, &[]),
+            RentPayer::Unknown
+        );
+    }
+
+    /// Le client nommé : les mots communs, la note, les mots en trop, l'identifiant. Dans
+    /// chaque cas, le perdant l'emporterait sur le critère suivant.
+    #[test]
+    fn client_retenu() {
+        for (payer, absents, retenu, critere) in [
+            (
+                "Rossi Marco Lausanne",
+                ["Rossi", "Marco Rossi"],
+                "Marco Rossi",
+                "mots communs",
+            ),
+            (
+                "Anna Muller Rossi",
+                ["Muller Anna", "Anna Muller"],
+                "Anna Muller",
+                "note",
+            ),
+            (
+                "Anna Muller",
+                ["Anna Muller Genève", "Anna Muller"],
+                "Anna Muller",
+                "mots en trop",
+            ),
+            (
+                "Anna Muller",
+                ["ANNA MULLER", "Anna Muller"],
+                "ANNA MULLER",
+                "identifiant",
+            ),
+        ] {
+            assert_eq!(
+                verdict(payer, &["Duval"], false, &absents),
+                autre(retenu),
+                "{critere}"
+            );
+        }
+    }
+
+    #[test]
+    fn nom_vide_inconnu() {
+        for payer in ["", "  "] {
+            assert_eq!(
+                verdict(payer, &["Duval", ""], true, &["", "Marco Rossi"]),
+                RentPayer::Unknown
+            );
+        }
+    }
+
+    /// AC-5 — un nom de contact se découpe une fois pour la page, celui du payeur une fois
+    /// par transaction.
+    #[test]
+    fn noms_des_contacts_prepares_une_fois() {
+        NAME_WORDS_CALLS.with(|n| n.set(0));
+        let contacts: BTreeMap<i64, KnownContact> = (1..=40)
+            .map(|id| (id, KnownContact::new(format!("Client {id}"), true)))
+            .collect();
+        for i in 0..10 {
+            let payer = PreparedName::of(&format!("Payeur {i} Client"));
+            rent_payer(&payer, 1, &[2, 3], &contacts);
+        }
+        assert_eq!(NAME_WORDS_CALLS.with(std::cell::Cell::get), 40 + 10);
     }
 }

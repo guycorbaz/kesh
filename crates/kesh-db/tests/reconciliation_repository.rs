@@ -3616,3 +3616,99 @@ async fn loyers_ouverts_du_locataire(pool: MySqlPool) {
         (jour(2026, 4, 1), jour(2026, 4, 30))
     );
 }
+
+// ============================================================
+// Story 116-2c (#223) — les noms que le verdict « qui paie » compare au payeur.
+// ============================================================
+
+/// Un contact `nom` de la société ; rend son identifiant.
+async fn contact_1162c(
+    pool: &MySqlPool,
+    company_id: i64,
+    nom: &str,
+    client: bool,
+    actif: bool,
+) -> i64 {
+    let user_id = create_test_user(pool, &format!("note-{nom}-{company_id}"), company_id).await;
+    let id = create_test_contact(pool, company_id, user_id, nom).await;
+    sqlx::query("UPDATE contacts SET is_client = ?, active = ? WHERE id = ?")
+        .bind(client)
+        .bind(actif)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
+/// O1 — les clients de la société, archivés compris ; ni les autres contacts, ni une
+/// autre société.
+#[sqlx::test(migrations = "./test-schema")]
+async fn noms_des_clients_de_la_societe(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let rossi = contact_1162c(&pool, b.company_id, "Marc Rossi", true, true).await;
+    let ancien = contact_1162c(&pool, b.company_id, "Léa Ancienne", true, false).await;
+    contact_1162c(&pool, b.company_id, "Simple Contact", false, true).await;
+    bailleur_nomme(&pool, "Ailleurs").await;
+    let mut conn = pool.acquire().await.unwrap();
+    let mut lus = reconciliation_repo::find_customer_names(&mut conn, b.company_id)
+        .await
+        .unwrap();
+    lus.sort();
+    let mut attendus = vec![
+        (b.contact_id, "Locataire".to_string()),
+        (rossi, "Marc Rossi".to_string()),
+        (ancien, "Léa Ancienne".to_string()),
+    ];
+    attendus.sort();
+    assert_eq!(lus, attendus);
+}
+
+/// O2 — les personnes de chaque bail, quel que soit leur rôle, clientes ou non, archivées
+/// ou non ; un bail d'une autre société n'est pas lu.
+#[sqlx::test(migrations = "./test-schema")]
+async fn personnes_par_bail(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let ailleurs = bailleur_nomme(&pool, "Ailleurs").await;
+    let noter = |bail: i64, contact: i64, role: &'static str| {
+        sqlx::query("INSERT INTO lease_parties (lease_id, contact_id, role) VALUES (?, ?, ?)")
+            .bind(bail)
+            .bind(contact)
+            .bind(role)
+            .execute(&pool)
+    };
+    let mut baux = Vec::new();
+    for (qui, mois) in [(&b, 5), (&b, 6), (&b, 7), (&ailleurs, 5)] {
+        let loyer = facture_de_bail(&pool, qui, jour(2026, mois, 1), dec!(1500), "rent").await;
+        baux.push(bail_de(&pool, loyer).await);
+    }
+    let mut premier = Vec::new();
+    for (nom, client, actif, role) in [
+        ("Anne Exemple", true, true, "tenant"),
+        ("Luc Exemple", false, true, "spouse"),
+        ("Zoé Exemple", true, false, "guarantor"),
+        ("Max Exemple", false, false, "occupant"),
+    ] {
+        let id = contact_1162c(&pool, b.company_id, nom, client, actif).await;
+        noter(baux[0], id, role).await.unwrap();
+        premier.push((id, nom.to_string()));
+    }
+    noter(baux[1], premier[0].0, "guarantor").await.unwrap();
+    let etranger = contact_1162c(&pool, ailleurs.company_id, "Autre Exemple", true, true).await;
+    noter(baux[3], etranger, "spouse").await.unwrap();
+
+    let mut conn = pool.acquire().await.unwrap();
+    let mut lus = reconciliation_repo::find_lease_party_names(
+        &mut conn,
+        b.company_id,
+        &[baux[0], baux[1], baux[2], baux[3], baux[0]],
+    )
+    .await
+    .unwrap();
+    lus.values_mut().for_each(|p| p.sort());
+    premier.sort();
+    assert_eq!(lus.len(), 2, "ni le bail sans personne, ni l'autre société");
+    assert_eq!(lus[&baux[1]].len(), 1);
+    assert_eq!(lus[&baux[1]][0].1, "Anne Exemple");
+    assert_eq!(lus[&baux[0]], premier);
+}

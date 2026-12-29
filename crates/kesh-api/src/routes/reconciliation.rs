@@ -53,7 +53,7 @@ use kesh_db::repositories::{
 };
 use kesh_qrbill::validation::{KeshQrrKind, QrrReading, read_qrr};
 use kesh_reconciliation::{
-    MatchScore, ReconciliationError, SplitDetail, build_journal_entry_for_counterparty,
+    MatchScore, ReconciliationError, RentPayer, SplitDetail, build_journal_entry_for_counterparty,
     build_split_journal_entry, carries_kesh_qrr, propose_matches, reference_lue, rule_matches,
     validate_split_balance, with_account_lock,
 };
@@ -146,6 +146,9 @@ pub struct ReconciliationProposal {
     /// Story 116-6 (#223, AC-4) — le geste que la ligne demande avant d'être
     /// acceptée ([`row_review`]) ; `null` si rien ne fait doute. Champ additif.
     pub review: Option<ProposalReview>,
+    /// Story 116-2c (#223, AC-7) — le client que désigne plutôt le nom du payeur, quand
+    /// `review` vaut `rent_other_customer` ; `null` sinon. Champ additif.
+    pub payer_customer_name: Option<String>,
     /// Story 116-2a (#223, AC-3) — trop de loyers sont ouverts pour les comparer
     /// tous à ce paiement (`UNDERPAID_RENTS_LIMIT`), et aucune facture client
     /// désignée par sa référence ou par un nom ferme n'est proposée : le loyer
@@ -345,6 +348,12 @@ pub struct ReconciliationCandidate {
     /// proposées. Lu par [`row_review`], jamais rendu.
     #[serde(skip)]
     pub past_payment_window: bool,
+    /// Story 116-2c (#223, AC-1) — qui paie, d'après le nom du payeur : jugé pour la
+    /// **première** candidate seulement, si elle est un loyer au montant exact que ni la
+    /// référence QR ni le numéro complet ne désigne ; [`RentPayer::Unknown`] sinon. Lu
+    /// par [`row_review`], jamais rendu.
+    #[serde(skip)]
+    pub rent_payer: RentPayer,
     // ----- Rule candidate fields (Story 8-5b) -----
     pub rule_id: Option<i64>,
     pub rule_label: Option<String>,
@@ -545,6 +554,8 @@ pub enum ReviewReason {
     /// Un loyer dû depuis plus de trente jours, que ni numéro ni nom ne désigne (Story
     /// 116-2b).
     OldRentUnknownPayer,
+    /// Le nom du payeur désigne plutôt un client étranger au bail (Story 116-2c).
+    RentOtherCustomer,
 }
 
 /// `{ kind, reason }` : ce que l'utilisateur doit dire avant d'accepter la ligne.
@@ -2249,6 +2260,7 @@ pub async fn get_proposals(
                                     lease_abandoned_count: None,
                                     open_rents: Vec::new(),
                                     past_payment_window: false,
+                                    rent_payer: RentPayer::Unknown,
                                     rule_id: None,
                                     rule_label: None,
                                     rule_match_type: None,
@@ -2375,6 +2387,8 @@ pub async fn get_proposals(
                                     _ => Vec::new(),
                                 },
                                 past_payment_window: window.payment_is_too_late(cand.anchor_date()),
+                                // Posé après le tri, sur la première seulement.
+                                rent_payer: RentPayer::Unknown,
                                 rule_id: None,
                                 rule_label: None,
                                 rule_match_type: None,
@@ -2429,6 +2443,7 @@ pub async fn get_proposals(
                     lease_abandoned_count: None,
                     open_rents: Vec::new(),
                     past_payment_window: false,
+                    rent_payer: RentPayer::Unknown,
                     rule_id: Some(rule.id),
                     rule_label: Some(rule.label.clone()),
                     rule_match_type: Some(rule.match_type.as_str().to_string()),
@@ -2482,6 +2497,7 @@ pub async fn get_proposals(
                     counterparty_name: tx.counterparty_name.clone(),
                     details: tx.details.clone(),
                 },
+                payer_customer_name: None,
                 review: row_review(&candidates),
                 candidates,
                 notice,
@@ -9426,6 +9442,7 @@ mod candidate_order_tests {
             lease_abandoned_count: None,
             open_rents: Vec::new(),
             past_payment_window: false,
+            rent_payer: RentPayer::Unknown,
             rule_id: None,
             rule_label: None,
             rule_match_type: None,
@@ -9466,6 +9483,7 @@ mod candidate_order_tests {
             lease_abandoned_count: None,
             open_rents: Vec::new(),
             past_payment_window: false,
+            rent_payer: RentPayer::Unknown,
             rule_id: Some(7),
             rule_label: Some("Règle".to_string()),
             rule_match_type: Some("counterparty_contains".to_string()),
@@ -9971,6 +9989,7 @@ mod row_review_tests {
             lease_abandoned_count: None,
             open_rents: Vec::new(),
             past_payment_window: false,
+            rent_payer: RentPayer::Unknown,
             rule_id: None,
             rule_label: None,
             rule_match_type: None,
@@ -10336,6 +10355,96 @@ mod row_review_tests {
         assert_eq!(
             row_review(&[f(1, 1.0, 0.0, 1.0), l(2, 2, 1.0, 0.0, 0.0)]),
             None
+        );
+    }
+
+    // ----- Story 116-2c (#223) — qui paie le loyer -----
+
+    const OTHER_CUSTOMER: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Confirm,
+        reason: ReviewReason::RentOtherCustomer,
+    });
+
+    /// Le loyer, au verdict `payer`.
+    fn paye(payer: RentPayer, loyer: ReconciliationCandidate) -> ReconciliationCandidate {
+        ReconciliationCandidate {
+            rent_payer: payer,
+            ..loyer
+        }
+    }
+
+    fn rossi() -> RentPayer {
+        RentPayer::OtherCustomer("Marc Rossi".to_string())
+    }
+
+    #[test]
+    fn loyer_paye_par_un_autre_client_confirmation() {
+        // Le nom du locataire, même reconnu, ne l'emporte plus : le verdict a comparé.
+        for name in [0.0, 1.0] {
+            let loyer = || l(1, 1, 1.0, 0.0, name);
+            assert_eq!(row_review(&[paye(rossi(), loyer())]), OTHER_CUSTOMER);
+            assert_eq!(
+                row_review(&[paye(rossi(), loyer()), loyer()]),
+                OTHER_CUSTOMER,
+                "deux mois du même bail"
+            );
+        }
+        assert_eq!(
+            serde_json::to_value(OTHER_CUSTOMER).unwrap(),
+            serde_json::json!({ "kind": "confirm", "reason": "rent_other_customer" })
+        );
+    }
+
+    #[test]
+    fn autre_client_et_numero_complet_rien() {
+        assert_eq!(row_review(&[paye(rossi(), l(1, 1, 1.0, 1.0, 0.0))]), None);
+    }
+
+    #[test]
+    fn autre_client_et_vieux_loyer_raison_neuve() {
+        let vieux = ReconciliationCandidate {
+            past_payment_window: true,
+            ..l(1, 1, 1.0, 0.0, 0.0)
+        };
+        assert_eq!(row_review(&[paye(rossi(), vieux)]), OTHER_CUSTOMER);
+    }
+
+    #[test]
+    fn autre_client_et_loyer_dispute_choix() {
+        assert_eq!(
+            row_review(&[
+                paye(rossi(), l(1, 1, 1.0, 0.0, 0.0)),
+                l(2, 2, 1.0, 0.0, 0.0)
+            ]),
+            UNCERTAIN
+        );
+    }
+
+    /// D2, O4 — ni le vieux loyer, ni le nom douteux du locataire.
+    #[test]
+    fn personne_du_bail_pas_de_confirmation_du_payeur() {
+        for (past_payment_window, name) in [(false, 0.0), (true, 0.0), (false, 0.5), (true, 0.5)] {
+            let loyer = ReconciliationCandidate {
+                past_payment_window,
+                ..l(1, 1, 1.0, 0.0, name)
+            };
+            assert_eq!(
+                row_review(&[paye(RentPayer::OnLease, loyer)]),
+                None,
+                "vieux {past_payment_window}, nom {name}"
+            );
+        }
+    }
+
+    /// D3 — le choix entre loyers à égalité reste.
+    #[test]
+    fn personne_du_bail_et_loyer_dispute_choix() {
+        assert_eq!(
+            row_review(&[
+                paye(RentPayer::OnLease, l(1, 1, 1.0, 0.0, 0.0)),
+                l(2, 2, 1.0, 0.0, 0.0)
+            ]),
+            UNCERTAIN
         );
     }
 

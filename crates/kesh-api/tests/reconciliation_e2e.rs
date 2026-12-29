@@ -15968,3 +15968,321 @@ async fn annuler_le_solde_rouvre_la_facture_designee(pool: MySqlPool) {
     assert_eq!(p["notice"], Value::Null, "{p}");
     assert_eq!(p["candidates"][0]["invoiceId"], inv, "{p}");
 }
+
+// ============================================================
+// Story 116-2c (#223) — un loyer que paie un client connu, absent du bail, se confirme ;
+// une personne notée dans le bail ne demande rien.
+// ============================================================
+
+/// Le geste demandé et le client nommé, pour une transaction.
+async fn geste_1162c(app: &TestApp, ctx: &CompanyCtx, tx: i64) -> (Value, Value) {
+    let lues = proposals_1165(app, ctx).await;
+    let p = proposition_1162a(&lues, tx).as_object().unwrap().clone();
+    assert_eq!(p["candidates"][0]["candidateType"], "invoice", "{p:?}");
+    let nom = p.get("payerCustomerName").expect("champ toujours rendu");
+    (p["review"].clone(), nom.clone())
+}
+
+/// Le loyer se confirme, le client `nom` nommé.
+fn confirme_1162c(nom: &str) -> (Value, Value) {
+    (
+        serde_json::json!({ "kind": "confirm", "reason": "rent_other_customer" }),
+        nom.into(),
+    )
+}
+
+const RIEN_1162C: (Value, Value) = (Value::Null, Value::Null);
+
+/// Note `contact` dans le bail de la facture `invoice`.
+async fn noter_au_bail_1162c(pool: &MySqlPool, invoice: i64, contact: i64, role: &str) {
+    sqlx::query("INSERT INTO lease_parties (lease_id, contact_id, role) VALUES (?, ?, ?)")
+        .bind(bail_1162b(pool, invoice).await)
+        .bind(contact)
+        .bind(role)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn cocher_1162c(pool: &MySqlPool, contact: i64, client: bool, actif: bool) {
+    sqlx::query("UPDATE contacts SET is_client = ?, active = ? WHERE id = ?")
+        .bind(client)
+        .bind(actif)
+        .bind(contact)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// D1, O1 — Rossi, client sans loyer validé, paie celui de Duval : à confirmer, archivé ou
+/// non. Ni un contact qui n'est pas client, ni le client d'une autre société.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_paye_par_un_client_connu_se_confirme(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Connu", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let rossi = client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let loyer = loyer_1162b(&pool, &ctx, duval, "L-1", (5, 5), dec!(1500), None).await;
+    let txs = seed_txs_1165(&pool, &ctx, "connu", &[(dec!(1500), "", "", "Rossi Marc")]).await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    assert_eq!(factures_1162a(&lues[0]), vec![loyer], "seul candidat");
+    for actif in [true, false] {
+        cocher_1162c(&pool, rossi, true, actif).await;
+        assert_eq!(
+            geste_1162c(&app, &ctx, txs[0]).await,
+            confirme_1162c("Marc Rossi"),
+            "actif : {actif}"
+        );
+    }
+    cocher_1162c(&pool, rossi, false, true).await;
+    assert_eq!(geste_1162c(&app, &ctx, txs[0]).await, RIEN_1162C, "contact");
+    let ailleurs = setup_company(&pool, "Loin", "CH9300762011623852957", Role::Comptable).await;
+    client_1166(&pool, &ailleurs, "Marc Rossi", None, None).await;
+    assert_eq!(
+        geste_1162c(&app, &ctx, txs[0]).await,
+        RIEN_1162C,
+        "client d'une autre société"
+    );
+}
+
+/// D2, O2 — notée au bail, quel que soit son rôle, cliente ou non, archivée ou non : aucun
+/// geste, même pour un loyer échu depuis plus de trente jours.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn personne_notee_au_bail_ne_se_confirme_pas(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Notee", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let perret = client_1166(&pool, &ctx, "Paul Perret", None, None).await;
+    let loyer = loyer_1162b(&pool, &ctx, duval, "L-1", (5, 5), dec!(1500), None).await;
+    let txs = seed_txs_1165(&pool, &ctx, "notee", &[(dec!(1500), "", "", "Paul Perret")]).await;
+    let app = spawn_app(pool.clone()).await;
+    let dater = async |jour: &str| {
+        sqlx::query("UPDATE invoices SET date = ? WHERE id = ?")
+            .bind(jour)
+            .bind(loyer)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    // Témoins : absent du bail, il se confirme, quelle que soit l'ancienneté.
+    for jour in ["2026-05-05", "2026-02-01"] {
+        dater(jour).await;
+        assert_eq!(
+            geste_1162c(&app, &ctx, txs[0]).await,
+            confirme_1162c("Paul Perret"),
+            "{jour}"
+        );
+    }
+    for role in ["tenant", "spouse", "guarantor", "occupant"] {
+        sqlx::query("DELETE FROM lease_parties")
+            .execute(&pool)
+            .await
+            .unwrap();
+        noter_au_bail_1162c(&pool, loyer, perret, role).await;
+        for (client, actif) in [(true, true), (false, true), (true, false), (false, false)] {
+            cocher_1162c(&pool, perret, client, actif).await;
+            for jour in ["2026-05-05", "2026-02-01"] {
+                dater(jour).await;
+                assert_eq!(
+                    geste_1162c(&app, &ctx, txs[0]).await,
+                    RIEN_1162C,
+                    "{role}, client {client}, actif {actif}, {jour}"
+                );
+            }
+        }
+    }
+}
+
+/// Noté au bail de Weber, Rossi reste étranger à celui de Duval. La même page porte le
+/// loyer de Weber : les personnes des deux baux sont lues (M6).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn personne_notee_dans_un_autre_bail_se_confirme(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Autre", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let weber = client_1166(&pool, &ctx, "Karl Weber", None, None).await;
+    let rossi = client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    loyer_1162b(&pool, &ctx, duval, "L-1", (5, 5), dec!(1500), None).await;
+    let voisin = loyer_1162b(&pool, &ctx, weber, "L-2", (5, 5), dec!(1700), None).await;
+    noter_au_bail_1162c(&pool, voisin, rossi, "spouse").await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "autre",
+        &[
+            (dec!(1500), "", "", "Marc Rossi"),
+            (dec!(1700), "", "", "Tiers Payant"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    assert_eq!(
+        geste_1162c(&app, &ctx, txs[0]).await,
+        confirme_1162c("Marc Rossi")
+    );
+    assert_eq!(geste_1162c(&app, &ctx, txs[1]).await, RIEN_1162C);
+}
+
+/// O3 — une facture ordinaire ne se confirme pas. Le loyer de la même page fait lire les
+/// noms des clients (M3).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn autre_client_facture_ordinaire_rien(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Ordinaire", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let facture = invoice_of_1166(&pool, &ctx, duval, "F-2026-0100", dec!(1200)).await;
+    loyer_1162b(&pool, &ctx, duval, "L-1", (5, 5), dec!(1500), None).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "ordinaire",
+        &[
+            (dec!(1200), "", "", "Marc Rossi"),
+            (dec!(1500), "", "", "Tiers Payant"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    assert_eq!(
+        factures_1162a(proposition_1162a(&lues, txs[0])),
+        vec![facture]
+    );
+    assert_eq!(geste_1162c(&app, &ctx, txs[0]).await, RIEN_1162C);
+}
+
+/// O3 — ni un décompte de charges, qui a pourtant un bail (M24).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn decompte_de_charges_paye_par_un_autre_client_rien(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Decompte", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let decompte = invoice_of_1166(&pool, &ctx, duval, "D-2026-0001", dec!(320)).await;
+    loyer::lier_a_un_bail(&pool, decompte, "statement").await;
+    loyer_1162b(&pool, &ctx, duval, "L-1", (5, 5), dec!(1500), None).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "decompte",
+        &[
+            (dec!(320), "", "", "Marc Rossi"),
+            (dec!(1500), "", "", "Tiers Payant"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    let p = proposition_1162a(&lues, txs[0]);
+    assert_eq!(factures_1162a(p), vec![decompte], "{p}");
+    assert_eq!(p["candidates"][0]["leaseKind"], "statement");
+    assert_eq!(geste_1162c(&app, &ctx, txs[0]).await, RIEN_1162C);
+}
+
+/// Le verdict exige le montant exact : à trois centimes près, un fragment de numéro garde
+/// la règle d'avant, que le payeur soit étranger au bail ou noté dedans.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_a_trois_centimes_payeur_client_inchange(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Centimes", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let rossi = client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let loyer = loyer_1162b(
+        &pool,
+        &ctx,
+        duval,
+        "L-2026-0001",
+        (5, 5),
+        dec!(1500.03),
+        None,
+    )
+    .await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "centimes",
+        &[(dec!(1500), "L-2026", "", "Marc Rossi")],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    let score = &lues[0]["candidates"][0]["score"];
+    assert_eq!(score["amountScore"], 0.0, "{score}");
+    assert_eq!(score["referenceScore"], 0.5, "{score}");
+    assert_eq!(geste_1162c(&app, &ctx, txs[0]).await, RIEN_1162C);
+    noter_au_bail_1162c(&pool, loyer, rossi, "spouse").await;
+    assert_eq!(geste_1162c(&app, &ctx, txs[0]).await, RIEN_1162C, "au bail");
+}
+
+/// La référence QR ou le numéro complet dit quelle dette se règle, quel que soit le payeur.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn client_connu_qui_cite_la_reference_rien(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Cite", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let loyer = loyer_1162b(&pool, &ctx, duval, "L-2026-0001", (5, 5), dec!(1500), None).await;
+    let qrr = qrr_1162a(&ctx, loyer);
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "cite",
+        &[
+            (dec!(1500), &qrr, "", "Marc Rossi"),
+            (dec!(1500), "", "Loyer L-2026-0001", "Marc Rossi"),
+            (dec!(1500), "", "Loyer de mai", "Marc Rossi"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    for tx in &txs[..2] {
+        assert_eq!(geste_1162c(&app, &ctx, *tx).await, RIEN_1162C);
+    }
+    assert_eq!(
+        geste_1162c(&app, &ctx, txs[2]).await,
+        confirme_1162c("Marc Rossi"),
+        "témoin"
+    );
+}
+
+/// Rossi a sa propre facture au montant exact : elle passe devant le loyer de Duval.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn client_connu_avec_sa_propre_facture_exacte_rien(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Propre", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let rossi = client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let loyer = loyer_1162b(&pool, &ctx, duval, "L-1", (5, 5), dec!(1500), None).await;
+    let sienne = invoice_of_1166(&pool, &ctx, rossi, "F-2026-0100", dec!(1500)).await;
+    let txs = seed_txs_1165(&pool, &ctx, "propre", &[(dec!(1500), "", "", "Marc Rossi")]).await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    assert_eq!(factures_1162a(&lues[0]), vec![sienne, loyer]);
+    assert_eq!(geste_1162c(&app, &ctx, txs[0]).await, RIEN_1162C);
+}
+
+/// AC-4 — l'acceptation n'exige aucune preuve du geste, et passe l'écriture d'avant : la
+/// banque au débit, la créance au crédit, le loyer soldé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn accepter_sans_confirmation_reste_admis(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Admis", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let loyer = loyer_1162b(&pool, &ctx, duval, "L-1", (5, 5), dec!(1500), None).await;
+    let txs = seed_txs_1165(&pool, &ctx, "admis", &[(dec!(1500), "", "", "Marc Rossi")]).await;
+    let app = spawn_app(pool.clone()).await;
+    assert_eq!(
+        geste_1162c(&app, &ctx, txs[0]).await,
+        confirme_1162c("Marc Rossi")
+    );
+    let body = post_accept_one(&app, &ctx, txs[0], loyer).await;
+    assert_eq!(body["accepted"][0]["invoiceId"], loyer, "{body}");
+    assert!(settlements_and_paid_at(&pool, loyer).await.1.is_some());
+    let ecriture: i64 =
+        sqlx::query_scalar("SELECT journal_entry_id FROM invoice_settlements WHERE invoice_id = ?")
+            .bind(loyer)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        entry_lines(&pool, ecriture).await,
+        vec![
+            (ctx.bank_ledger_account_id, dec!(1500), dec!(0)),
+            (ctx.receivable_account_id, dec!(0), dec!(1500)),
+        ]
+    );
+}
