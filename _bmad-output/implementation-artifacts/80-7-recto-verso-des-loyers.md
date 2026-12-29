@@ -1,6 +1,6 @@
 # Story 80-7 : PDF des loyers du mois, impression recto verso
 
-Status: review (développée le 2026-12-27 ; revue de code close ; gate complet et E2E complet à l'intégration des loyers)
+Status: review (développée le 2026-12-27 ; revue de l'état réuni remédiée le 2026-12-29, passe ciblée à faire ; gate complet et E2E complet à l'intégration des loyers)
 
 *Née d'une décision du Project Lead, qui répond à l'angle mort « recto verso » de la 80-5b (revue de code, L1). Sources :
 les fiches 80-5b et 80-5c, le code relu à `70ac6b0d9` (branche des loyers réunis).*
@@ -15,6 +15,11 @@ aucun mot-clé de fermeture. Branche : `story/80-7-recto-verso`, partie de `70ac
   case « Recto verso », **décochée au départ**. Cochée : chaque facture commence sur une nouvelle feuille et finit sur une
   feuille entière, et sa **dernière page** (celle du bulletin) **sort toujours au recto, dos blanc**. *Motif : qui paie à la
   poste découpe le bulletin et perdrait ce qui est imprimé au dos.* Décochée, rien ne change.
+- **Clos** (décision de Guy) : **rien ne s'imprime au dos du talon**. La dernière page d'une facture longue peut porter
+  aussi la fin des lignes et les totaux au-dessus de la section de paiement : elle a sa propre feuille, au dos blanc.
+- **D3** (Project Lead, 2026-12-28) : le **PDF joint d'un autre outil** à un loyer validé dans Kesh entre au PDF du mois
+  (une facture créée comme émise ailleurs n'a pas de bail et n'y entre jamais, R2148). En recto verso, le code **suppose** (supposition de l'intégration, non une décision) sa
+  section de paiement en dernière page.
 - **D2** (dérivée par la fiche, confirmée avec D1) : **pas de page blanche après la toute dernière facture** du fichier.
 
 ## Récit
@@ -53,8 +58,12 @@ afin qu'aucune page d'un locataire ne sorte au dos d'une autre facture, ni rien 
    facture tombe ainsi sur un rang impair du fichier. **Un document seul suit la même règle** : il rend ses propres octets
    si la case est décochée ou `n` impair, et se réassemble si `n` est pair. Jamais de page blanche en tête ni en fin de
    fichier.
+   L'original d'un autre outil (D3) suit la même règle, selon son nombre de pages lues. Illisible, incomplet, chiffré (clé
+   `Encrypt` présente au `trailer`, sous toute forme) ou à une page sans `MediaBox`, hérité compris, il est écarté au
+   contrôle, avant le lot, et sa facture est nommée au sommaire.
 2. **AC-2 — La page blanche** : un objet page neuf à chaque fois, sans `Contents` (ni texte, ni filet, ni numéro de page),
-   aux ressources vides, avec le `MediaBox` de la page qui la précède (A4). Des pages des factures, les **flux de contenu
+   aux ressources vides, à la taille visible de la page qui la précède : ses `MediaBox`, `CropBox` et `Rotate` (A4 pour une
+   facture de Kesh). Des pages des factures, les **flux de contenu
    restent inchangés à l'octet**, les ressources et le format aussi (`Parent` et attributs hérités se récrivent, comme
    aujourd'hui) : la section de paiement garde sa place au bas de la dernière page, et « Page n / N » ne compte pas les
    blanches. Dans une facture, la seule page blanche possible est celle qui précède sa dernière page.
@@ -67,7 +76,8 @@ afin qu'aucune page d'un locataire ne sorte au dos d'une autre facture, ni rien 
    stocké ni de figé de plus. Un document seul **réassemblé** perd titre, métadonnées et profil de couleur, comme tout
    fichier de plusieurs factures aujourd'hui. La borne reste de **500 factures**, non de pages. Une facture absente du fichier ne compte
    pas pour la parité : « la dernière » est la dernière facture **réunie**. La taille ne croît que de quelques centaines
-   d'octets par page blanche.
+   d'octets par page blanche. Les originaux joints (D3) entrent avec leur poids, 10 Mio chacun au plus, sans borne
+   d'ensemble (angle mort).
 5. **AC-5 — La case**, à côté de *Télécharger le PDF du mois* (`data-testid="month-pdf-duplex"`), libellé « Recto verso ».
    Elle se voit quand le bouton est allumé ou en cours d'assemblage ; tous les rôles l'ont. Décochée à chaque ouverture
    de l'écran ; **non mémorisée** (ni navigateur, ni adresse, ni serveur) ; elle garde sa valeur quand on change de mois
@@ -156,6 +166,13 @@ parle »).
 - Kesh ne pilote pas l'imprimante : la case prépare le fichier, le recto verso se choisit dans la fenêtre d'impression.
   Sens de retournement, plusieurs pages par feuille et mise à l'échelle restent à la main de l'utilisateur.
 - Un fichier préparé recto verso et imprimé en recto sort des feuilles blanches : sans conséquence.
+- **Mémoire et originaux joints** (revue 80-7, L2) : la borne de 500 factures suppose des documents rendus par Kesh. Des
+  originaux de 10 Mio coexistent trois fois en mémoire (lus, recopiés, écrits) ; une trentaine au plafond pourrait
+  atteindre `mem_limit: 1g`. Estimation, non mesurée. Le code n'offre aucune borne en octets avec un refus à réemployer ;
+  écrit au manuel (R2265), non codé.
+- **Calques masqués** (L4) : l'assemblage rend visibles tous les calques (`ON`) ; un calque éteint dans un original
+  s'imprime, contre « tel quel ». Vaut pour tout fichier réuni, depuis la 80-5b.
+- **Clé `Encrypt` nulle** : un document qui écrirait `/Encrypt null` serait écarté comme chiffré, et sa facture nommée.
 - Le téléchargement d'**une** facture depuis sa fiche n'a pas la case : hors périmètre, question posée à part au Project
   Lead.
 
@@ -199,6 +216,12 @@ d'un fichier réel aux factures de 1, 2, 3 et 4 pages, et la lecture du fichier 
   sans passe de plus (LOW de texte) : P1 complète Opus 0/0/1/5, P2 ciblée Sonnet 0/0/0/3. La story reste `review` : le gate
   complet et l'E2E complet se jouent à l'intégration des loyers.
 
+- 2026-12-29 — **Revue de code de l'état réuni** (complète, contexte frais, Opus 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/rel033/revue-80-7-p1.md`) : 0/0/1/9, sur le diff de la story et l'original joint entré à l'intégration.
+  Boucle neuve sur ce contenu. M1 (clé `Encrypt` directe ou perdue), L1 (page sans `MediaBox`), L3 (page blanche) et L6
+  (tests) corrigés au code, tests rouges d'abord ; L2 et L4 en angles morts ; L5 et L7 au manuel et au guide de l'API ;
+  L8 ici ; L9 clos. Passe suivante à faire.
+
 ## Dev Agent Record
 
 **Modèle** : Opus 5.6. **Journaux et pièces**, hors dépôt : `kesh-gate-logs/e80/80-7/` (PDF, pages rendues, captures).
@@ -225,6 +248,12 @@ rangs 1, 5 et 9 ; `mutool` et `gs` lisent le fichier.
 la page et de `i18n-keys` (52), `textes_coherents` (81), `kesh-i18n` (45), `le_manuel` (1), `leases-month.spec.ts` (11),
 captures françaises. **Après `a60c5c782`** (fiche, manuel, captures ; aucun code de production) : M11, captures allemandes,
 italiennes et anglaises, `textes_coherents`, `le_manuel`. Ni Vitest entier, ni `clippy`, ni gate complet depuis la remédiation.
+
+**Rejoués pour la remédiation de la revue de l'état réuni** (2026-12-29, base `kesh_807`) : rouge d'abord, 3 tests
+`assemblage` et 1 test d'API (`original_de_plusieurs_pages_en_recto_verso`, test manquant et non correctif, vert d'emblée) ;
+puis `kesh-qrbill` (257 passés, 8 ignorés), `lease_invoices_pdf_e2e` (26), unitaires de la route (5), `textes_coherents`
+(85), `kesh-db` `le_manuel` (1), `fmt`, `clippy -p kesh-qrbill -p kesh-api`. **Non joués** : suite complète, E2E Playwright,
+`make` des manuels.
 
 **Recette visuelle** : français (décochée, cochée, focus, assemblage, bouton éteint), allemand, italien, anglais
 (décochée, cochée, focus). L'écran étroit n'apprend rien : la mise en page de l'application ne se resserre pas à 390 px,
