@@ -3328,7 +3328,7 @@ Les factures se traitent par identifiant croissant, qui est l'ordre des numéros
 
 ⚠️ **Le sommaire fige déjà les PDF**, bien qu'il ne rende que du JSON : chaque facture jamais émise l'est à ce moment, comme par `GET /invoices/{id}/pdf`, sous le nom de l'appelant (audit `invoice.pdf_frozen`). Le fichier relit ensuite les mêmes documents ; il n'est lui-même ni gardé ni figé.
 
-**Recto verso.** La route du fichier seule admet `doubleSided`, facultatif : `true` prépare le fichier pour l'impression des deux côtés ; absent ou `false`, les factures se suivent page après page. Toute autre valeur : `400 VALIDATION_ERROR`, avant tout rendu. Avec `true`, chaque facture commence sur un rang impair du fichier et sa dernière page, celle de la section de paiement, tombe aussi sur un rang impair : Kesh ajoute une page blanche après chaque facture, sauf la dernière du fichier, et une avant la dernière page d'une facture au nombre de pages pair. Le nom du fichier, la limite de 500 factures et le sommaire ne changent pas.
+**Recto verso.** La route du fichier seule admet `doubleSided`, facultatif : `true` prépare le fichier pour l'impression des deux côtés ; absent ou `false`, les factures se suivent page après page. Toute autre valeur : `400 VALIDATION_ERROR`, avant tout rendu. Avec `true`, chaque facture commence sur un rang impair du fichier et sa dernière page, celle de la section de paiement, tombe aussi sur un rang impair : Kesh ajoute une page blanche après chaque facture, sauf la dernière du fichier, et une avant la dernière page d'une facture au nombre de pages pair. Pour un original joint, Kesh suppose la section de paiement en dernière page. Le nom du fichier, la limite de 500 factures et le sommaire ne changent pas.
 
 **Les factures prises** sont les factures de loyer **validées** dont la période **commence** ce mois-là, bail archivé ou terminé compris. Une facture de plusieurs mois n'est donc que dans le PDF de son premier mois. Un brouillon ou une facture annulée n'est ni au fichier ni au sommaire. Réponse `200` du sommaire :
 
@@ -3352,7 +3352,7 @@ Les deux listes vont par identifiant de facture croissant ; `printable` est dans
 | `standingOrder` | le locataire paie par ordre permanent (`standingOrder` de la fiche, lu aujourd'hui) : pas de bulletin à lui remettre. La facture n'est ni rendue ni figée | `null` |
 | `notPrintable` | le PDF de cette facture est refusé | ceux de `GET /invoices/{id}/pdf` : `INVOICE_NOT_PDF_READY` (adresse incomplète, caractère refusé, compte bancaire absent…), `INVOICE_TOO_MANY_LINES_FOR_PDF`, `INVOICE_PDF_GONE`, `PDF_GENERATION_FAILED`… ; et `INVOICE_PDF_INTEGRITY` pour un fichier figé **altéré**, que cette route-là rend en `500 INTERNAL_ERROR` |
 
-`message` est traduit et destiné à l'utilisateur. Une facture dont le PDF est déjà émis s'imprime telle quelle, quels que soient l'adresse et le nom d'aujourd'hui. Un original joint (`PUT /invoices/{id}/original-pdf`) entre au fichier tel quel ; illisible ou chiffré, il rend sa seule facture `notPrintable`, `PDF_GENERATION_FAILED`.
+`message` est traduit et destiné à l'utilisateur. Une facture dont le PDF est déjà émis s'imprime telle quelle, quels que soient l'adresse et le nom d'aujourd'hui. Un original joint (`PUT /invoices/{id}/original-pdf`) entre au fichier tel quel ; illisible, sans format de page ou chiffré (restrictions d'impression ou de modification comprises), il rend sa seule facture `notPrintable`, `PDF_GENERATION_FAILED`.
 
 **Refus**, à la place du sommaire ou du fichier :
 
