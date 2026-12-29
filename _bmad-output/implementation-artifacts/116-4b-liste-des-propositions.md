@@ -118,6 +118,8 @@ Deux modules : `features/reconciliation`, `kesh-i18n` ; aucun composant commun n
 ## Angles morts assumés
 
 - **A1** — Sur un écran étroit, la page défile de côté, comme aujourd'hui.
+- **A2** — L'avis « déjà comptabilisée » est un `role="status"`, le rôle que `Notice` impose au ton `attention` : présent dès l'affichage de la
+  liste, il peut être annoncé en rafale, ou pas du tout, selon le lecteur d'écran. Le bouton éteint le désigne de toute façon.
 
 ## Hors périmètre
 
@@ -178,6 +180,9 @@ prêt : `kesh-gate-logs/s116-4b/poste-116-4b.sh` (port 3166). Il rejoue l'AC 10 
 
 ## Change Log
 
+- 2026-12-29 : revue de code, passe 1 (Sonnet, complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW. M1 : la spec de recette ferme la liste des comptes
+  avant *Annuler*. L1 : un mot insécable se coupe aussi dans les panneaux et l'avis. L2 : le panneau d'écart entre au test de l'AC 2. L3 : angle
+  mort A2, `Notice` n'admettant pas d'autre rôle. L4 et L5 se jugent sur les captures. Contrôles ciblés seulement, E2E non joué.
 - 2026-12-29 : développement, T0 à T5 et T7 ; specs et poste serveur écrits, non joués (T6, T8, T9 ouverts).
 - 2026-12-29 : **validation terminée**, trois passes en contextes frais. Tendance : passe 1 (sur la 116-4 entière) 0/0/9/7 ; passe 2 (Opus,
   complète) 0/0/1/5 ; passe 3 (Sonnet, ciblée) 0/0/0/2, deux précisions de test appliquées. Aucun reclassement.

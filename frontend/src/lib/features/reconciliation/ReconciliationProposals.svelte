@@ -1818,7 +1818,7 @@
 						{#if openPanel?.tx === p.bankTransactionId && openPanel.kind === 'gap'}
 							<Table.Row data-testid="gap-panel-row" data-tx-id={p.bankTransactionId}>
 								<Table.Cell></Table.Cell>
-								<Table.Cell colspan={6} class="pb-2 whitespace-normal">
+								<Table.Cell colspan={6} class="pb-2 whitespace-normal [overflow-wrap:anywhere]">
 									{#if rest === 'ask'}
 										<!-- Story 116-2a (#223, AC-8) — la question d'un loyer payé en moins. -->
 										<RentRestPanel
@@ -1847,7 +1847,7 @@
 						{#if canWrite && choicePanelOpen}
 							<Table.Row data-testid="invoice-choice-row" data-tx-id={p.bankTransactionId}>
 								<Table.Cell></Table.Cell>
-								<Table.Cell colspan={6} class="pb-2 whitespace-normal">
+								<Table.Cell colspan={6} class="pb-2 whitespace-normal [overflow-wrap:anywhere]">
 									<InvoiceChoicePanel
 										proposal={p}
 										scope={scope ?? 'all'}
@@ -1867,7 +1867,7 @@
 						{#if warning}
 							<Table.Row data-testid="already-booked-row" data-tx-id={p.bankTransactionId}>
 								<Table.Cell></Table.Cell>
-								<Table.Cell colspan={6} class="pb-2 whitespace-normal">
+								<Table.Cell colspan={6} class="pb-2 whitespace-normal [overflow-wrap:anywhere]">
 									<Notice
 										tone="attention"
 										id={warningId(p)}

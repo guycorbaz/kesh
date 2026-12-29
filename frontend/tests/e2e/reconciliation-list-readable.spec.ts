@@ -293,15 +293,21 @@ test('AC 2 — à 1280 px, les phrases longues passent à la ligne et n’élarg
 			counterpartyName: insecable,
 			amount: '1234567.89',
 		}),
+		proposition(
+			7,
+			[candidate({ invoiceId: 71, contactName: insecable }), candidate({ invoiceId: 72, contactName: insecable })],
+			{ review: { kind: 'choose', reason: 'several_customers' } },
+		),
 		...SCORES,
 	]);
 	await ouvrirListe(page);
-	await expect(page.getByTestId('reconciliation-row')).toHaveCount(10);
+	await expect(page.getByTestId('reconciliation-row')).toHaveCount(11);
 	await expect(ligne(page, 1).getByTestId('reconciliation-vat-1-vat')).toBeVisible();
 	await expect.poll(() => debord(page), { message: 'la liste' }).toBeLessThanOrEqual(0);
 
-	await ligne(page, 3).getByTestId('proposal-review-choose').click();
-	await expect(page.getByTestId('invoice-choice-panel')).toBeVisible();
+	// Le nom insécable aussi, dans les options du panneau.
+	await ligne(page, 7).getByTestId('proposal-review-choose').click();
+	await expect(page.getByTestId('invoice-choice-panel')).toContainText(insecable);
 	await expect.poll(() => debord(page), { message: 'le panneau de choix' }).toBeLessThanOrEqual(0);
 
 	await ligne(page, 14).getByTestId('proposal-gap-treat').click();
@@ -332,6 +338,9 @@ test('recette visuelle — chaque état touché, à 1280 px', async ({ page }, t
 	await ouvrirComptes(page);
 	await page.locator('main').evaluate((m) => m.scrollTo(0, m.scrollHeight));
 	await capture(page, testInfo, '5-comptes-derniere-ligne');
+	// La liste ouverte couvre *Annuler* : quitter le champ la ferme.
+	await page.getByTestId('gap-panel').locator('input[aria-autocomplete="list"]').blur();
+	await expect(page.getByRole('listbox')).toHaveCount(0);
 	await page.getByTestId('gap-panel-cancel').click();
 
 	// Un lot : une réussite, un échec.

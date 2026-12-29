@@ -4868,16 +4868,34 @@ describe('ReconciliationProposals — une liste lisible (Story 116-4b, #2278)', 
 			}
 		}
 		// Les lignes fusionnées des avis et des panneaux aussi.
-		const avis = view.getByTestId('already-booked-row').querySelector('td[colspan="6"]')!;
-		expect(aLaLigne(avis)).toBe(true);
+		fusionneeALaLigne(view.getByTestId('already-booked-row'));
+	});
+
+	/** La cellule fusionnée d'un avis ou d'un panneau : à la ligne, et un mot insécable s'y coupe. */
+	function fusionneeALaLigne(rangee: HTMLElement): void {
+		const cellule = rangee.querySelector('td[colspan="6"]')!;
+		expect([...cellule.classList]).toEqual(expect.arrayContaining(['whitespace-normal', '[overflow-wrap:anywhere]']));
+	}
+
+	it('AC 2 — le panneau d’écart ouvert sous la ligne passe à la ligne', async () => {
+		invoicesMock.getInvoiceSettings.mockResolvedValue({
+			defaultRoundingAccountId: null,
+			defaultBankFeesAccountId: null,
+			defaultBadDebtAccountId: null,
+			differenceRoundingThreshold: '0.05',
+			groupSettlementMaxDifference: '5.00',
+		});
+		const p = makeProposalWithCandidate(1, 101, 1.0);
+		const view = await monter([{ ...p, transaction: { ...p.transaction, amount: '99.97' } }]);
+		await fireEvent.click(view.getByTestId('proposal-gap-treat'));
+		fusionneeALaLigne(await view.findByTestId('gap-panel-row'));
 	});
 
 	it('AC 2 — le panneau de choix ouvert sous la ligne passe à la ligne', async () => {
 		const p = makeProposalWithCandidates(1, [invoiceCandidate(21), invoiceCandidate(22)]);
 		const view = await monter([{ ...p, review: { kind: 'choose', reason: 'several_customers' } } as P]);
 		await fireEvent.click(view.getByTestId('proposal-review-choose'));
-		const cellule = (await view.findByTestId('invoice-choice-row')).querySelector('td[colspan="6"]')!;
-		expect(cellule.classList.contains('whitespace-normal')).toBe(true);
+		fusionneeALaLigne(await view.findByTestId('invoice-choice-row'));
 	});
 
 	it('D5 — le conteneur du tableau ne coupe pas ce qui déborde', async () => {
