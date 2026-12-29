@@ -39,8 +39,8 @@ Dépend de : 116-2b, 116-3, 116-6 (toutes dans la branche d'intégration). Bloqu
 - **O4** — D2 lève aussi le nom **douteux** du locataire (`doubtful_name`) si une personne du bail est reconnue avec
   certitude (note `1.0`) : c'est la même question d'identité.
 - **O5** — « Reconnue », pour une personne du bail, veut dire avec certitude (note `1.0`), comme pour le locataire.
-- **O6** — À autant de mots communs avec le payeur, le bail l'emporte si son nom est **en entier** dans celui du payeur ; sinon Kesh
-  demande. « Muller » seul désigne aussi bien « Muller Sàrl », au bail, que « Muller SA », absente (application de D4).
+- **O6** — À autant de mots communs avec le payeur, le bail l'emporte si son nom y est **en entier** ; sinon Kesh demande. « Muller »
+  seul désigne aussi bien « Muller Sàrl », au bail, que « Muller SA », absente (application de D4).
 
 ## Story
 
@@ -80,17 +80,18 @@ afin de ne pas solder la dette de l'un avec l'argent de l'autre.
    `1.0`) que ni la référence QR ni le numéro complet ne désigne. « Au bail » réunit le locataire et les personnes du bail
    proposé ; « client absent », tout client de la société hors de ces personnes, écartées par leur `contact_id`.
 
-   Les **mots communs** d'un nom avec le payeur se comptent sur `name_words`, répétitions comprises.
+   Les **mots communs** d'un nom avec le payeur se comptent sur `name_words`, répétitions comprises. Un nom y est **en entier** si
+   tous ses mots sont parmi ceux du payeur (`includes_words`), et non si la chaîne y figure : ni l'ordre ni les accents ne comptent.
 
-   - **a)** quelqu'un au bail a la note `1.0` : on compare le plus grand nombre de mots communs du bail et celui des clients absents,
-     entre noms à `1.0`. **Autre client** si l'absent en a plus, ou autant sans qu'aucun nom du bail à ce nombre soit en entier dans
-     celui du payeur (O6) ; sinon **au bail** ;
+   - **a)** quelqu'un au bail a la note `1.0` ; soit *n* le plus grand nombre de mots communs des noms du bail à `1.0`. **Autre
+     client** si un client absent à **note positive** en a plus de *n*, ou si un client absent à `1.0` en a *n* et qu'aucun nom du
+     bail à *n* mots n'est en entier chez le payeur (O6) ; sinon **au bail** ;
    - **b)** à défaut, le locataire a la note `0.5` : **inconnu**, donc `doubtful_name`, comme aujourd'hui (D5) ;
    - **c)** à défaut, un client absent a une note positive : **autre client** ;
    - **d)** à défaut, nom vide compris : **inconnu**.
 
-   Le client **nommé** est celui de la meilleure note, puis du plus de mots communs, puis du moins de mots en trop, puis du plus petit
-   identifiant.
+   Le client **nommé** est, parmi les absents à note positive, celui qui a le plus de mots communs, puis la meilleure note, puis le
+   moins de mots en trop, puis le plus petit identifiant.
 2. **AC-2 — Le geste.** Au bail : aucune confirmation à cause du payeur, ni `doubtful_name`, ni `rent_other_customer`, ni
    `old_rent_unknown_payer`. Autre client : `confirm` / `rent_other_customer`. Inconnu : comme aujourd'hui.
 3. **AC-3 — Priorité** : `several_customers`, `rent_uncertain`, référence ou numéro complet (rien), puis le verdict de l'AC-1 :
@@ -99,8 +100,8 @@ afin de ne pas solder la dette de l'un avec l'argent de l'autre.
    l'acceptation, qui n'exige toujours aucune preuve du geste.
 5. **AC-5 — Lecture bornée.** Les noms des clients et des personnes du bail se lisent une fois par page, et seulement si un loyer
    figure parmi les factures lues. Les deux lectures sont scopées à la société. Chaque nom de contact se prépare (forme
-   normalisée, mots) **une fois par page**, non une fois par transaction ; les mots communs ne se comptent que pour
-   les noms à la note `1.0`, ou à départager.
+   normalisée, mots) **une fois par page**, non une fois par transaction ; les mots communs ne se
+   comptent que pour les noms à note positive.
 6. **AC-6 — L'écran** nomme le payeur écrit par la banque, le client reconnu et le locataire du loyer (§ « Textes »). La case de
    cette raison dit « Ce paiement règle bien ce loyer » ; les autres raisons gardent *C'est bien ce client*. *Accepter* reste
    grisé jusqu'à la réponse ; *Choisir une autre facture* reste offert s'il y a plusieurs factures client. Mécanisme de la
@@ -155,6 +156,12 @@ afin de ne pas solder la dette de l'un avec l'argent de l'autre.
 | Hans Muster | Hans Muster | Hans Muster | rien (homonymes) |
 | Joanna Rossi | Duval ; Anna Rossi | Joanna Rossi | confirmation |
 | Joanna Rossi | Anna Rossi | Joanna Rossi | `doubtful_name` (b) |
+| Muller SARL Lausanne | Muller | Muller Sàrl | confirmation |
+| Regie Dupont SA Geneve | Dupont | Régie Dupont SA | confirmation |
+| Rossi Marco Lausanne | Rossi | Marco Rossi | confirmation |
+| MUSTER HANS | Hans Muster | Hans Muster | rien (en entier, ordre inversé) |
+| Hans Mueller | Hans Müller | Hans Müller | rien (en entier, accents) |
+| Anna Muller | Hans und Anna Muller | Anna Maria Muller | rien (égalité, absente douteuse) |
 
 ## Sites
 
@@ -194,11 +201,12 @@ cliente « Ann » devant le payeur « Susanna Weber ».
   - `personne_du_bail_reconnue`, le locataire étant à `0.5` ;
   - `locataire_douteux_inconnu`, avec un client absent à note positive ;
   - `client_absent_au_nom_douteux` : seul, puis face à une personne du bail douteuse et un locataire à zéro ;
-  - `personne_du_bail_douteuse_ne_dispense_pas` et `personne_du_bail_douteuse_et_cliente_n_est_pas_un_tiers` ;
-  - `client_retenu` : la note, les mots communs, les mots en trop, le plus petit identifiant, un cas pour chacun ;
+  - `personne_du_bail_douteuse_ne_dispense_pas` et `personne_du_bail_douteuse_et_cliente_n_est_pas_un_tiers`, le
+    locataire étant à **zéro** (à `0.5`, le cas b masquerait M16) ;
+  - `client_retenu` : les mots communs, la note, les mots en trop, le plus petit identifiant, un cas pour chacun ;
   - `nom_vide_inconnu` ;
-  - `noms_des_contacts_prepares_une_fois` (compteur `NAME_WORDS_CALLS`) : une découpe par transaction pour le payeur, une par contact
-    pour la page ; `noms_decoupes_une_fois` reste vert, inchangé.
+  - `noms_des_contacts_prepares_une_fois` (compteur `NAME_WORDS_CALLS`) : par transaction, deux découpes du nom du
+    payeur au plus (`propose_matches`, `matching.rs:503`, puis le verdict) ; une par contact pour la page ; `noms_decoupes_une_fois` reste vert, inchangé.
 - **`kesh-api`**, unitaires de `row_review` (module `row_review_tests`, `:9947`) :
   `loyer_paye_par_un_autre_client_confirmation` (JSON compris ; locataire à `1.0` ; deux mois du même bail),
   `autre_client_et_numero_complet_rien`, `autre_client_et_vieux_loyer_raison_neuve`,
@@ -215,6 +223,8 @@ cliente « Ann » devant le payeur « Susanna Weber ».
   - `autre_client_facture_ordinaire_rien` : Rossi paie 1200 francs, montant exact d'une facture ordinaire de Duval. **La même
     page porte un loyer** de Duval (1500 francs, et un crédit de 1500 francs d'un payeur inconnu), sans quoi aucun nom n'est lu et
     M3 ne rougit pas ;
+  - `decompte_de_charges_paye_par_un_autre_client_rien` : décompte du bail de Duval (`lease_id` posé, `lease_kind` de charges), au
+    montant exact, avec un loyer dans la même page : `null` ;
   - `loyer_a_trois_centimes_payeur_client_inchange` : fragment de numéro, payeur client absent du bail, puis noté au bail et
     client : `null` ;
   - `client_connu_qui_cite_la_reference_rien`, `client_connu_avec_sa_propre_facture_exacte_rien`,
@@ -245,9 +255,12 @@ cliente « Ann » devant le payeur « Susanna Weber ».
 | M16 : personnes du bail non écartées des clients | `personne_du_bail_douteuse_et_cliente_n_est_pas_un_tiers` |
 | M17 : à égalité, l'absent l'emporte toujours | `nom_le_plus_precis`, homonymes |
 | M18 : à égalité, le bail l'emporte toujours | idem, Muller SA |
-| M19 : à égalité, le nom du bail tenu pour entier s'il a un mot commun | idem, « Hans und Anna Muster » |
+| M19 : « en entier » lu sur la chaîne | idem, MUSTER HANS et Hans Mueller |
 | M20 : cas b retiré | `locataire_douteux_inconnu` |
 | M21 : un des quatre départages du client nommé retiré | `client_retenu` |
+| M22 : en a), clients absents limités à `1.0` | `nom_le_plus_precis`, Muller SARL Lausanne |
+| M23 : égalité étendue aux absents à `0.5` | idem, Anna Muller |
+| M24 : condition « loyer » écrite `lease_id` présent | `decompte_de_charges_paye_par_un_autre_client_rien` |
 
 ## Manuel (`.tex` seulement, les PDF à la release)
 
@@ -261,7 +274,11 @@ cliente « Ann » devant le payeur « Susanna Weber ».
     payeur, si son nom est **reconnu** (`sec:nom-du-payeur`) ; un nom douteux ne suffit pas ;
   - si le nom convient au bail **et** à un client absent, celui qui a le plus de mots communs avec le payeur l'emporte :
     « Muller Sàrl, Lausanne » désigne votre cliente « Muller Sàrl », non le locataire
-    « Muller » ; à égalité, Kesh demande, sauf si le nom noté au bail est en entier dans celui du payeur ;
+    « Muller » ; à égalité, Kesh demande, sauf si le nom noté au bail est en entier dans celui du payeur, quels
+    que soient l'ordre et les accents ;
+  - un nom de client seulement **ressemblant** suffit à faire demander, si personne du bail n'est reconnu ;
+  - le locataire au nom douteux se confirme comme d'habitude, même si un autre client est reconnu ;
+  - la règle ne vaut ni pour un décompte de charges ni pour une facture ordinaire ;
   - la fiche du bail au nom de « Hans und Anna Muster » et une fiche client « Anna Muster » : le paiement d'Anna se confirme. Notez-la
     dans le bail ;
   - deux clients qui ont exactement le même nom, l'un au bail, l'autre non : Kesh ne les distingue pas et ne demande rien, si la
@@ -310,12 +327,22 @@ même ligne avec deux mois du même bail, donc *Choisir une autre facture* ; un 
   - un client absent au nom court (« Martin » dans « Martin Dupont », « Ann » dans « Susanna Weber ») ressemble à un payeur inconnu :
     une confirmation de trop. En
     sens inverse, un payeur **que Kesh ne connaît pas** et dont le nom contient celui du locataire passe pour lui, comme aujourd'hui ;
-  - un client qui a exactement le nom du locataire ou d'une personne du bail passe pour elle, sans confirmation, si la banque écrit ce
-    nom en entier ;
+  - un client qui a exactement le nom du locataire ou d'une personne du bail passe pour elle, sans confirmation, si la banque écrit tous
+    les mots de ce nom ;
   - une fiche archivée au nom « Hans Muster », le locataire étant noté « Hans Muster-Rossi », fait confirmer chaque mois si la banque
     écrit « Hans Muster » ; un mot de l'adresse du payeur compte comme un mot de son nom ;
   - le locataire au nom douteux passe avant un client absent reconnu avec certitude (cas b) : le paiement se confirme, mais la phrase ne
     nomme pas ce client ;
+  - **énumération des noms** (transcription en Python, 149 432 combinaisons distinctes d'un payeur, d'un locataire et d'un client
+    absent : 13 noms, accents, « ue », forme juridique, ordre inversé, second prénom, localité et rue, doublon de fiche).
+    *Le payeur est le client absent, et rien n'est demandé* : 9910 cas sur 69 240, dont 9789 où le client a la note `0` ; Kesh ne le
+    reconnaît pas, limite de la 116-6. Dans 329 de ceux-ci, il avait pourtant plus de mots communs qu'un locataire reconnu : fiche avec
+    un second prénom que la banque remplace par une localité (« Rossi Marco Lausanne », cliente « Marco Antonio Rossi », locataire
+    « Rossi »). Restent 121 cas où il est reconnu ou douteux, sans plus de mots communs : second prénom présent d'un seul côté
+    (« Anna Muller » pour « Anna Maria Muller », au bail « Hans und Anna Muller »), ou locataire nommé comme la rue du payeur.
+    *Le payeur est le locataire, et la confirmation neuve se pose* : 1730 cas sur 80 192, **tous** avec un locataire que son nom ne
+    fait plus reconnaître (note `0`). Dans cette énumération, où la banque écrit toujours un nom
+    complet, un locataire reconnu n'est jamais confirmé ;
   - un garant qui loue un autre objet au même loyer, non encore validé, se voit proposer sans geste le loyer du bail qu'il garantit ;
   - une personne notée au bail de l'appartement, et cliente, qui paie la place de parc d'un **autre** bail du même locataire reçoit une
     confirmation ;
@@ -354,3 +381,9 @@ Aucune. La question du conjoint, du garant et de l'occupant est tranchée par D2
   incomplet chez le payeur se confirme (O6), ce qui rend inutile le compte des mots absents ; une personne du bail douteuse n'arrête pas la comparaison avec les clients absents. LOW traités en un
   lot : découpes et scission de `payer_name_score`, mutations M17 à M21, « ressemble » dans les quatre langues, guide de l'API,
   doc-comment du type, manuel. Passe 3 à faire.
+- 2026-12-29 — **Validation, passe 3** (Sonnet, complète) : 0 CRITICAL, 1 HIGH, 1 MEDIUM, 5 LOW. **Recyclage** : trois passes de suite sur
+  le même défaut, un nom plus précis que celui du bail et passé sans geste ; H1 naît de la remédiation de la passe 2. Guy a choisi la
+  variante fine (D4) en connaissance de cause. H1 : un client absent seulement douteux l'emporte s'il a plus de mots communs. M1 : « en
+  entier » défini une fois, sur les mots. Table portée à 24 lignes et énumération de 149 432 combinaisons, exceptions aux angles morts.
+  LOW en un lot : M19 réécrite, M22 à M24, montage de M16, décompte de charges, trois règles au manuel, borne des découpes. Contrôles sur
+  la transcription Python seulement, aucun test Rust. Passe 4 à faire.
