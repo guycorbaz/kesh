@@ -32,6 +32,12 @@
 //!   borne basse écarte, à `overpayment_tolerance` près — jamais proposées,
 //!   lues pour qu'une règle d'affectation ne prenne pas leur place en silence
 //!   (Story 29-6, #665, revue de code P1). Pas de filtre currency non plus.
+//! - [`find_underpaid_rents_for_window`] : les **loyers** que le paiement laisse
+//!   en partie dus, au-delà de `underpayment_tolerance` — proposés en paiement
+//!   partiel si le payeur ou le numéro les désigne (Story 116-2a, #223) ;
+//!   [`has_open_rent`] dit s'il y en a à chercher ;
+//!   [`count_abandoned_rents_by_lease`] rappelle les différences déjà
+//!   abandonnées pour un bail.
 //! - [`find_open_supplier_invoices_for_window`],
 //!   [`find_open_supplier_invoice_in_account_batch`],
 //!   [`find_supplier_invoices_masking`] : les factures **fournisseur** d'un
@@ -828,6 +834,7 @@ where
     sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
         "(amount_due BETWEEN ? AND ? + ?) \
          OR (dunning_fees > 0 AND amount_due + dunning_fees >= ? AND amount_due + dunning_fees < ?)",
+        UNPAID_INVOICES_LIMIT,
     ))
     .bind(company_id)
     .bind(window.latest_invoice_date)
@@ -890,6 +897,7 @@ where
            AND NOT (dunning_fees > 0 AND amount_due + dunning_fees >= ? \
                     AND amount_due + dunning_fees < ?)) \
          OR (dunning_fees > 0 AND amount_due < ? AND amount_due + dunning_fees >= ?)",
+        UNPAID_INVOICES_LIMIT,
     ))
     .bind(company_id)
     .bind(window.latest_invoice_date)
@@ -908,14 +916,158 @@ where
     .map_err(map_db_error)
 }
 
-/// La requête commune de [`find_unpaid_invoices_for_window`] et de
-/// [`find_invoices_slightly_overpaid_for_window`] : filtres 1 à 3, ordre
-/// d'imputation, `LIMIT 50` ; seule la condition `having` sur le reste dû
+/// Le plafond de [`find_unpaid_invoices_for_window`] et de
+/// [`find_invoices_slightly_overpaid_for_window`].
+const UNPAID_INVOICES_LIMIT: i64 = 50;
+
+/// Le plafond de [`find_underpaid_rents_for_window`] (Story 116-2a, AC-3). Un
+/// loyer payé en moins n'a pas de montant qui le désigne : tous les loyers ouverts
+/// supérieurs au paiement sont lus, d'où un plafond plus haut que
+/// [`UNPAID_INVOICES_LIMIT`], et jamais muet ([`UnderpaidRents::truncated`]).
+pub const UNDERPAID_RENTS_LIMIT: i64 = 200;
+
+/// Le résultat de [`find_underpaid_rents_for_window`].
+#[derive(Debug, Clone)]
+pub struct UnderpaidRents {
+    /// Au plus [`UNDERPAID_RENTS_LIMIT`] loyers, dans l'ordre d'imputation.
+    pub rents: Vec<UnpaidInvoiceCandidate>,
+    /// Vrai si d'autres loyers répondaient aux critères au-delà du plafond.
+    pub truncated: bool,
+}
+
+/// Story 116-2a (#223, AC-1) — les **loyers** (`lease_kind = 'rent'`) dont le
+/// reste dû dépasse le paiement de plus de `underpayment_tolerance` : mêmes
+/// filtres 1 à 3, même fenêtre de dates et même ordre que
+/// [`find_unpaid_invoices_for_window`], dont la borne haute (`tx_amount +
+/// underpayment_tolerance`, comprise) commence celle-ci : une facture n'est
+/// jamais dans les deux listes.
+///
+/// ⚠️ Le montant n'y dit rien : l'appelant ne propose que les loyers que
+/// l'**identité** désigne (référence complète, nom ferme ou douteux). Une facture
+/// ordinaire ou un décompte de charges n'en font jamais partie (D2).
+pub async fn find_underpaid_rents_for_window<'e, E>(
+    executor: E,
+    company_id: i64,
+    window: InvoiceDateWindow,
+    tx_amount: Decimal,
+    underpayment_tolerance: Decimal,
+) -> Result<UnderpaidRents, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let (e, debut_de_e) = liaisons_de_l_ancre(window.earliest_anchor_date);
+    // Un de plus que le plafond : dit, sans compter, s'il a coupé.
+    let mut rents = sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
+        "lease_kind <=> 'rent' AND amount_due > ? + ?",
+        UNDERPAID_RENTS_LIMIT + 1,
+    ))
+    .bind(company_id)
+    .bind(window.latest_invoice_date)
+    .bind(window.payment_date)
+    .bind(e)
+    .bind(debut_de_e)
+    .bind(tx_amount)
+    .bind(underpayment_tolerance)
+    .fetch_all(executor)
+    .await
+    .map_err(map_db_error)?;
+    let limit = usize::try_from(UNDERPAID_RENTS_LIMIT).unwrap_or(usize::MAX);
+    let truncated = rents.len() > limit;
+    rents.truncate(limit);
+    Ok(UnderpaidRents { rents, truncated })
+}
+
+/// La société a-t-elle un loyer validé et ouvert ? (Story 116-2a, AC-1.) Une
+/// lecture par page de propositions, qui épargne à une société sans loyer celle
+/// de [`find_underpaid_rents_for_window`] à chaque crédit. Le reste dû n'est pas
+/// lu : `true` ne promet pas qu'un loyer soit candidat.
+pub async fn has_open_rent<'e, E>(executor: E, company_id: i64) -> Result<bool, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM invoices \
+         WHERE company_id = ? AND lease_kind = 'rent' AND status = 'validated' \
+           AND paid_at IS NULL AND journal_entry_id IS NOT NULL)",
+    )
+    .bind(company_id)
+    .fetch_one(executor)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Story 116-2a (#223, AC-10) — par bail, le nombre de **loyers** dont une
+/// différence a été abandonnée dans les douze mois qui précèdent `today` (le jour
+/// anniversaire exclu). Un bail sans abandon est absent de la table. Rappel
+/// d'écran : il ne bloque rien.
+///
+/// Un loyer compte une fois, dès qu'un de ses règlements est :
+/// - un solde depuis la fiche (`write_off`), quelle que soit sa nature ; ou
+/// - le **seul** règlement d'une écriture groupée (`journal_entry_line_id` non
+///   nul) dont le montant soldé, frais de rappel compris, dépasse d'un
+///   demi-centime au moins le montant reçu, celui de la première ligne de
+///   l'écriture (la banque, cf. `grouped_settlements::difference_account_of`).
+///
+/// L'écart d'un règlement de **plusieurs** factures ne compte pas : aucune ne le
+/// porte. Annuler un règlement supprime sa ligne : il ne compte plus.
+///
+/// Scopée société (KF-002). Les baux sont lus par tranches de
+/// [`MAX_IN_CLAUSE_IDS`].
+pub async fn count_abandoned_rents_by_lease(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    lease_ids: &[i64],
+    today: NaiveDate,
+) -> Result<HashMap<i64, i64>, DbError> {
+    let unique: std::collections::BTreeSet<i64> = lease_ids.iter().copied().collect();
+    let unique: Vec<i64> = unique.into_iter().collect();
+    let mut out = HashMap::new();
+    for chunk in unique.chunks(MAX_IN_CLAUSE_IDS) {
+        let mut qb: QueryBuilder<'_, MySql> = QueryBuilder::new(
+            "SELECT i.lease_id, COUNT(DISTINCT i.id) \
+             FROM invoices i \
+             JOIN invoice_settlements s ON s.invoice_id = i.id AND s.company_id = i.company_id \
+             WHERE i.lease_kind = 'rent' AND i.company_id = ",
+        );
+        qb.push_bind(company_id);
+        qb.push(" AND s.settled_on > ");
+        qb.push_bind(today);
+        qb.push(" - INTERVAL 12 MONTH AND i.lease_id IN (");
+        let mut ids = qb.separated(", ");
+        for id in chunk {
+            ids.push_bind(*id);
+        }
+        qb.push(
+            ") AND (s.settlement_type = 'write_off' \
+                OR (s.journal_entry_line_id IS NOT NULL \
+                    AND NOT EXISTS (SELECT 1 FROM invoice_settlements o \
+                                    WHERE o.journal_entry_id = s.journal_entry_id AND o.id <> s.id) \
+                    AND s.amount + s.fee_amount - \
+                        (SELECT l.debit FROM journal_entry_lines l \
+                         WHERE l.entry_id = s.journal_entry_id ORDER BY l.line_order LIMIT 1) \
+                        >= ",
+        );
+        qb.push_bind(HALF_CENTIME);
+        qb.push(")) GROUP BY i.lease_id");
+        let rows: Vec<(i64, i64)> = qb
+            .build_query_as()
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
+        out.extend(rows);
+    }
+    Ok(out)
+}
+
+/// La requête commune de [`find_unpaid_invoices_for_window`], de
+/// [`find_invoices_slightly_overpaid_for_window`] et de
+/// [`find_underpaid_rents_for_window`] : filtres 1 à 3, ordre
+/// d'imputation, au plus `limit` lignes ; la condition `having` sur le reste dû
 /// diffère. Les cinq premiers `?` sont `company_id`, `latest_invoice_date`,
 /// `payment_date` (l'anticipation d'un loyer, Story 116-1), puis les deux valeurs de [`liaisons_de_l_ancre`] (les deux `?` de
 /// [`INVOICE_PAYMENT_ANCHOR_PREDICATE_SQL`], Story 36-10) ; ceux de `having`
 /// suivent.
-fn unpaid_invoices_in_window_sql(having: &str) -> String {
+fn unpaid_invoices_in_window_sql(having: &str, limit: i64) -> String {
     // Story 67-1a : `having` peut citer `dunning_fees` (alias du SELECT), comme
     // `amount_due`.
     // Alias `i` requis par les tables dérivées du reste dû (`… ON … = i.id`).
@@ -938,7 +1090,7 @@ fn unpaid_invoices_in_window_sql(having: &str) -> String {
            AND {INVOICE_PAYMENT_ANCHOR_PREDICATE_SQL} \
          HAVING {having} \
          ORDER BY {INVOICE_EXIGIBILITY_DATE_SQL} ASC, i.date ASC, i.id ASC \
-         LIMIT 50",
+         LIMIT {limit}",
         due = INVOICE_AMOUNT_DUE_DERIVED_SQL,
         ttc = crate::repositories::invoices::INVOICE_TTC_DERIVED_SQL,
         joins = amount_due_derived_joins(),

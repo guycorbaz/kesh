@@ -3749,7 +3749,15 @@ async fn les_candidates_du_groupe_portent_genre_et_periode(pool: MySqlPool) {
     };
     assert_eq!(
         champs(0),
-        [json!("rent"), json!("2026-06-01"), json!("2026-06-30"), json!(0)]
+        [
+            json!("rent"),
+            json!("2026-06-01"),
+            json!("2026-06-30"),
+            json!(0)
+        ]
     );
-    assert_eq!(champs(1), [Value::Null, Value::Null, Value::Null, Value::Null]);
+    assert_eq!(
+        champs(1),
+        [Value::Null, Value::Null, Value::Null, Value::Null]
+    );
 }

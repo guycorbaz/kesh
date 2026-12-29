@@ -3163,13 +3163,16 @@ async fn bail_de(pool: &MySqlPool, invoice_id: i64) -> i64 {
 
 /// Rattache la facture au bail `bail`, dont elle devient un loyer ou un décompte.
 async fn dans_le_bail(pool: &MySqlPool, invoice_id: i64, bail: i64, genre: &str) {
-    sqlx::query("UPDATE invoices SET lease_id = ?, lease_kind = ? WHERE id = ?")
-        .bind(bail)
-        .bind(genre)
-        .bind(invoice_id)
-        .execute(pool)
-        .await
-        .expect("lien au bail");
+    sqlx::query(
+        "UPDATE invoices SET lease_id = ?, lease_kind = ?, lease_period_start = date, \
+         lease_period_end = LAST_DAY(date) WHERE id = ?",
+    )
+    .bind(bail)
+    .bind(genre)
+    .bind(invoice_id)
+    .execute(pool)
+    .await
+    .expect("lien au bail");
 }
 
 /// Une écriture datée `d` qui reçoit `recu` et solde chaque facture de `parts`
@@ -3183,12 +3186,11 @@ async fn regler(
     parts: &[(i64, Decimal, Decimal)],
     groupe: bool,
 ) -> i64 {
-    let compte: i64 =
-        sqlx::query_scalar("SELECT MIN(id) FROM accounts WHERE company_id = ?")
-            .bind(b.company_id)
-            .fetch_one(pool)
-            .await
-            .expect("compte");
+    let compte: i64 = sqlx::query_scalar("SELECT MIN(id) FROM accounts WHERE company_id = ?")
+        .bind(b.company_id)
+        .fetch_one(pool)
+        .await
+        .expect("compte");
     let ecriture = sqlx::query(
         "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
          journal, description) \
@@ -3231,7 +3233,11 @@ async fn regler(
         .bind(montant)
         .bind(frais)
         .bind(d)
-        .bind(if groupe { "internal_account" } else { "write_off" })
+        .bind(if groupe {
+            "internal_account"
+        } else {
+            "write_off"
+        })
         .bind(compte)
         .bind((!groupe).then_some("bad_debt"))
         .bind((!groupe).then_some("[]"))
@@ -3267,23 +3273,62 @@ async fn abandons_du_bail_comptes(pool: MySqlPool) {
     let bail = bail_de(&pool, premier).await;
     assert_eq!(abandons(&pool, &b, bail).await, None, "rien encore");
     let zero = Decimal::ZERO;
-    regler(&pool, &b, jour(2027, 1, 5), dec!(1499.97), &[(premier, dec!(1500), zero)], true).await;
+    regler(
+        &pool,
+        &b,
+        jour(2027, 1, 5),
+        dec!(1499.97),
+        &[(premier, dec!(1500), zero)],
+        true,
+    )
+    .await;
     assert_eq!(abandons(&pool, &b, bail).await, Some(1), "par le relevé");
 
     let second = facture_datee(&pool, &b, jour(2027, 2, 1), dec!(1500)).await;
     dans_le_bail(&pool, second, bail, "rent").await;
-    regler(&pool, &b, jour(2027, 2, 5), dec!(1), &[(second, dec!(1), zero)], false).await;
+    regler(
+        &pool,
+        &b,
+        jour(2027, 2, 5),
+        dec!(1),
+        &[(second, dec!(1), zero)],
+        false,
+    )
+    .await;
     assert_eq!(abandons(&pool, &b, bail).await, Some(2), "depuis la fiche");
 
-    regler(&pool, &b, jour(2027, 2, 6), dec!(1498.97), &[(second, dec!(1499), zero)], true).await;
-    assert_eq!(abandons(&pool, &b, bail).await, Some(2), "un loyer, une fois");
+    regler(
+        &pool,
+        &b,
+        jour(2027, 2, 6),
+        dec!(1498.97),
+        &[(second, dec!(1499), zero)],
+        true,
+    )
+    .await;
+    assert_eq!(
+        abandons(&pool, &b, bail).await,
+        Some(2),
+        "un loyer, une fois"
+    );
 
     // Un demi-centime pile compte ; la borne des douze mois est exclue.
     let troisieme = facture_datee(&pool, &b, jour(2026, 6, 1), dec!(1000.005)).await;
     dans_le_bail(&pool, troisieme, bail, "rent").await;
-    regler(&pool, &b, jour(2026, 6, 16), dec!(1000), &[(troisieme, dec!(1000.005), zero)], true)
-        .await;
-    assert_eq!(abandons(&pool, &b, bail).await, Some(3), "veille des douze mois");
+    regler(
+        &pool,
+        &b,
+        jour(2026, 6, 16),
+        dec!(1000),
+        &[(troisieme, dec!(1000.005), zero)],
+        true,
+    )
+    .await;
+    assert_eq!(
+        abandons(&pool, &b, bail).await,
+        Some(3),
+        "veille des douze mois"
+    );
 }
 
 /// M19, M20 — ce qui n'est pas l'abandon d'un loyer de ce bail ne se compte pas.
@@ -3293,13 +3338,39 @@ async fn abandons_du_bail_non_comptes(pool: MySqlPool) {
     let zero = Decimal::ZERO;
     let loyer_1 = facture_de_bail(&pool, &b, jour(2027, 1, 1), dec!(1500), "rent").await;
     let bail = bail_de(&pool, loyer_1).await;
-    // (cas, reçu, parts : montant soldé et frais ; la première est du bail)
+    let mut mois = 0;
+    // (cas, date du règlement, reçu, parts : montant soldé et frais)
     for (cas, d, recu, parts) in [
-        ("payé exactement", jour(2027, 1, 5), dec!(1500), vec![(dec!(1500), zero)]),
-        ("payé en trop", jour(2027, 1, 5), dec!(1500.03), vec![(dec!(1500), zero)]),
-        ("frais encaissés", jour(2027, 1, 5), dec!(1520), vec![(dec!(1500), dec!(20))]),
-        ("sous le demi-centime", jour(2027, 1, 5), dec!(1000.00), vec![(dec!(1000.0049), zero)]),
-        ("douze mois", jour(2026, 6, 15), dec!(1499), vec![(dec!(1500), zero)]),
+        (
+            "payé exactement",
+            jour(2027, 1, 5),
+            dec!(1500),
+            vec![(dec!(1500), zero)],
+        ),
+        (
+            "payé en trop",
+            jour(2027, 1, 5),
+            dec!(1500.03),
+            vec![(dec!(1500), zero)],
+        ),
+        (
+            "frais encaissés",
+            jour(2027, 1, 5),
+            dec!(1520),
+            vec![(dec!(1500), dec!(20))],
+        ),
+        (
+            "sous le demi-centime",
+            jour(2027, 1, 5),
+            dec!(1000.00),
+            vec![(dec!(1000.0049), zero)],
+        ),
+        (
+            "douze mois",
+            jour(2026, 6, 15),
+            dec!(1499),
+            vec![(dec!(1500), zero)],
+        ),
         (
             "écart de plusieurs",
             jour(2027, 1, 5),
@@ -3309,7 +3380,9 @@ async fn abandons_du_bail_non_comptes(pool: MySqlPool) {
     ] {
         let mut reglees = Vec::new();
         for (montant, frais) in parts {
-            let id = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+            // Un bail n'a qu'un loyer par période : chacun son mois.
+            mois += 1;
+            let id = facture_datee(&pool, &b, jour(2026, mois, 1), dec!(1500)).await;
             dans_le_bail(&pool, id, bail, "rent").await;
             reglees.push((id, montant, frais));
         }
@@ -3319,15 +3392,38 @@ async fn abandons_du_bail_non_comptes(pool: MySqlPool) {
 
     let decompte = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
     dans_le_bail(&pool, decompte, bail, "statement").await;
-    regler(&pool, &b, jour(2027, 1, 5), dec!(1499), &[(decompte, dec!(1500), zero)], true).await;
+    regler(
+        &pool,
+        &b,
+        jour(2027, 1, 5),
+        dec!(1499),
+        &[(decompte, dec!(1500), zero)],
+        true,
+    )
+    .await;
     assert_eq!(abandons(&pool, &b, bail).await, None, "décompte");
 
     let voisin = facture_de_bail(&pool, &b, jour(2027, 1, 1), dec!(1500), "rent").await;
-    regler(&pool, &b, jour(2027, 1, 5), dec!(1499), &[(voisin, dec!(1500), zero)], true).await;
+    regler(
+        &pool,
+        &b,
+        jour(2027, 1, 5),
+        dec!(1499),
+        &[(voisin, dec!(1500), zero)],
+        true,
+    )
+    .await;
     assert_eq!(abandons(&pool, &b, bail).await, None, "autre bail");
 
-    let ecriture =
-        regler(&pool, &b, jour(2027, 1, 5), dec!(1499), &[(loyer_1, dec!(1500), zero)], true).await;
+    let ecriture = regler(
+        &pool,
+        &b,
+        jour(2027, 1, 5),
+        dec!(1499),
+        &[(loyer_1, dec!(1500), zero)],
+        true,
+    )
+    .await;
     assert_eq!(abandons(&pool, &b, bail).await, Some(1), "témoin");
     let autre = Bailleur {
         company_id: create_test_company(&pool, "Autre").await,

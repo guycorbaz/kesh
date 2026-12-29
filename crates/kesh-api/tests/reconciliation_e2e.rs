@@ -14226,7 +14226,13 @@ async fn payeur_inconnu_rien_de_propose(pool: MySqlPool) {
     let ctx = setup_company(&pool, "Inconnu", "CH4431999123000889012", Role::Comptable).await;
     let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
     loyer_1162a(&pool, &ctx, duval, "L-2026-0001", 1, dec!(1500)).await;
-    let txs = seed_txs_1165(&pool, &ctx, "inconnu", &[(dec!(1400), "", "", "Marc Rossi")]).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "inconnu",
+        &[(dec!(1400), "", "", "Marc Rossi")],
+    )
+    .await;
     let app = spawn_app(pool.clone()).await;
     let lues = proposals_1165(&app, &ctx).await;
     let p = proposition_1162a(&lues, txs[0]);
@@ -14241,7 +14247,13 @@ async fn accepter_laisse_le_reste_du(pool: MySqlPool) {
     let ctx = setup_company(&pool, "Reste", "CH4431999123000889012", Role::Comptable).await;
     let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
     let bail = loyer_1162a(&pool, &ctx, duval, "L-2026-0001", 1, dec!(1500)).await;
-    let txs = seed_txs_1165(&pool, &ctx, "reste", &[(dec!(1497), "", "", "Jeanne Duval")]).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "reste",
+        &[(dec!(1497), "", "", "Jeanne Duval")],
+    )
+    .await;
     let app = spawn_app(pool.clone()).await;
     let body = post_accept_one(&app, &ctx, txs[0], bail).await;
     assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
@@ -14299,7 +14311,13 @@ async fn loyer_partiel_passe_avant_une_regle(pool: MySqlPool) {
     let ctx = setup_company(&pool, "Regle", "CH4431999123000889012", Role::Comptable).await;
     let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
     let bail = loyer_1162a(&pool, &ctx, duval, "L-2026-0001", 1, dec!(1500)).await;
-    let txs = seed_txs_1165(&pool, &ctx, "regle", &[(dec!(1400), "", "", "Jeanne Duval")]).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "regle",
+        &[(dec!(1400), "", "", "Jeanne Duval")],
+    )
+    .await;
     let app = spawn_app(pool.clone()).await;
     regle_1162a(&app, &pool, &ctx, "Duval").await;
     let lues = proposals_1165(&app, &ctx).await;
@@ -14392,7 +14410,10 @@ async fn partiel_ne_touche_pas_aux_frais_de_rappel(pool: MySqlPool) {
     let lues = proposals_1165(&app, &ctx).await;
     let c = &proposition_1162a(&lues, txs[1])["candidates"][0];
     assert_eq!(c["invoiceId"], bail);
-    assert_eq!((&c["invoiceAmount"], &c["unpaidReminderFees"]), (&"100".into(), &"20.00".into()));
+    assert_eq!(
+        (&c["invoiceAmount"], &c["unpaidReminderFees"]),
+        (&"100".into(), &"20.00".into())
+    );
 }
 
 /// AC-1 — ni une transaction en devise étrangère, ni une carte de crédit.
@@ -14418,8 +14439,15 @@ async fn carte_et_devise_etrangere_rien(pool: MySqlPool) {
         .unwrap();
     let app = spawn_app(pool.clone()).await;
     let lues = proposals_1165(&app, &ctx).await;
-    assert_eq!(factures_1162a(proposition_1162a(&lues, txs[0])), vec![bail], "témoin");
-    assert!(factures_1162a(proposition_1162a(&lues, txs[1])).is_empty(), "EUR");
+    assert_eq!(
+        factures_1162a(proposition_1162a(&lues, txs[0])),
+        vec![bail],
+        "témoin"
+    );
+    assert!(
+        factures_1162a(proposition_1162a(&lues, txs[1])).is_empty(),
+        "EUR"
+    );
     sqlx::query(
         "UPDATE bank_accounts SET account_kind = 'credit_card', iban = NULL, qr_iban = NULL, \
          is_primary = 0 WHERE id = ?",
@@ -14536,7 +14564,13 @@ async fn deux_loyers_partiels_de_locataires_au_nom_proche_choix(pool: MySqlPool)
     let long = client_1166(&pool, &ctx, "Martin Dupont", None, None).await;
     let un = loyer_1162a(&pool, &ctx, court, "L-2026-0001", 1, dec!(1500)).await;
     let deux = loyer_1162a(&pool, &ctx, long, "L-2026-0002", 2, dec!(1500)).await;
-    let txs = seed_txs_1165(&pool, &ctx, "proche", &[(dec!(1400), "", "", "Martin Dupont")]).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "proche",
+        &[(dec!(1400), "", "", "Martin Dupont")],
+    )
+    .await;
     let app = spawn_app(pool.clone()).await;
     let lues = proposals_1165(&app, &ctx).await;
     let p = proposition_1162a(&lues, txs[0]);
@@ -14592,7 +14626,12 @@ async fn les_candidates_portent_genre_et_periode(pool: MySqlPool) {
     };
     assert_eq!(
         de(bail),
-        ["rent".into(), "2026-05-01".into(), "2026-05-31".into(), 0.into()]
+        [
+            "rent".into(),
+            "2026-05-01".into(),
+            "2026-05-31".into(),
+            0.into()
+        ]
     );
     assert_eq!(
         de(decompte),
@@ -14619,7 +14658,13 @@ async fn loyer_trois_centimes_en_moins_garde_reste_du(pool: MySqlPool) {
     designate_rounding_account(&pool, ctx.company_id).await;
     let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
     let bail = loyer_1162a(&pool, &ctx, duval, "L-2026-0001", 1, dec!(1500)).await;
-    let txs = seed_txs_1165(&pool, &ctx, "garde", &[(dec!(1499.97), "", "", "Jeanne Duval")]).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "garde",
+        &[(dec!(1499.97), "", "", "Jeanne Duval")],
+    )
+    .await;
     let app = spawn_app(pool.clone()).await;
     let body = post_accept_one(&app, &ctx, txs[0], bail).await;
     assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
@@ -14699,7 +14744,10 @@ async fn loyer_trois_centimes_en_moins_abandonne_solde(pool: MySqlPool) {
     assert_eq!(resp.status(), 200);
     let groupe: Value = resp.json().await.unwrap();
     assert_eq!(groupe["candidates"][0]["id"], suivant, "{groupe}");
-    assert_eq!(groupe["candidates"][0]["leaseAbandonedCount"], 1, "{groupe}");
+    assert_eq!(
+        groupe["candidates"][0]["leaseAbandonedCount"], 1,
+        "{groupe}"
+    );
 
     // Un an plus tard, le rappel est retombé.
     let app = spawn_app_le(pool.clone(), Some("2027-05-15T10:00:00Z")).await;

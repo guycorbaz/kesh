@@ -36,6 +36,7 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use sqlx::{MySql, QueryBuilder};
 
+use crate::entities::LeaseKind;
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::invoice_settlements::{
     INVOICE_AMOUNT_DUE_DERIVED_SQL, amount_due_derived_joins,
@@ -95,6 +96,12 @@ pub struct GroupCandidate {
     /// la jointure commune (`invoice_reminders::UNPAID_FEES_JOIN_SQL`) ; 0 sans
     /// rappel et pour une facture fournisseur.
     pub unpaid_reminder_fees: Decimal,
+    /// Story 116-2a (#223) — le bail d'une facture client, le genre de celle-ci et
+    /// la période qu'elle facture ; `None` hors bail et pour un fournisseur.
+    pub lease_id: Option<i64>,
+    pub lease_kind: Option<LeaseKind>,
+    pub lease_period_start: Option<NaiveDate>,
+    pub lease_period_end: Option<NaiveDate>,
 }
 
 impl PayableDocument for GroupCandidate {
@@ -211,7 +218,8 @@ where
                  CAST(NULL AS CHAR) AS supplier_invoice_number, \
                  CAST(NULL AS CHAR) AS payment_reference, c.name AS contact_name, \
                  i.date AS date, i.due_date, {ttc} AS total_ttc, {due} AS amount_due, \
-                 COALESCE(uf.unpaid_fees, 0) AS unpaid_reminder_fees \
+                 COALESCE(uf.unpaid_fees, 0) AS unpaid_reminder_fees, \
+                 i.lease_id, i.lease_kind, i.lease_period_start, i.lease_period_end \
                  FROM invoices i \
                  JOIN contacts c ON c.id = i.contact_id AND c.company_id = i.company_id \
                  {joins} {fees} \
@@ -240,7 +248,10 @@ where
                  si.supplier_invoice_number, si.payment_reference, c.name AS contact_name, \
                  si.invoice_date AS date, si.due_date, si.total_amount AS total_ttc, \
                  si.total_amount AS amount_due, \
-                 CAST(0 AS DECIMAL(19,2)) AS unpaid_reminder_fees \
+                 CAST(0 AS DECIMAL(19,2)) AS unpaid_reminder_fees, \
+                 CAST(NULL AS SIGNED) AS lease_id, CAST(NULL AS CHAR) AS lease_kind, \
+                 CAST(NULL AS DATE) AS lease_period_start, \
+                 CAST(NULL AS DATE) AS lease_period_end \
                  FROM supplier_invoices si \
                  JOIN contacts c ON c.id = si.contact_id AND c.company_id = si.company_id \
                  WHERE si.company_id = ",

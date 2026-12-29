@@ -3051,7 +3051,7 @@ async fn loyer_de_janvier(pool: &MySqlPool, s: &SeededCompany) -> (i64, i64) {
 async fn loyer_anticipe_a_cheval_sur_deux_exercices(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.expect("seed");
     let (inv, ex_2027) = loyer_de_janvier(&pool, &s).await;
-    let fait = regler_le(&pool, &s, inv, dec!(100.00), ymd(2026, 12, 27))
+    regler_le(&pool, &s, inv, dec!(100.00), ymd(2026, 12, 27))
         .await
         .expect("loyer de janvier payé en décembre");
     let ecritures: Vec<(NaiveDate, i64)> = sqlx::query_as(
