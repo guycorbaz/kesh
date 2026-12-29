@@ -1,6 +1,6 @@
 # Story 116-2a : loyer payé en moins, proposé en paiement partiel
 
-Status: in-progress (validation terminée le 2026-12-26, six passes)
+Status: in-progress (validation terminée le 2026-12-26, six passes ; revue de code terminée le 2026-12-29, quatre passes ; restent l'E2E et le gate complet)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources :
 `epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, la fiche 80-5a, le code relu à cette tête. Née de la
@@ -402,7 +402,8 @@ montant ni les dates », gagne l'exception du loyer.
   ni la note) ; au-delà de 200 loyers, un paiement partiel qui porte la référence QR d'une autre facture affiche la lecture coupée et retient la règle :
   la même référence peut désigner un loyer au-delà du plafond, et rien ne les distingue sans une lecture de plus.
   **Ajoutés à la revue P3** : une réponse dont le corps s'arrête en route n'a pas de délai, et la fenêtre, qui ne se ferme plus pendant l'envoi, reste
-  bloquée ; il faut recharger la page (dit au manuel). Quitter la page pendant l'envoi ne laisse aucun message.
+  bloquée ; il faut recharger la page (dit au manuel). Quitter la page pendant l'envoi : le succès et un
+  refus qui ferme la fenêtre se disent encore, les autres issues non. Pour plusieurs factures, le message non confirmé parle de « la fiche de la facture ».
 - **Sauvegarde, export, audit** : rien ne change ; le règlement partiel garde sa trace d'audit.
 - **Une lecture par crédit, non une par page** : la fenêtre de dates dépend du paiement, et sa condition de TVA n'existe qu'en
   SQL (116-1, AC-2). Une lecture par page demanderait une seconde lecture de l'ancre et de cette condition, à tenir d'accord
@@ -446,6 +447,7 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
   partiel. Un client qui accepte `candidates[0]` compare d'abord `invoiceAmount` au montant reçu.
 - Le rapprochement affiche le locataire et la période d'un loyer. API : `leaseKind`, `leasePeriodStart`, `leasePeriodEnd`,
   `rentsTruncated`, `leaseAbandonedCount`.
+- *Régler des factures…* : pendant l'enregistrement, la fenêtre ne se ferme plus (ni Échap, ni la croix, ni un clic au dehors) ; le résultat s'y lit toujours.
 
 ## Change Log
 
@@ -549,6 +551,9 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
   Playwright (un neuf les remplace) et sept mutations. Fermer **après** une issue de paiement non réussie ou non confirmée relit la liste, sans succès.
   L1, L3, L5 tombent avec ce code ; L2, un envoi groupé sans confirmation le dit et fait relire ; L4, séparateur de milliers pour la perte, les frais et
   le plafond ; L6, une phrase au manuel (R1242) ; L7, M41 et M42.
+- 2026-12-29 — **Revue de code terminée, quatre passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : passe 1 complète (Opus 5.6) 0/0/2/17 ; passe 2 complète
+  0/0/3/13 ; passe 3 ciblée (Opus) 0/0/1/7 ; passe 4 ciblée (Sonnet) 0/0/0/4. Passe 4 : L1 à L3, texte (manuel R1242, note de version, angle mort de la
+  page quittée) ; L4, angle mort. Aucun reclassement. Un recyclage, à la passe 3, résolu par la variante la plus simple.
 
 ## Dev Agent Record
 
@@ -582,8 +587,8 @@ n'ayant pas changé. `make fr` construit les quatre PDF (non commités), manuel 
 **Après la remédiation de la passe 3** (écran, textes) : `textes_coherents` 85 verts ; `kesh-i18n` 46 ; Vitest complet, 13045 verts ; `npm run check` sans
 erreur, `lint-i18n-ownership` et `build` verts ; les 33 mutations de l'écran, M3 à M45, toutes rouges sur le test attendu. Code Rust inchangé, ses tests non rejoués.
 
-**Non joués** : la spec Playwright `reconciliation-rent-partial.spec.ts` et celle de la 116-1, dont le décor a changé (toutes deux
-seulement listées), les captures de la recette visuelle, l'E2E complet, le gate complet (`kesh-db` est touché : obligatoire).
+**Non joués** : la spec Playwright `reconciliation-rent-partial.spec.ts` et celle de la 116-1, dont le décor a changé, et
+`reconciliation-group.spec.ts`, modifiée à la passe 3 (toutes trois seulement listées), les captures de la recette visuelle, l'E2E complet, le gate complet (`kesh-db` est touché : obligatoire).
 
 ### Completion Notes List
 
