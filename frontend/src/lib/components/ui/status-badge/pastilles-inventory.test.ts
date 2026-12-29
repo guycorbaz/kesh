@@ -81,7 +81,8 @@ describe('relevé — sondes sur source synthétique', () => {
 });
 
 describe('inventaire clos des pastilles faites à la main', () => {
-	it('égale la table : elle ne fait que raccourcir', () => {
+	// Lit tous les `.svelte` : 2 à 3 s sur le serveur de gate, plus sous charge ; 20 s au lieu de 5.
+	it('égale la table : elle ne fait que raccourcir', { timeout: 20_000 }, () => {
 		const releve: Record<string, number> = {};
 		for (const f of fichiersSvelte(RACINE)) {
 			const chemin = relative(RACINE, f).split(sep).join('/');

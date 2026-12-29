@@ -250,3 +250,4 @@ dépôt, `kesh-gate-logs/s116-4a/` : `poste-116-4a.sh` (quatorze specs) et `capt
 **Fichiers** : `features/invoices/{SettleInvoicePanel.svelte,settle-invoice-refusal.ts,settle-panel-focus.ts}`, `WriteOffDialog.svelte` (commentaire) ;
 pages `invoices/[id]` et `invoices/due-dates` ; quatre catalogues ; `lint-i18n-ownership.js` ; trois chapitres du manuel ; leurs tests et inventaires ;
 dix specs E2E et `helpers/reglement.ts`.
+- 2026-12-29 : poste au serveur sur f9f0df0c8 : 86 parcours verts, 38 captures vues et bonnes ; vitest 13 481 sur 13 482, le seul rouge étant un dépassement de 5 s de l'inventaire des pastilles sous charge (0,7 s sur la station, 2 à 2,6 s d'ordinaire au serveur) : délai porté à 20 s. Reste le gate complet, avec l'intégration.
