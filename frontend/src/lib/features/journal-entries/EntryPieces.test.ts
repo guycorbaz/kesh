@@ -338,6 +338,16 @@ describe('joindre (AC3, AC4)', () => {
 		});
 	}
 
+	it('réponse jamais arrivée : les noms à marque de direction se lisent dans l’ordre de leurs caractères (#2284)', async () => {
+		await monter([]);
+		api.addEntryPiece.mockRejectedValueOnce(err('TIMEOUT', 0));
+		await choisir(fichier('a\u202Efdp.exe'), fichier('b\u202Efdp.exe'));
+		await waitFor(() => expect(tid('entry-pieces-warning')).toBeTruthy());
+		const avis = tid('entry-pieces-warning')!.textContent;
+		expect(avis).toContain('« afdp.exe »');
+		expect(avis).toContain('Fichiers non envoyés : bfdp.exe');
+	});
+
 	for (const e of [err('TIMEOUT', 0), err('INTERNAL_ERROR', 500), new Error('coupure')]) {
 		it(`réponse jamais arrivée (${'code' in e ? e.code : e.message}) : arrêt, le dire, liste relue`, async () => {
 			await monter([]);

@@ -1,6 +1,6 @@
 # Story 120-9 : tests manquants et documentation, comptes de prestataires et rapports (lot sans risque)
 
-Status: draft
+Status: review
 
 *Fiche rédigée le 2026-12-28, équivalent de `bmad-create-story` sans interaction, code lu à `aff46430d` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0. **Aucun comportement ne change** : ni migration, ni route, ni champ, ni code d'erreur, ni texte i18n, ni code de TVA.*
 
@@ -222,15 +222,15 @@ Si le point 3 se confirme, corriger aussi le titre du test (grep du symptôme).
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses et les numéros de ligne.
-- [ ] 1. Registre d'audit (§ 1).
-- [ ] 2. Guide de l'API (§ 2 à § 4), un commit par issue.
-- [ ] 3. Manuel (§ 3, § 5, § 6) : `.tex` seulement, aucun PDF commité.
-- [ ] 4. Commentaires et renommage (§ 7 à § 9).
-- [ ] 5. Tests Rust (§ 10 à § 12, § 15, § 16), mutations jouées.
-- [ ] 6. Tests Vitest (§ 13, § 14), mutations jouées.
-- [ ] 7. Annotations (§ 17, § 18).
-- [ ] 8. Gates : `fmt`, `clippy`, `nextest` (`paypal_reconciliation_e2e`, `audit_route_registry`, `mcp_outils_e2e`, `textes_coherents`, `package(kesh-report)`, binaires qui lisent un PDF) ; `check`, `test:unit`, `build`.
+- [x] 0. Rejouer les prémisses et les numéros de ligne.
+- [x] 1. Registre d'audit (§ 1).
+- [x] 2. Guide de l'API (§ 2 à § 4), un commit par issue.
+- [x] 3. Manuel (§ 3, § 5, § 6) : `.tex` seulement, aucun PDF commité.
+- [x] 4. Commentaires et renommage (§ 7 à § 9).
+- [x] 5. Tests Rust (§ 10 à § 12, § 15, § 16), mutations jouées.
+- [x] 6. Tests Vitest (§ 13, § 14), mutations jouées.
+- [x] 7. Annotations (§ 17, § 18).
+- [x] 8. Gates : `fmt`, `clippy`, `nextest` (`paypal_reconciliation_e2e`, `audit_route_registry`, `mcp_outils_e2e`, `textes_coherents`, `package(kesh-report)`, binaires qui lisent un PDF) ; `check`, `test:unit`, `build`.
 
 ## Pièges des compteurs
 
@@ -263,5 +263,49 @@ Aucune.
 - 2026-12-28 : fiche rédigée. 18 issues retenues, 3 doublons ; #1498, #1747, #1750, #1639 sorties. Écarts avec les issues : #1579 et #1598 sont faites en partie ; #1575, un seul test (le second cas est couvert à la revue).
 - 2026-12-28 : validation P1 (Opus), 0/0/3/4, remédiée : garde du § 1 refaite sans total (M1, M2), commentaire du § 8 distingue `fee` et `card_group` (M3), § 3, § 4, § 6, § 12 précisés (L1 à L4) ; les trois conditions (#1579, #1577, #1672) levées au code.
 - 2026-12-28 | Validation, passe 2 (ciblée, Sonnet) : 0/0/1/1, remédiés par l'orchestrateur, prémisses relues au code. M1 : cinq routes nommées au lieu de trois. L1 : mutation sur l'enveloppe, angle mort écrit.
+- 2026-12-29 : revue de code close (P1 Opus 0/0/1/9 ; P2 Sonnet ciblée 0/0/0/2, textes seuls) ; développement vérifié sur le serveur, mutations jouées. Statut `review`.
 
 ## Dev Agent Record
+
+**Base** : `2da8d4bfd`.
+
+**Exécution.** Aucun test n'a tourné sur la station (chargée) : un seul lot sur le serveur d'exécution, à la tête
+`2bbac1876`, code 0, chaque étape contrôlée au journal (`resume.log`). Seul `cargo fmt --check` avait aussi tourné sur
+la station.
+
+| Étape | Résultat |
+|---|---|
+| `npm ci`, puis `vitest` entier | 694 fichiers, 12 589 tests verts |
+| `npm run check` | 0 erreur, 32 avertissements dans 6 fichiers |
+| `npm run lint-i18n-ownership`, `npm run build` | verts |
+| `cargo fmt --check`, `clippy --workspace --all-targets -D warnings` | verts |
+| `nextest` : `package(kesh-report)` et neuf binaires de `kesh-api` (`paypal_reconciliation_e2e`, `audit_route_registry`, `mcp_outils_e2e`, `textes_coherents`, `reports_export_e2e`, `accounts_export_e2e`, `vat_form_export_e2e`, `mcp_matrice_manuel`, `configuration_transmise`) | 695 tests verts (294 `kesh-api`, 401 `kesh-report`), 2 ignorés |
+| `nextest -p kesh-db --lib` (`le_manuel`) | 1 test vert |
+
+**Tests ajoutés** : 7 en Rust (un au registre d'audit, quatre sur les prestataires, un MCP, un sur l'extracteur PDF) et
+2 en Vitest (codes du lecteur Wise, écran Wise) ; un test renommé.
+
+**Mutations** (posées une à une, source restaurée par `git checkout` après chacune ; aucune erreur de compilation,
+aucune « mutation non posée ») :
+
+| § | Mutation | Rouge sur |
+|---|---|---|
+| 1 | enveloppe d'`exchange_rates::acquitter` appelée sous un autre nom (équivaut, pour la garde, à la retirer) | la liste obtenue perd `acquitter` |
+| 1 | `import_lines` retiré de la liste écrite | la liste obtenue l'a en trop |
+| 10 | débit lu par `rejudge` au lieu de `rejudge_writing` | `PROVIDER_PROPOSAL_STALE` au lieu d'`ALREADY_POSTED` |
+| 11 | « aucun identifiant » jugé par `!contains("TXN")` | la transaction reste proposée |
+| 11 | filtre `same_key_kind` retiré | « déjà comptabilisée » rendue pour une autre transaction |
+| 12 | repli prudent retiré | plus de « déjà comptabilisée » (`None` au lieu de l'écriture) |
+| 13 | code `X` ajouté au texte Rust lu | liste des graphies |
+| 14 | `card_group_partly_posted` retiré de `wisePartlyReconciledEntryIds` | `wise-to-review-entry-88` introuvable |
+| 15 | solde nul pour le genre `group` | solde du groupe, 0.00 au lieu de 100.00 |
+| 15 | `ouvert: l.open.map(\|_\| true)` | `ouvert` à `true` au niveau 1 |
+| 16 | découpe par flux retirée | `["A B"]` au lieu de `["A", "B"]` |
+| 18 | « sélection tenue par l'objet » | survit à `EntryDocuments.test.ts` (12 verts), tuée par `EntryDocumentsViewer.test.ts` |
+
+**Non prouvé, non joué** : le PDF du manuel n'est pas régénéré ; `lignes_non_servies_e2e` n'était pas au filtre ; la
+garde `lexique_sondes` de `kesh-db` est un binaire d'intégration que `--lib` n'a pas lancé (rien de la story ne le
+touche) ; le titre de R-11 a changé après le run, non rejoué (une chaîne). **Gate complet et E2E sur la tête finale de
+la 0.32.0.**
+
+**Revue de code** : close. Rapports hors dépôt, `120-9-revue-p1.md` et `-p2.md`.

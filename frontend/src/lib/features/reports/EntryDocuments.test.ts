@@ -253,7 +253,7 @@ describe('EntryDocuments — le dialogue', () => {
 		await waitFor(() => expect(document.activeElement).toBe(seconde));
 	});
 
-	it('R-11 — rapport rechargé (objet égal) dialogue ouvert : une seule lecture, titre inchangé (mutation : sélection tenue par l’objet)', async () => {
+	it('R-11 — rapport rechargé (objet égal) dialogue ouvert : une seule lecture, titre inchangé', async () => {
 		listDocs.mockImplementation(async () => [facture(42, 'F-1'), facture(43, 'F-2')]);
 		const r = render(JournalReportView, { dto: journal() });
 		await fireEvent.click(r.getByTestId('journal-entry-documents-70'));
