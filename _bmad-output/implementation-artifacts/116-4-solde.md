@@ -47,8 +47,8 @@ afin de passer les loyers reçus sans erreur ni double clic.
 - **D4** — Aucune règle du règlement ne change : ni les bornes, ni les textes de refus, ni la charge envoyée.
 - **D5** — Les gestes d'une ligne **restent des boutons à texte** : ils sont rares, et la charte (BO5) les veut en toutes lettres. Ils
   passent au composant `Button` et se rangent dans la dernière colonne. Ni menu « Plus », ni icône.
-- **D6** — Score : 90 % et plus en vert, de 70 à 89 % en orange, au-dessous en **gris** — un score bas n'est pas une erreur. Les seuils
-  ne changent pas.
+- **D6** — Score : 90 % et plus en vert, de 70 à 89 % en orange, au-dessous en rouge, **comme aujourd'hui** (tons `success`, `warning`, `danger` de
+  `StatusBadge`). Ni les seuils ni le sens des couleurs ne changent.
 
 ## Critères d'acceptation
 
@@ -131,16 +131,19 @@ Cinq modules : `features/invoices`, pages des factures, `features/reconciliation
 Toute règle de règlement ou de rapprochement ; les autres fenêtres de la facture (écart soldé, avoir, rappel) et de la réconciliation ;
 le serveur ; le règlement des factures fournisseur.
 
-## Questions au Project Lead
+## Question au Project Lead, qui ne bloque pas
 
-- **Q1** — Aujourd'hui, un score sous 70 % est **rouge**. La fiche propose **gris**, car une ressemblance faible n'est pas une erreur. D'accord ?
-- **Q2** — *Régler des factures…* (#2280) resterait comme elle est pour cette release. D'accord ?
+- **Q1** — Un score sous 70 % est **rouge**. Le passer en **gris**, car une ressemblance faible n'est pas une erreur ? La story garde le
+  rouge sans réponse ; un oui change un ton, un test, la phrase du manuel et les notes de version.
+
+#2280 reste telle quelle pour cette release (réponse de l'orchestrateur, 2026-12-29).
 
 ## Notes de version
 
 - *Enregistrer un règlement* s'ouvre dans la page. Chaque erreur s'affiche sous son champ, quand vous enregistrez.
-- La liste des propositions de réconciliation est plus lisible ; un score faible est gris, non plus rouge.
+- La liste des propositions de réconciliation est plus lisible.
 
 ## Change Log
 
+- 2026-12-29 : #2280 confirmée hors de la story ; le score garde ses couleurs, Q1 ne bloque plus.
 - 2026-12-29 : fiche rédigée ; dettes de l'epic relues au code à `60e0f0882` et à la 0.32.0 en intégration.

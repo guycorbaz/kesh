@@ -120,10 +120,11 @@ corrigées ici ; un travail existe dans la branche de l'Epic 70, hors de celle-c
 `FormFooter`, `SelectField`, menu « Plus » ; les autres champs de montant de Kesh ; le contenu de la fiche ; la liste des immeubles vide
 (même remède possible, sans issue : à ouvrir si le Project Lead le souhaite) ; tout le serveur.
 
-## Question au Project Lead
+## Questions
 
-- **Q1** — Trois petites pièces d'écran communes (retour et état, champ de montant, bouton dans une liste vide) seraient faites ici,
-  pour les baux d'abord. La fiche propose **oui**. Sinon, #2236 et #2237 attendent et la story tombe à quatre issues.
+Aucune en suspens. Les trois pièces communes se font ici (réponse de l'orchestrateur, 2026-12-29). Contrôle fait : la charte (§ 13) les
+compte « à créer » (`DetailHeader`, `AmountInput`) et n'a pas de bouton dans `EmptyState` ; aucune branche du dépôt ne porte de
+`detail-header` ni d'`amount-input` dans `components/ui`.
 
 ## Notes de version
 
@@ -133,4 +134,5 @@ corrigées ici ; un travail existe dans la branche de l'Epic 70, hors de celle-c
 
 ## Change Log
 
+- 2026-12-29 : Q1 répondue, contrôle des composants consigné.
 - 2026-12-29 : fiche rédigée ; dettes de l'epic relues au code à `60e0f0882`.
