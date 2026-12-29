@@ -36,6 +36,7 @@ use kesh_db::entities::LeaseKind;
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_account::BankAccountKind;
 use kesh_db::entities::bank_transaction::{BankTransaction, BankTransactionStatus};
+use kesh_db::entities::contact::Contact;
 use kesh_db::entities::invoice::Invoice;
 use kesh_db::errors::{ClaimSide, DbError};
 use kesh_db::repositories::invoice_settlements::{ClaimSubject, GapAccountRole, PaymentAgainstDue};
@@ -53,13 +54,14 @@ use kesh_db::repositories::{
 };
 use kesh_qrbill::validation::{KeshQrrKind, QrrReading, read_qrr};
 use kesh_reconciliation::{
-    MatchScore, ReconciliationError, RentPayer, SplitDetail, build_journal_entry_for_counterparty,
-    build_split_journal_entry, carries_kesh_qrr, propose_matches, reference_lue, rule_matches,
-    validate_split_balance, with_account_lock,
+    KnownContact, MatchScore, PreparedName, ReconciliationError, RentPayer, SplitDetail,
+    build_journal_entry_for_counterparty, build_split_journal_entry, carries_kesh_qrr,
+    propose_matches, reference_lue, rent_payer, rule_matches, validate_split_balance,
+    with_account_lock,
 };
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use super::contrepartie_tva::{
     ChoixTva, CompteContrepartie, EchecCodage, UsageCodage, appliquer_codage, audit_tva,
@@ -575,12 +577,16 @@ pub struct ProposalReview {
 ///   noms contenus l'un dans l'autre. Le montant n'entre pas en compte, même exact pour
 ///   une seule des deux ;
 /// - `choose` / `rent_uncertain` : un loyer est disputé ([`rent_is_disputed`]) ;
+/// - `confirm` / `rent_other_customer` : elle est un loyer, et le nom du payeur désigne
+///   plutôt un client étranger au bail ([`kesh_reconciliation::rent_payer`], Story 116-2c).
+///   S'il désigne quelqu'un au bail, locataire ou non, rien : les deux gestes suivants,
+///   qui demandent eux aussi qui paie, ne se posent pas ;
 /// - `confirm` / `doubtful_name` : son nom est douteux ;
 /// - `confirm` / `old_rent_unknown_payer` : elle est un loyer dû depuis plus de trente
 ///   jours, et rien ne dit qui paie. Sinon un crédit inconnu du même montant solderait
 ///   d'un clic l'arriéré d'un locataire.
 ///
-/// La référence QR ou le numéro complet de la première lève les trois gestes qui tiennent
+/// La référence QR ou le numéro complet de la première lève les quatre gestes qui tiennent
 /// au nom : le paiement dit alors quelle dette il règle.
 ///
 /// L'acceptation n'exige pas de preuve du geste : elle exécute la facture
@@ -602,8 +608,10 @@ fn row_review(candidates: &[ReconciliationCandidate]) -> Option<ProposalReview> 
         (ReviewKind::Choose, ReviewReason::SeveralCustomers)
     } else if rent_is_disputed(first, candidates) {
         (ReviewKind::Choose, ReviewReason::RentUncertain)
-    } else if designated {
+    } else if designated || first.rent_payer == RentPayer::OnLease {
         return None;
+    } else if matches!(first.rent_payer, RentPayer::OtherCustomer(_)) {
+        (ReviewKind::Confirm, ReviewReason::RentOtherCustomer)
     } else if named {
         if first.score.contact_score == 1.0 {
             return None;
@@ -615,6 +623,86 @@ fn row_review(candidates: &[ReconciliationCandidate]) -> Option<ProposalReview> 
         return None;
     };
     Some(ProposalReview { kind, reason })
+}
+
+/// Story 116-2c (#223, AC-7) — le client étranger au bail que nomme la raison
+/// `rent_other_customer` ; `None` pour toute autre.
+fn payer_customer_name(
+    review: Option<ProposalReview>,
+    candidates: &[ReconciliationCandidate],
+) -> Option<String> {
+    match &candidates.first()?.rent_payer {
+        RentPayer::OtherCustomer(name) if review?.reason == ReviewReason::RentOtherCustomer => {
+            Some(name.clone())
+        }
+        _ => None,
+    }
+}
+
+/// Story 116-2c (#223, AC-5) — les noms auxquels se compare celui du payeur d'un loyer,
+/// lus et préparés une fois par page.
+#[derive(Default)]
+struct RentPayerNames {
+    /// Les clients de la société, les locataires de la page et les personnes de leurs baux.
+    contacts: BTreeMap<i64, KnownContact>,
+    /// Par bail, les personnes qui y sont notées.
+    parties: HashMap<i64, Vec<i64>>,
+}
+
+impl RentPayerNames {
+    /// Rien n'est lu si `lease_ids`, les baux des loyers de la page, est vide.
+    async fn load(
+        conn: &mut sqlx::MySqlConnection,
+        company_id: i64,
+        lease_ids: &[i64],
+        tenant_ids: &[i64],
+        contacts_map: &HashMap<i64, Contact>,
+    ) -> Result<Self, DbError> {
+        if lease_ids.is_empty() {
+            return Ok(Self::default());
+        }
+        let mut contacts: BTreeMap<i64, KnownContact> =
+            reconciliation_repo::find_customer_names(conn, company_id)
+                .await?
+                .into_iter()
+                .map(|(id, name)| (id, KnownContact::new(name, true)))
+                .collect();
+        let mut parties: HashMap<i64, Vec<i64>> = HashMap::new();
+        for (lease, people) in
+            reconciliation_repo::find_lease_party_names(conn, company_id, lease_ids).await?
+        {
+            for (id, name) in people {
+                contacts
+                    .entry(id)
+                    .or_insert_with(|| KnownContact::new(name, false));
+                parties.entry(lease).or_default().push(id);
+            }
+        }
+        for tenant in tenant_ids.iter().filter_map(|id| contacts_map.get(id)) {
+            contacts
+                .entry(tenant.id)
+                .or_insert_with(|| KnownContact::new(tenant.name.clone(), false));
+        }
+        Ok(Self { contacts, parties })
+    }
+
+    /// Qui paie la facture `first`, au nom de payeur `payer` ? Jugé seulement pour un
+    /// **loyer** au montant exact que ni la référence QR ni le numéro complet ne désigne
+    /// (AC-1).
+    fn payer_of(&self, first: &ReconciliationCandidate, payer: Option<&str>) -> RentPayer {
+        let judged =
+            is_rent(first) && first.score.amount_score == 1.0 && first.score.reference_score != 1.0;
+        let Some(tenant) = first.contact_id.filter(|_| judged) else {
+            return RentPayer::Unknown;
+        };
+        let parties = first.lease_id.and_then(|lease| self.parties.get(&lease));
+        rent_payer(
+            &PreparedName::of(payer.unwrap_or("")),
+            tenant,
+            parties.map_or(&[], Vec::as_slice),
+            &self.contacts,
+        )
+    }
 }
 
 /// Une facture de loyer ?
@@ -2067,19 +2155,30 @@ pub async fn get_proposals(
         .filter(|c| c.invoice.lease_kind == Some(LeaseKind::Rent))
         .filter_map(|c| Some((c.invoice.lease_id?, c.invoice.contact_id)))
         .unzip();
-    let (contacts_map, abandoned_by_lease, open_rents) = {
+    // Story 116-2c (AC-5) : et pour les noms auxquels se compare celui du payeur d'un loyer.
+    let (contacts_map, payer_names, abandoned_by_lease, open_rents) = {
         let mut conn = state
             .pool
             .acquire()
             .await
             .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
+        let contacts_map = reconciliation_repo::find_contacts_by_ids_chunked(
+            &mut conn,
+            current_user.company_id,
+            &ids_vec,
+        )
+        .await?;
+        let payer_names = RentPayerNames::load(
+            &mut conn,
+            current_user.company_id,
+            &lease_ids,
+            &tenant_ids,
+            &contacts_map,
+        )
+        .await?;
         (
-            reconciliation_repo::find_contacts_by_ids_chunked(
-                &mut conn,
-                current_user.company_id,
-                &ids_vec,
-            )
-            .await?,
+            contacts_map,
+            payer_names,
             reconciliation_repo::count_abandoned_rents_by_lease(
                 &mut conn,
                 current_user.company_id,
@@ -2487,6 +2586,13 @@ pub async fn get_proposals(
             // d'une autre facture par l'utilisateur.
             order_candidates(&mut candidates);
 
+            // Story 116-2c (#223, AC-1) — qui paie : une fois la première connue, et
+            // pour elle seule.
+            if let Some(first) = candidates.first_mut() {
+                first.rent_payer = payer_names.payer_of(first, tx.counterparty_name.as_deref());
+            }
+            let review = row_review(&candidates);
+
             ReconciliationProposal {
                 bank_transaction_id: tx.id,
                 transaction: TransactionSummary {
@@ -2497,8 +2603,8 @@ pub async fn get_proposals(
                     counterparty_name: tx.counterparty_name.clone(),
                     details: tx.details.clone(),
                 },
-                payer_customer_name: None,
-                review: row_review(&candidates),
+                payer_customer_name: payer_customer_name(review, &candidates),
+                review,
                 candidates,
                 notice,
                 already_booked: already_booked_by_tx.remove(&tx.id),

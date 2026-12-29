@@ -661,14 +661,95 @@ pub enum RentPayer {
     OtherCustomer(String),
 }
 
-/// Qui paie le loyer du locataire `tenant` ? (Story 116-2c, AC-1.)
+/// Le nom d'un contact, comparé à celui du payeur.
+struct ComparedName<'a> {
+    contact: &'a KnownContact,
+    /// La note de [`payer_name_score`].
+    score: f64,
+    /// Les mots communs avec le payeur, répétitions comprises.
+    common: usize,
+}
+
+impl<'a> ComparedName<'a> {
+    /// `None` si la note est nulle : les mots communs ne se comptent pas.
+    fn of(payer: &PreparedName, contact: &'a KnownContact) -> Option<Self> {
+        let PreparedName { normalized, words } = &contact.prepared;
+        let score = prepared_name_score(payer, normalized, || Cow::Borrowed(words));
+        (score > 0.0).then(|| Self {
+            contact,
+            score,
+            common: common_words(&payer.words, words),
+        })
+    }
+
+    /// Reconnu avec certitude ?
+    fn is_firm(&self) -> bool {
+        self.score == 1.0
+    }
+
+    /// Les mots du nom que le payeur n'a pas.
+    fn extra(&self) -> usize {
+        self.contact.prepared.words.len() - self.common
+    }
+}
+
+/// Qui paie le loyer du locataire `tenant`, d'après le nom du payeur ? (Story 116-2c,
+/// AC-1 : la règle complète, et la table des noms qu'éprouve `nom_le_plus_precis`.)
+///
+/// `parties` : les personnes notées dans le bail ; `contacts` : les clients de la société,
+/// le locataire et ces personnes. Un contact du bail ne compte jamais parmi les clients
+/// absents, même coché *Client*.
+///
+/// - Quelqu'un au bail est reconnu : lui, sauf si un client absent a **plus** de mots
+///   communs avec le payeur, ou autant s'il est reconnu et qu'aucun de ces noms du bail
+///   n'est en entier chez le payeur ;
+/// - sinon, le nom du locataire est douteux : [`RentPayer::Unknown`] ;
+/// - sinon, un client absent, reconnu ou douteux ; à défaut, [`RentPayer::Unknown`].
 pub fn rent_payer(
-    _payer: &PreparedName,
-    _tenant: i64,
-    _parties: &[i64],
-    _contacts: &BTreeMap<i64, KnownContact>,
+    payer: &PreparedName,
+    tenant: i64,
+    parties: &[i64],
+    contacts: &BTreeMap<i64, KnownContact>,
 ) -> RentPayer {
-    RentPayer::Unknown
+    let compared = |id: &i64| ComparedName::of(payer, contacts.get(id)?);
+    let tenant_name = compared(&tenant);
+    let tenant_is_doubtful = tenant_name.as_ref().is_some_and(|c| !c.is_firm());
+    let recognised: Vec<_> = tenant_name
+        .into_iter()
+        .chain(parties.iter().filter_map(compared))
+        .filter(ComparedName::is_firm)
+        .collect();
+    // Le client absent à nommer : les mots communs, la note, le moins de mots en trop, le
+    // plus petit identifiant.
+    let absent = contacts
+        .iter()
+        .filter(|(id, c)| c.is_customer && **id != tenant && !parties.contains(id))
+        .filter_map(|(id, c)| Some((id, ComparedName::of(payer, c)?)))
+        .max_by(|(id_a, a), (id_b, b)| {
+            a.common
+                .cmp(&b.common)
+                .then_with(|| a.score.total_cmp(&b.score))
+                .then_with(|| b.extra().cmp(&a.extra()))
+                .then_with(|| id_b.cmp(id_a))
+        })
+        .map(|(_, c)| c);
+    let other = |c: ComparedName| RentPayer::OtherCustomer(c.contact.name.clone());
+
+    let Some(best) = recognised.iter().map(|c| c.common).max() else {
+        return match absent {
+            Some(c) if !tenant_is_doubtful => other(c),
+            _ => RentPayer::Unknown,
+        };
+    };
+    let lease_name_is_whole = recognised
+        .iter()
+        .any(|c| c.common == best && includes_words(&payer.words, &c.contact.prepared.words));
+    match absent {
+        Some(c) if c.common > best || (c.common == best && c.is_firm() && !lease_name_is_whole) => {
+            other(c)
+        }
+        _ => RentPayer::OnLease,
+    }
 }
 
 /// `long` contient-il `short` en mots entiers (Story 116-6, AC-2.2) ? Une au
@@ -701,8 +782,19 @@ fn includes_words(long: &[String], short: &[String]) -> bool {
     })
 }
 
-/// Compte les découpes de noms, pour le test qui borne leur nombre
-/// (Story 116-6). Hors des tests, ne fait rien.
+/// Combien de mots les deux noms ont-ils en commun, répétitions comprises ?
+fn common_words(payer: &[String], name: &[String]) -> usize {
+    let mut left: Vec<&String> = payer.iter().collect();
+    name.iter()
+        .filter(|word| {
+            let at = left.iter().position(|w| w == word);
+            at.map(|i| left.swap_remove(i)).is_some()
+        })
+        .count()
+}
+
+/// Compte les découpes de noms, pour les tests qui bornent leur nombre
+/// (Stories 116-6 et 116-2c). Hors des tests, ne fait rien.
 #[cfg(test)]
 fn count_name_words_call() {
     tests::NAME_WORDS_CALLS.with(|n| n.set(n.get() + 1));

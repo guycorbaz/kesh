@@ -38,7 +38,9 @@
 //!   [`has_open_rent`] dit s'il y en a à chercher ;
 //!   [`count_abandoned_rents_by_lease`] rappelle les différences déjà
 //!   abandonnées pour un bail ; [`find_open_rents_by_contact`] liste les loyers
-//!   que chaque locataire doit encore (Story 116-2b).
+//!   que chaque locataire doit encore (Story 116-2b) ; [`find_customer_names`] et
+//!   [`find_lease_party_names`] rendent les noms auxquels se compare celui du
+//!   payeur d'un loyer (Story 116-2c).
 //! - [`find_open_supplier_invoices_for_window`],
 //!   [`find_open_supplier_invoice_in_account_batch`],
 //!   [`find_supplier_invoices_masking`] : les factures **fournisseur** d'un
@@ -1170,10 +1172,14 @@ pub async fn find_open_rents_by_contact(
 ///
 /// Scopée société (KF-002).
 pub async fn find_customer_names(
-    _conn: &mut sqlx::MySqlConnection,
-    _company_id: i64,
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
 ) -> Result<Vec<(i64, String)>, DbError> {
-    Ok(Vec::new())
+    sqlx::query_as("SELECT id, name FROM contacts WHERE company_id = ? AND is_client = TRUE")
+        .bind(company_id)
+        .fetch_all(conn)
+        .await
+        .map_err(map_db_error)
 }
 
 /// Story 116-2c (#223, O2) — par bail, l'identifiant et le nom des contacts notés parmi ses
@@ -1183,11 +1189,38 @@ pub async fn find_customer_names(
 /// Scopée société par le bail (KF-002). Les baux sont lus par tranches de
 /// [`MAX_IN_CLAUSE_IDS`].
 pub async fn find_lease_party_names(
-    _conn: &mut sqlx::MySqlConnection,
-    _company_id: i64,
-    _lease_ids: &[i64],
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    lease_ids: &[i64],
 ) -> Result<HashMap<i64, Vec<(i64, String)>>, DbError> {
-    Ok(HashMap::new())
+    let unique: std::collections::BTreeSet<i64> = lease_ids.iter().copied().collect();
+    let unique: Vec<i64> = unique.into_iter().collect();
+    let mut out: HashMap<i64, Vec<(i64, String)>> = HashMap::new();
+    for chunk in unique.chunks(MAX_IN_CLAUSE_IDS) {
+        let mut qb: QueryBuilder<'_, MySql> = QueryBuilder::new(
+            "SELECT lp.lease_id, c.id, c.name \
+             FROM lease_parties lp \
+             JOIN leases le ON le.id = lp.lease_id \
+             JOIN contacts c ON c.id = lp.contact_id \
+             WHERE le.company_id = ",
+        );
+        qb.push_bind(company_id);
+        qb.push(" AND lp.lease_id IN (");
+        let mut ids = qb.separated(", ");
+        for id in chunk {
+            ids.push_bind(*id);
+        }
+        qb.push(")");
+        let rows: Vec<(i64, i64, String)> = qb
+            .build_query_as()
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
+        for (lease, contact, name) in rows {
+            out.entry(lease).or_default().push((contact, name));
+        }
+    }
+    Ok(out)
 }
 
 /// La requête commune de [`find_unpaid_invoices_for_window`], de
