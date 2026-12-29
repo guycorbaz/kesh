@@ -2,7 +2,7 @@
 
 Status: draft
 
-*Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers). Aucune passe de validation à ce jour.*
+*Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers). Validation : passe 1 complète, rien au-dessus de LOW (Change Log).*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issues, six (le plafond) : **#2239, #2236, #2237, #2243,
 #2242, #2238**. Commits : `refs #N`, aucun mot-clé de fermeture. **Ni migration, ni règle métier, ni changement d'API.**
@@ -34,15 +34,21 @@ Racines : **LF** = `frontend/src/lib/features/leases/LeaseForm.svelte` ; **LH** 
 - **D1** — `EmptyState` reçoit un emplacement facultatif `action`, rendu sous le texte. Rien ne change pour ses autres emplois.
 - **D2** — Un `DetailHeader` minimal dans `ui`, posé sur `PageHeader` : lien de retour, titre, aide, pastille, actions. Pas de
   menu « Plus » : la fiche d'un bail n'a qu'un geste. Il sert au bail **et** à l'immeuble, dont le retour écrit à la main
-  disparaît. Le retour mène à `/leases`, comme *Annuler* : l'état de la liste quittée se retrouve par le retour du navigateur.
+  disparaît. `PageHeader` reçoit un emplacement facultatif `status`, rendu à côté du titre : la pastille y va. Sa doc, qui exclut le
+  retour, renvoie à `DetailHeader`. Le titre de `DetailHeader` est facultatif : sans lui, seul le lien de retour est rendu, pour le
+  chargement et la lecture en échec (la fiche d'un immeuble le montre déjà alors). Le retour mène à `/leases`, comme *Annuler* : l'état de la liste quittée se retrouve par le retour du navigateur.
 - **D3** — Un `AmountInput` minimal dans `ui`, sur `Input` : texte à droite ; à la sortie du champ, une saisie **claire**
   d'au plus deux décimales utiles se réécrit `1’250.00`. Une saisie vide, ambiguë (« 1.250 »), illisible, négative ou à plus
   de deux décimales reste **telle quelle** : son refus la montre. Rien ne se réécrit pendant la frappe.
+  `ui` n'importe rien de `features/` : la lecture (`readJournalAmount` et ses expressions, `journal-entries/balance.ts` 90-125) passe dans
+  `shared/utils`, et `balance.ts` la ré-exporte, si bien que ses appels ne changent pas. L'écriture emploie `formatSwissAmount`, qui existe.
 - **D4** — Une fiche ouverte montre ses montants déjà sous cette forme (`formValuesFromLease`). Sinon, traverser le champ
   « modifierait » la fiche : `isDirty` compare les textes (LF 150), *Archiver* s'éteindrait et la page retiendrait l'utilisateur.
 - **D5** — Ctrl+S sur la fiche ou la création d'un bail vaut un clic sur le bouton d'enregistrement. `LeaseForm` écoute
-  `kesh:save`, rend le focus (les champs de contact et de compte finissent leur saisie), puis appelle `requestSubmit()`. Sans
-  effet en lecture seule, pendant un envoi, ou sous une fenêtre ouverte. `FormFooter` n'est pas créé.
+  `kesh:save` et retire l'écouteur au démontage. **D'abord les gardes** : sans effet en lecture seule, pendant un envoi, ou sous une
+  fenêtre ouverte (un élément `[role="dialog"]` ou `[role="alertdialog"]` dans la page). **Ensuite seulement**, il rend le focus (les champs
+  de contact et de compte finissent leur saisie) et appelle `requestSubmit()` : rendre le focus avant la garde jetterait un texte en
+  cours sans rien enregistrer. `FormFooter` n'est pas créé.
 - **D6** — Un toast nomme le bail par « locataire — objet » (`leaseUnitText`) : « Bail de { $tenant } — { $object } enregistré. »
 
 ## Critères d'acceptation
@@ -54,7 +60,8 @@ Racines : **LF** = `frontend/src/lib/features/leases/LeaseForm.svelte` ; **LH** 
    souris. Une fiche modifiée retient la navigation, comme pour *Annuler*.
 4. **État (#2236).** La fiche porte la pastille d'état, du libellé et du ton de la liste, pour les quatre états. Elle suit
    *Archiver*, *Réactiver* et l'enregistrement sans recharger.
-5. **Immeuble.** Sa fiche garde son retour (`building-back`) et ses boutons, rendus par `DetailHeader`. Un seul `<h1>` par page.
+5. **Immeuble.** Sa fiche garde son retour (`building-back`) et ses boutons, rendus par `DetailHeader`. Le retour reste offert pendant le
+   chargement et après une lecture en échec, sur les deux fiches. Un seul `<h1>` par page.
 6. **Montants (#2237).** Loyer et garantie sont à droite. `1250` → `1’250.00` ; `1250.5` → `1’250.50` ; `1.250`, `abc`, `-5`,
    `12.3456` et le vide restent tels quels, avec le message d'aujourd'hui à l'envoi.
 7. Le corps envoyé pour `1’250.00` est le même que pour `1250.00`. L'aperçu du loyer TVA comprise s'affiche toujours.
@@ -63,7 +70,8 @@ Racines : **LF** = `frontend/src/lib/features/leases/LeaseForm.svelte` ; **LH** 
 9. **Toasts (#2243).** Création, enregistrement, archivage et réactivation nomment le locataire et l'objet, dans les quatre langues.
 10. **Avis TVA (#2242).** L'avis du code TVA est un `Notice` de ton `attention`, au même texte et au même `data-testid`.
 11. **Ctrl+S (#2238).** À la création et sur une fiche : un seul envoi, mêmes contrôles et mêmes messages que le bouton. Deux
-    pressions rapides : un seul appel. *Consultation*, bail archivé, fenêtre ouverte : aucun appel.
+    pressions rapides : un seul appel. *Consultation*, bail archivé, fenêtre ouverte : aucun appel,
+    et le champ actif garde son texte. Après avoir quitté la fiche, Ctrl+S n'appelle plus rien.
 12. La saisie d'une écriture garde son Ctrl+S, avec **un seul** envoi.
 
 ## Tâches
@@ -72,26 +80,29 @@ Racines : **LF** = `frontend/src/lib/features/leases/LeaseForm.svelte` ; **LH** 
   créé `DetailHeader`, `AmountInput` ou un écouteur de `kesh:save` ; si oui, l'employer.
 - [ ] **T1 — Tests d'abord, rouges** : `empty-state`, `detail-header`, `amount-input` (tests de composant) ; `LeaseForm.test.ts`
   (AC 6 à 12) ; `lease-helpers.test.ts` (D4) ; tests des pages liste, fiche et immeuble (AC 1 à 5).
-- [ ] **T2 — Composants** (AC 1, 3 à 6) : `EmptyState` et sa doc, `DetailHeader`, `AmountInput` ; tous trois montrés sur `/design-system`.
+- [ ] **T2 — Composants** (AC 1, 3 à 6) : `EmptyState` et sa doc, `DetailHeader`,
+  `PageHeader` (`status`, doc), `AmountInput` et la lecture partagée (D3) ; tous montrés sur `/design-system`.
 - [ ] **T3 — Liste** (AC 1, 2) : le bouton, et `leases-empty-hint` réécrite dans les quatre langues.
 - [ ] **T4 — Fiche et formulaire** (AC 3 à 11) : retour, pastille, montants, toasts, avis, Ctrl+S. Vérifier chaque lecteur d'un
   montant du formulaire : `new Big('1’250.00')` lève une exception. L'aperçu TVA n'est pas concerné, il lit le loyer du serveur (LF 220).
 - [ ] **T5 — Inventaires**, recomptés depuis la source : `sitesTotal` (`i18n-keys.test.ts`), `notice-`, `gabarit-`,
   `formulaires-inventory.test.ts`, `i18n-libelle-en-dur.test.ts`.
 - [ ] **T6 — Mutations**, chacune rouge : bouton sous filtre ; montant ambigu réécrit ; D4 retirée ; garde `submitting` ou
-  `readonly` de Ctrl+S retirée ; pastille figée à l'ouverture ; toast sans objet.
+  `readonly` de Ctrl+S retirée ; garde de fenêtre retirée ; focus rendu avant la garde ; écouteur laissé au démontage ; pastille figée à l'ouverture ; toast sans objet.
 - [ ] **T7 — E2E** : `leases.spec.ts` — premier bail créé depuis la liste vide, enregistré par Ctrl+S, puis retour à la liste.
 - [ ] **T8 — Manuel**, `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex` et `annexes.tex` (le `.tex` seul) :
   - R571 : le bouton de création est aussi dans la liste vide, pour qui peut créer ;
   - le retour de la fiche, sa destination et la perte des filtres (près de R1970) ; la pastille d'état (près de R572) ;
   - la mise en forme d'un montant à la sortie du champ, et ce qui n'est pas réécrit (près de R536 et R558) ;
-  - annexes, tableau des raccourcis (« Ailleurs, n'a aucun effet ») : ajouter la fiche d'un bail.
+  - annexes, tableau des raccourcis (« Ailleurs, n'a aucun effet ») : ajouter la fiche d'un bail, sans effet si
+    le bail est archivé ou en *Consultation*.
   Prendre des numéros `% R…` libres au moment d'écrire.
 - [ ] **T9 — Recette visuelle**, thème clair, base de démonstration, captures hors du dépôt, avant et après : liste vide (rôle qui
   écrit, *Consultation*, sous filtre) ; fiche dans ses quatre états ; loyer et garantie ; avis TVA ; toast ; fiche d'un immeuble.
 - [ ] **T10 — Gates** : ciblés pendant la boucle ; gate complet et E2E complet au dernier commit de code.
 
-Cinq modules au plus : `features/leases` (et ses pages), la page de l'immeuble, `components/ui`, `kesh-i18n`, plus le manuel.
+Cinq modules au plus : `features/leases` (et ses pages), la page de l'immeuble, `components/ui`, `kesh-i18n`, plus le manuel. La lecture d'un montant change
+de fichier (`journal-entries` vers `shared`), sans changer de comportement.
 
 ## Issues de l'epic non retenues
 
@@ -111,6 +122,7 @@ corrigées ici ; un travail existe dans la branche de l'Epic 70, hors de celle-c
 
 - **A1** — Un bailleur dont tous les baux sont archivés lit « Aucun bail. » avec le bouton de création. La case *Afficher les baux
   archivés* est sur la même page ; on n'interroge pas le serveur une seconde fois pour ce cas.
+  La charte (TA5, Q6) réserve le bouton à « rien n'est enregistré » : écart assumé, à dire dans la PR qui ferme #2239.
 - **A2** — Le lien de retour ne rend pas les filtres de la liste, comme *Annuler*.
 - **A3** — Si le nom du locataire a changé ailleurs, le toast dit celui que le serveur vient de rendre.
 - **A4** — Ctrl+S reste sans effet dans les autres formulaires ; le manuel le dit.
@@ -134,5 +146,7 @@ compte « à créer » (`DetailHeader`, `AmountInput`) et n'a pas de bouton dans
 
 ## Change Log
 
+- 2026-12-29 : validation, passe 1 complète : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW. Six appliqués, prémisses relues au code (L1 à L6) ; le
+  septième, le milestone des six issues, est tenu par l'orchestrateur.
 - 2026-12-29 : Q1 répondue, contrôle des composants consigné.
 - 2026-12-29 : fiche rédigée ; dettes de l'epic relues au code à `60e0f0882`.
