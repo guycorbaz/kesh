@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { AmountInput } from '$lib/components/ui/amount-input';
 	import { DateInput } from '$lib/components/ui/date-input';
 	import { NativeSelect } from '$lib/components/ui/native-select';
 	import { FormField } from '$lib/components/ui/form-field';
 	import { Amount } from '$lib/components/ui/amount';
 	import { StatusBadge, type StatusTone } from '$lib/components/ui/status-badge';
 	import { PageHeader } from '$lib/components/ui/page-header';
+	import { DetailHeader } from '$lib/components/ui/detail-header';
 	import { Pagination } from '$lib/components/ui/pagination';
 	import { EmptyState } from '$lib/components/ui/empty-state';
 	import { Notice } from '$lib/components/ui/notice';
@@ -138,6 +140,17 @@
 		</PageHeader>
 		<p class="mb-2 text-sm font-medium">Titre seul</p>
 		<PageHeader title="Factures" />
+		<p class="mb-2 text-sm font-medium">En-tête de fiche (Story 80-3) : retour, titre, pastille, aide, geste</p>
+		<DetailHeader
+			backHref="#liste"
+			backLabel="Retour aux baux"
+			title="Fiche de bail"
+			description="Dupont — Tilleuls, Studio"
+			data-testid="ds-detail-header"
+		>
+			{#snippet status()}<StatusBadge tone="info" label="En cours" />{/snippet}
+			{#snippet actions()}<Button variant="outline">Archiver</Button>{/snippet}
+		</DetailHeader>
 		{#each paginations as p (p.nom)}
 			<p class="mt-4 text-sm font-medium">{p.nom}</p>
 			<Pagination
@@ -150,6 +163,11 @@
 		{/each}
 		<p class="mt-6 mb-2 text-sm font-medium">Liste vide</p>
 		<EmptyState>Aucune facture fournisseur enregistrée.</EmptyState>
+		<p class="mt-6 mb-2 text-sm font-medium">Liste vide, rien d'enregistré : l'action de création (Story 80-3)</p>
+		<EmptyState data-testid="ds-empty-action">
+			Aucun bail.
+			{#snippet action()}<Button><Plus class="h-4 w-4" aria-hidden="true" /> Nouveau bail</Button>{/snippet}
+		</EmptyState>
 	</section>
 
 	<!-- Avis (Story 101-3, #1987) : l'avis d'erreur standard, à la place d'une liste qui n'a pas pu être chargée (TA7) -->
@@ -207,7 +225,8 @@
 			</div>
 			<div>
 				<label class="text-sm font-medium mb-1 block">Montant</label>
-				<Input type="text" placeholder="1'250.00" class="tabular-nums text-right" />
+				<!-- Story 80-3 : réécrit « 1’250.00 » à la sortie du champ. -->
+				<AmountInput placeholder="1'250.00" data-testid="ds-amount-input" />
 			</div>
 		</div>
 		<!-- Story 98-2 : les trois écritures d'un champ ont le même bord. -->
