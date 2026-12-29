@@ -842,8 +842,12 @@ describe('LeaseForm — Ctrl+S (80-3, #2238)', () => {
 
 	it('lecture seule (Consultation, bail archivé) : aucun appel, rien n’est écrit', async () => {
 		const r = await monter({ lease: lease(), readonly: true });
+		// Arrêté au raccourci même, avant la perte du focus : l'envoi a sa propre garde, qui masquerait la sienne.
+		const envoi = vi.spyOn(HTMLFormElement.prototype, 'requestSubmit');
 		ctrlS();
 		await new Promise((f) => setTimeout(f));
+		expect(envoi).not.toHaveBeenCalled();
+		envoi.mockRestore();
 		expect(api.updateLease).not.toHaveBeenCalled();
 		expect(r.onSaved).not.toHaveBeenCalled();
 	});
