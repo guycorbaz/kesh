@@ -431,9 +431,10 @@ fn bears_identity_hint(s: &MatchScore) -> bool {
 /// priorité écrite de [`candidate_rank`] : une facture qui porte un signal
 /// d'identité passe **toujours** devant la règle d'affectation.
 ///
-/// L'écran n'affiche et n'accepte que `candidates[0]` (une seule candidate
-/// visible par ligne, KF-026 #76) : cet ordre est ce que l'utilisateur
-/// accepte d'un clic, et la page le dit au-dessus de la liste.
+/// L'écran affiche et accepte `candidates[0]` (une seule candidate visible
+/// par ligne, KF-026 #76), sauf si l'utilisateur en choisit une autre dans la
+/// liste de la ligne ([`row_review`], Stories 116-6 et 116-2b) : cet ordre est
+/// ce qu'il accepte d'un clic, et la page le dit au-dessus de la liste.
 ///
 /// Le tri est **stable** (`sort_by_key`, jamais `sort_unstable_by_key`) : à
 /// rang égal, l'ordre reçu de `propose_matches` est conservé — score
@@ -2021,8 +2022,8 @@ pub async fn get_proposals(
     // règle, qui n'est pas même calculée. En dessous, la règle qui correspond
     // rejoint la liste, et `order_candidates` (Story 29-3, #527) fixe la
     // priorité : une facture qui porte un signal d'identité passe devant elle.
-    // ⚠️ L'écran n'affiche et n'accepte que `candidates[0]` — une seule des
-    // deux se voit.
+    // ⚠️ L'écran affiche et accepte `candidates[0]`, ou la facture client que
+    // l'utilisateur choisit : la règle, elle, ne se voit qu'en tête.
     // Story 29-6 (#665, revue P1) : une facture que le paiement dépasse de
     // quelques centimes écarte aussi la règle si elle porte un indice, comme
     // sa présence parmi les candidates le faisait avant la story.
@@ -2321,7 +2322,8 @@ pub async fn get_proposals(
             }
 
             // Story 29-3 (#527) — la priorité écrite, DERNIER geste sur
-            // `candidates` : l'écran affiche et accepte `candidates[0]`.
+            // `candidates` : l'écran affiche et accepte `candidates[0]`, sauf choix
+            // d'une autre facture par l'utilisateur.
             order_candidates(&mut candidates);
 
             ReconciliationProposal {

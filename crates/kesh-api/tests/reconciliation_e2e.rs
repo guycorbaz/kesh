@@ -15050,6 +15050,13 @@ async fn avril_non_valide_mars_seul_candidat(pool: MySqlPool) {
         .await
         .unwrap();
     attendre(vieux_1162b(), "rappel annulé").await;
+    // L'échéance compte aussi, à trente jours du paiement.
+    sqlx::query("UPDATE invoices SET due_date = '2026-04-15' WHERE id = ?")
+        .bind(mars)
+        .execute(&pool)
+        .await
+        .unwrap();
+    attendre(Value::Null, "échéance à trente jours").await;
 }
 
 /// Cas d'usage 2 — quatre mois de retard : le plus ancien est proposé sans choix, et
@@ -15143,7 +15150,7 @@ async fn accepter_un_loyer_echu_depuis_quatre_mois(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn loyer_avec_frais_exacts_payeur_inconnu_choisi_accepte(pool: MySqlPool) {
     let ctx = setup_company(&pool, "Frais", "CH4431999123000889012", Role::Comptable).await;
-    designate_fee_account_671(&pool, ctx.company_id).await;
+    let frais = designate_fee_account_671(&pool, ctx.company_id).await;
     let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
     let rossi = client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
     let avec_frais = loyer_1162b(&pool, &ctx, duval, "L-1", (5, 1), dec!(1480), None).await;
@@ -15164,6 +15171,12 @@ async fn loyer_avec_frais_exacts_payeur_inconnu_choisi_accepte(pool: MySqlPool) 
     let body = post_accept_one(&app, &ctx, txs[0], avec_frais).await;
     assert_eq!(body["accepted"][0]["invoiceId"], avec_frais, "{body}");
     assert_eq!(body["accepted"][0]["score"]["amountScore"], 1.0);
+    // Le loyer est soldé, l'autre reste dû, et les frais vont à leur produit.
+    assert_eq!(
+        receivable_balance(&pool, ctx.receivable_account_id).await,
+        dec!(1500)
+    );
+    assert_eq!(credit_minus_debit_671(&pool, frais).await, dec!(20));
 }
 
 /// AC-8 — l'écran l'empêche ; un appel direct n'écrit qu'une fois, l'autre ligne échoue.
@@ -15200,6 +15213,11 @@ async fn deux_lignes_meme_loyer_acceptees_ensemble(pool: MySqlPool) {
     let body: Value = resp.json().await.unwrap();
     assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
     assert_eq!(body["failed"].as_array().unwrap().len(), 1, "{body}");
+    assert_eq!(body["failed"][0]["bankTransactionId"], txs[1], "{body}");
+    assert_eq!(
+        body["failed"][0]["errorCode"], "RECONCILIATION_INVOICE_NOT_ELIGIBLE",
+        "{body}"
+    );
     assert_eq!(settlements_and_paid_at(&pool, mai).await.0, 1);
     assert_eq!(
         receivable_balance(&pool, ctx.receivable_account_id).await,
