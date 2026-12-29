@@ -12,7 +12,7 @@ numéros du fichier d'epic.*
 AC-6 et AC-8 contre elle.
 
 Epic : `_bmad-output/planning-artifacts/epic-116-reglement-loyers.md`. Issue : **#223**. Commits : `refs #223`, aucun
-mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branche : `story/116-2a-loyer-paye-en-moins`.
+mot-clé de fermeture. Release visée : **v0.33.0** (numéro provisoire). Branche : `story/116-2a-loyer-paye-en-moins`.
 **Aucune migration.** Dépend de : 80-5a, 116-1, 116-5, 116-6. Bloque : 116-2b.
 
 ## Ce qui est déjà décidé
@@ -314,13 +314,13 @@ facture ordinaire (perte, inchangée).
 
 ## Tâches
 
-- [ ] **T0** — Relire les 80-5a, 116-1, 116-5 et 116-6 livrées ; refaire l'inventaire de l'AC-8 ; relire les états d'échec de
+- [x] **T0** — Relire les 80-5a, 116-1, 116-5 et 116-6 livrées ; refaire l'inventaire de l'AC-8 ; relire les états d'échec de
   `settleWithLoss`, et **tous** les refus que `settle_invoice` et sa route rendent avant d'écrire, TVA de la 0.30.0 comprise, pour compléter
   `PAYMENT_REFUSALS`.
-- [ ] **T1** — Tests rouges ; commit.
-- [ ] **T2** — Dépôt et routes (AC-1 à AC-5, lecture de l'AC-10), guide de l'API ; commit.
-- [ ] **T3** — Écran (AC-6 à AC-10), quatre langues, `sitesTotal` ; commit.
-- [ ] **T4 — Manuel** (`.tex` seulement), aux sites de la liste close ci-dessous. La règle s'écrit une fois, au § « Régler des
+- [x] **T1** — Tests rouges ; commit.
+- [x] **T2** — Dépôt et routes (AC-1 à AC-5, lecture de l'AC-10), guide de l'API ; commit.
+- [x] **T3** — Écran (AC-6 à AC-10), quatre langues, `sitesTotal` ; commit.
+- [x] **T4 — Manuel** (`.tex` seulement), aux sites de la liste close ci-dessous. La règle s'écrit une fois, au § « Régler des
   factures par une transaction » ; les autres sites y renvoient. Règles visibles : un loyer payé
   en moins est proposé si le nom ou le numéro est reconnu, à confirmer si le nom est douteux ; pour un loyer réglé seul, jusqu'au seuil,
   Kesh demande à chaque fois de garder ou d'abandonner la différence, au compte d'arrondi et sans correction de TVA ; au-delà, elle
@@ -497,13 +497,54 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
   date de paiement comprise (116-1), et `find_group_candidates` reçoit la fenêtre entière. (4) `reference_score = 1.0` couvre aussi
   la référence de l'original d'une facture émise ailleurs (115-5) : c'est une désignation complète, l'AC-2 la retient. (5) Une
   écriture groupée se reconnaît à `journal_entry_line_id` non nul. Aucune règle ne change ; aucune migration.
+- 2026-12-29 — **Développement** (T1 à T4, mutations de T5). Restent la recette visuelle, l'E2E, le gate complet et la revue de code.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Opus 5.6.
+
 ### Debug Log References
+
+Contrôles joués sur la station le 2026-12-29, cible cargo propre à la story :
+
+- **Serveur**, tests ciblés : `kesh-db` (`invoice_settlement`, `reconciliation_repository`, `grouped_settlements`) 153 verts ; `kesh-api`
+  (`--lib`, `reconciliation_e2e`, `reconciliation_group_e2e`, `reconciliation_link_e2e`, `vat_transfert_client_e2e`,
+  `textes_coherents`) 1531 verts, 7 ignorés ; `kesh-i18n` 46 verts. `cargo clippy` de ces trois crates, toutes cibles, sans avis ; `cargo fmt --check` vert.
+- **Écran** : `npm run check` sans erreur ; `lint-i18n-ownership` vert ; Vitest complet, 13038 verts et 1 rouge (`fx-account-filter-inventory`,
+  `RentRestPanel` sans exemption), corrigé, puis `reconciliation`, `accounts` et `shared` rejoués : 2330 verts.
+- **Mutations** : M1 à M24 rougissent toutes sur le test attendu (M7 et M15 en deux sites chacune).
+- **Manuels** : les deux PDF français se construisent, sans renvoi indéfini (PDF non commités).
+
+**Non joués** : la spec Playwright `reconciliation-rent-partial.spec.ts` et celle de la 116-1, dont le décor a changé (toutes deux
+seulement listées), les captures de la recette visuelle, l'E2E complet, le gate complet (`kesh-db` est touché : obligatoire).
 
 ### Completion Notes List
 
+- **Réponse d'un loyer** : garder est le genre `partial`, abandonner le genre `account`. `gapToTreat` est le seul prédicat de la marque et
+  du bouton ; `settleWithLoss` appelle désormais `settleKeepingRest`, puis solde.
+- **Test de la 116-1 modifié** : `accepter_un_loyer_imposable_a_dix_jours_refuse` comparait toutes les propositions ; les loyers suivants du même locataire
+  sont désormais proposés en partiel (AC-1). La comparaison ne garde que les factures du montant payé.
+- **`reglement_partiel_cent_francs_en_moins_puis_rattache`** est dans `kesh-api` (`reconciliation_link_e2e.rs`), non dans `kesh-db` : le
+  rattachement est une route.
+- **`invoice_settlement.rs`** : une liaison inutilisée de la 116-1 retirée.
+- **Manuel, hors de la liste close** : un renvoi dans « Un loyer payé d'avance » (`factures-recurrentes.tex`, R3324). Repères neufs : R3313 à R3324.
+- **Aides Playwright** : le décor d'un loyer, propre à la spec de la 116-1, devient `rentInvoicesViaApi`.
+- **Lecture coupée dans la spec Playwright** : `rentsTruncated` y est posé sur la réponse réelle (201 loyers seraient trop longs) ; le vrai plafond est éprouvé
+  par les tests du serveur.
+
 ### File List
+
+- `crates/kesh-db/src/repositories/reconciliation.rs`, `reconciliation_group_candidates.rs` ; `crates/kesh-db/tests/invoice_settlement.rs`,
+  `reconciliation_repository.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`, `reconciliation_group.rs`, `reconciliation_vat.rs` ; `crates/kesh-api/tests/reconciliation_e2e.rs`,
+  `reconciliation_group_e2e.rs`, `reconciliation_link_e2e.rs`, `vat_transfert_client_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/reconciliation/` : `RentRestQuestion.svelte` et `RentRestPanel.svelte` (neufs), `GroupSettlementModal.svelte`,
+  `ReconciliationProposals.svelte`, `group-settlement.ts`, `proposal-gap.ts`, `row-review.ts`, `reconciliation.types.ts`, et les tests
+  `GroupSettlementModal`, `ReconciliationProposals`, `group-settlement`, `proposal-gap`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts` ; `frontend/src/routes/(app)/settings/invoicing/+page.svelte`
+- `frontend/tests/e2e/reconciliation-rent-partial.spec.ts` (neuf), `reconciliation-rent-advance.spec.ts`, `helpers/api-fixtures.ts`
+- `docs/api-external.md` ; `docs/manual/fr/chapitres/administration/conformite-legale-suisse.tex`,
+  `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,facturation,factures-recurrentes,faq-et-depannage-utilisateur}.tex`
