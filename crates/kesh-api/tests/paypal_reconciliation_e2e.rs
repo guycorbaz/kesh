@@ -2628,6 +2628,9 @@ async fn rattachement_sans_ecriture_declaree_refuse(pool: MySqlPool) {
         fn entries_to_lock(&self) -> Vec<i64> {
             Vec::new()
         }
+        fn counterparty_ledgers(&self) -> Vec<i64> {
+            Vec::new()
+        }
         fn check_shape(&self) -> Result<(), String> {
             EngineProposal::check_shape(&self.0)
         }
@@ -2847,6 +2850,7 @@ async fn ecriture_au_chf_connu(pool: MySqlPool) {
         account: PAYPAL,
         balances: balances.into_iter().map(|b| (b.account.id, b)).collect(),
         locked_entries: Default::default(),
+        ambiguous_sales: Default::default(),
         locked_accounts: &[],
     };
     let entry = provider_accept::write_provider_entry(
@@ -3707,8 +3711,709 @@ async fn s2302_cout_de_l_acceptation_de_500_regles(pool: MySqlPool) {
     eprintln!("#2302, acceptation de 500 règles face à 600 ventes : {duree:?}");
     assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
     assert_eq!(b["accepted"].as_array().unwrap().len(), 500);
-    // Mesuré : 5 à 6 s seul, 12 s au plus avec d'autres tests. 30 s laissent de
-    // la marge à une machine chargée, et arrêtent une lecture dix fois plus
-    // lente (66 s, vues en développement sans le filtre SQL).
-    assert!(duree < std::time::Duration::from_secs(30), "{duree:?}");
+    // Mesuré : 5 à 6 s sur un poste rapide, 29 à 42 s sur un processeur de
+    // serveur ancien. 60 s laissent passer le second, et arrêtent une lecture dix
+    // fois plus lente (66 s sur le poste rapide, sans le filtre SQL).
+    assert!(duree < std::time::Duration::from_secs(60), "{duree:?}");
+}
+
+// ============================================================
+// Verrous de l'acceptation : la contrepartie bancaire (#1851), l'unicité de la
+// vente et du partenaire (#1477)
+// ============================================================
+
+impl Ctx {
+    /// Lance `POST /paypal/accept` dans une tâche à part.
+    fn lancer(&self, propositions: Vec<Value>) -> tokio::task::JoinHandle<(u16, Value)> {
+        let app = self.app.clone();
+        let jwt = self.jwt.clone();
+        tokio::spawn(async move {
+            let resp = app
+                .client
+                .post(format!("{}/api/v1/paypal/accept", app.base_url))
+                .bearer_auth(jwt)
+                .json(&json!({ "account": PAYPAL, "proposals": propositions }))
+                .send()
+                .await
+                .unwrap();
+            let status = resp.status().as_u16();
+            (status, resp.json::<Value>().await.unwrap_or(Value::Null))
+        })
+    }
+
+    /// `POST /reconciliation/manual` de la transaction `tx` du compte bancaire
+    /// `ba`, en tâche.
+    fn lancer_manuel(
+        &self,
+        ba: i64,
+        tx: i64,
+        contrepartie: i64,
+    ) -> tokio::task::JoinHandle<(u16, Value)> {
+        let (app, jwt) = (self.app.clone(), self.jwt.clone());
+        let corps = json!({
+            "bankAccountId": ba,
+            "bankTransactionId": tx,
+            "counterpartyAccountId": contrepartie,
+        });
+        tokio::spawn(async move {
+            let resp = app
+                .client
+                .post(format!("{}/api/v1/reconciliation/manual", app.base_url))
+                .bearer_auth(jwt)
+                .json(&corps)
+                .send()
+                .await
+                .unwrap();
+            let status = resp.status().as_u16();
+            (status, resp.json::<Value>().await.unwrap_or(Value::Null))
+        })
+    }
+
+    /// Un geste générique sur la réception de la banque pendant que l'acceptation
+    /// de `v` (transaction `t`) attend : il tient le verrou nommé du compte de la
+    /// banque, rattache la réception `depot` à `ecriture`, **commite**, puis rend
+    /// le verrou. L'acceptation, vue en attente sur ce verrou, doit voir
+    /// l'écriture et refuser. Sans le verrou de la contrepartie, elle n'attend
+    /// pas et passe une seconde écriture.
+    async fn reception_pendant_l_acceptation(&self, v: Value, t: i64, depot: i64, ecriture: i64) {
+        let ba = self.ba_banque().await;
+        let avant = self.ecritures().await;
+        let mut tenue = self.pool.acquire().await.unwrap();
+        let base: String = sqlx::query_scalar("SELECT DATABASE()")
+            .fetch_one(&mut *tenue)
+            .await
+            .unwrap();
+        let verrou = format!("reconcile:{base}:{}:{ba}", self.seeded.company_id);
+        let pris: Option<i32> = sqlx::query_scalar("SELECT GET_LOCK(?, 0)")
+            .bind(&verrou)
+            .fetch_one(&mut *tenue)
+            .await
+            .unwrap();
+        assert_eq!(pris, Some(1));
+        let route = self.lancer(vec![v]);
+        let vu =
+            attendre_une_requete_en_cours(&self.pool, &["GET_LOCK"], || route.is_finished()).await;
+        sqlx::raw_sql(&format!(
+            "START TRANSACTION; \
+             UPDATE bank_transactions SET status = 'reconciled', matched_entry_id = {ecriture} \
+             WHERE id = {depot}; \
+             COMMIT; DO RELEASE_LOCK('{verrou}')"
+        ))
+        .execute(&mut *tenue)
+        .await
+        .unwrap();
+        let (s, b) = route.await.unwrap();
+        assert!(
+            vu,
+            "⛔ l'acceptation n'a pas attendu le compte de la contrepartie : {s} {b}"
+        );
+        assert_eq!(s, 200, "{b}");
+        assert_eq!(b["accepted"], json!([]), "⛔ seconde écriture : {b}");
+        assert_eq!(
+            b["failed"],
+            json!([{
+                "bankTransactionId": t,
+                "errorCode": "PROVIDER_TRANSACTION_ALREADY_POSTED",
+                "details": { "journalEntryId": ecriture },
+            }]),
+            "{b}"
+        );
+        assert_eq!(self.ecritures().await, avant);
+        assert_eq!(self.etat(t).await, ("pending".into(), None));
+    }
+}
+
+/// #1851 — un retrait et la réception de la banque écrite au même moment : une
+/// seule écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1851_retrait_et_reception_en_meme_temps_une_seule_ecriture(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let retrait = ctx.tx("0TEST00000000007G").await;
+    let v = proposition(&ctx.revue().await, retrait);
+    assert_eq!(v["counterpartyAccountId"], ctx.banque, "{v}");
+    let depot = ctx
+        .autre_cote(ctx.ba_banque().await, "1000.00", "2020-02-28")
+        .await;
+    let ecriture = ctx
+        .a_la_main(
+            "2020-02-28",
+            "Virement reçu",
+            ctx.banque,
+            ctx.chf,
+            "1000.00",
+        )
+        .await;
+    ctx.reception_pendant_l_acceptation(v, retrait, depot, ecriture)
+        .await;
+}
+
+/// #1851 — de même pour une règle dont la contrepartie est le compte du plan
+/// d'une banque.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1851_regle_vers_une_banque_et_reception_en_meme_temps(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.regle_2302(ctx.banque).await;
+    let t = ctx
+        .transaction_sur(
+            ctx.ba_chf,
+            "-321.00",
+            "2020-03-05",
+            Some("General Payment"),
+            Some("0TEST0000000185100"),
+        )
+        .await;
+    let v = proposition(&ctx.revue().await, t);
+    assert_eq!(v["type"], "rule", "{v}");
+    assert_eq!(v["counterpartyAccountId"], ctx.banque, "{v}");
+    let depot = ctx
+        .autre_cote(ctx.ba_banque().await, "321.00", "2020-03-05")
+        .await;
+    let ecriture = ctx
+        .a_la_main("2020-03-05", "Virement reçu", ctx.banque, ctx.chf, "321.00")
+        .await;
+    ctx.reception_pendant_l_acceptation(v, t, depot, ecriture)
+        .await;
+}
+
+/// #1851 — un compte bancaire lié à la contrepartie **après** le pré-vol n'est
+/// pas verrouillé : la proposition est périmée, rien n'est écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1851_banque_liee_a_la_contrepartie_apres_le_prevol(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let retrait = ctx.tx("0TEST00000000007G").await;
+    let prepared = provider_accept::prepare_accept(
+        &ctx.pool,
+        &utilisateur(&ctx),
+        &paypal::SPEC,
+        provider_accept::AcceptBody {
+            account: PAYPAL.to_string(),
+            proposals: vec![Proposal::Withdrawal {
+                bank_transaction_id: retrait,
+                counterparty_account_id: Some(ctx.banque),
+            }],
+        },
+        &[],
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban, is_primary, journal_account_id) \
+         VALUES (?, 'Banque B', 'CH5604835012345678009', FALSE, ?)",
+    )
+    .bind(ctx.seeded.company_id)
+    .bind(ctx.banque)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let avant = ctx.ecritures().await;
+    let outcome = provider_accept::accept_once(&ctx.pool, &paypal::SPEC, &prepared)
+        .await
+        .unwrap();
+    let b = serde_json::to_value(prepared.finish(outcome)).unwrap();
+    assert_eq!(b["accepted"], json!([]), "{b}");
+    assert_eq!(
+        b["failed"][0]["details"]["reason"], "provider_settings_changed",
+        "{b}"
+    );
+    assert_eq!(ctx.ecritures().await, avant);
+}
+
+/// #1477 — une seconde vente de même identifiant, passée après la revue, périme
+/// le rattachement (la revue la dirait `ambiguous_sale`) ; une vente qui ne
+/// compte pas (contre-passée) ne le périme pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1477_seconde_vente_apres_la_revue_perime_le_rattachement(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let ventes = ctx.ventes().await;
+    let tx_6f = ctx.tx("0TEST00000000006F").await;
+    let v = proposition(&ctx.revue().await, tx_6f);
+    assert_eq!(v["type"], "link_entry", "{v}");
+    let seconde = ctx
+        .vente(
+            "2020-02-15",
+            "Commande 1002 bis TXN 0TEST00000000006F",
+            ctx.chf,
+            "10.00",
+            None,
+        )
+        .await;
+    let (s, b) = ctx.accepter(vec![v.clone()]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"], json!([]), "⛔ vente ambiguë : {b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "PROVIDER_PROPOSAL_STALE",
+        "{b}"
+    );
+    assert_eq!(b["failed"][0]["details"]["reason"], "entry_changed", "{b}");
+    assert_eq!(ctx.etat(tx_6f).await, ("pending".into(), None));
+
+    // La seconde contre-passée : une seule vente porte l'identifiant.
+    sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description, reverses_entry_id) \
+         SELECT company_id, fiscal_year_id, 999998, entry_date, journal, description, id \
+         FROM journal_entries WHERE id = ?",
+    )
+    .bind(seconde)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    assert_eq!(
+        ctx.etat(tx_6f).await,
+        ("reconciled".into(), Some(ventes["6F"]))
+    );
+}
+
+/// #1477 — un second partenaire possible, arrivé après la revue, périme la
+/// conversion ; hors de l'exercice revu, il ne compte pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1477_second_partenaire_apres_la_revue_perime_la_conversion(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (s, b) = ctx.importer(&fichier_conversion_chf()).await;
+    assert_eq!(s, 201, "{b}");
+    let chf = ctx.tx("0TESTCONVCHF00001").await;
+    let v = proposition(&ctx.revue().await, chf);
+    assert_eq!(v["type"], "conversion", "{v}");
+    let intrus = ctx
+        .transaction_en(
+            "EUR",
+            ctx.ba_eur,
+            "50.00",
+            "2020-03-14",
+            Some("User Initiated Currency Conversion"),
+            Some("0TESTCONVEUR00002"),
+        )
+        .await;
+    sqlx::query("UPDATE bank_transactions SET end_to_end_id = '0TESTCONVEUR00001' WHERE id = ?")
+        .bind(intrus)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![v.clone()]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"], json!([]), "⛔ paire ambiguë : {b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "PROVIDER_PROPOSAL_STALE",
+        "{b}"
+    );
+    assert_eq!(
+        b["failed"][0]["details"]["reason"], "conversion_pair_changed",
+        "{b}"
+    );
+    assert_eq!(ctx.ecritures().await, avant);
+
+    // Hors de l'exercice revu, l'intrus ne compte pas : la revue propose la
+    // paire, l'acceptation l'écrit.
+    sqlx::query("UPDATE bank_transactions SET booking_date = '1999-03-14' WHERE id = ?")
+        .bind(intrus)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(proposee(&ctx.revue().await, chf));
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+/// #1570 — compte de 120 caractères et type de 64 : l'identifiant survit entier
+/// au plafond du libellé, et l'écriture passée est toujours reconnue après
+/// l'annulation du rapprochement (jamais de seconde écriture).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1570_libelle_au_plafond_l_ecriture_reste_reconnue(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.regle_2302(ctx.banque).await;
+    let long = "c".repeat(120);
+    sqlx::query("UPDATE bank_accounts SET provider_account = ? WHERE provider = 'paypal'")
+        .bind(&long)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let id = "0TEST000000001570A";
+    let t = ctx
+        .transaction_sur(
+            ctx.ba_chf,
+            "-157.00",
+            "2020-03-05",
+            Some(&"T".repeat(64)),
+            Some(id),
+        )
+        .await;
+    let v = proposition(&ctx.revue_de(&long).await, t);
+    assert_eq!(v["type"], "rule", "{v}");
+    let corps = json!({ "account": long, "proposals": [v] });
+    let (s, b) = ctx.post("/api/v1/paypal/accept", corps.clone()).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = ctx.etat(t).await.1.unwrap();
+    let libelle: String =
+        sqlx::query_scalar("SELECT description FROM journal_entries WHERE id = ?")
+            .bind(ecriture)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(libelle.chars().count(), 200, "{libelle}");
+    assert!(libelle.ends_with(&format!("… · TXN {id}")), "{libelle}");
+
+    // L'autre côté tient l'écriture ; le côté PayPal est détaché.
+    let depot = ctx
+        .autre_cote(ctx.ba_banque().await, "157.00", "2020-03-05")
+        .await;
+    ctx.rattachee(depot, ecriture).await;
+    let (s, b) = ctx.annuler(t).await;
+    assert_eq!(s, 200, "{b}");
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.post("/api/v1/paypal/accept", corps).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "PROVIDER_TRANSACTION_ALREADY_POSTED",
+        "⛔ seconde écriture : {b}"
+    );
+    assert_eq!(b["failed"][0]["details"]["journalEntryId"], ecriture, "{b}");
+    assert_eq!(ctx.ecritures().await, avant);
+}
+
+// ============================================================
+// Verrous rendus après le commit, rejeu et coût (relecture du lot)
+// ============================================================
+
+/// L'acceptation d'une règle vers une banque passe **la première** ; `POST
+/// /reconciliation/manual` sur la réception, vu en attente du verrou du compte
+/// de la banque avant le commit, doit voir l'écriture commitée et refuser. Un
+/// verrou rendu avant le commit réveille l'autre route trop tôt : elle lit une
+/// base sans l'écriture et en passe une seconde. Plusieurs manches : sans le
+/// correctif, l'issue de chacune dépend de l'ordonnancement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn m1_acceptation_d_abord_le_rapprochement_manuel_voit_l_ecriture(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    // Une banque d'identifiant plus grand que les soldes PayPal : son verrou est
+    // rendu le premier.
+    let ledger = compte(&pool, ctx.seeded.company_id, "1029", "Asset", None).await;
+    let banque = sqlx::query(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban, is_primary, journal_account_id) \
+         VALUES (?, 'Banque B', 'CH5604835012345678009', FALSE, ?)",
+    )
+    .bind(ctx.seeded.company_id)
+    .bind(ledger)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    ctx.regle_2302(ledger).await;
+    let mut secondes = Vec::new();
+    for i in 0..6 {
+        let montant = format!("{}.00", 400 + i);
+        let t = ctx
+            .transaction_sur(
+                ctx.ba_chf,
+                &format!("-{montant}"),
+                "2020-03-05",
+                GENERAL,
+                Some(&format!("0TESTMANCHE00000{i}")),
+            )
+            .await;
+        let v = proposition(&ctx.revue().await, t);
+        assert_eq!(v["counterpartyAccountId"], ledger, "{v}");
+        let depot = ctx.autre_cote(banque, &montant, "2020-03-05").await;
+
+        // L'acceptation écrit, puis attend la ligne de la banque : dernier acte
+        // avant son commit.
+        let mut tenue = pool.begin().await.unwrap();
+        sqlx::query("SELECT id FROM bank_accounts WHERE id = ? FOR UPDATE")
+            .bind(banque)
+            .fetch_all(&mut *tenue)
+            .await
+            .unwrap();
+        let acceptation = ctx.lancer(vec![v]);
+        assert!(
+            attendre_une_requete_en_cours(&pool, &["bank_accounts", "LOCK IN SHARE MODE"], || {
+                acceptation.is_finished()
+            })
+            .await,
+            "l'acceptation devait attendre la ligne de la banque"
+        );
+        let manuel = ctx.lancer_manuel(banque, depot, ctx.produit);
+        assert!(
+            attendre_une_requete_en_cours(&pool, &["GET_LOCK"], || manuel.is_finished()).await,
+            "le rapprochement manuel devait attendre le verrou du compte"
+        );
+        tenue.commit().await.unwrap();
+        let (sa, a) = acceptation.await.unwrap();
+        assert_eq!((sa, a["failed"].clone()), (200, json!([])), "{a}");
+        let (sm, m) = manuel.await.unwrap();
+        if sm == 200 {
+            secondes.push((i, a, m));
+        } else {
+            assert_eq!(
+                (sm, m["error"]["code"].as_str()),
+                (409, Some("RECONCILIATION_ALREADY_POSTED_BY_PROVIDER")),
+                "{m}"
+            );
+        }
+    }
+    assert!(
+        secondes.is_empty(),
+        "⛔ {} seconde(s) écriture(s) sur 6 : {secondes:?}",
+        secondes.len()
+    );
+}
+
+/// L'autre sens : `POST /reconciliation/manual` sur la réception passe **le
+/// premier** ; l'acceptation, vue en attente du verrou du compte de la banque,
+/// doit voir l'écriture commitée et refuser. Le geste manuel est retenu par la
+/// ligne de l'exercice, qu'il demande en écrivant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn m1_rapprochement_manuel_d_abord_l_acceptation_voit_l_ecriture(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let banque = ctx.ba_banque().await;
+    ctx.regle_2302(ctx.banque).await;
+    let mut secondes = Vec::new();
+    for i in 0..6 {
+        let montant = format!("{}.00", 500 + i);
+        let t = ctx
+            .transaction_sur(
+                ctx.ba_chf,
+                &format!("-{montant}"),
+                "2020-03-05",
+                GENERAL,
+                Some(&format!("0TESTINVERSE0000{i}")),
+            )
+            .await;
+        let v = proposition(&ctx.revue().await, t);
+        assert_eq!(v["counterpartyAccountId"], ctx.banque, "{v}");
+        let depot = ctx.autre_cote(banque, &montant, "2020-03-05").await;
+
+        let mut tenue = pool.begin().await.unwrap();
+        sqlx::query("SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE")
+            .bind(ctx.seeded.fiscal_year_id)
+            .fetch_all(&mut *tenue)
+            .await
+            .unwrap();
+        let manuel = ctx.lancer_manuel(banque, depot, ctx.chf);
+        assert!(
+            attendre_une_requete_en_cours(&pool, &["fiscal_years"], || manuel.is_finished()).await,
+            "le rapprochement manuel devait attendre l'exercice"
+        );
+        let acceptation = ctx.lancer(vec![v]);
+        assert!(
+            attendre_une_requete_en_cours(&pool, &["GET_LOCK"], || acceptation.is_finished()).await,
+            "l'acceptation devait attendre le verrou du compte"
+        );
+        tenue.commit().await.unwrap();
+        let (sm, m) = manuel.await.unwrap();
+        assert_eq!(sm, 200, "{m}");
+        let (sa, a) = acceptation.await.unwrap();
+        assert_eq!(sa, 200, "{a}");
+        if a["accepted"] != json!([]) {
+            secondes.push((i, a, m));
+        } else {
+            assert_eq!(
+                a["failed"][0]["errorCode"], "PROVIDER_TRANSACTION_ALREADY_POSTED",
+                "{a}"
+            );
+        }
+    }
+    assert!(
+        secondes.is_empty(),
+        "⛔ {} seconde(s) écriture(s) sur 6 : {secondes:?}",
+        secondes.len()
+    );
+}
+
+/// L'acceptation, qui tient l'exercice, demande en dernier la ligne de la
+/// banque ; un règlement la tient et demande l'exercice : interblocage, rejoué.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn interblocage_rejoue_ligne_de_la_banque(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let id = ctx.tx("0TEST00000000007G").await;
+    let avant = ctx.ecritures().await;
+    rejeu(
+        &ctx,
+        json!({ "type": "withdrawal", "bankTransactionId": id, "counterpartyAccountId": ctx.banque }),
+        (
+            "SELECT id FROM bank_accounts WHERE id = ? FOR UPDATE",
+            ctx.ba_banque().await,
+        ),
+        &["bank_accounts", "LOCK IN SHARE MODE"],
+        (
+            "SELECT id FROM fiscal_years WHERE id = ? FOR UPDATE",
+            ctx.seeded.fiscal_year_id,
+        ),
+    )
+    .await;
+    assert_eq!(ctx.ecritures().await, avant + 1, "une seule écriture");
+}
+
+/// #1541 — un compte du lot change pendant **chacune** des trois tentatives :
+/// `409 OPTIMISTIC_LOCK_CONFLICT` pour toute la requête, rien d'écrit, et les
+/// verrous nommés sont rendus (la même proposition passe ensuite).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1541_trois_tentatives_epuisees(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let retrait = ctx.tx("0TEST00000000007G").await;
+    let seconde = sqlx::query(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban, is_primary, journal_account_id) \
+         VALUES (?, 'Banque B', 'CH5604835012345678009', FALSE, ?)",
+    )
+    .bind(ctx.seeded.company_id)
+    .bind(ctx.banque)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let v = json!({ "type": "withdrawal", "bankTransactionId": retrait, "counterpartyAccountId": ctx.banque });
+    let avant = ctx.ecritures().await;
+    let barriere = |n: u8| {
+        let pool = pool.clone();
+        let exercice = ctx.seeded.fiscal_year_id;
+        async move {
+            let mut tx = pool.begin().await.unwrap();
+            sqlx::query(&format!(
+                "SELECT /* barriere-{n} */ id FROM fiscal_years WHERE id = ? FOR UPDATE"
+            ))
+            .bind(exercice)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+            tx
+        }
+    };
+    let mut tenue = barriere(1).await;
+    let route = ctx.lancer(vec![v.clone()]);
+    for tentative in 1..=3u8 {
+        // La tentative a lu les comptes et attend l'exercice.
+        assert!(
+            attendre_une_requete_en_cours(&pool, &["fiscal_years", "FOR UPDATE"], || route
+                .is_finished())
+            .await,
+            "tentative {tentative} : l'acceptation devait attendre l'exercice"
+        );
+        sqlx::query("UPDATE bank_accounts SET archived = NOT archived WHERE id = ?")
+            .bind(seconde)
+            .execute(&pool)
+            .await
+            .unwrap();
+        if tentative == 3 {
+            tenue.commit().await.unwrap();
+            break;
+        }
+        // La barrière suivante prend la file derrière la tentative en cours.
+        let motif = format!("barriere-{}", tentative + 1);
+        let suivante = tokio::spawn(barriere(tentative + 1));
+        assert!(
+            attendre_une_requete_en_cours(&pool, &[&motif], || suivante.is_finished()).await,
+            "{motif} devait attendre"
+        );
+        tenue.commit().await.unwrap();
+        tenue = suivante.await.unwrap();
+    }
+    let (s, b) = route.await.unwrap();
+    assert_eq!(
+        (s, b["error"]["code"].as_str()),
+        (409, Some("OPTIMISTIC_LOCK_CONFLICT")),
+        "{b}"
+    );
+    assert_eq!(ctx.ecritures().await, avant, "rien d'écrit");
+    assert_eq!(ctx.etat(retrait).await, ("pending".into(), None));
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+/// #1477 — un partenaire possible **déjà comptabilisé** (une écriture le nomme)
+/// ne rend pas la paire ambiguë : la revue l'écarte, l'acceptation aussi.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1477_partenaire_deja_comptabilise_ne_compte_pas(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (s, b) = ctx.importer(&fichier_conversion_chf()).await;
+    assert_eq!(s, 201, "{b}");
+    let chf = ctx.tx("0TESTCONVCHF00001").await;
+    let intrus = ctx
+        .transaction_en(
+            "EUR",
+            ctx.ba_eur,
+            "50.00",
+            "2020-03-14",
+            Some("User Initiated Currency Conversion"),
+            Some("0TESTCONVEUR00002"),
+        )
+        .await;
+    sqlx::query("UPDATE bank_transactions SET end_to_end_id = '0TESTCONVEUR00001' WHERE id = ?")
+        .bind(intrus)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(!proposee(&ctx.revue().await, chf), "paire ambiguë");
+    ctx.vente(
+        "2020-03-14",
+        "Conversion TXN 0TESTCONVEUR00002",
+        ctx.eur,
+        "47.50",
+        Some(("50.00", "0.95")),
+    )
+    .await;
+    let v = proposition(&ctx.revue().await, chf);
+    assert_eq!(v["type"], "conversion", "{v}");
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+/// #1477 — le coût du recompte des ventes : 500 rattachements dans un exercice
+/// de 5 600 ventes.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1477_cout_de_500_rattachements(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let ids = semer_2302(&ctx, 500, "0PERF").await;
+    sqlx::query(
+        "UPDATE bank_transactions SET provider_type = 'Website Payment' \
+         WHERE transaction_id LIKE '0PERF%'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) SELECT ?, ?, 200000 + seq, '2020-03-01', 'Ventes', \
+         CONCAT('Vente TXN 0GROS', LPAD(seq, 12, '0')) FROM seq_1_to_5000",
+    )
+    .bind(ctx.seeded.company_id)
+    .bind(ctx.seeded.fiscal_year_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (compte, rang, debit, credit) in [(ctx.eur, 1, "9.50", "0"), (ctx.produit, 2, "0", "9.50")]
+    {
+        sqlx::query(&format!(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
+             amount_currency, exchange_rate, rate_source) \
+             SELECT id, ?, {rang}, {debit}, {credit}, {} FROM journal_entries \
+             WHERE entry_number > 200000",
+            if rang == 1 {
+                "10.00, 0.95, 'manual'"
+            } else {
+                "NULL, NULL, NULL"
+            }
+        ))
+        .bind(compte)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let mut lot = Vec::new();
+    for (i, t) in ids.iter().enumerate() {
+        let e = ctx
+            .count(&format!(
+                "SELECT id FROM journal_entries WHERE entry_number = {}",
+                100_000 + i
+            ))
+            .await;
+        lot.push(json!({ "type": "link_entry", "bankTransactionId": t, "journalEntryId": e }));
+    }
+    let debut = std::time::Instant::now();
+    let (s, b) = ctx.accepter(lot).await;
+    let duree = debut.elapsed();
+    eprintln!("#1477, 500 rattachements, 5 600 ventes : {duree:?}");
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    // Mesuré : 19 s avec une lecture des ventes par rattachement, 14 s avec une
+    // seule pour le lot ; le reste est le coût, antérieur, du rattachement.
+    assert!(duree < std::time::Duration::from_secs(40), "{duree:?}");
 }

@@ -2066,7 +2066,17 @@ const ATTENDU = {
 	// d'un rappel manuel sans réponse et son *Relire* (#2274, clé existante).
 	// Réunion des quatorze stories de l'Epic 120 : 6687 + 47 = **6734**, relevé par la garde ; les appels du code montent d'autant.
 	// Story 120-1 : + 1 = **6735** — le texte explicatif sous l'avis d'une facture désignée par la référence QR.
-	sitesTotal: 6735,
+	// Story 121-3 : 5879 + 17 = **5896** — destination non admise, enregistrée ou choisie (+ 2, #1543), quatorze catégories Stripe et
+	// le remboursement en devise (+ 15, #1537), lignes d'un paiement par carte Wise (+ 1, #1624), le lien « Comptes
+	// bancaires » réuni en une fonction (− 1, #1545).
+	// 5884 (Story 121-5, 2026-12-28 : relevé par la garde après les corrections des écrans en devise ;
+	// le dialogue de correction retiré, #1930, en ôte 7).
+	// Relecture P1 de la Story 121-5 : **5887**, relevé par la garde — le dialogue de sortie quand l'issue est inconnue.
+	// Réunion des Stories 121-3 et 121-5 : les deux côtés gardés, recompté par la garde.
+	// Reprise de la 0.32.0 dans l'Epic 121 : les deux côtés gardés ; **6759**, relevé par la garde (« expected 6759 to be 1 »), soit 6734 + 25.
+	// + 1, le conflit de version à l'acceptation d'une revue (#1541) = **6760**.
+	// Reprise de la 120-10 dans l'Epic 121 : les deux côtés gardés, 6760 + 1 = **6761**, relevé par la garde.
+	sitesTotal: 6761,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

@@ -231,21 +231,66 @@ export function stripeGapDetails(f: ProviderFinding): string | null {
 	return providerMismatchDetails(f);
 }
 
+/**
+ * Libellé d'une catégorie de rapport Stripe (`reporting_category`) : les catégories courantes sont
+ * traduites, une autre garde son code brut. Vide sans catégorie.
+ */
+export function stripeCategoryLabel(category: string | null | undefined): string {
+	switch (category) {
+		case 'charge':
+			return i18nMsg('stripe-category-charge', 'Charge');
+		case 'charge_failure':
+			return i18nMsg('stripe-category-charge-failure', 'Charge échouée');
+		case 'dispute':
+			return i18nMsg('stripe-category-dispute', 'Litige');
+		case 'dispute_reversal':
+			return i18nMsg('stripe-category-dispute-reversal', 'Litige gagné');
+		case 'fee':
+			return i18nMsg('stripe-category-fee', 'Frais');
+		case 'network_cost':
+			return i18nMsg('stripe-category-network-cost', 'Frais de réseau');
+		case 'other_adjustment':
+			return i18nMsg('stripe-category-other-adjustment', 'Autre ajustement');
+		case 'payout':
+			return i18nMsg('stripe-category-payout', 'Versement');
+		case 'payout_reversal':
+			return i18nMsg('stripe-category-payout-reversal', 'Retour de versement');
+		case 'refund':
+			return i18nMsg('stripe-category-refund', 'Remboursement');
+		case 'refund_failure':
+			return i18nMsg('stripe-category-refund-failure', 'Remboursement échoué');
+		case 'risk_reserved_funds':
+			return i18nMsg('stripe-category-risk-reserved-funds', 'Réserve retenue');
+		case 'topup':
+			return i18nMsg('stripe-category-topup', 'Recharge');
+		case 'transfer':
+			return i18nMsg('stripe-category-transfer', 'Transfert');
+		default:
+			return category ?? '';
+	}
+}
+
 /** Libellé d'un motif « à examiner » de la revue Stripe ; code brut si inconnu. */
 export function stripeToReviewLabel(f: ProviderFinding): string {
 	const common = providerToReviewLabel(f.code);
 	if (common !== null) return common;
 	switch (f.code) {
 		case 'refund':
-			return i18nMsg(
-				'stripe-review-refund',
-				"Remboursement : passez l'écriture à la main (en devise), puis rattachez la transaction.",
-			);
+			// « En devise » ne se dit que d'un solde en devise étrangère (#1537).
+			return f.transaction !== undefined && f.transaction.currency !== 'CHF'
+				? i18nMsg(
+						'stripe-review-refund-currency',
+						"Remboursement : passez l'écriture à la main (en devise), puis rattachez la transaction.",
+					)
+				: i18nMsg(
+						'stripe-review-refund',
+						"Remboursement : passez l'écriture à la main, puis rattachez la transaction.",
+					);
 		case 'other_category':
 			return i18nMsg(
 				'stripe-review-other-category',
 				"Catégorie Stripe à examiner ({ $category }) : passez l'écriture à la main, puis rattachez la transaction.",
-				{ category: detail(f, 'category') },
+				{ category: stripeCategoryLabel(detail(f, 'category')) },
 			);
 		case 'payout_reversal':
 			return i18nMsg(
@@ -260,7 +305,7 @@ export function stripeToReviewLabel(f: ProviderFinding): string {
 		case 'payout_account_missing':
 			return i18nMsg(
 				'stripe-review-payout-account-missing',
-				'Versement sans compte de versement utilisable : réglez le compte de versement du compte Stripe (ni archivé, ni clos, ni un compte Stripe ou PayPal, lié à un compte du plan dans la devise du solde).',
+				'Versement sans compte de versement utilisable : réglez le compte de versement du compte Stripe (ni archivé, ni clos, ni une carte de crédit, ni un compte Stripe ou PayPal, lié à un compte du plan dans la devise du solde).',
 			);
 		default:
 			return f.code;
@@ -276,7 +321,7 @@ export function stripeFailedLabel(code: string, details?: unknown): string {
 	if (code === 'STRIPE_PAYOUT_ACCOUNT_INVALID') {
 		return i18nMsg(
 			'error-stripe-payout-account-invalid',
-			'Le compte de versement doit être un compte bancaire de la société, ouvert, sans prestataire Stripe ni PayPal, dans la même devise que le solde Stripe.',
+			'Le compte de versement doit être un compte bancaire de la société, ouvert, ni une carte de crédit, ni un compte Stripe ou PayPal, dans la même devise que le solde Stripe.',
 		);
 	}
 	return providerFailedLabel(code, details);

@@ -234,6 +234,9 @@ test('correction de l’AFC : rouge et bandeau, ↑ direct, puis acquittement', 
 	await expect(input).toHaveValue(USD_DEFAULT);
 	await expect(mention).toHaveAttribute('data-kind', 'afc-corrected');
 	await expect(mention).toContainText('AFC corrigé : 0.8850');
+	await expect(page.getByTestId(`exchange-rates-corrected-on-${key}`)).toHaveText(/^corrigé le \d{2}\.\d{2}\.\d{4}$/);
+	// #1286 : la mention tient sur une ligne de la case.
+	expect(await mention.evaluate((el) => el.getClientRects().length)).toBe(1);
 	const color = await mention.evaluate((el) => getComputedStyle(el).color);
 	expect(isRed(color), `couleur de « AFC corrigé » : ${color}`).toBe(true);
 	const banner = page.getByTestId('exchange-rate-notices-banner');
@@ -248,7 +251,7 @@ test('correction de l’AFC : rouge et bandeau, ↑ direct, puis acquittement', 
 	);
 	await arrow.click();
 	expect((await reset).status()).toBe(200);
-	await expect(page.getByTestId('exchange-rates-correction-dialog')).toHaveCount(0);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(input).toHaveValue('0.8850');
 	await expect(mention).toHaveAttribute('data-kind', 'afc-ok');
 	await expect(page.getByTestId(`exchange-rates-arrow-${key}`)).toHaveCount(0);

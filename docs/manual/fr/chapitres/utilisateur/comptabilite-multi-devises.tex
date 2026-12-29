@@ -261,7 +261,7 @@ Chaque case du tableau montre le \textbf{cours retenu} par votre société. C'es
     \item «~AFC~\keshcoche~· saisi~»~: le cours saisi est le même que celui de l'AFC. Vous l'avez saisi avant sa publication, ou il vient d'un programme relié à Kesh. % R057
     \item «~AFC~: non publié~»~: Kesh ne connaît aucun cours de l'AFC pour cette case. % R058
     \item «~AFC (valeur publiée non relue)~»~: la société vient d'une sauvegarde (\S\ref{sec:multi-devises-sauvegardes}). % R059
-    \item «~AFC corrigé~: 0.8850 (le 03.12.2024)~», en rouge~: l'AFC a changé ce cours (\S\ref{sec:cours-correction}). % R060
+    \item «~AFC corrigé~: 0.8850~», en rouge~: l'AFC a changé ce cours. La date de la correction est écrite dessous (\S\ref{sec:cours-correction}). % R060
 \end{itemize}
 
 \keshregles
@@ -555,6 +555,8 @@ Vous changez des euros contre des dollars. Une écriture n'a qu'une devise étra
     il y a une différence de change, et un frais \emph{Crédit} est sur un autre compte en devise qui n'est pas une charge & Kesh ne saurait quels comptes de différence prendre & passez ce frais en CHF, ou sur un compte de charge de la devise \\ % R137
 \end{keshrefus}
 }
+
+Si Kesh refuse un cours à l'envoi, la colonne concernée le dit et propose des boutons~: \emph{Récupérer le mois}, \emph{Reprendre le cours attendu} ou \emph{Garder mon cours}. Relisez l'aperçu, car la différence de change peut avoir changé, puis cliquez de nouveau sur \emph{Passer les écritures}.
 
 Si la liste des comptes ne se charge pas, cliquez sur \emph{Réessayer}. % R138
 

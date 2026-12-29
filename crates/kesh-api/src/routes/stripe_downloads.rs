@@ -63,7 +63,9 @@ use crate::middleware::auth::CurrentUser;
 use crate::provider_download::{
     JobHandle, JobView, Window, check_period, effective_to, period_windows, spawn_job,
 };
-use crate::routes::provider_imports::{ImportRequest, ImportSource, import_lines, load_balances};
+use crate::routes::provider_imports::{
+    ImportRequest, ImportSource, audit_list, import_lines, load_balances,
+};
 use crate::routes::stripe_imports::{StripeImportResponse, check_id_lengths, groups_by_currency};
 use crate::stripe::{HISTORY_YEARS, STRIPE, StripeClient, fetch_rows_tracked};
 
@@ -245,10 +247,15 @@ impl Run {
             "period".into(),
             serde_json::json!({ "from": self.from, "to": self.to }),
         );
-        audit_details.insert("payouts".into(), serde_json::json!(payouts));
+        audit_details.insert("payouts".into(), serde_json::json!(audit_list(&payouts)));
+        audit_details.insert("payouts_total".into(), serde_json::json!(payouts.len()));
         audit_details.insert(
             "manual_payouts".into(),
-            serde_json::json!(fetched.manual_payouts),
+            serde_json::json!(audit_list(&fetched.manual_payouts)),
+        );
+        audit_details.insert(
+            "manual_payouts_total".into(),
+            serde_json::json!(fetched.manual_payouts.len()),
         );
         let request = ImportRequest {
             provider: PROVIDER_STRIPE,

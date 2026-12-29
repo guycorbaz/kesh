@@ -27,8 +27,9 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use crate::csv::encoding::{decode_bytes, detect_encoding};
+use crate::csv::line_errors::{LineError, LineErrors};
 use crate::csv::{ColumnsByName, HeaderByNameError, parse_dot_decimal_amount, read_records};
-use crate::error::{CsvError, MAX_CSV_LINE_ERRORS};
+use crate::error::CsvError;
 
 /// Colonnes que l'import et le rapprochement lisent (38-11b, 38-11c2) :
 /// toutes requises, dans l'ordre où un refus les nomme.
@@ -248,7 +249,7 @@ pub struct PaypalLineError {
 }
 
 impl PaypalLineError {
-    /// Construit l'erreur, valeur tronquée à [`MAX_CSV_LINE_ERROR_VALUE_CHARS`]
+    /// Construit l'erreur, valeur tronquée à [`crate::error::MAX_CSV_LINE_ERROR_VALUE_CHARS`]
     /// caractères (suffixe `…`). Partagée avec la lecture de l'API
     /// ([`crate::paypal_api`], Story 38-12a).
     pub(crate) fn new(
@@ -292,8 +293,8 @@ pub enum PaypalCsvError {
     /// date dans PayPal.
     #[error("ordre jour/mois des dates du fichier PayPal indécidable")]
     DateOrderAmbiguous,
-    /// Erreurs de ligne, au plus [`MAX_CSV_LINE_ERRORS`] (la collecte s'arrête
-    /// au plafond).
+    /// Erreurs de ligne, au plus [`crate::error::MAX_CSV_LINE_ERRORS`] : les
+    /// premières du fichier.
     #[error("{} ligne(s) PayPal en erreur", .0.len())]
     Lines(Vec<PaypalLineError>),
 }
@@ -313,15 +314,13 @@ impl PaypalCsvError {
     }
 }
 
-/// Collecte plafonnée des erreurs de ligne.
-#[derive(Default)]
-struct Errors(Vec<PaypalLineError>);
+impl LineError for PaypalLineError {
+    fn line(&self) -> usize {
+        self.line
+    }
 
-impl Errors {
-    fn push(&mut self, e: PaypalLineError) {
-        if self.0.len() < MAX_CSV_LINE_ERRORS {
-            self.0.push(e);
-        }
+    fn field_count(line: usize, value: &str) -> Self {
+        Self::new(line, None, PaypalLineErrorCode::FieldCount, Some(value))
     }
 }
 
@@ -379,19 +378,26 @@ fn date_shape(raw: &str) -> Option<DateShape> {
     None
 }
 
-/// Une forme `a/b` porte-t-elle un indice d'ordre ? Ne compte que si les deux
-/// nombres sont dans `1..=31` et qu'au moins l'un est ≤ 12 (sinon la date est
-/// fausse, non indicative).
-fn slash_hint(a: u32, b: u32) -> Option<DateOrder> {
-    let plausible = (1..=31).contains(&a) && (1..=31).contains(&b) && (a <= 12 || b <= 12);
-    if !plausible {
-        None
-    } else if a > 12 {
-        Some(DateOrder::DayFirst)
-    } else if b > 12 {
-        Some(DateOrder::MonthFirst)
-    } else {
-        None
+/// Ce qu'une date à barre oblique dit de l'ordre jour/mois.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SlashHint {
+    /// Elle n'existe au calendrier que dans cet ordre.
+    Only(DateOrder),
+    /// Elle existe dans les deux ordres : aucun indice.
+    Either,
+    /// Elle n'existe dans aucun (`02/31`, `13/13`) : date fausse, dont l'erreur
+    /// se dit sur sa ligne, et non un indice (#1470).
+    Neither,
+}
+
+/// Lit `a/b/y` au calendrier dans les deux ordres.
+fn slash_hint(a: u32, b: u32, y: i32) -> SlashHint {
+    let exists = |day, month| NaiveDate::from_ymd_opt(y, month, day).is_some();
+    match (exists(a, b), exists(b, a)) {
+        (true, true) => SlashHint::Either,
+        (true, false) => SlashHint::Only(DateOrder::DayFirst),
+        (false, true) => SlashHint::Only(DateOrder::MonthFirst),
+        (false, false) => SlashHint::Neither,
     }
 }
 
@@ -412,7 +418,9 @@ fn shape_to_date(shape: DateShape, order: DateOrder) -> Option<NaiveDate> {
 ///
 /// Le format (barre oblique, point, ISO) est celui de la première date de forme
 /// reconnue ; pour la barre oblique, l'ordre jour/mois se décide sur toutes les
-/// dates à barre oblique du fichier. `Ok(None)` : aucune date reconnaissable
+/// dates à barre oblique du fichier. Si aucune ne le dit et que l'une n'existe
+/// dans aucun ordre, le fichier est de toute façon refusé pour elle : l'ordre
+/// rendu est alors indifférent. `Ok(None)` : aucune date reconnaissable
 /// (chaque ligne sera en erreur `DATE`).
 fn decide_date_order(shapes: &[Option<DateShape>]) -> Result<Option<DateOrder>, PaypalCsvError> {
     let Some(first) = shapes.iter().flatten().next() else {
@@ -422,20 +430,23 @@ fn decide_date_order(shapes: &[Option<DateShape>]) -> Result<Option<DateOrder>, 
         DateShape::Dotted(..) => Ok(Some(DateOrder::Dotted)),
         DateShape::Iso(..) => Ok(Some(DateOrder::Iso)),
         DateShape::Slash(..) => {
-            let (mut day_first, mut month_first) = (false, false);
-            for shape in shapes.iter().flatten() {
-                if let DateShape::Slash(a, b, _) = shape {
-                    match slash_hint(*a, *b) {
-                        Some(DateOrder::DayFirst) => day_first = true,
-                        Some(DateOrder::MonthFirst) => month_first = true,
-                        _ => {}
-                    }
-                }
-            }
+            let hints: Vec<SlashHint> = shapes
+                .iter()
+                .flatten()
+                .filter_map(|shape| match shape {
+                    DateShape::Slash(a, b, y) => Some(slash_hint(*a, *b, *y)),
+                    _ => None,
+                })
+                .collect();
+            let day_first = hints.contains(&SlashHint::Only(DateOrder::DayFirst));
+            let month_first = hints.contains(&SlashHint::Only(DateOrder::MonthFirst));
             match (day_first, month_first) {
                 (true, true) => Err(PaypalCsvError::DateOrderConflict),
                 (true, false) => Ok(Some(DateOrder::DayFirst)),
                 (false, true) => Ok(Some(DateOrder::MonthFirst)),
+                (false, false) if hints.contains(&SlashHint::Neither) => {
+                    Ok(Some(DateOrder::DayFirst))
+                }
                 (false, false) => Err(PaypalCsvError::DateOrderAmbiguous),
             }
         }
@@ -451,7 +462,7 @@ fn decide_date_order(shapes: &[Option<DateShape>]) -> Result<Option<DateOrder>, 
 /// # Erreurs
 ///
 /// [`PaypalCsvError`], dont [`PaypalCsvError::Lines`] agrège les erreurs de
-/// ligne jusqu'à [`MAX_CSV_LINE_ERRORS`].
+/// ligne jusqu'à [`crate::error::MAX_CSV_LINE_ERRORS`].
 pub fn parse_paypal_csv(bytes: &[u8]) -> Result<PaypalCsv, PaypalCsvError> {
     let (encoding, bom_len) = detect_encoding(bytes).map_err(|e| match e {
         CsvError::EmptyFile { .. } => PaypalCsvError::Empty,
@@ -460,15 +471,7 @@ pub fn parse_paypal_csv(bytes: &[u8]) -> Result<PaypalCsv, PaypalCsvError> {
     let text = decode_bytes(&bytes[bom_len..], encoding).map_err(PaypalCsvError::Encoding)?;
 
     let raw = read_records(&text);
-    let mut errors = Errors::default();
-    for (line, value) in &raw.malformed {
-        errors.push(PaypalLineError::new(
-            *line,
-            None,
-            PaypalLineErrorCode::FieldCount,
-            Some(value),
-        ));
-    }
+    let mut errors = LineErrors::of_malformed(&raw.malformed);
     let Some(header) = raw.header else {
         return Err(PaypalCsvError::Empty);
     };
@@ -478,7 +481,7 @@ pub fn parse_paypal_csv(bytes: &[u8]) -> Result<PaypalCsv, PaypalCsvError> {
             HeaderByNameError::Missing(names) => PaypalCsvError::MissingColumns(names),
             HeaderByNameError::Duplicate(name) => PaypalCsvError::DuplicateColumn(name),
         })?;
-    if records.is_empty() && errors.0.is_empty() {
+    if records.is_empty() && errors.is_empty() {
         return Err(PaypalCsvError::Empty);
     }
 
@@ -504,9 +507,8 @@ pub fn parse_paypal_csv(bytes: &[u8]) -> Result<PaypalCsv, PaypalCsvError> {
         }
     }
 
-    if !errors.0.is_empty() {
-        errors.0.sort_by_key(|e| e.line);
-        return Err(PaypalCsvError::Lines(errors.0));
+    if !errors.is_empty() {
+        return Err(PaypalCsvError::Lines(errors.into_sorted()));
     }
     // `date_order` est `Some` dès qu'une ligne a une date reconnue ; sans
     // aucune, chaque ligne est en erreur et l'on est sorti ci-dessus.
@@ -555,7 +557,7 @@ fn read_row(
     shape: Option<DateShape>,
     reference_shape: Option<DateShape>,
     date_order: Option<DateOrder>,
-    errors: &mut Errors,
+    errors: &mut LineErrors<PaypalLineError>,
 ) -> Option<PaypalRow> {
     // Chaque champ fautif vaut `None` et pousse son erreur ; `incoherent`
     // marque une ligne aux champs lisibles mais contradictoires.
@@ -686,7 +688,7 @@ fn read_row(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::MAX_CSV_LINE_ERROR_VALUE_CHARS;
+    use crate::error::{MAX_CSV_LINE_ERROR_VALUE_CHARS, MAX_CSV_LINE_ERRORS};
     use rust_decimal_macros::dec;
 
     /// En-tête minimal : les requises, dans l'ordre de [`REQUIRED_COLUMNS`].

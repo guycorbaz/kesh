@@ -63,7 +63,7 @@ pub async fn create_pool(
 /// pool garde la session — la « fin de session » qui les libérerait n'arrive
 /// pas. Une requête interrompue (client déconnecté : Axum abandonne la future
 /// du gestionnaire) pendant qu'elle tenait le verrou d'un compte bancaire
-/// (`kesh_reconciliation::mutex::with_account_lock`) laissait ce compte bloqué
+/// (`kesh_reconciliation::mutex`, toutes ses fonctions) laissait ce compte bloqué
 /// jusqu'à ce que la connexion soit fermée (jusqu'à une demi-heure, la durée de
 /// vie maximale) ; une restauration interrompue rendait sa connexion avec
 /// `FOREIGN_KEY_CHECKS = 0`.

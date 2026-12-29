@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, screen, cleanup, waitFor } from '@testing-library/svelte';
 
-const { createMock, updateMock, toastError, toastWarning, statusMock, listMock, proposeMock, activitiesMock } = vi.hoisted(() => ({
+const { createMock, updateMock, toastError, toastWarning, statusMock, listMock, proposeMock, activitiesMock, gardes } = vi.hoisted(() => ({
 	createMock: vi.fn(),
 	updateMock: vi.fn(),
 	toastError: vi.fn(),
@@ -17,6 +17,7 @@ const { createMock, updateMock, toastError, toastWarning, statusMock, listMock, 
 	listMock: vi.fn(),
 	proposeMock: vi.fn(),
 	activitiesMock: vi.fn(),
+	gardes: [] as Array<(n: unknown) => void>,
 }));
 
 const NOMS: Record<string, string> = {
@@ -40,11 +41,14 @@ vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({ getVatStatus: st
 vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: listMock, proposeVatCode: proposeMock }));
 // Story 86-3b : le magasin des activités (champ « Activité » d'une exportation).
 vi.mock('$lib/features/vat-activities/vat-activities.api', () => ({ listVatActivities: activitiesMock }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: (f: (n: unknown) => void) => gardes.push(f) }));
 vi.mock('./VatAssistant.svelte', async () => ({
 	default: (await import('./test-stubs/VatAssistantStub.svelte')).default,
 }));
 
 import JournalEntryForm from './JournalEntryForm.svelte';
+import { authState } from '$lib/app/stores/auth.svelte';
+import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
 import { reinitialiserActivites } from '$lib/features/vat-activities/vat-activities-store.svelte';
 import type { VatActivity } from '$lib/features/vat-activities/vat-activities.types';
 import type { AccountResponse, AccountRole } from '$lib/features/accounts/accounts.types';
@@ -1223,6 +1227,35 @@ describe('champ « Activité » d’une ligne d’exportation (86-3b)', () => {
 		await libelle('Exportation');
 		await valider();
 		expect(createMock.mock.calls[0][0].lines[0].vat).toEqual({ codeId: id('EXPORT'), role: 'base', group: 1 });
+	});
+
+	// Story 121-5, reprise de la 0.32.0 : l'activité (86-3b) compte dans la saisie en cours (#1317).
+	it('en modification, l’activité seule changée retient la sortie de la page', async () => {
+		resetUnsavedChangesForTests();
+		authState.login({ userId: '1', username: 'c', role: 'Comptable', expiresIn: 3600 });
+		gardes.length = 0;
+		const [base, , banque] = RELUE.lines;
+		mount({
+			initialEntry: {
+				...RELUE,
+				lines: [
+					{ ...base, accountId: VENTES_SANS, vat: { codeId: id('EXPORT'), role: 'base', group: 1, activityId: 11 } },
+					{ ...banque, debit: '100.0000' },
+				],
+			},
+		});
+		await settle();
+		const retenue = () => {
+			const cancel = vi.fn();
+			for (const f of gardes) f({ type: 'link', to: { url: new URL('/accounts', location.origin) }, cancel });
+			return cancel.mock.calls.length > 0;
+		};
+		expect(champActivite(0)!.value).toBe('11');
+		expect(retenue()).toBe(false);
+		await fireEvent.change(champActivite(0)!, { target: { value: '22' } });
+		expect(retenue()).toBe(true);
+		await authState.logout();
+		resetUnsavedChangesForTests();
 	});
 
 	it('le code change : l’activité se retire et n’est pas envoyée', async () => {

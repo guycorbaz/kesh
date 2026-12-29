@@ -1280,6 +1280,17 @@ async fn modifier_un_solde_wise(pool: MySqlPool) {
         .await;
     assert_eq!(s, 200, "{b}");
     assert_eq!(b["wise"]["feeAccountId"], ctx.frais_chf);
+    // #1475 — un champ inconnu est refusé, sans rien retirer.
+    let (s, e) = ctx
+        .put(
+            &chemin,
+            corps(
+                &b["version"],
+                json!({ "wise": { "account": WISE, "feeAccountid": ctx.frais_chf } }),
+            ),
+        )
+        .await;
+    assert_eq!((s, code(&e)), (400, "VALIDATION_ERROR"), "{e}");
 
     // Une transaction importée fige le libellé, le compte lié et le prestataire.
     let (s, r) = ctx.importer(&[("chf.csv", CHF)]).await;

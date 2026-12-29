@@ -752,7 +752,12 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Réunion de la v0.31.0 (264) et des Epics 41, 86, 87 et 115 (308) : les deux côtés gardés ; **311**, `conforme` **284**,
 // `ecartee` **27**, relevés par la garde (« expected 311 to be +0 »).
 // Relecture de l'Epic 115 : + `tooLongText` et `sendingText` = **310** sur sa branche ; **313**, `conforme` **286** ici, relevés par la garde.
-const CANDIDATES_ATTENDUES = 313;
+// Story 121-3 : 264 + 2 = **266** — `stripeCategoryLabel` (`stripe-labels.ts`, rend `''` sans catégorie :
+// `ecartee` **27**) et `bankAccountsLinkLabel` (`provider-labels.ts`, par `i18nMsg` : `conforme` **239**).
+// Story 121-5 (2026-12-28, écrans en devise) : **267**, `conforme` **241**, relevés par la garde (« expected 267 to be 264 »).
+// Réunion des Stories 121-3 et 121-5 : les deux côtés gardés, relevé par la garde.
+// Reprise de la 0.32.0 dans l'Epic 121 : les deux côtés gardés ; 313 + 5 = **318**, `conforme` **290**, `ecartee` **28**, relevés par la garde.
+const CANDIDATES_ATTENDUES = 318;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1269,7 +1274,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 286 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 28, conforme: 290 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

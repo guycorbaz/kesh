@@ -366,6 +366,8 @@ test.describe('AC #22 — fallback toast actionnable', () => {
 
 		// Assertion 2 : clic action → navigation paramètres.
 		await toast.getByRole('button', { name: /Ouvrir Paramètres/i }).click();
+		// La saisie n'est pas perdue en silence : quitter demande confirmation (#1317).
+		await page.getByTestId('unsaved-changes-leave').click();
 		await expect(page).toHaveURL(/\/settings\/fiscal-years/);
 	});
 
@@ -407,6 +409,8 @@ test.describe('AC #22 — fallback toast actionnable', () => {
 
 		// Assertion 3 : clic action → navigation paramètres (même behavior helper).
 		await toast.getByRole('button', { name: /Ouvrir Paramètres/i }).click();
+		// La saisie n'est pas perdue en silence : quitter demande confirmation (#1317).
+		await page.getByTestId('unsaved-changes-leave').click();
 		await expect(page).toHaveURL(/\/settings\/fiscal-years/);
 	});
 });

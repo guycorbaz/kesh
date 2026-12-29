@@ -35,6 +35,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 
 use crate::csv::encoding::{decode_bytes, detect_encoding};
+use crate::csv::line_errors::{LineError, LineErrors};
 use crate::csv::{ColumnsByName, HeaderByNameError, parse_dot_decimal_amount, read_records};
 use crate::error::{CsvError, MAX_CSV_LINE_ERRORS, truncate_line_error_value};
 
@@ -319,8 +320,8 @@ pub enum WiseCsvError {
         /// Solde écrit.
         found: Decimal,
     },
-    /// Erreurs de ligne, au plus [`MAX_CSV_LINE_ERRORS`] (la collecte s'arrête
-    /// au plafond).
+    /// Erreurs de ligne, au plus [`MAX_CSV_LINE_ERRORS`] : les
+    /// premières du fichier.
     #[error("{} ligne(s) Wise en erreur", .0.len())]
     Lines(Vec<WiseLineError>),
     /// Le relevé a été exporté sans l'option « frais indiqués séparément » :
@@ -355,15 +356,13 @@ impl WiseCsvError {
     }
 }
 
-/// Collecte plafonnée des erreurs de ligne.
-#[derive(Default)]
-struct Errors(Vec<WiseLineError>);
+impl LineError for WiseLineError {
+    fn line(&self) -> usize {
+        self.line
+    }
 
-impl Errors {
-    fn push(&mut self, e: WiseLineError) {
-        if self.0.len() < MAX_CSV_LINE_ERRORS {
-            self.0.push(e);
-        }
+    fn field_count(line: usize, value: &str) -> Self {
+        Self::new(line, None, WiseLineErrorCode::FieldCount, Some(value))
     }
 }
 
@@ -474,15 +473,7 @@ pub fn parse_wise_csv(bytes: &[u8]) -> Result<WiseCsv, WiseCsvError> {
     let text = decode_bytes(&bytes[bom_len..], encoding).map_err(WiseCsvError::Encoding)?;
 
     let raw = read_records(&text);
-    let mut errors = Errors::default();
-    for (line, value) in &raw.malformed {
-        errors.push(WiseLineError::new(
-            *line,
-            None,
-            WiseLineErrorCode::FieldCount,
-            Some(value),
-        ));
-    }
+    let mut errors = LineErrors::of_malformed(&raw.malformed);
     let Some(header) = raw.header else {
         return Err(WiseCsvError::Empty);
     };
@@ -491,7 +482,7 @@ pub fn parse_wise_csv(bytes: &[u8]) -> Result<WiseCsv, WiseCsvError> {
             HeaderByNameError::Missing(names) => WiseCsvError::MissingColumns(names),
             HeaderByNameError::Duplicate(name) => WiseCsvError::DuplicateColumn(name),
         })?;
-    if raw.records.is_empty() && errors.0.is_empty() {
+    if raw.records.is_empty() && errors.is_empty() {
         return Err(WiseCsvError::Empty);
     }
 
@@ -501,9 +492,8 @@ pub fn parse_wise_csv(bytes: &[u8]) -> Result<WiseCsv, WiseCsvError> {
             rows.push(row);
         }
     }
-    if !errors.0.is_empty() {
-        errors.0.sort_by_key(|e| e.line);
-        return Err(WiseCsvError::Lines(errors.0));
+    if !errors.is_empty() {
+        return Err(WiseCsvError::Lines(errors.into_sorted()));
     }
 
     check_single_currency(&rows)?;
@@ -666,7 +656,7 @@ fn read_row(
     line: usize,
     record: &csv::StringRecord,
     columns: &ColumnsByName,
-    errors: &mut Errors,
+    errors: &mut LineErrors<WiseLineError>,
 ) -> Option<WiseRow> {
     let mut push = |field, code, value: Option<&str>| {
         errors.push(WiseLineError::new(line, Some(field), code, value));

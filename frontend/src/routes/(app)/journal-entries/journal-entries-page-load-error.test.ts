@@ -16,7 +16,7 @@ vi.mock('$app/state', () => ({
 		},
 	},
 }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
 vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string) => fallback,
 }));

@@ -716,6 +716,8 @@ async fn quatre_mois_ventiles_par_devise(pool: MySqlPool) {
         json!({ "from": "2020-01-01", "to": "2020-04-30" })
     );
     assert_eq!(details["windows"], 5);
+    // #1473 — la trace dit le total des lignes non terminées, liste bornée.
+    assert_eq!(details["skipped"]["notCompletedTotal"], 3);
     assert_eq!(details["currencies"].as_array().unwrap().len(), 3);
     // Story 39-14 (validation P2, M1) : aucune clé de plus au compte rendu
     // d'une devise téléchargée, réponse et trace (`warnings` : relevés seuls).

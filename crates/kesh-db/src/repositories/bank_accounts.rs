@@ -36,7 +36,8 @@ use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, Transaction};
 
 use crate::entities::bank_account::{
-    BankAccount, NewBankAccount, PROVIDER_PAYPAL, PROVIDER_STRIPE, bank_account_display_name,
+    BankAccount, BankAccountKind, NewBankAccount, PROVIDER_PAYPAL, PROVIDER_STRIPE,
+    bank_account_display_name,
 };
 use crate::errors::{DbError, map_db_error};
 
@@ -983,8 +984,8 @@ const ENSURE_OPEN_UNARCHIVED_SQL: &str =
 /// `bank_account_closed_inventory.rs`) ; les acceptations de propositions, le
 /// rejet, le rapprochement manuel et ventilé (même raison, I1). ⚠️ Cet
 /// invariant est celui de la **clôture** : il ne vaut pas pour un compte de
-/// prestataire, qu'un `PUT` peut poser sur un compte mouvementé (#1476) — d'où
-/// le rejugement sous verrou de ces routes,
+/// prestataire, qu'un `PUT` pouvait poser sur un compte mouvementé (refusé
+/// depuis #1476) — d'où le rejugement sous verrou de ces routes,
 /// [`recheck_not_provider_locked_in_tx`] (Story 74-1, #1468). Sans fenêtre
 /// **par verrou** : le règlement et le paiement fournisseur par virement, qui
 /// lisent le compte sous `FOR UPDATE`. Les états qu'a pu laisser la fenêtre
@@ -1306,15 +1307,19 @@ pub const RECHECK_NOT_PROVIDER_LOCKED_SQL: &str =
 /// rapprochement manuel, éclatement, rattachement à un règlement) refusent un
 /// compte de prestataire dès leur pré-vol, sur le pool. Le pré-vol ne suffit
 /// pas : un `PUT /bank-accounts/{id}` qui pose `provider` sur un compte
-/// ordinaire (#1476) peut se commettre entre lui et le commit de l'écriture.
+/// ordinaire peut se commettre entre lui et le commit de l'écriture. Depuis
+/// #1476, le `PUT` refuse un compte qui porte une transaction ou un lot : la
+/// course reste ouverte à la **création** d'un relevé ou d'un lot, qui appellent
+/// ce rejugement après leur `INSERT` à clé étrangère (partagé déjà tenu) ; pour
+/// les routes de la réconciliation, c'est une seconde garde.
 /// La lecture **verrouillante** lit le dernier état commité, et son partagé
 /// entre en conflit avec l'exclusif que le `PUT` tient sur la ligne
 /// (`update_for_company`, `FOR UPDATE`) : ou bien le `PUT` est commité et le
 /// rejugement le voit — l'appelant refuse, tout est défait ; ou bien le
 /// rejugement passe d'abord et le `PUT` attend le commit du rapprochement.
 /// **Aucun rapprochement générique n'est commité après qu'un compte est devenu
-/// compte de prestataire.** Ce qu'il ne garantit pas (angle mort de #1476) :
-/// un compte rapproché **avant** sa conversion garde ses rapprochements.
+/// compte de prestataire.** Ce qu'il ne garantit pas : un compte rapproché puis
+/// converti **avant** #1476 garde ses rapprochements.
 ///
 /// # Position — la règle de [`recheck_open_locked_in_tx`]
 ///
@@ -1351,8 +1356,8 @@ pub const RECHECK_NOT_PROVIDER_LOCKED_SQL: &str =
 ///   l'écriture), et le second `PUT` attend alors sur elle, sans cycle. Les
 ///   deux côtés sont rejoués (`retry_app_on_deadlock`) ; le pré-vol de la
 ///   route est hors de la tentative rejouée, si bien que le rattachement rejoué
-///   est refusé par ce rejugement : sans dommage. Le même cycle s'ouvrira contre le
-///   premier `PUT` si la correction de #1476 le fait compter.
+///   est refusé par ce rejugement : sans dommage. Le même cycle existe contre le
+///   premier `PUT`, qui compte aussi depuis #1476.
 pub async fn recheck_not_provider_locked_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -1702,6 +1707,27 @@ pub async fn count_transactions_locked(
     Ok(row.0)
 }
 
+/// #1476 — nombre de lots de paiement du compte, **dans tout statut** (généré,
+/// confirmé, annulé), en lecture verrouillante. Même contrat que
+/// [`count_transactions_locked`] : jugé après le `FOR UPDATE` de la ligne du
+/// compte, que l'`INSERT` d'un lot attend par sa clé étrangère.
+pub async fn count_payment_batches_locked(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_account_id: i64,
+) -> Result<i64, DbError> {
+    let row: (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM payment_batches WHERE bank_account_id = ? AND company_id = ? \
+         LOCK IN SHARE MODE",
+    )
+    .bind(bank_account_id)
+    .bind(company_id)
+    .fetch_one(conn)
+    .await
+    .map_err(map_db_error)?;
+    Ok(row.0)
+}
+
 /// Un compte bancaire, solde d'un prestataire, avec la devise de son compte du
 /// plan — Story 38-11b (AC-2, AC-4).
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -1909,6 +1935,8 @@ pub struct PayoutDestination {
     pub archived: bool,
     /// Le compte est clos (`closed_on` posé).
     pub closed: bool,
+    /// Le compte est une carte de crédit.
+    pub credit_card: bool,
     /// Le prestataire du compte (`None` = compte bancaire ordinaire).
     pub provider: Option<String>,
     /// Devise du compte du plan lié (`None` = CHF ou aucun compte lié).
@@ -1922,6 +1950,9 @@ pub const PAYOUT_DESTINATION_NOT_FOUND: &str = "not_found";
 pub const PAYOUT_DESTINATION_ARCHIVED: &str = "archived";
 /// Motif de refus d'une destination de versement : le compte est clos.
 pub const PAYOUT_DESTINATION_CLOSED: &str = "closed";
+/// Motif de refus d'une destination de versement : c'est une carte de crédit
+/// (#1542 : un passif, dont l'écriture de versement serait toujours refusée).
+pub const PAYOUT_DESTINATION_CREDIT_CARD: &str = "credit_card";
 /// Motif de refus d'une destination de versement : c'est un compte Stripe.
 pub const PAYOUT_DESTINATION_STRIPE: &str = "stripe";
 /// Motif de refus d'une destination de versement : c'est un compte PayPal.
@@ -1936,6 +1967,7 @@ impl PayoutDestination {
         Self {
             archived: account.archived,
             closed: account.is_closed(),
+            credit_card: account.account_kind == BankAccountKind::CreditCard,
             provider: account.provider_settings.provider.clone(),
             ledger_currency,
         }
@@ -1948,8 +1980,8 @@ impl PayoutDestination {
 
     /// **La** règle d'une destination de versement Stripe (Story 40-7b, AC-2 ;
     /// rejugée à la revue et à l'acceptation depuis la revue d'intégration de
-    /// l'Epic 39, M2) : un compte ni archivé, ni clos, ni Stripe, ni PayPal,
-    /// dont le compte du plan est dans la devise `currency` du solde Stripe.
+    /// l'Epic 39, M2) : un compte ni archivé, ni clos, ni une carte de crédit, ni
+    /// Stripe, ni PayPal, dont le compte du plan est dans la devise `currency` du solde Stripe.
     /// Rend le motif du refus (`PAYOUT_DESTINATION_*`, dans cet ordre), ou
     /// `None` si la destination est admise. Seul juge de la règle : le réglage
     /// du compte Stripe (`POST`/`PUT`), la revue et l'acceptation Stripe
@@ -1960,6 +1992,8 @@ impl PayoutDestination {
             Some(PAYOUT_DESTINATION_ARCHIVED)
         } else if self.closed {
             Some(PAYOUT_DESTINATION_CLOSED)
+        } else if self.credit_card {
+            Some(PAYOUT_DESTINATION_CREDIT_CARD)
         } else if self.provider.as_deref() == Some(PROVIDER_STRIPE) {
             Some(PAYOUT_DESTINATION_STRIPE)
         } else if self.provider.as_deref() == Some(PROVIDER_PAYPAL) {
@@ -1970,6 +2004,26 @@ impl PayoutDestination {
             None
         }
     }
+}
+
+/// Deux libellés désignent-ils le **même** compte de prestataire (#1475) ? La
+/// base en juge, par la collation de `bank_accounts.provider_account` (sans
+/// casse ni accents), celle de l'unicité d'une devise par compte : aucun repli
+/// en Rust ne l'égale tout à fait. Ne lit aucune table (pas d'instantané).
+pub async fn same_provider_account(
+    conn: &mut sqlx::MySqlConnection,
+    a: &str,
+    b: &str,
+) -> Result<bool, DbError> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci \
+              = CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci",
+    )
+    .bind(a)
+    .bind(b)
+    .fetch_one(conn)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Lit, **sous verrou partagé**, les faits du compte bancaire `id` de la

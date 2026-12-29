@@ -1088,6 +1088,90 @@ describe('37-3b — soldes en devise (AC-1)', () => {
 		expect(msg.textContent).toContain('Rechargez la page');
 	});
 
+	it('#1316 : « Cours » et « CHF » d’un solde en devise nomment leur compte', async () => {
+		lookupRateMock.mockImplementation(lookupOk('0.8846'));
+		getStatusMock.mockResolvedValue(readyStatus());
+		render(Page);
+		await screen.findByTestId('opening-balances-grid');
+		const nom = (id: string) => screen.getByTestId(id).getAttribute('aria-label');
+		expect(nom('opening-balances-fx-rate-1022')).toContain('Cours du compte');
+		expect(nom('opening-balances-fx-chf-1022')).toContain('Montant CHF du compte');
+	});
+
+	/** Un refus posé sur la ligne du compte 1022, puis la saisie `field` → `value`. */
+	async function refusedThenTyped(field: string, value: string) {
+		lookupRateMock.mockImplementation(lookupOk('0.8846'));
+		getStatusMock.mockResolvedValue(readyStatus());
+		generateMock.mockRejectedValue({
+			code: 'FX_CURRENCY_MISMATCH',
+			status: 400,
+			message: 'serveur',
+			details: { line: 2, expected: 'EUR', provided: 'USD' },
+		});
+		render(Page);
+		await screen.findByTestId('opening-balances-grid');
+		await waitFor(() => expect(val('opening-balances-fx-rate-1022')).toBe('0.8846'));
+		await type('opening-balances-credit-2000', '88.46');
+		await type('opening-balances-fx-debit-1022', '100');
+		await fireEvent.click(screen.getByTestId('opening-balances-generate'));
+		await screen.findByTestId('opening-balances-row-refusal-1022');
+		expect(screen.queryByTestId('opening-balances-row-refusal-2000')).toBeNull();
+		expect(screen.getByTestId('opening-balances-submit-error')).toBeTruthy();
+		await type(field, value);
+	}
+
+	for (const [field, value] of [
+		['opening-balances-fx-debit-1022', '200'],
+		['opening-balances-fx-credit-1022', '200'],
+		['opening-balances-fx-rate-1022', '0.9'],
+		['opening-balances-fx-chf-1022', '90'],
+	]) {
+		it(`#1315 : le refus s’efface dès qu’on corrige sa ligne (${field})`, async () => {
+			await refusedThenTyped(field, value);
+			expect(screen.queryByTestId('opening-balances-row-refusal-1022')).toBeNull();
+			// Le même message, répété au pied, s'efface avec lui.
+			expect(screen.queryByTestId('opening-balances-submit-error')).toBeNull();
+		});
+	}
+
+	it('#1315 : corriger une autre ligne garde le refus', async () => {
+		await refusedThenTyped('opening-balances-credit-2000', '90');
+		expect(screen.getByTestId('opening-balances-row-refusal-1022')).toBeTruthy();
+		expect(screen.getByTestId('opening-balances-submit-error')).toBeTruthy();
+	});
+
+	it('#1315 : le refus d’une ligne en CHF s’efface à la saisie, à la grille comme au complément', async () => {
+		getStatusMock.mockResolvedValue(readyStatus());
+		const refusal = { code: 'ACCOUNT_NOT_POSTABLE', status: 400, message: 'serveur', details: { line: 1 } };
+		generateMock.mockRejectedValue(refusal);
+		const first = render(Page);
+		await screen.findByTestId('opening-balances-grid');
+		await type('opening-balances-debit-1000', '10');
+		await type('opening-balances-credit-2000', '10');
+		await fireEvent.click(screen.getByTestId('opening-balances-generate'));
+		await screen.findByTestId('opening-balances-row-refusal-1000');
+		await type('opening-balances-debit-1000', '20');
+		expect(screen.queryByTestId('opening-balances-row-refusal-1000')).toBeNull();
+		expect(screen.queryByTestId('opening-balances-submit-error')).toBeNull();
+		first.unmount();
+
+		getStatusMock.mockResolvedValue(
+			completableStatus({
+				completableAccounts: [{ id: 20, number: '1022', name: 'Banque CHF', accountType: 'Asset' }],
+			}),
+		);
+		vi.spyOn(window, 'confirm').mockReturnValue(true);
+		completeMock.mockRejectedValueOnce(refusal);
+		render(Page);
+		await screen.findByTestId('opening-balances-complete');
+		await type('opening-balances-complete-credit-1022', '50');
+		await fireEvent.click(screen.getByTestId('opening-balances-complete-submit'));
+		await screen.findByTestId('opening-balances-complete-row-refusal-1022');
+		await type('opening-balances-complete-credit-1022', '60');
+		expect(screen.queryByTestId('opening-balances-complete-row-refusal-1022')).toBeNull();
+		expect(screen.queryByTestId('opening-balances-complete-error')).toBeNull();
+	});
+
 	// Story 120-8 (#1326) — le compte en devise n'est que dans le complément : sans
 	// lui, `load()` demanderait le cours pour la grille et l'assertion serait vraie
 	// quelle que soit la date retenue par le complément.

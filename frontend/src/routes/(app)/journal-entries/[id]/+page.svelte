@@ -586,8 +586,8 @@
 	/**
 	 * Story 56-5 (AC-7, D13, R-3) — l'écriture s'ouvre toujours en vue : `editing` revient à faux à chaque
 	 * changement d'`id` ou de `lineId` (SvelteKit réutilise le composant ; `loadEntry` ne le remettait pas, si
-	 * bien qu'un lien ou un *Retour* depuis la saisie ouvrait l'autre écriture en saisie). Une saisie en cours
-	 * est abandonnée, comme aujourd'hui en quittant la page (garde de toute l'application : issue h).
+	 * bien qu'un lien ou un *Retour* depuis la saisie ouvrait l'autre écriture en saisie). Le formulaire a
+	 * demandé confirmation avant d'abandonner une saisie en cours (#1317).
 	 */
 	$effect(() => {
 		void id;

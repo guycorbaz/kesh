@@ -549,6 +549,37 @@ async fn import_ventile_par_devise_puis_doublons(pool: MySqlPool) {
     assert_eq!(ctx.ecrit().await, (3, 20, 4));
 }
 
+/// #1473 — la trace d'audit ne liste que les cent premiers versements et en
+/// donne le total ; la réponse les rend tous.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_trace_borne_les_versements(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.trois_soldes().await;
+    let mut fichier = String::from_utf8(FIXTURE.to_vec()).unwrap();
+    let modele = fichier.lines().nth(1).unwrap().to_string();
+    for i in 0..120 {
+        let ligne = modele
+            .replace("po_TEST0001", &format!("po_TESTB{i:03}"))
+            .replace("txn_TEST0001", &format!("txn_TESTB{i:03}"));
+        fichier.push_str(&ligne);
+        fichier.push('\n');
+    }
+    let (s, b) = ctx.importer(fichier.as_bytes()).await;
+    assert_eq!(s, 201, "{b}");
+    // Les 120, plus les quatre de la fixture.
+    let rendus = b["payouts"].as_array().unwrap();
+    assert_eq!(rendus.len(), 124);
+
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'stripe_import.created'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["payouts"], json!(rendus[..100]));
+    assert_eq!(details["payouts_total"], 124);
+}
+
 /// AC-6 — un rapport par devise, puis le rapport toutes devises de la même
 /// période : chaque transaction connue est ignorée et comptée, aucune n'est
 /// doublée.
@@ -749,8 +780,8 @@ async fn import_refus_de_tete_roles_et_cles(pool: MySqlPool) {
 
 /// AC-2 — création d'un solde Stripe : compte de versement admis (banque
 /// ordinaire, compte Wise) et facultatif ; chaque refus de la garde du compte
-/// de versement (`not_found`, `archived`, `closed`, `stripe`, `paypal`,
-/// `currency`) ; `payoutBankAccountId` refusé pour PayPal ; `paypal` et
+/// de versement (`not_found`, `archived`, `closed`, `credit_card`,
+/// `stripe`, `paypal`, `currency`) ; `payoutBankAccountId` refusé pour PayPal ; `paypal` et
 /// `stripe` ensemble refusés. Aucun compte créé par un refus.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn creer_un_solde_stripe_et_ses_refus(pool: MySqlPool) {
@@ -798,11 +829,30 @@ async fn creer_un_solde_stripe_et_ses_refus(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let comptes = comptes + 3;
+    let passif = compte(
+        &pool,
+        ctx.seeded.company_id,
+        "2015",
+        "Liability",
+        None,
+        true,
+    )
+    .await;
+    let (s, carte) = ctx
+        .post(
+            "/api/v1/bank-accounts",
+            json!({ "bankName": "Carte", "accountKind": "credit_card",
+                "journalAccountId": passif }),
+        )
+        .await;
+    assert_eq!(s, 201, "{carte}");
+    let carte = carte["id"].as_i64().unwrap();
+    let comptes = comptes + 4;
     for (cible, raison) in [
         (999_999, "not_found"),
         (archive, "archived"),
         (clos, "closed"),
+        (carte, "credit_card"),
         (stripe_chf, "stripe"),
         (paypal_eur, "paypal"),
         (banque, "currency"),
@@ -921,6 +971,38 @@ async fn modifier_un_solde_stripe(pool: MySqlPool) {
         .await;
     assert_eq!(s, 200, "{b}");
     assert_eq!(b["provider"], "stripe");
+    // #1475 — un champ inconnu est refusé.
+    let (s, r) = ctx
+        .put(
+            &chemin,
+            json!({ "bankName": "Stripe CHF", "journalAccountId": ctx.chf,
+                "stripe": { "account": STRIPE, "payoutBankAccountID": banque2 }, "version": version(&b) }),
+        )
+        .await;
+    assert_eq!((s, code(&r)), (400, "VALIDATION_ERROR"), "{r}");
+    // #1542 — une carte déjà réglée comme destination : le compte Stripe se
+    // modifie encore sur ses autres champs.
+    sqlx::query("UPDATE bank_accounts SET account_kind = 'credit_card', iban = NULL WHERE id = ?")
+        .bind(banque)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, b) = ctx
+        .put(
+            &chemin,
+            json!({ "bankName": "Stripe renommé", "journalAccountId": ctx.chf,
+                "stripe": { "account": STRIPE, "payoutBankAccountId": banque }, "version": version(&b) }),
+        )
+        .await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["stripe"]["payoutBankAccountId"], banque);
+    sqlx::query(
+        "UPDATE bank_accounts SET account_kind = 'bank', iban = 'CH9300762011623852957' WHERE id = ?",
+    )
+    .bind(banque)
+    .execute(&pool)
+    .await
+    .unwrap();
     // Le compte de versement se change, se retire, se repose.
     let (s, b) = ctx
         .put(

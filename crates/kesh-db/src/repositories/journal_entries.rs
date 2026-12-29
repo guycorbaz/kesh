@@ -909,7 +909,7 @@ async fn create_in_tx_inner(
     let (devises, roles_types) =
         validate_lines_accounts_in_tx(tx, new.company_id, &account_ids, enforce_postable).await?;
 
-    // Étape 2-bis (Story 37-3a, AC-4 rangs 2 à 4) : le contrôle central des
+    // Étape 2-bis (Story 37-3a, AC-4 rangs 2 à 5) : le contrôle central des
     // lignes en devise, sur la devise des comptes lue au rang 1.
     journal_entry_fx::controler_lignes(
         tx,

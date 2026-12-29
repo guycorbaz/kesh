@@ -112,11 +112,15 @@ const EXPECTED_KEYS: Record<string, string> = {
 	ACCOUNT_REQUIRES_CURRENCY: 'reconciliation-failed-account-requires-currency',
 	FX_MULTIPLE_CURRENCIES: 'reconciliation-failed-fx-multiple-currencies',
 	ENTRY_IS_FX_REVALUATION: 'reconciliation-failed-fx-revaluation',
-	MULTI_CURRENCY_DISABLED: 'error-fx-screen-multi-currency-disabled',
+	MULTI_CURRENCY_DISABLED: 'error-fx-screen-multi-currency-company',
 	RATE_UNAVAILABLE: 'error-fx-screen-rate-unavailable',
 	FX_ACCOUNT_IN_CHF: 'error-fx-screen-account-in-chf',
 	FX_CURRENCY_MISMATCH: 'error-fx-screen-currency-mismatch',
 	FX_RATE_NOT_AFC: 'error-fx-screen-rate-not-afc-manual',
+	// #1294 — la partie en devise d'une ligne, rejugée par le dépôt (`DbError::FxLine`).
+	FX_LINE_ROUNDS_TO_ZERO: 'journal-entries-fx-rounds-to-zero',
+	FX_VALUE_OUT_OF_RANGE: 'journal-entries-fx-value-out-of-range',
+	FX_AMOUNT_MISMATCH: 'journal-entries-fx-chf-no-rate',
 	// Story 88-1b (AC-9, AC-13) — le gel de compte, posé par `DbError::error_code()` (forme
 	// non littérale) dans les quatre voies du lot et par le refus de groupe ; sans `details`, la
 	// forme générique.
@@ -175,8 +179,8 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 81 codes à libellé sans `details` (41 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + deux de la 84-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b, + les treize de la TVA, Story 82-5b, + les sept de `reconciliation_vat.rs`, Story tva4b-6, + les deux de la cible acompte, Story 87-5b, + les deux du transfert, Story 87-2a, + la carte de crédit, Story 111-9, à la reprise de la v0.29.0, + la date d’avant la transition, Story 87-7c) ; `CONFIGURATION_REQUIRED`, 82ᵉ code, ne se libelle qu’avec ses `details`', () => {
-		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(81);
+	it('couvre les 84 codes à libellé sans `details` (41 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + deux de la 84-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b, + les treize de la TVA, Story 82-5b, + les sept de `reconciliation_vat.rs`, Story tva4b-6, + les deux de la cible acompte, Story 87-5b, + les deux du transfert, Story 87-2a, + la carte de crédit, Story 111-9, à la reprise de la v0.29.0, + la date d’avant la transition, Story 87-7c, + les trois de #1294) ; `CONFIGURATION_REQUIRED`, 85ᵉ code, ne se libelle qu’avec ses `details`', () => {
+		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(84);
 	});
 
 	// Story 87-2a (AC-18) — les refus du transfert d'un règlement en contre-prestations reçues.

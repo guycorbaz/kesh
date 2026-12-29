@@ -270,6 +270,13 @@
 	/** Cellules vides après « Crédit » dans le total des mouvements. */
 	const AFTER_MOVEMENTS = $derived(COLUMN_COUNT - indexOf('credit') - 1);
 
+	/**
+	 * Seconde ligne d'un mouvement en devise (#1306) : une cellule vide jusqu'à « Libellé », puis
+	 * le texte jusqu'au bout. La position est contrôlée au rendu par `GeneralLedgerView.test.ts`.
+	 */
+	const FX_OFFSET_SPAN = $derived(indexOf('description'));
+	const FX_TEXT_SPAN = $derived(COLUMN_COUNT - FX_OFFSET_SPAN);
+
 	// Story 55-3b (AC-6) — une instance du dialogue des justificatifs pour toute la vue.
 	let documents = $state<ReturnType<typeof EntryDocuments>>();
 
@@ -608,9 +615,9 @@
 							>
 								<td
 									class="px-2 pb-1 {hl ? HIGHLIGHT_CLASSES.firstCell : ''}"
-									colspan={indexOf('description')}
+									colspan={FX_OFFSET_SPAN}
 								></td>
-								<td class="px-2 pb-1 font-mono" colspan={COLUMN_COUNT - indexOf('description')}
+								<td class="px-2 pb-1 font-mono" colspan={FX_TEXT_SPAN}
 									>{fxMovement(s.currency, l)}</td
 								>
 							</tr>

@@ -2400,8 +2400,8 @@ fn le_manuel_utilisateur_dit_comment_on_entre() {
 /// d'une installation ne dit plus « toutes les sociétés » : une instance ne tient
 /// qu'une société (décision du Project Lead du 2026-12-03, appliquée par la
 /// Story 94-1, #1858), le texte de `admin-backup-page-description` et son repli
-/// disent « la société ». Il ne reste ici que le nom de colonne du catalogue et
-/// l'option non rendue de la correction de l'AFC ; l'entrée du panneau de sauvegarde
+/// disent « la société ». Il ne reste ici que le nom de colonne du catalogue ;
+/// l'entrée du panneau de sauvegarde
 /// garde ce fichier **dans la liste scannée** : une promesse « toutes les sociétés »
 /// qui y reviendrait rougirait. Les locales de-CH, it-CH et en-CH ne sont pas lues
 /// (motif français) : leurs textes sont couverts par un contrôle de la Story 94-1.
@@ -2410,16 +2410,6 @@ const ECRANS_ASSUMES: &[(&str, &str)] = &[
     (
         "crates/kesh-i18n/locales/fr-CH/messages.ftl",
         "locale = companies.accounting_language",
-    ),
-    // exchange-rates-correction-scope-managed (Story 37-2, AC-6, U3, A23) : l'option
-    // « toutes les sociétés sous votre gestion » du dialogue du ↑ d'une correction de
-    // l'AFC est SPÉCIFIÉE mais NON RENDUE — le dialogue entier dépend de la condition
-    // `CAN_MANAGE_SEVERAL_COMPANIES`, constante `false` tant qu'un utilisateur
-    // n'appartient qu'à une société (`users.company_id`), et l'option y est désactivée.
-    // Aucune promesse multi-société n'atteint l'écran aujourd'hui.
-    (
-        "crates/kesh-i18n/locales/fr-CH/messages.ftl",
-        "Corriger pour toutes les sociétés sous votre gestion (exercices ouverts seulement)",
     ),
     // Commentaire de tête du composant, réécrit par la Story 94-1 : le fragment neutre
     // tient `AdminBackupPanel.svelte` dans la liste scannée sans rien assumer.

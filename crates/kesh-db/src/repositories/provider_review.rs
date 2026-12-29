@@ -112,6 +112,45 @@ where
         .map_err(map_db_error)
 }
 
+/// Les transactions **pending** des comptes bancaires `bank_account_ids`, datées
+/// dans `[from, to]` comme [`pending_in_period`], dont l'identifiant ou la
+/// référence (`end_to_end_id`) est l'un de `keys` (#1477) : la présélection des
+/// partenaires possibles d'une conversion, que le prestataire apparie par ces
+/// deux colonnes. Le prédicat exact reste celui du prestataire, chez l'appelant.
+pub async fn pending_sharing_keys<'e, E>(
+    executor: E,
+    company_id: i64,
+    bank_account_ids: &[i64],
+    from: NaiveDate,
+    to: NaiveDate,
+    keys: &[String],
+) -> Result<Vec<BankTransaction>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    if bank_account_ids.is_empty() || keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT {BANK_TX_COLUMNS} FROM bank_transactions \
+         WHERE company_id = ? AND status = 'pending' AND bank_account_id IN ({}) \
+           AND booking_date BETWEEN ? AND ? \
+           AND (TRIM(transaction_id) IN ({k}) OR TRIM(end_to_end_id) IN ({k})) \
+         ORDER BY booking_date, id",
+        placeholders(bank_account_ids.len()),
+        k = placeholders(keys.len())
+    );
+    let mut q = sqlx::query_as::<_, BankTransaction>(&sql).bind(company_id);
+    for id in bank_account_ids {
+        q = q.bind(*id);
+    }
+    q = q.bind(from).bind(to);
+    for key in keys.iter().chain(keys) {
+        q = q.bind(key);
+    }
+    q.fetch_all(executor).await.map_err(map_db_error)
+}
+
 /// **Toutes** les transactions (pending et rapprochées, toutes dates) des
 /// comptes bancaires `bank_account_ids` — les clés des ventes encaissées
 /// (AC-5, vente sans encaissement).
@@ -408,6 +447,43 @@ where
         .bind(company_id)
         .bind(fiscal_year_id);
     for id in ledger_ids {
+        q = q.bind(*id);
+    }
+    q.fetch_all(executor).await.map_err(map_db_error)
+}
+
+/// Les écritures de vente candidates — mêmes conditions que [`sale_entries`],
+/// « au débit d'un des comptes du plan `ledger_ids` » comprise — des exercices
+/// des écritures `entry_ids` : identifiant, exercice, libellé (#1477). **Une**
+/// lecture par lot d'acceptation, non une par rattachement.
+pub async fn sales_of_the_years_of<'e, E>(
+    executor: E,
+    company_id: i64,
+    entry_ids: &[i64],
+    ledger_ids: &[i64],
+) -> Result<Vec<(i64, i64, String)>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    if ledger_ids.is_empty() || entry_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sql = format!(
+        "SELECT e.id, e.fiscal_year_id, e.description FROM journal_entries e \
+         WHERE e.company_id = ? \
+           AND e.fiscal_year_id IN (SELECT s.fiscal_year_id FROM journal_entries s \
+                                    WHERE s.company_id = ? AND s.id IN ({})) \
+           AND e.reverses_entry_id IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM journal_entries r WHERE r.reverses_entry_id = e.id) \
+           AND EXISTS (SELECT 1 FROM journal_entry_lines l \
+                       WHERE l.entry_id = e.id AND l.debit > 0 AND l.account_id IN ({}))",
+        placeholders(entry_ids.len()),
+        placeholders(ledger_ids.len())
+    );
+    let mut q = sqlx::query_as::<_, (i64, i64, String)>(&sql)
+        .bind(company_id)
+        .bind(company_id);
+    for id in entry_ids.iter().chain(ledger_ids) {
         q = q.bind(*id);
     }
     q.fetch_all(executor).await.map_err(map_db_error)

@@ -108,4 +108,15 @@ describe('UnsavedChangesDialog (Story 56-3, AC-9)', () => {
 		await waitFor(() => expect(nav.goto).toHaveBeenCalledWith(`${window.location.origin}/reports?tab=general-ledger`));
 		await waitFor(() => expect(r.queryByTestId('unsaved-changes-dialog')).toBeNull());
 	});
+
+	it('issue inconnue : la phrase de l’hôte, et « Quitter la page » (relecture L1)', async () => {
+		nav.before.length = 0;
+		guardUnsavedChanges({ isDirty: () => true, unknownOutcome: () => 'Peut-être enregistrée.' });
+		const r = render(UnsavedChangesDialog);
+		retenir();
+		const d = await r.findByTestId('unsaved-changes-dialog');
+		expect(d.textContent).toContain('Peut-être enregistrée.');
+		expect(d.textContent).not.toContain('non enregistrées');
+		expect(r.getByTestId('unsaved-changes-leave').textContent?.trim()).toBe('Quitter la page');
+	});
 });

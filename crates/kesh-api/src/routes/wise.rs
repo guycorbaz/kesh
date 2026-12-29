@@ -820,6 +820,16 @@ impl EngineProposal for WiseProposal {
         }
     }
 
+    fn counterparty_ledgers(&self) -> Vec<i64> {
+        match self {
+            Self::Common(p) => EngineProposal::counterparty_ledgers(p),
+            Self::CardGroup(CardGroupProposal::CardGroup {
+                counterparty_account_id,
+                ..
+            }) => vec![*counterparty_account_id],
+        }
+    }
+
     fn check_shape(&self) -> Result<(), String> {
         match self {
             Self::Common(p) => EngineProposal::check_shape(p),
@@ -1272,6 +1282,26 @@ mod tests {
         let (lines, amount) = card_group_display(&[7, 8], &shown).expect("connu");
         assert!(lines.is_empty());
         assert_eq!(amount, "12.50");
+    }
+
+    /// #1851 — le compte de contrepartie d'un paiement par carte et celui d'une
+    /// règle sont déclarés au moteur, qui en verrouille les comptes bancaires.
+    #[test]
+    fn contreparties_declarees_au_moteur() {
+        let groupe = WiseProposal::CardGroup(CardGroupProposal::CardGroup {
+            bank_transaction_ids: vec![7, 8],
+            rule_id: 3,
+            counterparty_account_id: 4,
+            vat_code_id: None,
+        });
+        assert_eq!(groupe.counterparty_ledgers(), [4]);
+        let regle = WiseProposal::Common(Proposal::Rule {
+            bank_transaction_id: 9,
+            rule_id: 3,
+            counterparty_account_id: 5,
+            vat_code_id: None,
+        });
+        assert_eq!(regle.counterparty_ledgers(), [5]);
     }
 
     /// Un groupe absent de `shown` rend l'erreur interne avec la proposition

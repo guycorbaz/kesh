@@ -21,7 +21,12 @@
 //!    `RATE_UNAVAILABLE`) ; une ligne sans provenance est qualifiée `afc` ou
 //!    `manual` ; une ligne au cours déduit prend le cours retenu s'il redonne
 //!    son CHF (A32). Au `PUT`, une ligne identique à une ligne d'avant garde sa
-//!    provenance (A17, CR-6). La contre-passation est exemptée de ce rang.
+//!    provenance (A17, CR-6). La contre-passation est exemptée de ce rang ;
+//! 5. la partie en devise elle-même (#1294), une fois la provenance et le cours
+//!    arrêtés : `check_foreign_line` de `kesh-core` (bornes, signe, CHF égal à
+//!    `round(montant × cours, 2)`), défense en profondeur — les routes l'ont
+//!    déjà appelé. La contre-passation, qui recopie des lignes enregistrées, en
+//!    est exemptée ; les `CHECK` `chk_jel_fx_*` la gardent.
 //!
 //! Le cours de la société se lit **sans verrou**
 //! (`exchange_rates::find_company_rate_in_tx`) : un ↑ ou un `PUT …/rates`
@@ -31,7 +36,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use chrono::NaiveDate;
-use kesh_core::accounting::fx::{RateProvenance, fx_chf};
+use kesh_core::accounting::fx::{RateProvenance, check_foreign_line, fx_chf};
+use kesh_core::accounting::fx_line_error;
 use kesh_core::exchange_rates::{RateKind, first_of_month};
 use rust_decimal::Decimal;
 
@@ -219,7 +225,16 @@ pub(crate) async fn controler_lignes(
             Some(RateProvenance::Manual) | Some(RateProvenance::Revaluation) => {}
         }
     }
-    verifier_provenances(lines)
+    verifier_provenances(lines)?;
+
+    // Rang 5 — la partie en devise elle-même (#1294).
+    for (idx, l) in lines.iter().enumerate() {
+        if let Some(f) = &l.foreign {
+            check_foreign_line(&l.debit, &l.credit, f)
+                .map_err(|e| DbError::FxLine(fx_line_error(idx + 1, e)))?;
+        }
+    }
+    Ok(())
 }
 
 /// Aucune ligne en devise ne part vers l'`INSERT` sans provenance (un `None`

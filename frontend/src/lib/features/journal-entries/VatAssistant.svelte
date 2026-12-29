@@ -74,6 +74,8 @@
 		vatCodes?: readonly VatCodeResponse[];
 		/** Le statut TVA tenu par le formulaire (`null` : non lu ou illisible). */
 		vatStatus?: VatStatusResponse | null;
+		/** Un compte ou un montant est saisi (#1317 : la sortie du formulaire le demande). */
+		hasInput?: boolean;
 	}
 
 	let {
@@ -85,7 +87,8 @@
 		entryDate = '',
 		lookupRate = undefined,
 		vatCodes = [],
-		vatStatus = null
+		vatStatus = null,
+		hasInput = $bindable(false)
 	}: Props = $props();
 	// fx-filtre-comptes : exempté — en multi-devises, ses deux sélecteurs offrent les
 	// comptes en devise (`excludeForeignCurrency = false`) et l'assistant restreint
@@ -101,6 +104,10 @@
 	let invoicedVat = $state('');
 	/** Le code **choisi** ; `null` : la proposition du compte. */
 	let chosenCodeId = $state<number | null>(null);
+	$effect(() => {
+		hasInput =
+			accountId !== null || counterpartyAccountId !== null || amount.trim() !== '' || invoicedVat.trim() !== '';
+	});
 	let insertRef = $state<HTMLElement | null>(null);
 
 	const dateValid = $derived(estDateStockable(entryDate));

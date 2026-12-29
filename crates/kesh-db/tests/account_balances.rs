@@ -344,6 +344,41 @@ async fn la_lecture_se_fait_dans_la_transaction_fournie(pool: MySqlPool) {
     );
 }
 
+/// #1307 — `None` rend aussi un compte en devise **archivé**, avec son solde.
+#[sqlx::test(migrations = "./test-schema")]
+async fn none_rend_aussi_les_comptes_archives(pool: MySqlPool) {
+    let dec = jeu(&pool).await;
+    let avant = appel(&pool, dec.s.company_id, d(2026, 12, 31), None).await;
+    sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+        .bind(dec.usd)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let apres = appel(&pool, dec.s.company_id, d(2026, 12, 31), None).await;
+    assert_eq!(apres, avant);
+    assert!(
+        apres.contains(&(dec.usd, dec!(725.00), Some(dec!(800)))),
+        "{apres:?}"
+    );
+}
+
+/// #1308 — une liste plus longue que la limite de MariaDB (65 535 paramètres)
+/// rend ce que rend la liste courte, dans le même ordre, sans les comptes non
+/// demandés.
+#[sqlx::test(migrations = "./test-schema")]
+async fn une_tres_longue_liste_rend_les_memes_soldes(pool: MySqlPool) {
+    let dec = jeu(&pool).await;
+    let au = d(2026, 12, 31);
+    let courte = [dec.eur_passif, dec.usd];
+    let attendu = appel(&pool, dec.s.company_id, au, Some(&courte)).await;
+    assert_eq!(attendu.len(), 2);
+    // Identifiants inconnus, loin au-delà de ceux du plan.
+    let mut longue: Vec<i64> = (1_000_000_000..1_000_070_000).collect();
+    longue.extend(courte);
+    let r = appel(&pool, dec.s.company_id, au, Some(&longue)).await;
+    assert_eq!(r, attendu, "le compte USD vide n'était pas demandé");
+}
+
 // ---------------------------------------------------------------------------
 // Story 87-4 (AC-12, T-20) — le mouvement net des produits sur un intervalle.
 // ---------------------------------------------------------------------------

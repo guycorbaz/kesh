@@ -33,18 +33,31 @@
  * `popstate`. La première navigation qui suit est exemptée, pour toutes les gardes. Les options d'un `goto`
  * d'origine (`replaceState`, `noScroll`…) ne sont pas rejouées.
  *
+ * # Même route (relecture P1 de la Story 121-5, M1)
+ *
+ * SvelteKit garde le composant quand la navigation reste sur la même route (menu *Écritures* depuis une
+ * écriture en création, *Paramètres* depuis *Paramètres*) : la saisie survivrait à *Quitter sans
+ * enregistrer*. La page est alors remontée d'abord (`remounts`, clé du layout `(app)`), puis la navigation
+ * rejouée.
+ *
+ * # Issue inconnue
+ *
+ * Pendant une requête partie, ou après une réponse perdue, l'hôte rend par `unknownOutcome` la phrase que le
+ * dialogue affiche à la place de « modifications non enregistrées ».
+ *
  * Le module de *Retour* (56-2) n'en est pas gêné : une navigation annulée n'a pas d'`afterNavigate`, son
  * automate revient au repos à la navigation suivante, la navigation rejouée comprise.
  */
 
 import { beforeNavigate, goto } from '$app/navigation';
-import { onDestroy } from 'svelte';
+import { onDestroy, tick } from 'svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
 
 /** La part de l'objet `BeforeNavigate` de SvelteKit que la garde lit. */
 export interface GuardedNavigation {
 	type: string;
-	to: { url: URL | null } | null;
+	from?: { route?: { id: string | null } } | null;
+	to: { url: URL | null; route?: { id: string | null } } | null;
 	delta?: number;
 	cancel(): void;
 }
@@ -52,7 +65,21 @@ export interface GuardedNavigation {
 /** Une navigation retenue, que *Quitter sans enregistrer* rejouera. */
 export type PendingNavigation = { type: 'popstate'; delta: number } | { type: string; url: URL };
 
+/** Ce qu'un hôte dit de sa saisie. */
+export interface UnsavedChangesHost {
+	isDirty: () => boolean;
+	/** La phrase à dire quand Kesh ne sait pas si la saisie est enregistrée ; `null` sinon. */
+	unknownOutcome?: () => string | null;
+}
+
 let pending = $state<PendingNavigation | null>(null);
+/** L'hôte qui a retenu la navigation. */
+let owner = $state.raw<UnsavedChangesHost | null>(null);
+/** La navigation retenue reste sur la même route. */
+let sameRoute = false;
+let remounts = $state(0);
+/** Les envois en attente du choix (`leaveDecision`). */
+let waiting: Array<(leave: boolean) => void> = [];
 /** La prochaine navigation part sans garde (celle que rejoue *Quitter sans enregistrer*). */
 let bypassNext = false;
 /** La navigation en cours d'examen, partagée par les gardes : la même décision d'exemption pour toutes. */
@@ -64,7 +91,28 @@ export const unsavedChanges = {
 	get pending(): PendingNavigation | null {
 		return pending;
 	},
+	/** La phrase d'une issue inconnue, relue tant que le dialogue est ouvert ; `null` : cas ordinaire. */
+	get unknownOutcome(): string | null {
+		return pending === null ? null : (owner?.unknownOutcome?.() ?? null);
+	},
+	/** Clé de la page dans le layout : change quand la page doit être remontée. */
+	get remounts(): number {
+		return remounts;
+	},
 };
+
+/** Vrai si l'utilisateur quitte, faux s'il reste. À n'appeler que dialogue ouvert : un envoi en attente le suit. */
+export function leaveDecision(): Promise<boolean> {
+	return pending === null ? Promise.resolve(false) : new Promise((resolve) => waiting.push(resolve));
+}
+
+function decide(leave: boolean): void {
+	pending = null;
+	owner = null;
+	const all = waiting;
+	waiting = [];
+	for (const resolve of all) resolve(leave);
+}
 
 function exempted(nav: GuardedNavigation): boolean {
 	if (seen === null || seen.nav !== nav) {
@@ -74,23 +122,30 @@ function exempted(nav: GuardedNavigation): boolean {
 	return seen.bypass;
 }
 
-function retain(nav: GuardedNavigation): void {
+function retain(nav: GuardedNavigation, host: UnsavedChangesHost): void {
+	const from = nav.from?.route?.id ?? null;
+	const stays = from !== null && from === (nav.to?.route?.id ?? null);
 	if (nav.type === 'popstate' && typeof nav.delta === 'number') {
 		nav.cancel();
 		pending = { type: 'popstate', delta: nav.delta };
+		owner = host;
+		sameRoute = stays;
 		return;
 	}
 	const url = nav.to?.url ?? null;
 	if (url === null) return; // rien à rejouer : la navigation passe
 	nav.cancel();
 	pending = { type: nav.type, url };
+	owner = host;
+	sameRoute = stays;
 }
 
 /**
  * Garde l'hôte appelant : à appeler pendant l'initialisation d'une page ou d'un composant. `isDirty` est
- * relu à chaque navigation.
+ * relu à chaque navigation. Un hôte démonté (saisie enregistrée pendant que le dialogue est ouvert) ferme
+ * le dialogue qu'il a demandé.
  */
-export function guardUnsavedChanges(opts: { isDirty: () => boolean }): void {
+export function guardUnsavedChanges(opts: UnsavedChangesHost): void {
 	let alive = true;
 	beforeNavigate((n) => {
 		const nav = n as unknown as GuardedNavigation;
@@ -100,23 +155,29 @@ export function guardUnsavedChanges(opts: { isDirty: () => boolean }): void {
 			nav.cancel();
 			return;
 		}
-		retain(nav);
+		retain(nav, opts);
 	});
 	onDestroy(() => {
 		alive = false;
+		if (owner === opts) decide(false);
 	});
 }
 
 /** *Rester sur la page* : la navigation retenue est oubliée, la saisie reste. */
 export function stayOnPage(): void {
-	pending = null;
+	decide(false);
 }
 
 /** *Quitter sans enregistrer* : la navigation retenue est rejouée une fois, sans garde. */
 export async function leaveWithoutSaving(): Promise<void> {
 	const p = pending;
-	pending = null;
 	if (p === null) return;
+	const remount = sameRoute;
+	decide(true);
+	if (remount) {
+		remounts += 1;
+		await tick();
+	}
 	bypassNext = true;
 	if ('delta' in p) {
 		history.go(p.delta);
@@ -140,6 +201,9 @@ export async function leaveWithoutSaving(): Promise<void> {
 /** Tests seulement : remet le module à son état de départ. */
 export function resetUnsavedChangesForTests(): void {
 	pending = null;
+	owner = null;
+	sameRoute = false;
+	waiting = [];
 	bypassNext = false;
 	seen = null;
 }

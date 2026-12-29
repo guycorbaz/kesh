@@ -39,10 +39,13 @@ const CODES_MOTEUR = [
 	'ENTRY_IS_FX_REVALUATION',
 	'FX_ACCOUNT_INVALID',
 	'FX_ACCOUNT_IN_CHF',
+	'FX_AMOUNT_MISMATCH',
 	'FX_CURRENCY_MISMATCH',
+	'FX_LINE_ROUNDS_TO_ZERO',
 	'FX_MULTIPLE_CURRENCIES',
 	'FX_RATE_INVALID',
 	'FX_RATE_NOT_AFC',
+	'FX_VALUE_OUT_OF_RANGE',
 	'LATER_FISCAL_YEAR_CLOSED',
 	'MULTI_CURRENCY_DISABLED',
 	'NOT_FOUND',
@@ -131,6 +134,15 @@ describe('provider-labels — les refus du moteur commun', () => {
 		for (const [code, variante] of Object.entries(parErrorCode)) {
 			expect(tableDb).toMatch(new RegExp(`Self::${variante}\\b[^=]*=> "${code}"`));
 		}
+		// #1294 : `fx_db_refusal` renvoie `DbError::FxLine` à `fx_line_refusal`, qui rend le code de
+		// `kesh-core` pour les variantes qu'il traite : lues dans son corps, puis dans la table.
+		expect(corps(erreurs, 'fx_db_refusal')).toContain('DbError::FxLine(core) => return fx_line_refusal(core)');
+		const tableCore = readFileSync('../crates/kesh-core/src/errors.rs', 'utf-8');
+		const parKeshCore = [...corps(erreurs, 'fx_line_refusal').matchAll(/CoreError::(Fx\w+)/g)].map((m) => {
+			const code = tableCore.match(new RegExp(`Self::${m[1]} \\{ \\.\\. \\} => "([A-Z_]+)"`));
+			expect(code, m[1]).not.toBeNull();
+			return code![1];
+		});
 		expect(corps(reco, 'non_postable_failed_proposal')).toContain('AccountsNotPostable(list).error_code()');
 		// Le refus d'une transaction déjà comptabilisée est la constante `FAILED_ALREADY_POSTED` de
 		// `kesh-reconciliation` (correctif des prestataires), que le moteur importe et pose : non
@@ -142,6 +154,7 @@ describe('provider-labels — les refus du moteur commun', () => {
 		const trouves = new Set([
 			...[...(horsTests + autres).matchAll(/"([A-Z][A-Z_]{4,})"/g)].map((m) => m[1]),
 			...Object.keys(parErrorCode),
+			...parKeshCore,
 			constante![1],
 		]);
 		expect([...trouves].sort()).toEqual(CODES_MOTEUR);

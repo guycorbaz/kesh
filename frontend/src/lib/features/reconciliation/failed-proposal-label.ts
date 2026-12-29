@@ -169,7 +169,7 @@
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatSwissDate } from '$lib/shared/utils/swiss-date';
-import { fxRefusalMessage } from '$lib/features/journal-entries/fx-refusals';
+import { foreignProblemMessage, fxRefusalMessage } from '$lib/features/journal-entries/fx-refusals';
 import { vatCategoryLabel } from '$lib/shared/utils/vat-category-label';
 import { kindLabel } from '$lib/features/vat-codes/vat-codes-labels';
 import { MAX_GROUP_INVOICES } from './group-settlement';
@@ -1225,6 +1225,11 @@ export function failedProposalLabel(
 				details && typeof details === 'object' ? (details as Record<string, unknown>) : undefined,
 				''
 			);
+		// #1294 : la partie en devise de la ligne, rejugée par le dépôt.
+		case 'FX_LINE_ROUNDS_TO_ZERO':
+		case 'FX_VALUE_OUT_OF_RANGE':
+		case 'FX_AMOUNT_MISMATCH':
+			return foreignProblemMessage(code);
 		default:
 			break;
 	}

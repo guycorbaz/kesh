@@ -66,6 +66,35 @@ function monter(onSuccess = vi.fn()) {
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => cleanup());
 
+describe('CancelReconciliationDialog — paiement par carte Wise (#1624)', () => {
+	const phrase = 'reconciliation-cancel-wise-card';
+	const ouvrir = (wiseCard: boolean, partial: Partial<ReconciliationTransactionResponse> = {}) => {
+		mockApi.getReconciliationTransaction.mockResolvedValue(view(partial));
+		return render(CancelReconciliationDialog, {
+			bankTransactionId: 42,
+			open: true,
+			onClose: vi.fn(),
+			onSuccess: vi.fn(),
+			wiseCard,
+		});
+	};
+
+	it('les autres lignes de la même écriture redeviendront à rapprocher : dit avant de confirmer, sous condition', async () => {
+		expect((await ouvrir(true).findByTestId(phrase)).textContent).toContain(
+			'sont rapprochées de la même écriture, elles redeviendront elles aussi à rapprocher',
+		);
+	});
+
+	it.each([
+		['une autre ligne', false, {}],
+		['le retrait du seul lien', true, { unlinkOnly: true }],
+	])('rien pour %s', async (_nom, wiseCard, partial) => {
+		const r = ouvrir(wiseCard, partial);
+		await r.findByTestId('reconciliation-cancel-confirm-text');
+		expect(r.queryByTestId(phrase)).toBeNull();
+	});
+});
+
 describe('CancelReconciliationDialog', () => {
 	it('écriture propre ⇒ la confirmation dit l’écriture inverse, et Confirmer appelle l’API sur la transaction (mutation : mauvais identifiant)', async () => {
 		mockApi.getReconciliationTransaction.mockResolvedValue(view({}));

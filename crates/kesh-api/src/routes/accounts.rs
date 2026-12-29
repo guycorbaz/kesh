@@ -1045,6 +1045,11 @@ pub async fn archive_account(
 /// (`ACCOUNT_PARENT_BANK_LINKED`, revue d'intégration de la PR de l'Epic 46,
 /// H1), rôle singleton repris depuis l'archivage, conflit de version.
 /// Réactiver un compte déjà actif est un no-op.
+///
+/// ⚠️ **Rejouée sur interblocage** (#1280), comme l'archivage : `companies` et
+/// les réglages de facturation en partage, puis le parent `FOR UPDATE` — un
+/// geste qui tient ce parent puis demande `companies` ferme un cycle. Le dépôt
+/// ouvre et conclut sa propre transaction à chaque tentative.
 pub async fn reactivate_account(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -1056,13 +1061,15 @@ pub async fn reactivate_account(
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
 
-    let account = accounts::reactivate(
-        &state.pool,
-        id,
-        req.version,
-        current_user.acteur(),
-        req.clear_role,
-    )
+    let (version, acteur, clear_role) = (req.version, current_user.acteur(), req.clear_role);
+    let account = crate::retry::retry_app_on_deadlock("accounts::reactivate", || {
+        let pool = state.pool.clone();
+        async move {
+            accounts::reactivate(&pool, id, version, acteur, clear_role)
+                .await
+                .map_err(AppError::from)
+        }
+    })
     .await?;
     Ok(Json(response(&state, account).await?))
 }

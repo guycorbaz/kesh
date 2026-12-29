@@ -206,6 +206,22 @@
 	let completing = $state(false);
 	let completeError = $state<string | null>(null);
 
+	/**
+	 * Story 121-5 (#1315) — la ligne refusée est retouchée : son refus, et le même message
+	 * répété au pied, ne valent plus. Une autre ligne retouchée ne l'efface pas.
+	 */
+	function clearRefusal(grid: 'grid' | 'complement', accountId: number) {
+		if (grid === 'grid') {
+			if (gridRefusals[accountId] === undefined) return;
+			gridRefusals = {};
+			submitError = null;
+		} else {
+			if (complementRefusals[accountId] === undefined) return;
+			complementRefusals = {};
+			completeError = null;
+		}
+	}
+
 	// Jeton de génération (Pass 3 review, ECH3-1) : rend la course
 	// last-writer-wins impossible PAR CONSTRUCTION — un load() périmé (lancé
 	// avant, résolu après) ne peut plus écraser l'état posé par un load() plus
@@ -527,6 +543,8 @@
 	}
 
 	const formatNumber = formatSwissAmount;
+	/** La grille désignée par le préfixe des `data-testid` des deux extraits de ligne en devise. */
+	const gridOf = (prefix: string): 'grid' | 'complement' => (prefix === '' ? 'grid' : 'complement');
 	/** Deux décimales, ou quatre si le montant en porte davantage (saisie jusqu'à 4). */
 	function formatExact(amount: Big): string {
 		return formatSwissAmount(amount, amount.round(2).eq(amount) ? 2 : 4);
@@ -550,7 +568,10 @@
 					placeholder="0.00"
 					class="text-right tabular-nums"
 					value={row.foreign && row.foreign.side === side ? row.foreign.amount : ''}
-					oninput={(e) => setRowAmount(row, side, (e.currentTarget as HTMLInputElement).value)}
+					oninput={(e) => {
+						setRowAmount(row, side, (e.currentTarget as HTMLInputElement).value);
+						clearRefusal(gridOf(prefix), row.account.id);
+					}}
 					aria-label={side === 'debit'
 						? i18nMsg(
 								'opening-balances-fx-debit-for',
@@ -587,7 +608,14 @@
 						inputmode="decimal"
 						class="w-32 text-right tabular-nums"
 						value={f.rate}
-						oninput={(e) => setRowRate(row, (e.currentTarget as HTMLInputElement).value)}
+						oninput={(e) => {
+							setRowRate(row, (e.currentTarget as HTMLInputElement).value);
+							clearRefusal(gridOf(prefix), row.account.id);
+						}}
+						aria-label={i18nMsg('opening-balances-fx-rate-for', 'Cours du compte { $number } « { $name } »', {
+							number,
+							name: row.account.name
+						})}
 						data-testid="opening-balances-{prefix}fx-rate-{number}"
 						placeholder="0.0000"
 					/>
@@ -602,8 +630,15 @@
 						inputmode="decimal"
 						class="w-32 text-right tabular-nums"
 						value={rowChfValue(row)}
-						oninput={(e) => setRowChf(row, (e.currentTarget as HTMLInputElement).value)}
+						oninput={(e) => {
+							setRowChf(row, (e.currentTarget as HTMLInputElement).value);
+							clearRefusal(gridOf(prefix), row.account.id);
+						}}
 						onblur={() => commitRowChf(row)}
+						aria-label={i18nMsg('opening-balances-fx-chf-for', 'Montant CHF du compte { $number } « { $name } »', {
+							number,
+							name: row.account.name
+						})}
 						data-testid="opening-balances-{prefix}fx-chf-{number}"
 						placeholder="0.00"
 					/>
@@ -777,7 +812,10 @@
 											placeholder="0.00"
 											class="text-right tabular-nums"
 											bind:value={row.debit}
-											oninput={() => onDebitInput(row)}
+											oninput={() => {
+												onDebitInput(row);
+												clearRefusal('complement', row.account.id);
+											}}
 											aria-invalid={unread(row.debit)}
 											aria-describedby={problem ? problemId : undefined}
 											aria-label={i18nMsg('opening-balances-debit-for', 'Débit du compte { $number } « { $name } »', { number: row.account.number, name: row.account.name })}
@@ -791,7 +829,10 @@
 											placeholder="0.00"
 											class="text-right tabular-nums"
 											bind:value={row.credit}
-											oninput={() => onCreditInput(row)}
+											oninput={() => {
+												onCreditInput(row);
+												clearRefusal('complement', row.account.id);
+											}}
 											aria-invalid={unread(row.credit)}
 											aria-describedby={problem ? problemId : undefined}
 											aria-label={i18nMsg('opening-balances-credit-for', 'Crédit du compte { $number } « { $name } »', { number: row.account.number, name: row.account.name })}
@@ -946,7 +987,10 @@
 								placeholder="0.00"
 								class="text-right tabular-nums"
 								bind:value={row.debit}
-								oninput={() => onDebitInput(row)}
+								oninput={() => {
+									onDebitInput(row);
+									clearRefusal('grid', row.account.id);
+								}}
 								aria-invalid={unread(row.debit)}
 								aria-describedby={problem ? problemId : undefined}
 								aria-label={i18nMsg('opening-balances-debit-for', 'Débit du compte { $number } « { $name } »', { number: row.account.number, name: row.account.name })}
@@ -960,7 +1004,10 @@
 								placeholder="0.00"
 								class="text-right tabular-nums"
 								bind:value={row.credit}
-								oninput={() => onCreditInput(row)}
+								oninput={() => {
+									onCreditInput(row);
+									clearRefusal('grid', row.account.id);
+								}}
 								aria-invalid={unread(row.credit)}
 								aria-describedby={problem ? problemId : undefined}
 								aria-label={i18nMsg('opening-balances-credit-for', 'Crédit du compte { $number } « { $name } »', { number: row.account.number, name: row.account.name })}

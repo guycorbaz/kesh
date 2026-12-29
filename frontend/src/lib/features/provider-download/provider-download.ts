@@ -69,9 +69,12 @@ export function periodRefusalLabel(reason: unknown, historyYears?: unknown): str
 
 /**
  * Issue d'un refus du lancement : reprendre le suivi d'une tâche en cours (avec
- * sa période, `null` si le serveur ne la donne pas), ou dire pourquoi.
+ * sa période, `null` si le serveur ne la donne pas), ou dire pourquoi, avec le
+ * code du refus (`null` hors d'une erreur de l'API).
  */
-export type StartRefusal = { resumeJobId: number; running: Period | null } | { message: string };
+export type StartRefusal =
+	| { resumeJobId: number; running: Period | null }
+	| { message: string; code: string | null };
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -103,9 +106,10 @@ export function startRefusal(err: unknown): StartRefusal {
 				break;
 			}
 			case 'PROVIDER_PERIOD_INVALID':
-				return { message: periodRefusalLabel(details?.reason, details?.historyYears) };
+				return { message: periodRefusalLabel(details?.reason, details?.historyYears), code: err.code };
 			case 'PROVIDER_API_NOT_CONFIGURED':
 				return {
+					code: err.code,
 					message: i18nMsg(
 						'provider-download-not-configured',
 						'Le téléchargement n’est pas configuré pour ce compte : voir le manuel d’administration. L’import du fichier reste possible.',
@@ -113,7 +117,7 @@ export function startRefusal(err: unknown): StartRefusal {
 				};
 		}
 	}
-	return { message: errorMessageOf(err) };
+	return { message: errorMessageOf(err), code: isApiError(err) ? err.code : null };
 }
 
 /**

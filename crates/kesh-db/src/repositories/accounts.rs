@@ -406,6 +406,15 @@ pub async fn create_in_tx(
         }
     }
 
+    // #1281 : dans une société multi-devises, le refus parle du compte sans
+    // devise, non du mode mono-devise.
+    if new.own_fx_accounts.is_some() && new.currency.is_none() && state.multi_currency_enabled {
+        return Err(DbError::FxAccountInvalid {
+            field: FxAccountField::Gain,
+            reason: FxAccountReason::UnexpectedOnCreate,
+            holder_account_id: None,
+        });
+    }
     check_own_fx_accounts_in_tx(
         tx,
         new.company_id,
@@ -3695,8 +3704,7 @@ pub async fn refuse_foreign_currency_accounts_in_tx(
 /// fait d'en devenir le parent est refusé. Lecture verrouillante (`LOCK IN
 /// SHARE MODE`), comme les autres lectures de `bank_accounts` du dépôt : une
 /// liaison concurrente est vue, ou s'interbloque avec ce changement, que la
-/// route rejoue — sauf `PUT /accounts/{id}/reactivate`, qui ne rejoue pas :
-/// l'interblocage y rend un `500` transitoire, sans rien écrire.
+/// route rejoue (`PUT /accounts/{id}/reactivate` aussi, depuis #1280).
 async fn refuse_bank_linked_parent_in_tx(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,

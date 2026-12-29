@@ -415,11 +415,24 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if ((e.ctrlKey || e.metaKey) && e.key === 'n' && mode === 'list') {
+		if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
 			e.preventDefault();
-			openCreate();
+			// En création, le raccourci passe par une navigation : la garde de la saisie demande d'abord.
+			if (mode === 'list') openCreate();
+			else void goto('/journal-entries?new=1');
 		}
 	}
+
+	// `?new=1` (Ctrl+N pendant une saisie) ouvre un formulaire, puis quitte l'adresse.
+	$effect(() => {
+		if (!page.url.searchParams.has('new')) return;
+		untrack(() => {
+			openCreate();
+			const url = new URL(page.url);
+			url.searchParams.delete('new');
+			void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
+		});
+	});
 
 	// --- Rendu helpers ---
 	function totalOf(entry: JournalEntryResponse): string {

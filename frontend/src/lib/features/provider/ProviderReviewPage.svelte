@@ -27,7 +27,8 @@
   leurs notes (`importNotes`) ; un compte rendu propre au prestataire
   (`importReport`) peut remplacer le compte rendu commun ; l'exercice choisi et
   les exercices chargés se lisent (période proposée au téléchargement), et
-  `reload()` relit la revue à la fin d'un téléchargement.
+  `onDownloaded()` relit la revue à la fin d'un téléchargement et efface les
+  comptes rendus précédents.
 
   Story 82-5b (#1605) — le code TVA d'une proposition `fee`, `rule` ou `card_group` : la page
   rend elle-même, une fois pour les trois prestataires, `VatProposalLine` sous la sortie de
@@ -49,6 +50,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { Button } from '$lib/components/ui/button';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isApiError } from '$lib/shared/utils/api-error';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
@@ -70,7 +72,7 @@
 	import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
 	import { choiceOf, counterpartyAccountOf, isVatCodable } from './vat-proposal';
 	import { chunkProposals } from './provider-review.api';
-	import { alreadyPostedEntryId } from './provider-labels';
+	import { alreadyPostedEntryId, bankAccountsLinkLabel } from './provider-labels';
 	import {
 		defaultFiscalYearId,
 		findingDate,
@@ -312,7 +314,7 @@
 	});
 
 	/** Relit la revue du compte et de l'exercice choisis ; une réponse périmée est écartée. */
-	export async function reload() {
+	async function reload() {
 		const account = selectedAccount;
 		const yearId = selectedYearId;
 		const myGen = ++reviewGen;
@@ -355,12 +357,23 @@
 		}
 	}
 
-	async function onSelectionChange() {
+	/** Efface les comptes rendus et refus affichés : seul celui de la dernière opération reste (#1546). */
+	function clearReports() {
 		importReport = null;
 		importErrors = [];
 		importErrorCodeValue = null;
 		acceptReport = null;
+		acceptError = null;
+	}
+
+	async function onSelectionChange() {
+		clearReports();
 		await reload();
+	}
+
+	/** Un téléchargement a réussi (son compte rendu est au dialogue) : les autres s'effacent, la revue se relit. */
+	export async function onDownloaded() {
+		await onSelectionChange();
 	}
 
 	async function onFileChosen(e: Event) {
@@ -369,8 +382,7 @@
 		input.value = '';
 		if (files.length === 0 || selectedAccount === null) return;
 		importing = true;
-		importErrors = [];
-		importErrorCodeValue = null;
+		clearReports();
 		try {
 			// Story 39-11d — plusieurs fichiers d'un geste quand la page les prend (Wise).
 			if (api.importFiles) importReport = await api.importFiles(files, selectedAccount);
@@ -378,7 +390,6 @@
 			else return;
 			await reload();
 		} catch (err) {
-			importReport = null;
 			importErrors = importErrorLines(err);
 			importErrorCodeValue = importErrorCode(err);
 		} finally {
@@ -440,7 +451,7 @@
 		if (bodies.length === 0) return;
 		const batches = chunkProposals(bodies);
 		accepting = true;
-		acceptError = null;
+		clearReports();
 		const designations = new Map(
 			review.proposals
 				.flatMap((p) => [p.transaction, ...(p.otherTransaction ? [p.otherTransaction] : [])])
@@ -469,7 +480,11 @@
 				}
 			}
 		} catch (err) {
-			acceptError = errorMessageOf(err);
+			// Le serveur a rejoué le lot trois fois, un compte bancaire changeant à chaque fois : rien n'est écrit (#1541).
+			acceptError =
+				isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT'
+					? i18nMsg('provider-accept-conflict', 'Un compte bancaire a changé pendant l’acceptation : aucune proposition de ce lot n’a été enregistrée. Relisez la revue, puis acceptez de nouveau.')
+					: errorMessageOf(err);
 		} finally {
 			acceptReport = report;
 			batchProgress = null;
@@ -519,7 +534,7 @@
 	<p class="mt-6 text-text-muted" data-testid="{testId}-no-account">
 		{texts.noAccount}
 		<a href="/bank-accounts" class="ml-1 text-primary underline" data-testid="{testId}-no-account-link">
-			{i18nMsg('provider-bank-accounts-link', 'Comptes bancaires')}
+			{bankAccountsLinkLabel()}
 		</a>
 	</p>
 {:else}
@@ -589,7 +604,7 @@
 			{/each}
 			{#if importErrorConcernsAccounts(importErrorCodeValue)}
 				<a href="/bank-accounts" class="text-primary underline" data-testid="{testId}-import-error-accounts-link">
-					{i18nMsg('provider-bank-accounts-link', 'Comptes bancaires')}
+					{bankAccountsLinkLabel()}
 				</a>
 			{/if}
 		</div>

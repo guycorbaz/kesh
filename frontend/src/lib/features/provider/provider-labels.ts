@@ -178,3 +178,8 @@ export function accountNumberName(accounts: readonly AccountResponse[], id: numb
 	const a = accounts.find((x) => x.id === id);
 	return a ? `${a.number} — ${a.name}` : `#${id}`;
 }
+
+/** Le lien vers l'écran *Comptes bancaires* (page d'un prestataire, dialogue de téléchargement). */
+export function bankAccountsLinkLabel(): string {
+	return i18nMsg('provider-bank-accounts-link', 'Comptes bancaires');
+}

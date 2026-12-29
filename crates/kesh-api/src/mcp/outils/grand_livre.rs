@@ -122,7 +122,8 @@ impl McpTool for KeshGrandLivre {
          compte en devise (devise, code ISO 4217), les champs suffixés « devise » donnent \
          les mêmes montants dans la devise du compte, avec le cours et sa provenance \
          (sourceCours) de chaque ligne ; une ligne de réévaluation (sourceCours \
-         revaluation) a un montant en devise nul. Ils valent null sur un compte en CHF."
+         revaluation) a un montant en devise nul. Ils valent null sur un compte en \
+         devise principale."
     }
 
     fn schema_entree(&self) -> &'static str {

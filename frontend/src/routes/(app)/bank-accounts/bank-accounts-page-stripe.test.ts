@@ -399,6 +399,102 @@ describe('page des comptes bancaires — le compte Stripe (Story 40-7d, AC-1)', 
 		expect(r.queryByTestId('edit-payout-missing')).toBeNull();
 	});
 
+	// Story 121-3 — un seul modèle pour le libellé et les deux comptes (`provider-form.ts`).
+	const valeur = (el: HTMLElement) => (el as HTMLInputElement | HTMLSelectElement).value;
+
+	it('le libellé ne passe pas d’un prestataire à l’autre, et revient avec le sien (#1535)', async () => {
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('create-bank-account-button'));
+		await fireEvent.click(await r.findByTestId('form-is-paypal'));
+		await fill(await r.findByTestId('form-paypal-account'), 'PayPal www');
+		await fireEvent.click(r.getByTestId('form-is-stripe'));
+		expect(valeur(await r.findByTestId('form-stripe-account'))).toBe('');
+		await fill(r.getByTestId('form-stripe-account'), 'Stripe neuf');
+		await fireEvent.click(r.getByTestId('form-is-paypal'));
+		expect(valeur(await r.findByTestId('form-paypal-account'))).toBe('PayPal www');
+	});
+
+	it('modification : le libellé du compte revient quand on recoche son prestataire (#1535)', async () => {
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('edit-button-2'));
+		await fireEvent.click(await r.findByTestId('edit-is-wise'));
+		expect(valeur(await r.findByTestId('edit-wise-account'))).toBe('');
+		await fireEvent.click(r.getByTestId('edit-is-stripe'));
+		expect(valeur(await r.findByTestId('edit-stripe-account'))).toBe('Stripe boutique');
+		await waitFor(() => expect(valeur(r.getByTestId('edit-payout-account'))).toBe('4'));
+	});
+
+	it.each([
+		['archivée', { archived: true }],
+		['active', {}],
+	])(
+		'compte du plan changé puis rendu : la destination %s et le compte de frais reviennent, et partent (#1540)',
+		async (_nom, etat) => {
+			serve([principal, stripeEur, ordinaire, { ...wiseEur, ...etat }]);
+			const r = render(Page);
+			await fireEvent.click(await r.findByTestId('edit-button-2'));
+			await waitFor(() => expect(valeur(r.getByTestId('edit-payout-account'))).toBe('4'));
+			await fireEvent.change(r.getByTestId('edit-journal-account'), { target: { value: '21' } });
+			await waitFor(() => expect((r.getByTestId('edit-payout-account') as HTMLSelectElement).selectedIndex).toBe(0));
+			expect((r.getByTestId('edit-fee-account') as HTMLSelectElement).selectedIndex).toBe(0);
+			await fireEvent.change(r.getByTestId('edit-journal-account'), { target: { value: '22' } });
+			await waitFor(() => expect(valeur(r.getByTestId('edit-payout-account'))).toBe('4'));
+			expect(valeur(r.getByTestId('edit-fee-account'))).toBe('61');
+			await fireEvent.click(r.getByTestId('edit-form-submit'));
+			await waitFor(() => expect(updateBankAccountMock).toHaveBeenCalledTimes(1));
+			const payload = updateBankAccountMock.mock.calls[0][1] as Record<string, unknown>;
+			expect(payload.stripe).toEqual({ account: 'Stripe boutique', feeAccountId: 61, payoutBankAccountId: 4 });
+		},
+	);
+
+	it('destination devenue compte PayPal : nommée « non admise », gardée à l’envoi (#1543)', async () => {
+		serve([principal, stripeEur, ordinaire, { ...wiseEur, provider: 'paypal' }]);
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('edit-button-2'));
+		const option = (await r.findByTestId('edit-payout-refused')) as HTMLOptionElement;
+		expect(option.textContent).toBe('Wise (destination actuelle, non admise)');
+		await waitFor(() => expect(option.selected).toBe(true));
+		expect(r.queryByTestId('edit-payout-missing')).toBeNull();
+		await fireEvent.click(r.getByTestId('edit-form-submit'));
+		await waitFor(() => expect(updateBankAccountMock).toHaveBeenCalledTimes(1));
+		const payload = updateBankAccountMock.mock.calls[0][1] as { stripe: { payoutBankAccountId: number | null } };
+		expect(payload.stripe.payoutBankAccountId).toBe(4);
+	});
+
+	it('destination introuvable quittée pour une autre : toujours offerte, et se reprend (#1544)', async () => {
+		const wiseBis = bank({ id: 6, bankName: 'Wise bis', iban: null, provider: 'wise', journalAccountId: WISE_EUR.id });
+		serve([principal, stripeEur, ordinaire, wiseBis]);
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('edit-button-2'));
+		const payout = (await r.findByTestId('edit-payout-account')) as HTMLSelectElement;
+		await waitFor(() => expect(payout.value).toBe('4'));
+		await fireEvent.change(payout, { target: { value: '6' } });
+		await waitFor(() => expect(payout.value).toBe('6'));
+		expect(r.getByTestId('edit-payout-missing').textContent).toBe('Destination actuelle (introuvable)');
+		await fireEvent.change(payout, { target: { value: '4' } });
+		await waitFor(() => expect(payout.value).toBe('4'));
+	});
+
+	it('compte choisi archivé par un autre pendant la saisie : après le conflit, affiché « non admise », non remplacé', async () => {
+		const wiseBis = bank({ id: 6, bankName: 'Wise bis', iban: null, provider: 'wise', journalAccountId: WISE_EUR.id });
+		serve([principal, stripeEur, ordinaire, wiseEur, wiseBis]);
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('edit-button-2'));
+		const payout = (await r.findByTestId('edit-payout-account')) as HTMLSelectElement;
+		await waitFor(() => expect(payout.value).toBe('4'));
+		await fireEvent.change(payout, { target: { value: '6' } });
+		serve([principal, { ...stripeEur, version: 5 }, ordinaire, wiseEur, { ...wiseBis, archived: true }]);
+		updateBankAccountMock.mockRejectedValueOnce({ code: 'OPTIMISTIC_LOCK_CONFLICT', message: 'Conflit', status: 409 });
+		await fireEvent.click(r.getByTestId('edit-form-submit'));
+		const option = (await r.findByTestId('edit-payout-pick-refused')) as HTMLOptionElement;
+		expect(option.textContent).toBe('Wise bis (non admise)');
+		expect(payout.value).toBe('6');
+		await fireEvent.click(r.getByTestId('edit-form-submit'));
+		await waitFor(() => expect(updateBankAccountMock).toHaveBeenCalledTimes(2));
+		const payload = updateBankAccountMock.mock.calls[1][1] as { stripe: { payoutBankAccountId: number | null } };
+		expect(payload.stripe.payoutBankAccountId).toBe(6);
+	});
+
 	it('liste : « Stripe · <compte> · <devise> », pas de « Lier » sur un compte Stripe', async () => {
 		const r = render(Page);
 		expect((await r.findByTestId('bank-account-stripe-2')).textContent).toBe('Stripe · Stripe boutique · EUR');

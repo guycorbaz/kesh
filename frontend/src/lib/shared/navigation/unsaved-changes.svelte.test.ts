@@ -31,6 +31,7 @@ vi.mock('$lib/app/stores/auth.svelte', () => ({
 
 import {
 	guardUnsavedChanges,
+	leaveDecision,
 	leaveWithoutSaving,
 	resetUnsavedChangesForTests,
 	stayOnPage,
@@ -212,5 +213,44 @@ describe('le choix du dialogue (Story 56-3, AC-9)', () => {
 		expect(history.go).not.toHaveBeenCalled();
 		// Rester ne lève pas la garde.
 		expect(naviguer('link').cancel).toHaveBeenCalled();
+	});
+
+	it('même route : la page est remontée avant la navigation rejouée ; autre route : non (relecture M1)', async () => {
+		guardUnsavedChanges({ isDirty: () => dirty });
+		const vers = (to: string) => {
+			const n = {
+				type: 'link',
+				from: { route: { id: '/(app)/journal-entries' } },
+				to: { route: { id: to }, url: new URL(`${ORIGIN}/journal-entries`) },
+				cancel: vi.fn(),
+			};
+			for (const fn of [...nav.before]) fn(n);
+		};
+		const avant = unsavedChanges.remounts;
+		let auGoto = -1;
+		nav.goto.mockImplementationOnce(async () => void (auGoto = unsavedChanges.remounts));
+		vers('/(app)/journal-entries');
+		await leaveWithoutSaving();
+		expect(auGoto).toBe(avant + 1);
+		vers('/(app)/reports');
+		await leaveWithoutSaving();
+		expect(unsavedChanges.remounts).toBe(avant + 1);
+		vers('/(app)/journal-entries');
+		stayOnPage();
+		expect(unsavedChanges.remounts).toBe(avant + 1);
+	});
+
+	it('un envoi en attente suit le choix ; l’hôte démonté ferme son dialogue (relecture M3, L1)', async () => {
+		guardUnsavedChanges({ isDirty: () => dirty });
+		expect(await leaveDecision()).toBe(false);
+		naviguer('link');
+		const quitte = leaveDecision();
+		await leaveWithoutSaving();
+		expect(await quitte).toBe(true);
+		naviguer('link');
+		const reste = leaveDecision();
+		for (const fn of nav.destroy) fn();
+		expect(await reste).toBe(false);
+		expect(unsavedChanges.pending).toBeNull();
 	});
 });

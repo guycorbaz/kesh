@@ -211,9 +211,10 @@ impl BankAccountProvider {
 /// Réglages PayPal d'un compte bancaire, tels que l'API les rend et les reçoit
 /// (`{ account, feeAccountId }`) — Story 38-11b (AC-2). L'objet `wise` a la
 /// même forme et passe par ce type (Story 39-11b, ramené à
-/// [`ProviderSettings`] par [`ProviderSettings::wise`]).
+/// [`ProviderSettings`] par [`ProviderSettings::wise`]). Un champ inconnu est
+/// refusé (#1475) : `feeAccountid` retirait le compte de frais en silence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PaypalSettings {
     /// Libellé du compte PayPal (« PayPal www »).
     pub account: String,
@@ -228,9 +229,10 @@ pub struct PaypalSettings {
 }
 
 /// Réglages Stripe d'un compte bancaire, tels que l'API les rend et les reçoit
-/// (`{ account, feeAccountId, payoutBankAccountId }`) — Story 40-7b (AC-2).
+/// (`{ account, feeAccountId, payoutBankAccountId }`) — Story 40-7b (AC-2). Un
+/// champ inconnu est refusé, comme dans [`PaypalSettings`] (#1475).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StripeSettings {
     /// Libellé du compte Stripe (« Stripe boutique »).
     pub account: String,

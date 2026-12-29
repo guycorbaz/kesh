@@ -103,6 +103,10 @@ pub(crate) fn import_create_error(e: DbError) -> AppError {
 /// ne les rendrait qu'au retour de la connexion au pool — autant d'attente en
 /// plus pour un demandeur d'exclusif en file (clôture, réouverture, `PATCH`,
 /// route de gestion). Rend la transaction et l'entête sur succès.
+/// #1476 — puis relit le compte sous le verrou que l'`INSERT` d'entête tient
+/// déjà : devenu compte de prestataire depuis le pré-vol, il rend `409
+/// BANK_ACCOUNT_IS_PROVIDER`, tout est défait. Ici et non au dépôt, que les
+/// imports des prestataires appellent aussi.
 /// Story v016-2a (#816) : `pub(crate)`, appelée aussi par la saisie d'un relevé
 /// (`routes/bank_statements_manual.rs`) — même garde, même annulation.
 pub(crate) async fn create_import_or_roll_back<'c>(
@@ -110,8 +114,17 @@ pub(crate) async fn create_import_or_roll_back<'c>(
     new_import: NewBankImport,
     new_txs: Vec<NewBankTransaction>,
 ) -> Result<(sqlx::Transaction<'c, sqlx::MySql>, BankImport), AppError> {
-    match bank_imports::create_with_transactions(&mut tx, new_import, new_txs).await {
-        Ok((header, _txs)) => Ok((tx, header)),
+    let (company_id, bank_account_id) = (new_import.company_id, new_import.bank_account_id);
+    let created = async {
+        let (header, _txs) =
+            bank_imports::create_with_transactions(&mut tx, new_import, new_txs).await?;
+        bank_accounts::recheck_not_provider_locked_in_tx(&mut tx, company_id, bank_account_id)
+            .await?;
+        Ok::<_, DbError>(header)
+    }
+    .await;
+    match created {
+        Ok(header) => Ok((tx, header)),
         Err(e) => {
             let _ = tx.rollback().await;
             Err(import_create_error(e))

@@ -1560,6 +1560,33 @@ async fn a_batch_started_before_the_archiving_is_refused(pool: MySqlPool) {
     assert_eq!(lignes_de_lot(&pool).await, (0, 0), "rien d'écrit");
 }
 
+/// Story 121-2 (#1476) — **la course conversion / lot est fermée**. Même patron
+/// que T29a-3 : un compte déclaré chez un prestataire pendant la création du
+/// lot, qui l'a lu ordinaire à son étape (0). Le lot relit `provider` sous le
+/// verrou de sa clé étrangère → `BankAccountIsProvider`, rien d'écrit.
+#[sqlx::test(migrations = "./test-schema")]
+async fn s1476_a_batch_started_before_the_conversion_is_refused(pool: MySqlPool) {
+    let (ctx, facture, _) = monter_la_course(&pool).await;
+
+    let mut conversion = pool.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE bank_accounts SET provider = 'paypal', provider_account = 'B' WHERE id = ?",
+    )
+    .bind(ctx.bank_id)
+    .execute(&mut *conversion)
+    .await
+    .unwrap();
+    let lot = lot_en_attente(&pool, &ctx, facture).await;
+    conversion.commit().await.unwrap();
+
+    let r = lot.await.expect("tâche du lot").map(|o| o.batch.is_some());
+    assert!(
+        matches!(r, Err(DbError::BankAccountIsProvider { bank_account_id }) if bank_account_id == ctx.bank_id),
+        "⛔ le lot commencé avant la conversion devait être refusé — reçu {r:?}"
+    );
+    assert_eq!(lignes_de_lot(&pool).await, (0, 0), "rien d'écrit");
+}
+
 // ===========================================================================
 // Story 30-1a (#686, AC-a9) — la création d'un lot verrouille ses factures en
 // tête, par identifiant croissant

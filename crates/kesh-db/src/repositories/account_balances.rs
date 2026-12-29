@@ -39,9 +39,10 @@ pub enum Cote {
 /// Fragment SQL de la somme **en devise** d'un côté, sur les lignes d'alias
 /// `alias` (qui doit projeter `debit`, `credit` et `amount_currency`).
 ///
-/// ⚠️ `alias` et `condition` sont recopiés **tels quels** dans le SQL : ce sont
-/// des littéraux du code appelant, jamais une donnée reçue (les valeurs passent
-/// par les `?` de `condition`, liés par l'appelant).
+/// ⚠️ `alias` et `condition` sont recopiés **tels quels** dans le SQL. Leur type
+/// `&'static str` n'admet que des littéraux du code (#1303) : une chaîne formée
+/// à l'exécution, donc une donnée reçue, ne compile pas. Les valeurs passent par
+/// les `?` de `condition`, liés par l'appelant.
 ///
 /// `condition`, si elle est donnée, est un prédicat SQL ajouté au `CASE`
 /// (avec ses éventuels `?`, à lier par l'appelant **à la place** où le
@@ -66,7 +67,15 @@ pub enum Cote {
 ///      THEN x.amount_currency ELSE 0 END), 0)"
 /// );
 /// ```
-pub fn somme_en_devise(alias: &str, cote: Cote, condition: Option<&str>) -> String {
+///
+/// Une condition formée à l'exécution est refusée à la compilation :
+///
+/// ```compile_fail
+/// use kesh_db::repositories::account_balances::{Cote, somme_en_devise};
+/// let recu = String::from("x.entry_date < ?");
+/// somme_en_devise("x", Cote::Debit, Some(recu.as_str()));
+/// ```
+pub fn somme_en_devise(alias: &'static str, cote: Cote, condition: Option<&'static str>) -> String {
     let colonne = match cote {
         Cote::Debit => "debit",
         Cote::Credit => "credit",
@@ -85,6 +94,10 @@ pub fn somme_en_devise(alias: &str, cote: Cote, condition: Option<&str>) -> Stri
 /// sans devise. **Sens débit brut**, sans signe par type de compte.
 pub type SoldeALaDate = (i64, Decimal, Option<Decimal>);
 
+/// Nombre d'identifiants au-delà duquel [`balances_as_of`] ne les lie plus un à
+/// un : MariaDB refuse une requête préparée de plus de 65 535 paramètres (#1308).
+const MAX_IDS_LIES: usize = 10_000;
+
 /// Soldes cumulés à `as_of` (inclus), pour la réévaluation de fin d'exercice
 /// (Story 37-5) — AC-1 quater de la 37-4.
 ///
@@ -92,7 +105,11 @@ pub type SoldeALaDate = (i64, Decimal, Option<Decimal>);
 ///   basse : une réévaluation déjà passée au même jour est comptée (en devise
 ///   principale ; elle n'ajoute rien en devise), ce qui rend exact le rejeu de
 ///   la réévaluation (seul le résidu reste à passer).
-/// - `account_ids = None` : tous les comptes **en devise** de la société ;
+/// - `account_ids = None` : tous les comptes **en devise** de la société,
+///   **archivés compris** (#1307) — un compte archivé garde ses écritures, et
+///   son solde compte toujours au bilan ; l'appelant qui n'en veut pas les
+///   écarte. La réévaluation passe par `Some(ids)`, sur les comptes qu'elle a
+///   choisis ;
 ///   `Some(ids)` : exactement ces comptes, bornés à la société — un identifiant
 ///   étranger à la société est **ignoré**, sans erreur (KF-002 ; l'appelant
 ///   compare le nombre de lignes rendues à celui demandé) —, chacun rendu même
@@ -102,6 +119,9 @@ pub type SoldeALaDate = (i64, Decimal, Option<Decimal>);
 ///   demandés (revue de code P1).
 /// - `Some(&[])` rend un vecteur vide **sans requête** (un `IN ()` serait une
 ///   erreur de syntaxe ; une liste vide ne vaut pas `None`).
+/// - Une liste de plus de [`MAX_IDS_LIES`] identifiants distincts n'est pas liée
+///   à la requête : tous les comptes de la société sont lus, puis filtrés ici —
+///   même résultat, même ordre, une seule lecture (#1308).
 /// - Lecture ordinaire, **non verrouillante**, dans la connexion fournie :
 ///   c'est le verrou d'exercice de l'appelant qui la stabilise.
 ///
@@ -125,6 +145,7 @@ pub async fn balances_as_of(
     });
     let account_ids = account_ids.as_deref();
     let filtre = match account_ids {
+        Some(ids) if ids.len() > MAX_IDS_LIES => "TRUE".to_string(),
         Some(ids) => format!(
             "a.id IN ({})",
             std::iter::repeat_n("?", ids.len())
@@ -155,12 +176,21 @@ pub async fn balances_as_of(
         .bind(company_id)
         .bind(as_of)
         .bind(company_id);
-    if let Some(ids) = account_ids {
+    if let Some(ids) = account_ids
+        && ids.len() <= MAX_IDS_LIES
+    {
         for id in ids {
             q = q.bind(id);
         }
     }
-    q.fetch_all(&mut *conn).await.map_err(map_db_error)
+    let mut soldes = q.fetch_all(&mut *conn).await.map_err(map_db_error)?;
+    if let Some(ids) = account_ids
+        && ids.len() > MAX_IDS_LIES
+    {
+        // `ids` est trié plus haut.
+        soldes.retain(|(id, _, _)| ids.binary_search(id).is_ok());
+    }
+    Ok(soldes)
 }
 
 /// Story 87-4 (AC-12) — le **mouvement net des produits** d'une société sur un

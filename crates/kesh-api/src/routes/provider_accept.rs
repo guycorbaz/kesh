@@ -21,11 +21,16 @@
 //!    mal formé ; `404 PROVIDER_ACCOUNT_NOT_FOUND`. Les transactions inconnues,
 //!    d'une autre société ou hors du compte de prestataire vont en `failed[]`
 //!    (`BANK_TRANSACTION_NOT_FOUND`). Les comptes bancaires à verrouiller sont
-//!    ceux des transactions restantes, plus les comptes supplémentaires que
-//!    déclare le prestataire.
-//! 2. **Une tentative** ([`accept_once`]) : une transaction de base,
-//!    `with_account_locks` **sur cette transaction** (identifiants croissants),
-//!    puis, **avant toute lecture ordinaire**, les écritures que désignent les
+//!    ceux des transactions restantes, ceux que lie le compte du plan d'une
+//!    contrepartie ([`EngineProposal::counterparty_ledgers`], #1851 : le compte
+//!    bancaire où arrive un retrait), et les comptes supplémentaires que
+//!    déclare le prestataire. Un compte lié à la contrepartie **après** le
+//!    pré-vol n'est pas verrouillé : la proposition est périmée sous les
+//!    verrous (`provider_settings_changed`).
+//! 2. **Une tentative** ([`accept_once`]) : les verrous nommés (identifiants
+//!    croissants), puis une transaction sur la même connexion, conclue
+//!    **avant** qu'ils soient rendus (`with_account_locks_past_commit`) ; et,
+//!    **avant toute lecture ordinaire**, les écritures que désignent les
 //!    rattachements du lot prises `FOR UPDATE`
 //!    (`reconciliation_link::lock_entries_for_update`, voir
 //!    [`EngineProposal::entries_to_lock`]) : la vue de la transaction naît
@@ -41,7 +46,15 @@
 //!    relu, sans comparaison, rejugé actif, imputable et de charge ; puis un
 //!    **point de sauvegarde par proposition** ; chaque proposition **rejuge** son
 //!    classement sous les verrous (sinon `failed[]`
-//!    [`PROVIDER_PROPOSAL_STALE`]) et écrit. Commit, verrous rendus.
+//!    [`PROVIDER_PROPOSAL_STALE`]) et écrit. En **dernier acte**, les comptes
+//!    bancaires du lot **hors du compte de prestataire** (la destination d'un
+//!    versement Stripe, la banque d'un retrait) sont relus sous verrou partagé
+//!    ([`accounts_changed`], #1541) : les verrous nommés n'excluent pas
+//!    `PUT /bank-accounts/{id}`, une clôture ni un archivage. Changés depuis
+//!    la lecture du début, tout le lot est annulé et **rejoué** sur leur
+//!    nouvel état : chaque proposition y est rejugée, aucune n'est refusée
+//!    sans raison. Inchangés, ils le restent jusqu'au commit. Commit, verrous
+//!    rendus.
 //! 3. Le gestionnaire du prestataire enveloppe la tentative dans
 //!    `crate::retry::retry_app_on_deadlock` (jamais `retry_with`, réservée à
 //!    `reconciliation::post_accept`).
@@ -53,7 +66,7 @@
 //! proposition passe donc par [`db_refusal`], qui teste
 //! `kesh_db::retry::is_deadlock_error` **avant** tout `ROLLBACK TO SAVEPOINT`
 //! et la rend [`Refusal::Abort`] ; [`run_batch`] la remonte aussitôt en
-//! `ReconciliationError::Db(DbError::Sqlx(_))`, traverse `with_account_locks`,
+//! `ReconciliationError::Db(DbError::Sqlx(_))`, traverse `with_account_locks_past_commit`,
 //! et [`accept_once`] la rend `AppError::Database(DbError::Sqlx(_))`, que
 //! `is_app_deadlock` reconnaît : l'enveloppe rejoue toute l'opération, verrous
 //! repris ; **jamais** un interblocage dans `failed[]`. Contrepartie : sans le
@@ -93,7 +106,7 @@ use kesh_core::exchange_rates::{RateKind, first_of_month};
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_transaction::BankTransaction;
 use kesh_db::entities::{
-    ForeignAmount, Journal, NewJournalEntry, NewJournalEntryLine, RateProvenance,
+    BankAccount, ForeignAmount, Journal, NewJournalEntry, NewJournalEntryLine, RateProvenance,
 };
 use kesh_db::errors::{DbError, FxAccountField, FxAccountReason};
 use kesh_db::repositories::bank_accounts::{self, BASE_CURRENCY, ProviderBalance};
@@ -111,13 +124,14 @@ use kesh_db::repositories::{
 };
 use kesh_db::retry::is_deadlock_error;
 use kesh_reconciliation::conversion::{ConversionSide, PlanError, SourceRate, plan_conversion};
+use kesh_reconciliation::mutex::with_account_locks_past_commit;
 use kesh_reconciliation::provider_review::{
     ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, FAILED_ALREADY_POSTED, FreeNames, Proposal,
     ProviderAccount, ProviderKind, ProviderSpec, Review, ReviewFinding, ReviewInput,
     ReviewProposal, SaleEntry, SaleMovement, admits_link, admits_rule, build_review,
-    conversion_halves, counts, first_naming_entry, names_another, payment_date,
+    conversion_halves, counts, first_naming_entry, names_another, pair_conversion, payment_date,
 };
-use kesh_reconciliation::{ReconciliationError, rule_matches, with_account_locks};
+use kesh_reconciliation::{ReconciliationError, rule_matches};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::MySql;
@@ -141,6 +155,10 @@ use crate::middleware::auth::CurrentUser;
 /// ou paire, règle qui ne correspond plus, réglages du prestataire changés).
 /// Servi tel quel à Wise et Stripe (Q-39-10).
 pub const PROVIDER_PROPOSAL_STALE: &str = "PROVIDER_PROPOSAL_STALE";
+
+/// Tentatives d'un lot dont un compte bancaire change pendant l'acceptation
+/// ([`accounts_changed`]) ; au-delà, `409 OPTIMISTIC_LOCK_CONFLICT`.
+const MAX_SETTINGS_ATTEMPTS: u32 = 3;
 
 /// Délai d'attente du verrou nommé de chaque compte, en secondes (celui de la
 /// réconciliation).
@@ -949,6 +967,12 @@ pub trait EngineProposal: Clone + Send + Sync {
     /// sinon [`accept_link_entry`] refuse le rattachement (`DATABASE_ERROR`,
     /// invariant), plutôt que de le poser sur une vue née trop tôt.
     fn entries_to_lock(&self) -> Vec<i64>;
+    /// Les comptes du plan de la contrepartie que la proposition **écrit**
+    /// (#1851) : les comptes bancaires qu'ils lient sont verrouillés avec ceux
+    /// des transactions, pour qu'un geste sur l'autre côté (l'écriture de la
+    /// réception d'un retrait) ne passe pas en même temps que la proposition :
+    /// chacun des deux rejuge sous le verrou ce que l'autre a écrit.
+    fn counterparty_ledgers(&self) -> Vec<i64>;
     /// Contrôle de forme du pré-vol (`Err` : message du `400` global).
     fn check_shape(&self) -> Result<(), String>;
     /// Acceptation sous les verrous, dans le point de sauvegarde du lot.
@@ -976,6 +1000,24 @@ impl EngineProposal for Proposal {
                 journal_entry_id, ..
             } => vec![*journal_entry_id],
             _ => Vec::new(),
+        }
+    }
+
+    fn counterparty_ledgers(&self) -> Vec<i64> {
+        match self {
+            Proposal::Rule {
+                counterparty_account_id,
+                ..
+            } => vec![*counterparty_account_id],
+            Proposal::Withdrawal {
+                counterparty_account_id,
+                ..
+            } => counterparty_account_id.iter().copied().collect(),
+            // Un compte de charge, aucune contrepartie, ou deux soldes du même
+            // compte de prestataire.
+            Proposal::Fee { .. } | Proposal::LinkEntry { .. } | Proposal::Conversion { .. } => {
+                Vec::new()
+            }
         }
     }
 
@@ -1174,6 +1216,9 @@ pub async fn prepare_accept<P: EngineProposal>(
             }
         }
     }
+    lock_ids.extend(
+        reads::bank_accounts_on_ledgers(pool, company_id, &counterparty_ledgers(&eligible)).await?,
+    );
     lock_ids.sort_unstable();
     lock_ids.dedup();
     let wanted: Vec<i64> = eligible
@@ -1195,6 +1240,18 @@ pub async fn prepare_accept<P: EngineProposal>(
     })
 }
 
+/// Les comptes du plan des contreparties de `proposals`
+/// ([`EngineProposal::counterparty_ledgers`]), sans doublon.
+fn counterparty_ledgers<P: EngineProposal>(proposals: &[P]) -> Vec<i64> {
+    let mut ledgers: Vec<i64> = proposals
+        .iter()
+        .flat_map(EngineProposal::counterparty_ledgers)
+        .collect();
+    ledgers.sort_unstable();
+    ledgers.dedup();
+    ledgers
+}
+
 // ---------------------------------------------------------------------------
 // Acceptation : la tentative
 // ---------------------------------------------------------------------------
@@ -1209,13 +1266,17 @@ pub struct AcceptContext<'a> {
     pub acteur: Acteur,
     /// Libellé du compte du prestataire.
     pub account: &'a str,
-    /// Les comptes bancaires du compte de prestataire, **relus sous les
-    /// verrous**, par identifiant.
+    /// Les comptes bancaires du compte de prestataire, lus une fois les verrous
+    /// nommés pris, par identifiant.
     pub balances: HashMap<i64, ProviderBalance>,
     /// Les écritures prises `FOR UPDATE` au début du lot, avant toute lecture
     /// ordinaire ([`EngineProposal::entries_to_lock`]) : seules celles-ci se
     /// rattachent ([`accept_link_entry`]).
     pub locked_entries: HashSet<i64>,
+    /// Les ventes dont un identifiant figure au libellé d'une **autre** vente du
+    /// même exercice ([`ambiguous_sales`], #1477) : aucune ne se rattache par
+    /// cet identifiant.
+    pub ambiguous_sales: HashSet<(i64, String)>,
     /// Les comptes bancaires verrouillés pour le lot (ceux des transactions et
     /// les comptes supplémentaires du prestataire, `prepare_accept`) : une
     /// proposition propre qui écrit vers un autre compte bancaire (Stripe : le
@@ -1226,40 +1287,50 @@ pub struct AcceptContext<'a> {
 /// **Une tentative** de l'acceptation (voir l'en-tête du module), rejouée sur
 /// interblocage par le gestionnaire du prestataire. Une erreur sqlx sort en
 /// `AppError::Database(DbError::Sqlx(_))`, que reconnaît
-/// `crate::retry::is_app_deadlock`.
+/// `crate::retry::is_app_deadlock`. Un compte bancaire du lot changé pendant la
+/// tentative ([`accounts_changed`]) l'annule et la rejoue ici, dans une
+/// transaction neuve, [`MAX_SETTINGS_ATTEMPTS`] fois au plus.
 pub async fn accept_once<P: EngineProposal>(
     pool: &sqlx::MySqlPool,
     spec: &ProviderSpec,
     prepared: &PreparedAccept<P>,
 ) -> Result<BatchOutcome, AppError> {
-    let mut tx = pool
-        .begin()
+    for _ in 0..MAX_SETTINGS_ATTEMPTS {
+        if let Some(outcome) = accept_attempt(pool, spec, prepared).await? {
+            return Ok(outcome);
+        }
+        tracing::info!(
+            company_id = prepared.company_id,
+            "acceptation d'un prestataire : compte bancaire changé, lot rejoué"
+        );
+    }
+    Err(AppError::Database(DbError::OptimisticLockConflict))
+}
+
+/// Une transaction du lot. `None` : un compte bancaire du lot a changé, rien
+/// n'est écrit.
+async fn accept_attempt<P: EngineProposal>(
+    pool: &sqlx::MySqlPool,
+    spec: &ProviderSpec,
+    prepared: &PreparedAccept<P>,
+) -> Result<Option<BatchOutcome>, AppError> {
+    let mut conn = pool
+        .acquire()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-    let locked = with_account_locks(
-        &mut tx,
+    with_account_locks_past_commit(
+        &mut conn,
         prepared.company_id,
         &prepared.lock_ids,
         LOCK_TIMEOUT_SECS,
-        async move |tx_inner| run_batch(tx_inner, spec, prepared).await,
+        async move |tx| run_batch(tx, spec, prepared).await,
     )
-    .await;
-    match locked {
-        Ok(outcome) => {
-            tx.commit()
-                .await
-                .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-            Ok(outcome)
-        }
-        Err(e) => {
-            drop(tx);
-            Err(lock_error(e))
-        }
-    }
+    .await
+    .map_err(lock_error)
 }
 
-/// L'erreur de la tentative, rendue en `AppError` ; les verrous nommés sont
-/// rendus au retour de la fermeture (ou de la connexion au pool, #842).
+/// L'erreur de la tentative, rendue en `AppError` ; la transaction est annulée
+/// et les verrous nommés rendus.
 fn lock_error(e: ReconciliationError) -> AppError {
     match e {
         ReconciliationError::AccountLocked {
@@ -1269,9 +1340,6 @@ fn lock_error(e: ReconciliationError) -> AppError {
             bank_account_id,
             timeout_secs,
         },
-        ReconciliationError::LockReleaseFailed {
-            bank_account_id, ..
-        } => AppError::ReconciliationLockReleaseFailed { bank_account_id },
         ReconciliationError::Database(e) => AppError::Database(DbError::Sqlx(e)),
         ReconciliationError::Db(e) => AppError::Database(e),
         other => {
@@ -1282,15 +1350,16 @@ fn lock_error(e: ReconciliationError) -> AppError {
 }
 
 /// Le lot, sous les verrous : les écritures à rattacher prises `FOR UPDATE`
-/// **en premier acte** (avant toute lecture ordinaire, H1), relecture des
+/// **en premier acte** (avant toute lecture ordinaire, H1), lecture des
 /// réglages, puis un point de sauvegarde par proposition. Un
 /// [`Refusal::Abort`] remonte aussitôt, sans `ROLLBACK TO SAVEPOINT` (voir
-/// l'en-tête du module).
+/// l'en-tête du module). `None` : le lot a écrit, mais un de ses comptes
+/// bancaires a changé pendant ce temps ([`accounts_changed`]).
 async fn run_batch<P: EngineProposal>(
     tx: &mut sqlx::Transaction<'_, MySql>,
     spec: &ProviderSpec,
     prepared: &PreparedAccept<P>,
-) -> Result<BatchOutcome, ReconciliationError> {
+) -> Result<Option<BatchOutcome>, ReconciliationError> {
     // ⛔ Premier acte de la transaction, avant toute lecture ordinaire : la
     // vue naît après l'attente de ces verrous (corollaire de
     // `link_entry_in_tx`). Une lecture ordinaire placée avant rouvre le
@@ -1310,6 +1379,34 @@ async fn run_batch<P: EngineProposal>(
     )
     .await
     .map_err(ReconciliationError::Db)?;
+    // #1851 — un compte bancaire lié à une contrepartie depuis le pré-vol :
+    // personne n'en tient le verrou. Cas normal : une lecture, aucun.
+    let mut unlocked_ledgers: HashSet<i64> = HashSet::new();
+    let ledgers = counterparty_ledgers(&prepared.eligible);
+    let locked = |ids: &[i64]| ids.iter().all(|id| prepared.lock_ids.contains(id));
+    if !locked(
+        &reads::bank_accounts_on_ledgers(&mut **tx, prepared.company_id, &ledgers)
+            .await
+            .map_err(ReconciliationError::Db)?,
+    ) {
+        for ledger in ledgers {
+            let linked = reads::bank_accounts_on_ledgers(&mut **tx, prepared.company_id, &[ledger])
+                .await
+                .map_err(ReconciliationError::Db)?;
+            if !locked(&linked) {
+                unlocked_ledgers.insert(ledger);
+            }
+        }
+    }
+    let ambiguous_sales = ambiguous_sales(
+        tx,
+        prepared.company_id,
+        spec,
+        &prepared.entries_to_lock,
+        &balances,
+    )
+    .await
+    .map_err(ReconciliationError::Db)?;
     let ctx = AcceptContext {
         spec,
         company_id: prepared.company_id,
@@ -1317,11 +1414,21 @@ async fn run_batch<P: EngineProposal>(
         account: &prepared.account,
         balances: balances.into_iter().map(|b| (b.account.id, b)).collect(),
         locked_entries,
+        ambiguous_sales,
         locked_accounts: &prepared.lock_ids,
     };
     let mut outcome = BatchOutcome::default();
     for p in &prepared.eligible {
         let primary = p.primary_transaction_id();
+        if p.counterparty_ledgers()
+            .iter()
+            .any(|l| unlocked_ledgers.contains(l))
+        {
+            if let Refusal::Failed(f) = stale(primary, "provider_settings_changed") {
+                outcome.failed.push(f);
+            }
+            continue;
+        }
         let savepoint = format!("sp_{primary}");
         sqlx::query(&format!("SAVEPOINT {savepoint}"))
             .execute(&mut **tx)
@@ -1352,7 +1459,95 @@ async fn run_batch<P: EngineProposal>(
             }
         }
     }
-    Ok(outcome)
+    // ⛔ Dernier verrou du lot, une fois toutes les écritures faites. Un lot qui
+    // n'écrit rien n'a rien à protéger.
+    let others: Vec<i64> = prepared
+        .lock_ids
+        .iter()
+        .copied()
+        .filter(|id| !ctx.balances.contains_key(id))
+        .collect();
+    if !outcome.accepted.is_empty()
+        && accounts_changed(tx, prepared.company_id, &others)
+            .await
+            .map_err(ReconciliationError::Db)?
+    {
+        return Ok(None);
+    }
+    Ok(Some(outcome))
+}
+
+/// Les couples (vente, identifiant) dont l'identifiant figure au libellé de
+/// **plusieurs** ventes du même exercice (#1477), parmi les exercices des
+/// écritures `entries` : la règle de la revue. Lu une fois, au début du lot : ce
+/// que le lot écrit ensuite n'est pas une vente de plus.
+async fn ambiguous_sales(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    company_id: i64,
+    spec: &ProviderSpec,
+    entries: &[i64],
+    balances: &[ProviderBalance],
+) -> Result<HashSet<(i64, String)>, DbError> {
+    let ledgers: Vec<i64> = balances
+        .iter()
+        .filter_map(|b| b.account.journal_account_id)
+        .collect();
+    let mut carriers: HashMap<(i64, String), HashSet<i64>> = HashMap::new();
+    for (id, year, description) in
+        reads::sales_of_the_years_of(&mut **tx, company_id, entries, &ledgers).await?
+    {
+        for key in (spec.extract_ids)(&description) {
+            carriers.entry((year, key)).or_default().insert(id);
+        }
+    }
+    Ok(carriers
+        .into_iter()
+        .filter(|(_, ids)| ids.len() > 1)
+        .flat_map(|((_, key), ids)| ids.into_iter().map(move |id| (id, key.clone())))
+        .collect())
+}
+
+/// Un des comptes bancaires `ids` a-t-il changé depuis la vue de la transaction
+/// (#1541) ? Pour chacun, la lecture ordinaire (ce que le lot a lu) est
+/// comparée à la lecture **verrouillante partagée** (l'état commité), sur ce
+/// que l'acceptation emploie : réglages de prestataire, compte du plan, type,
+/// archivage, clôture. Un changement de nom ne compte pas.
+///
+/// ⛔ **Ordre des verrous** : la ligne du compte bancaire se prend en dernier,
+/// en partagé, comme `bank_accounts::recheck_open_locked_in_tx` ; la prendre
+/// avant une écriture l'inverserait par rapport aux routes de gestion, qui
+/// tiennent la société avant elle. Un **cycle** reste avec les écrivains qui
+/// tiennent cette ligne en exclusif avant de demander l'exercice
+/// (`settle_invoice`, `supplier_invoices::pay_in_tx`), que le lot tient déjà :
+/// interblocage, rejoué des deux côtés (`interblocage_rejoue_ligne_de_la_banque`).
+/// Identifiants croissants (`PreparedAccept::lock_ids`).
+async fn accounts_changed(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    company_id: i64,
+    ids: &[i64],
+) -> Result<bool, DbError> {
+    let used = |a: BankAccount| {
+        (
+            a.provider_settings,
+            a.journal_account_id,
+            a.account_kind,
+            a.archived,
+            a.closed_on,
+        )
+    };
+    let mut changed = false;
+    for id in ids {
+        let read = match bank_accounts::find_by_id_in_tx(tx, company_id, *id).await {
+            Ok(a) => Some(used(a)),
+            Err(DbError::NotFound) => None,
+            Err(e) => return Err(e),
+        };
+        let current = bank_accounts::find_by_id_locked_shared_in_tx(tx, company_id, *id)
+            .await?
+            .map(used);
+        changed |= read != current;
+    }
+    Ok(changed)
 }
 
 /// La trace `provider.proposal_accepted` d'une proposition acceptée, sous
@@ -1519,9 +1714,13 @@ pub async fn rejudge<'a>(
 /// (`details: { journalEntryId }`), sans rien écrire. Lecture non
 /// verrouillante des écritures : le verrou nommé du compte de la transaction,
 /// que le lot tient, exclut une acceptation, un rattachement ou une annulation
-/// concurrents sur ce compte ; l'autre côté (la réception) peut se rattacher
-/// en même temps depuis son propre compte — sens sûr pour la règle seulement
-/// s'il est visible, angle mort assumé sinon (fenêtre d'une transaction). De
+/// concurrents sur ce compte ; un geste sur l'autre côté (la réception)
+/// attend aussi, si son compte est lié à la contrepartie que la proposition écrit
+/// (#1851, [`EngineProposal::counterparty_ledgers`]), et voit l'écriture : le
+/// lot ne rend ses verrous qu'après son commit, et les gestes de la
+/// réconciliation générique de même (`with_account_lock_past_commit`). Reste
+/// une réception sur un compte qui n'est pas celui de la contrepartie : angle
+/// mort assumé. De
 /// même pour la paire d'une conversion (autre solde, verrou non tenu par le
 /// lot) : un rattachement ou une annulation concurrents de la paire entre la
 /// présélection et la lecture de ses liens peut changer le nom de l'autre
@@ -2113,9 +2312,10 @@ pub async fn mark_reconciled(
 /// préfixe `TRANSFER` et versement Stripe, 39-11c AC-4 ; PayPal et Stripe n'en
 /// déclarent aucun : un versement Stripe ne se rattache pas côté Stripe, il s'y
 /// propose en `payout`) ; pour un **encaissement**, l'identifiant figure
-/// toujours au libellé de l'écriture et la vente n'est pas déjà rattachée (sinon
-/// périmée). Pour tout genre, l'écriture a été prise `FOR UPDATE` au début
-/// du lot, avant toute lecture ordinaire ([`run_batch`]) : les lectures de ce
+/// toujours au libellé de l'écriture, **une seule** écriture de vente de
+/// l'exercice le porte (#1477, la règle de la revue : plusieurs → à examiner,
+/// jamais proposées) et la vente n'est pas déjà rattachée (sinon périmée). Pour
+/// tout genre, l'écriture a été prise `FOR UPDATE` au début du lot, avant toute lecture ordinaire ([`run_batch`]) : les lectures de ce
 /// rejugement et l'étape 4.4 de `link_entry_in_tx` (mouvement, devise,
 /// contre-passation, liens) voient donc tout ce qui a été commité sur elle
 /// avant, et rien ne peut la changer jusqu'au commit du lot (H1).
@@ -2152,11 +2352,12 @@ pub async fn accept_link_entry(
         let description = reads::entry_description(&mut **tx, ctx.company_id, journal_entry_id)
             .await
             .map_err(|e| db_refusal(bank_transaction_id, e))?;
-        let still = match (key, description) {
-            (Some(k), Some(d)) => (ctx.spec.extract_ids)(&d).contains(&k),
-            _ => false,
+        let Some(key) =
+            key.filter(|k| description.is_some_and(|d| (ctx.spec.extract_ids)(&d).contains(k)))
+        else {
+            return Err(stale(bank_transaction_id, "entry_changed"));
         };
-        if !still {
+        if ctx.ambiguous_sales.contains(&(journal_entry_id, key)) {
             return Err(stale(bank_transaction_id, "entry_changed"));
         }
         let links = reads::entry_link_count(&mut **tx, ctx.company_id, journal_entry_id)
@@ -2508,9 +2709,66 @@ pub async fn accept_withdrawal(
     ))
 }
 
+/// La paire (`debit`, `credit`) est-elle toujours la **seule** possible (#1477) ?
+/// La règle de la revue ([`pair_conversion`]), au même périmètre : les
+/// conversions en attente du compte de prestataire datées dans l'exercice de la
+/// moitié débitée, celles qui sont déjà comptabilisées exceptées. Une conversion
+/// de même clé arrivée après la revue la rend ambiguë : l'utilisateur relit la
+/// revue. Sans exercice à cette date, l'écriture est refusée plus loin.
+async fn still_only_pair(
+    tx: &mut sqlx::Transaction<'_, MySql>,
+    ctx: &AcceptContext<'_>,
+    debit: &BankTransaction,
+    credit: &BankTransaction,
+) -> Result<bool, Refusal> {
+    let refuse = |e| db_refusal(debit.id, e);
+    let Some(fiscal_year) =
+        fiscal_years::find_covering_date_in_tx(tx, ctx.company_id, debit.booking_date)
+            .await
+            .map_err(refuse)?
+    else {
+        return Ok(true);
+    };
+    let mut keys: Vec<String> = [debit, credit]
+        .into_iter()
+        .flat_map(|t| [&t.transaction_id, &t.end_to_end_id])
+        .flatten()
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let own: Vec<i64> = ctx.balances.keys().copied().collect();
+    let others: Vec<BankTransaction> = reads::pending_sharing_keys(
+        &mut **tx,
+        ctx.company_id,
+        &own,
+        fiscal_year.start_date,
+        fiscal_year.end_date,
+        &keys,
+    )
+    .await
+    .map_err(refuse)?
+    .into_iter()
+    .filter(|t| t.id != debit.id && t.id != credit.id)
+    .filter(|t| (ctx.spec.classify)(t) == ProviderKind::Conversion)
+    .collect();
+    if others.is_empty() {
+        return Ok(true);
+    }
+    let balances: Vec<&ProviderBalance> = ctx.balances.values().collect();
+    let posted = already_posted_entries(tx, ctx.company_id, ctx.spec, &balances, &others)
+        .await
+        .map_err(refuse)?;
+    let mut candidates: Vec<&BankTransaction> = vec![debit, credit];
+    candidates.extend(others.iter().filter(|t| !posted.contains_key(&t.id)));
+    Ok(pair_conversion(debit, &candidates, ctx.spec).is_some())
+}
+
 /// `conversion` : les deux moitiés rejugées (pending, genre conversion, du
 /// compte de prestataire, débitée < 0 < créditée, devises différentes,
-/// reconnues par `conversion_halves` ; sinon périmée), plan pur
+/// reconnues par `conversion_halves`, et chacune **seule partenaire** de
+/// l'autre, [`still_only_pair`], #1477 ; sinon périmée), plan pur
 /// (`plan_conversion`), écriture par `create_provider_conversion_in_tx`
 /// (une écriture pointée par les deux transactions si un côté est en CHF ;
 /// deux sinon, chaque transaction sur celle de son compte).
@@ -2536,7 +2794,8 @@ pub async fn accept_conversion(
     let paired = debit.transaction.amount < Decimal::ZERO
         && credit.transaction.amount > Decimal::ZERO
         && debit.balance.currency() != credit.balance.currency()
-        && conversion_halves(&debit.transaction, &credit.transaction, ctx.spec);
+        && conversion_halves(&debit.transaction, &credit.transaction, ctx.spec)
+        && still_only_pair(tx, ctx, &debit.transaction, &credit.transaction).await?;
     if !paired {
         return Err(stale(id, "conversion_pair_changed"));
     }

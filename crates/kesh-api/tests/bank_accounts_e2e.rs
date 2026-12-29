@@ -2838,3 +2838,267 @@ async fn compte_sans_iban_le_lot_de_paiement_est_refuse(pool: MySqlPool) {
         .unwrap();
     assert_eq!(lots, 0, "aucun lot écrit");
 }
+
+// ============================================================
+// Story 121-2 (#1476) — un compte bancaire ordinaire déjà employé ne devient
+// pas un compte de prestataire
+// ============================================================
+
+/// Un lot de paiement sans article, au statut donné, posé directement.
+async fn insert_batch<'e>(
+    executor: impl sqlx::MySqlExecutor<'e>,
+    company_id: i64,
+    bank_account_id: i64,
+    status: &str,
+) {
+    sqlx::query(
+        "INSERT INTO payment_batches \
+         (company_id, bank_account_id, status, requested_execution_date, total_amount, msg_id, \
+          payment_info_id) \
+         VALUES (?, ?, ?, '2026-07-01', 10.00, 'KESH-1476', 'PMT-1476')",
+    )
+    .bind(company_id)
+    .bind(bank_account_id)
+    .bind(status)
+    .execute(executor)
+    .await
+    .unwrap();
+}
+
+/// Une transaction au statut donné, sous son relevé (`CSV` importé ou `MANUAL`
+/// saisi à la main), posée sur la connexion de l'appelant.
+async fn insert_transaction(
+    conn: &mut sqlx::MySqlConnection,
+    ctx: &Ctx,
+    bank_account_id: i64,
+    source_format: &str,
+    status: &str,
+) {
+    let import_id = sqlx::query(
+        "INSERT INTO bank_imports \
+         (company_id, bank_account_id, filename, file_hash, source_format, period_from, period_to, \
+          transaction_count, imported_by_user_id) \
+         VALUES (?, ?, 'r', REPEAT('a', 64), ?, '2026-01-01', '2026-01-31', 1, ?)",
+    )
+    .bind(ctx.company_id)
+    .bind(bank_account_id)
+    .bind(source_format)
+    .bind(ctx.user_id)
+    .execute(&mut *conn)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO bank_transactions \
+         (company_id, import_id, bank_account_id, booking_date, amount, currency, details, status) \
+         VALUES (?, ?, ?, '2026-01-15', 10.00, 'CHF', 'test', ?)",
+    )
+    .bind(ctx.company_id)
+    .bind(import_id)
+    .bind(bank_account_id)
+    .bind(status)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+}
+
+async fn provider_of(pool: &MySqlPool, id: i64) -> Option<String> {
+    sqlx::query_scalar("SELECT provider FROM bank_accounts WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Le corps d'un `PUT` qui déclare le compte chez `prestataire`.
+fn declarer(ctx: &Ctx, prestataire: &str, version: i32) -> Value {
+    json!({
+        "bankName": "Prestataire",
+        "journalAccountId": ctx.asset_account_id,
+        "version": version,
+        prestataire: { "account": "Boutique" },
+    })
+}
+
+/// #1476 — une transaction (importée ou saisie, à rapprocher ou rapprochée) ou
+/// un lot de paiement (dans chacun de ses trois statuts) empêche la conversion,
+/// chez les trois prestataires : `409 PROVIDER_ACCOUNT_IN_USE`, rien d'écrit. Le
+/// même compte se modifie toujours ; un compte vierge se convertit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1476_un_compte_employe_ne_devient_pas_un_compte_de_prestataire(pool: MySqlPool) {
+    complete_onboarding(&pool).await;
+    let ctx = setup_full(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    const IBAN: &str = "CH3908704016075473007";
+
+    let emplois = [
+        ("CSV", "pending"),
+        ("MANUAL", "pending"),
+        ("CAMT053_V04", "reconciled"),
+        ("lot", "generated"),
+        ("lot", "confirmed"),
+        ("lot", "cancelled"),
+    ];
+    for (i, (origine, statut)) in emplois.into_iter().enumerate() {
+        let id = add_bank_account(&pool, ctx.company_id, &format!("CH00EMPLOI{i:011}")).await;
+        if origine == "lot" {
+            insert_batch(&pool, ctx.company_id, id, statut).await;
+        } else {
+            let mut conn = pool.acquire().await.unwrap();
+            insert_transaction(&mut conn, &ctx, id, origine, statut).await;
+        }
+        let version = read_bank_account_version(&pool, id).await;
+        for prestataire in ["paypal", "wise", "stripe"] {
+            let cas = format!("{origine} {statut} → {prestataire}");
+            let (s, b) = put_bank(&app, &ctx, id, declarer(&ctx, prestataire, version)).await;
+            assert_eq!(
+                (s, b["error"]["code"].as_str()),
+                (409, Some("PROVIDER_ACCOUNT_IN_USE")),
+                "{cas} : {b}"
+            );
+            assert_eq!(b["error"]["details"]["bankAccountId"], id, "{cas} : {b}");
+            assert!(
+                b["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Créez un nouveau compte bancaire"),
+                "le message dit quoi faire — {cas} : {b}"
+            );
+            assert_eq!(provider_of(&pool, id).await, None, "{cas}");
+            assert_eq!(read_bank_account_version(&pool, id).await, version, "{cas}");
+        }
+        // Les autres modifications passent toujours.
+        let (s, b) = put_bank(
+            &app,
+            &ctx,
+            id,
+            json!({ "bankName": "Renommée", "iban": IBAN, "description": format!("n° {i}"),
+                "journalAccountId": ctx.asset_account_id, "paypal": null, "version": version }),
+        )
+        .await;
+        assert_eq!(s, 200, "{origine} {statut}, modification ordinaire : {b}");
+        assert_eq!(b["bankName"], "Renommée");
+    }
+
+    // Un compte sans transaction ni lot se convertit, même si d'autres en portent.
+    let vierge = add_bank_account(&pool, ctx.company_id, "CH00VIERGE").await;
+    let version = read_bank_account_version(&pool, vierge).await;
+    let (s, b) = put_bank(&app, &ctx, vierge, declarer(&ctx, "paypal", version)).await;
+    assert_eq!(s, 200, "compte vierge : {b}");
+    assert_eq!(b["provider"], "paypal", "{b}");
+}
+
+/// #1476 — la garde se rejuge **dans la transaction** du `PUT` : une transaction
+/// ou un lot commité après le pré-vol, pendant que le `PUT` attend la
+/// sentinelle `companies`, est vu. Sans le rejugement, le `PUT` rend `200`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1476_un_emploi_commite_pendant_la_conversion_la_refuse(pool: MySqlPool) {
+    complete_onboarding(&pool).await;
+    let ctx = setup_full(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+
+    for emploi in ["transaction", "lot"] {
+        let id = add_bank_account(&pool, ctx.company_id, &format!("CH00{emploi}")).await;
+        let version = read_bank_account_version(&pool, id).await;
+        let mut t = pool.begin().await.unwrap();
+        sqlx::query("SELECT id FROM companies WHERE id = ? FOR UPDATE")
+            .bind(ctx.company_id)
+            .fetch_one(&mut *t)
+            .await
+            .unwrap();
+
+        let requete = app
+            .client
+            .put(app.url(&format!("/api/v1/bank-accounts/{id}")))
+            .bearer_auth(&ctx.jwt)
+            .json(&declarer(&ctx, "paypal", version));
+        let conversion = tokio::spawn(async move { requete.send().await.unwrap() });
+        assert!(
+            kesh_db::test_fixtures::attendre_une_requete_en_cours(
+                &pool,
+                &["FROM companies WHERE id", "FOR UPDATE"],
+                || conversion.is_finished(),
+            )
+            .await,
+            "montage : le PUT devait attendre la sentinelle ({emploi})"
+        );
+        if emploi == "lot" {
+            insert_batch(&mut *t, ctx.company_id, id, "generated").await;
+        } else {
+            insert_transaction(&mut t, &ctx, id, "CSV", "pending").await;
+        }
+        t.commit().await.unwrap();
+
+        let resp = conversion.await.unwrap();
+        let s = resp.status().as_u16();
+        let b: Value = resp.json().await.unwrap();
+        assert_eq!(
+            (s, b["error"]["code"].as_str()),
+            (409, Some("PROVIDER_ACCOUNT_IN_USE")),
+            "{emploi} : {b}"
+        );
+        assert_eq!(provider_of(&pool, id).await, None, "{emploi}");
+        assert_eq!(read_bank_account_version(&pool, id).await, version);
+    }
+}
+
+/// #1476 — l'autre sens : un relevé dont le pré-vol a lu un compte ordinaire, et
+/// que la conversion devance, est refusé. La conversion tient la ligne du
+/// compte ; le relevé attend sur l'`INSERT` de son entête (clé étrangère), puis
+/// relit le compte sous verrou : `409 BANK_ACCOUNT_IS_PROVIDER`, rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1476_un_releve_devance_par_la_conversion_est_refuse(pool: MySqlPool) {
+    complete_onboarding(&pool).await;
+    let ctx = setup_full(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let id = add_bank_account(&pool, ctx.company_id, "CH3908704016075473007").await;
+    link(&pool, id, ctx.asset_account_id).await;
+
+    let mut conversion = pool.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE bank_accounts SET provider = 'paypal', provider_account = 'B' WHERE id = ?",
+    )
+    .bind(id)
+    .execute(&mut *conversion)
+    .await
+    .unwrap();
+
+    let requete = app
+        .client
+        .post(app.url("/api/v1/bank-imports/manual"))
+        .bearer_auth(&ctx.jwt)
+        .json(&json!({
+            "bankAccountId": id,
+            "periodFrom": "2026-09-01",
+            "periodTo": "2026-09-30",
+            "openingBalance": "0.00",
+            "closingBalance": "50.00",
+            "lines": [{ "bookingDate": "2026-09-15", "details": "Virement reçu",
+                "amount": "50.00", "direction": "credit" }],
+        }));
+    let releve = tokio::spawn(async move { requete.send().await.unwrap() });
+    let vue = kesh_db::test_fixtures::attendre_une_requete_en_cours(
+        &pool,
+        &["INSERT INTO bank_imports"],
+        || releve.is_finished(),
+    )
+    .await;
+    conversion.commit().await.unwrap();
+    let resp = releve.await.unwrap();
+    let s = resp.status().as_u16();
+    let b: Value = resp.json().await.unwrap();
+    assert!(
+        vue,
+        "montage : le relevé devait attendre le compte — {s} {b}"
+    );
+    assert_eq!(
+        (s, b["error"]["code"].as_str()),
+        (409, Some("BANK_ACCOUNT_IS_PROVIDER")),
+        "{b}"
+    );
+    let ecrits: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bank_imports")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(ecrits, 0, "rien d'écrit");
+}

@@ -25,6 +25,8 @@
 
 	let stayButton = $state<HTMLButtonElement | null>(null);
 	const open = $derived(unsavedChanges.pending !== null);
+	/** Requête partie ou réponse perdue : le dialogue ne prétend pas que rien n'est enregistré. */
+	const unknownOutcome = $derived(unsavedChanges.unknownOutcome);
 </script>
 
 <AlertDialog.Root {open} onOpenChange={(v) => !v && stayOnPage()}>
@@ -40,11 +42,13 @@
 			class="bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-[55] grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl p-4 text-sm ring-1 outline-none sm:max-w-sm"
 		>
 			<AlertDialog.Title class="text-base leading-none font-medium">
-				{i18nMsg('common-unsaved-changes-title', 'Vous avez des modifications non enregistrées')}
+				{unknownOutcome ?? i18nMsg('common-unsaved-changes-title', 'Vous avez des modifications non enregistrées')}
 			</AlertDialog.Title>
 			<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
 				<Button variant="outline" onclick={() => void leaveWithoutSaving()} data-testid="unsaved-changes-leave">
-					{i18nMsg('common-unsaved-changes-leave', 'Quitter sans enregistrer')}
+					{unknownOutcome === null
+						? i18nMsg('common-unsaved-changes-leave', 'Quitter sans enregistrer')
+						: i18nMsg('common-unsaved-changes-leave-unknown', 'Quitter la page')}
 				</Button>
 				<Button bind:ref={stayButton} onclick={stayOnPage} data-testid="unsaved-changes-stay">
 					{i18nMsg('common-unsaved-changes-stay', 'Rester sur la page')}

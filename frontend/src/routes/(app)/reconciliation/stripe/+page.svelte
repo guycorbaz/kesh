@@ -47,6 +47,7 @@
 		stripeLineErrorLabel,
 		stripeProposalActionLabel,
 		stripeProposalKindLabel,
+		stripeCategoryLabel,
 		stripeToReviewLabel,
 	} from '$lib/features/stripe/stripe-labels';
 	import {
@@ -74,7 +75,7 @@
 	let selectedAccount = $state<string | null>(null);
 	let selectedYearId = $state<number | null>(null);
 	let fiscalYears = $state<FiscalYearResponse[]>([]);
-	let reviewPage = $state<{ reload: () => Promise<void> } | null>(null);
+	let reviewPage = $state<{ onDownloaded: () => Promise<void> } | null>(null);
 	let downloadOpen = $state(false);
 	let downloadApi = $derived(selectedAccount === null ? null : stripeApiStatus(bankAccounts, selectedAccount));
 	let role = $derived(authState.currentUser?.role);
@@ -185,7 +186,7 @@
 {/snippet}
 
 {#snippet toReviewCells(t: ProviderFinding)}
-	<td class="py-2 pr-4">{t.transaction?.providerType ?? ''}</td>
+	<td class="py-2 pr-4">{stripeCategoryLabel(t.transaction?.providerType)}</td>
 	<td class="py-2 pr-4 font-mono text-xs">{t.transaction?.transactionId ?? ''}</td>
 {/snippet}
 
@@ -251,7 +252,7 @@
 		sandbox={downloadApi?.mode === 'sandbox'}
 		defaultPeriod={downloadPeriod}
 		lineLabel={(code) => stripeLineErrorLabel({ code, field: null, value: null })}
-		onDone={() => void reviewPage?.reload()}
+		onDone={() => void reviewPage?.onDownloaded()}
 	>
 		{#snippet report(result: StripeDownloadResult)}
 			<StripeImportReport report={result} testid="stripe-download-report" />

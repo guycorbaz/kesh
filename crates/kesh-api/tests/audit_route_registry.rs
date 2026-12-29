@@ -469,13 +469,22 @@
 //!   `stripe_downloads::import`) ; `accounts::archive_account` (enveloppe
 //!   `AppError`, opération `accounts::archive`) et
 //!   `vat_codes::delete_vat_code` (opération `vat_codes::delete`).
+//!   Et — #1280, Story 121-4 — `accounts::reactivate_account` (enveloppe
+//!   `AppError`, opération `accounts::reactivate`) : elle tient `companies`
+//!   en partage puis demande le parent `FOR UPDATE`, qu'une écriture tient en
+//!   partage avant de demander `companies` ; la seconde est tenue par
+//!   `account_reactivation_is_replayed_when_it_is_the_deadlock_victim`
+//!   (`rejeu_interblocage_e2e.rs`).
 //!   Les appelantes d'enveloppe qui ne sont pas au registre sont tenues par
 //!   [`les_appelantes_d_enveloppe_hors_registre_sont_ecrites`].
 //!
 //!   Les décomptes qui suivent sont des **relevés datés** : aucun n'est le
 //!   total présent.
 //!
-//!   **Décompte : quarante** à la Story 82-3a (le 2026-12-05, additionné et non
+//!   **Décompte : quarante-deux** à la Story 121-4 (le 2026-12-28, additionné et
+//!   non recompté en entier : les quarante ci-dessous, plus l'archivage et la
+//!   réactivation d'un compte).
+//!   **Quarante** à la Story 82-3a (le 2026-12-05, additionné et non
 //!   recompté en entier : les trente-neuf de la Story 88-1a, plus le lot des
 //!   codes TVA par défaut).
 //!   **Trente-neuf** à la Story 88-1a : les trente-sept ci-dessous,

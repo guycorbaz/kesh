@@ -53,7 +53,7 @@ use kesh_qrbill::validation::{KeshQrrKind, QrrReading, read_qrr};
 use kesh_reconciliation::{
     MatchScore, ReconciliationError, SplitDetail, build_journal_entry_for_counterparty,
     build_split_journal_entry, propose_matches, reference_lue, rule_matches,
-    validate_split_balance, with_account_lock,
+    validate_split_balance, with_account_lock_past_commit,
 };
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -1273,7 +1273,7 @@ pub enum AcceptProposalInput {
     /// step 7 anti-race, (c) optimistic version check `AND version = ?`
     /// au step 13 (Pass 1 code review HIGH EC1 fix — pas de `SELECT FOR
     /// UPDATE` sur bank_transactions ; le serialization repose
-    /// exclusivement sur l'advisory lock `with_account_lock`).
+    /// exclusivement sur l'advisory lock `with_account_lock_past_commit`).
     /// Pas de body `value_date` v0.1
     /// (Pass 3 R3 — l'utilisateur fait confiance à `tx.value_date`).
     #[serde(rename = "rule", rename_all = "camelCase")]
@@ -2566,13 +2566,13 @@ async fn accept_once(
         .iter()
         .map(AcceptProposalInput::bank_transaction_id)
         .collect();
-    let mut tx_outer = pool
-        .begin()
+    let mut conn = pool
+        .acquire()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
 
-    let lock_result = with_account_lock(
-        &mut tx_outer,
+    let lock_result = with_account_lock_past_commit(
+        &mut conn,
         company_id,
         bank_account_id,
         LOCK_TIMEOUT_SECS,
@@ -2600,50 +2600,34 @@ async fn accept_once(
     .await;
 
     match lock_result {
-        Ok(response) => {
-            tx_outer
-                .commit()
-                .await
-                .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-            Ok(response)
-        }
+        Ok(response) => Ok(response),
         // Story 25-4-c2 — la transaction du lot a été annulée sous lui par
         // InnoDB (interblocage) : rejouable, cf. `post_accept`.
         Err(ReconciliationError::TransactionAborted { source }) => {
-            drop(tx_outer);
             tracing::warn!(error = %source, "reconciliation accept: transaction aborted underneath (deadlock), retrying");
             Err(AppError::ReconciliationTransactionAborted)
         }
         Err(ReconciliationError::AccountLocked {
             bank_account_id,
             timeout_secs,
-        }) => {
-            drop(tx_outer);
-            Err(AppError::ReconciliationAccountLocked {
-                bank_account_id,
-                timeout_secs,
-            })
-        }
+        }) => Err(AppError::ReconciliationAccountLocked {
+            bank_account_id,
+            timeout_secs,
+        }),
         Err(ReconciliationError::LockReleaseFailed {
             bank_account_id, ..
         }) => {
-            // HP4-1 Pass 4 + HP5-1 Pass 5 : drop tx_outer pour rollback +
-            // retour au pool. Lock advisory rendu au retour de la connexion
-            // au pool (`kesh_db::pool::avec_remise_a_zero_de_session`, #842).
-            drop(tx_outer);
+            // Inatteignable : un verrou non rendu ne change pas l'issue d'une
+            // transaction déjà conclue (`with_account_locks_past_commit`).
             Err(AppError::ReconciliationLockReleaseFailed { bank_account_id })
         }
-        Err(ReconciliationError::Database(e)) => {
-            drop(tx_outer);
-            Err(AppError::Database(DbError::Sqlx(e)))
-        }
+        Err(ReconciliationError::Database(e)) => Err(AppError::Database(DbError::Sqlx(e))),
         // Story 74-1 (#1468, D2) — le rejugement de fin de lot a vu un compte
         // de prestataire : la transaction est défaite (rien de ce que le lot a
         // écrit ne reste), et chaque proposition du sous-lot éligible sort en
         // `failed[]`, `200` (§ *Pattern batch*), réunie par l'appelant aux
         // refus du pré-vol.
         Err(ReconciliationError::Db(DbError::BankAccountIsProvider { bank_account_id })) => {
-            drop(tx_outer);
             Ok(AcceptResponse {
                 accepted: Vec::new(),
                 failed: provider_account_failed(&eligible_ids, bank_account_id),
@@ -2656,14 +2640,10 @@ async fn accept_once(
         // `DbError::Sqlx`, rejoué par `post_accept` via `is_app_deadlock`) ou
         // le bras défensif `NotFound` (compte disparu, cas structurel rendu en
         // erreur globale, non par proposition).
-        Err(ReconciliationError::Db(db_err)) => {
-            drop(tx_outer);
-            Err(AppError::Database(db_err))
-        }
+        Err(ReconciliationError::Db(db_err)) => Err(AppError::Database(db_err)),
         // Idem : `accept_batch` n'émet pas `FiscalYearClosed`. Branche
         // exhaustive uniquement.
         Err(ReconciliationError::FiscalYearClosed { entry_date }) => {
-            drop(tx_outer);
             Err(AppError::ReconciliationFiscalYearClosed { entry_date })
         }
         // Story 8-5a-bis — `SplitImbalance` peut être émis par
@@ -2673,14 +2653,11 @@ async fn accept_once(
             expected,
             actual,
             difference,
-        }) => {
-            drop(tx_outer);
-            Err(AppError::ReconciliationSplitImbalance {
-                expected,
-                actual,
-                difference,
-            })
-        }
+        }) => Err(AppError::ReconciliationSplitImbalance {
+            expected,
+            actual,
+            difference,
+        }),
         // Story 8-5b — variants Rule ajoutés à `ReconciliationError`
         // pour les handlers `post_create_rule`/`post_update_rule` +
         // `accept_one_rule` step 2. Ce flow (`accept_batch`) ne les émet
@@ -2695,7 +2672,6 @@ async fn accept_once(
         ) => {
             // Pass 1 code review HIGH BH1 fix : defensive 500 au lieu
             // de unreachable!() qui crash le task Tokio.
-            drop(tx_outer);
             tracing::error!(
                 "Story 8-5b Rule variant propagated to accept_batch — \
                  defensive 500 fallback (should not reach: Rule conflicts \
@@ -5858,17 +5834,17 @@ pub async fn post_reject(
         }));
     }
 
-    let mut tx_outer = state
+    let mut conn = state
         .pool
-        .begin()
+        .acquire()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
     let bank_account_id = body.bank_account_id;
     let acteur = current_user.acteur();
     let company_id = current_user.company_id;
 
-    let lock_result = with_account_lock(
-        &mut tx_outer,
+    let lock_result = with_account_lock_past_commit(
+        &mut conn,
         company_id,
         bank_account_id,
         LOCK_TIMEOUT_SECS,
@@ -5879,67 +5855,48 @@ pub async fn post_reject(
     .await;
 
     match lock_result {
-        Ok(response) => {
-            tx_outer
-                .commit()
-                .await
-                .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-            Ok(Json(RejectResponse {
-                rejected: response.rejected,
-                failed: merge_failed_in_order(&sorted_ids, preflight_failed, response.failed),
-            }))
-        }
+        Ok(response) => Ok(Json(RejectResponse {
+            rejected: response.rejected,
+            failed: merge_failed_in_order(&sorted_ids, preflight_failed, response.failed),
+        })),
         Err(ReconciliationError::AccountLocked {
             bank_account_id,
             timeout_secs,
-        }) => {
-            drop(tx_outer);
-            Err(AppError::ReconciliationAccountLocked {
-                bank_account_id,
-                timeout_secs,
-            })
-        }
+        }) => Err(AppError::ReconciliationAccountLocked {
+            bank_account_id,
+            timeout_secs,
+        }),
         Err(ReconciliationError::LockReleaseFailed {
             bank_account_id, ..
         }) => {
-            drop(tx_outer);
+            // Inatteignable, comme à l'acceptation : le verrou est rendu après la
+            // fin de la transaction.
             Err(AppError::ReconciliationLockReleaseFailed { bank_account_id })
         }
-        Err(ReconciliationError::Database(e)) => {
-            drop(tx_outer);
-            Err(AppError::Database(DbError::Sqlx(e)))
-        }
+        Err(ReconciliationError::Database(e)) => Err(AppError::Database(DbError::Sqlx(e))),
         // Story 8-5a-base T2.3 — branches exhaustives sur les nouveaux
         // variants `Db(DbError)` + `FiscalYearClosed { entry_date }`.
         // Unreachable en pratique pour `reject_batch` (qui n'émet PAS
         // ces variants — pattern `.map_err` manuel conservé) mais
         // requises pour l'exhaustivité du match.
-        Err(ReconciliationError::Db(db_err)) => {
-            drop(tx_outer);
-            Err(AppError::Database(db_err))
-        }
+        Err(ReconciliationError::Db(db_err)) => Err(AppError::Database(db_err)),
         Err(ReconciliationError::FiscalYearClosed { entry_date }) => {
-            drop(tx_outer);
             Err(AppError::ReconciliationFiscalYearClosed { entry_date })
         }
         // Story 8-5a-bis — branche exhaustive uniquement (reject_batch
         // n'émet pas SplitImbalance). Unreachable en pratique.
         Err(ReconciliationError::TransactionAborted { source }) => {
-            drop(tx_outer);
             Err(transaction_aborted_outside_accept(&source))
         }
         Err(ReconciliationError::SplitImbalance {
             expected,
             actual,
             difference,
-        }) => {
-            drop(tx_outer);
-            Err(AppError::ReconciliationSplitImbalance {
-                expected,
-                actual,
-                difference,
-            })
-        }
+        }) => Err(AppError::ReconciliationSplitImbalance {
+            expected,
+            actual,
+            difference,
+        }),
         // Story 8-5b — branche exhaustive (reject_batch ne touche pas
         // aux rules). Unreachable en pratique.
         Err(
@@ -5948,7 +5905,6 @@ pub async fn post_reject(
             | ReconciliationError::RuleMismatch { .. }
             | ReconciliationError::RuleDuplicate { .. },
         ) => {
-            drop(tx_outer);
             tracing::error!("Story 8-5b Rule variant propagated to reject_batch — defensive 500");
             Err(AppError::Internal(
                 "internal: unexpected Rule variant in reject_batch".into(),
@@ -6368,7 +6324,7 @@ pub async fn post_manual(
 ///
 /// ⛔ Un 1213 levé sous le verrou nommé remonte en
 /// `ReconciliationError::Db(DbError::Sqlx(_))`, rendu par le `match` en
-/// `AppError::Database(DbError::Sqlx(_))` **après** `rollback` — `with_account_lock`
+/// `AppError::Database(DbError::Sqlx(_))` **après** `rollback` — `with_account_lock_past_commit`
 /// a déjà relâché le verrou nommé — : c'est la forme que reconnaît le prédicat
 /// de [`crate::retry::retry_app_on_deadlock`]. Le corps est reçu **par
 /// référence** ; ce que la tentative consomme (le libellé) est cloné en elle,
@@ -6380,8 +6336,8 @@ async fn post_manual_once(
     current_user: &CurrentUser,
     bank_ledger_account_id: i64,
 ) -> Result<ManualMatchResponse, AppError> {
-    let mut tx_outer = pool
-        .begin()
+    let mut conn = pool
+        .acquire()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
     let bank_account_id = body.bank_account_id;
@@ -6390,10 +6346,10 @@ async fn post_manual_once(
     let acteur = current_user.acteur();
     let company_id = current_user.company_id;
 
-    // Étapes 5 à 9 dans `with_account_lock` (atomicité §validation-handler-side
+    // Étapes 5 à 9 dans `with_account_lock_past_commit` (atomicité §validation-handler-side
     // step 9 : l'audit ne sort PAS de la closure — F2'''' Pass 6 Opus).
-    let lock_result: Result<i64, ReconciliationError> = with_account_lock(
-        &mut tx_outer,
+    let lock_result: Result<i64, ReconciliationError> = with_account_lock_past_commit(
+        &mut conn,
         company_id,
         bank_account_id,
         LOCK_TIMEOUT_SECS,
@@ -6563,7 +6519,7 @@ async fn post_manual_once(
 
     // F1'''' Pass 6 Opus — match exhaustif, factorisé avec `post_split_once`
     // (revue P1 de la 15-5e2, B-3) dans [`conclude_locked_attempt`].
-    let journal_entry_id = conclude_locked_attempt(tx_outer, lock_result, "post_manual").await?;
+    let journal_entry_id = conclude_locked_attempt(lock_result, "post_manual")?;
     Ok(ManualMatchResponse {
         bank_transaction_id,
         journal_entry_id,
@@ -6909,9 +6865,9 @@ async fn post_split_once(
         body.splits.len()
     );
 
-    // Steps 8-13 inside `with_account_lock`.
-    let mut tx_outer = pool
-        .begin()
+    // Steps 8-13 inside `with_account_lock_past_commit`.
+    let mut conn = pool
+        .acquire()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
     let bank_account_id = body.bank_account_id;
@@ -6920,8 +6876,8 @@ async fn post_split_once(
     let acteur = current_user.acteur();
     let company_id = current_user.company_id;
 
-    let lock_result: Result<i64, ReconciliationError> = with_account_lock(
-        &mut tx_outer,
+    let lock_result: Result<i64, ReconciliationError> = with_account_lock_past_commit(
+        &mut conn,
         company_id,
         bank_account_id,
         LOCK_TIMEOUT_SECS,
@@ -7042,89 +6998,66 @@ async fn post_split_once(
     )
     .await;
 
-    let journal_entry_id = conclude_locked_attempt(tx_outer, lock_result, "post_split").await?;
+    let journal_entry_id = conclude_locked_attempt(lock_result, "post_split")?;
     Ok(SplitResponse {
         bank_transaction_id,
         journal_entry_id,
     })
 }
 
-/// Conclut une tentative de `post_manual`, de `post_split` (revue P1 de la
-/// Story 15-5e2, B-3 : le `match` était recopié dans les deux) ou de
-/// `post_unreject_transaction` (Story 28-5a, C-28-5-18 — d'où la signature
-/// générique) : `commit` si la fermeture de `with_account_lock` a réussi,
-/// sinon `rollback` et conversion de la [`ReconciliationError`] en
-/// [`AppError`]. `flow` nomme la route dans le 500 défensif des variants
-/// `Rule*`. Pour un refus de l'annulation de rejet, la fermeture n'a rien
-/// écrit : le `commit` vaut un `rollback`.
+/// Convertit l'issue d'une tentative de `post_manual`, de `post_split` (revue
+/// P1 de la Story 15-5e2, B-3 : le `match` était recopié dans les deux), de
+/// `post_unreject_transaction` (Story 28-5a) ou d'un rattachement en réponse ou
+/// en [`AppError`]. La transaction est déjà conclue : commit si la fermeture de
+/// `with_account_lock_past_commit` a réussi, annulation sinon, puis verrou
+/// rendu. `flow` nomme la route dans le 500 défensif des variants `Rule*`. Pour
+/// un refus de l'annulation de rejet, la fermeture n'a rien écrit : le commit
+/// vaut une annulation.
 ///
 /// ⛔ Un 1213 sort de la branche `Db` en `AppError::Database(DbError::Sqlx(_))`
 /// **intact** : c'est la forme que reconnaît le prédicat de
 /// [`crate::retry::retry_app_on_deadlock`]. Le `match` est exhaustif (F1''''
 /// Pass 6 Opus) : le compilateur force la complétude à tout variant ajouté.
-///
-/// P-H4 Pass 1 (8-5a-base) : `rollback().await` explicite plutôt que `drop` ;
-/// son échec éventuel est ignoré, l'erreur principale étant plus signifiante.
-async fn conclude_locked_attempt<T>(
-    tx_outer: sqlx::Transaction<'_, sqlx::MySql>,
+fn conclude_locked_attempt<T>(
     lock_result: Result<T, ReconciliationError>,
     flow: &'static str,
 ) -> Result<T, AppError> {
     match lock_result {
-        Ok(value) => {
-            tx_outer
-                .commit()
-                .await
-                .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-            Ok(value)
-        }
+        Ok(value) => Ok(value),
         Err(ReconciliationError::AccountLocked {
             bank_account_id,
             timeout_secs,
-        }) => {
-            let _ = tx_outer.rollback().await;
-            Err(AppError::ReconciliationAccountLocked {
-                bank_account_id,
-                timeout_secs,
-            })
-        }
+        }) => Err(AppError::ReconciliationAccountLocked {
+            bank_account_id,
+            timeout_secs,
+        }),
         Err(ReconciliationError::LockReleaseFailed {
             bank_account_id, ..
         }) => {
-            let _ = tx_outer.rollback().await;
+            // Inatteignable, comme à l'acceptation : le verrou est rendu après la
+            // fin de la transaction.
             Err(AppError::ReconciliationLockReleaseFailed { bank_account_id })
         }
         Err(ReconciliationError::FiscalYearClosed { entry_date }) => {
-            let _ = tx_outer.rollback().await;
             Err(AppError::ReconciliationFiscalYearClosed { entry_date })
         }
-        Err(ReconciliationError::Db(db_err)) => {
-            let _ = tx_outer.rollback().await;
-            Err(AppError::Database(db_err))
-        }
-        Err(ReconciliationError::Database(e)) => {
-            let _ = tx_outer.rollback().await;
-            Err(AppError::Database(DbError::Sqlx(e)))
-        }
+        Err(ReconciliationError::Db(db_err)) => Err(AppError::Database(db_err)),
+        Err(ReconciliationError::Database(e)) => Err(AppError::Database(DbError::Sqlx(e))),
         // Story 8-5a-bis — ni `post_manual`, ni `post_split`, ni
         // `post_unreject_transaction` (Story 28-5a) n'ouvrent de savepoint :
         // branche exhaustive, inatteignable en pratique.
         Err(ReconciliationError::TransactionAborted { source }) => {
-            drop(tx_outer);
             Err(transaction_aborted_outside_accept(&source))
         }
         Err(ReconciliationError::SplitImbalance {
             expected,
             actual,
             difference,
-        }) => {
-            let _ = tx_outer.rollback().await;
-            Err(AppError::ReconciliationSplitImbalance {
-                expected,
-                actual,
-                difference,
-            })
-        }
+        }) => Err(AppError::ReconciliationSplitImbalance {
+            expected,
+            actual,
+            difference,
+        }),
         // Story 8-5b — branche exhaustive (`post_manual`, `post_split` et
         // `post_unreject_transaction` ne touchent pas aux règles).
         // Inatteignable en pratique.
@@ -7134,7 +7067,6 @@ async fn conclude_locked_attempt<T>(
             | ReconciliationError::RuleMismatch { .. }
             | ReconciliationError::RuleDuplicate { .. },
         ) => {
-            let _ = tx_outer.rollback().await;
             tracing::error!("Story 8-5b Rule variant propagated to {flow} — defensive 500");
             Err(AppError::Internal(format!(
                 "internal: unexpected Rule variant in {flow}"
@@ -7401,12 +7333,12 @@ async fn cancel_reconciliation_once(
     .await
     .map_err(AppError::Database)?;
 
-    let mut tx = pool
-        .begin()
+    let mut conn = pool
+        .acquire()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-    let result = with_account_lock(
-        &mut tx,
+    let result = with_account_lock_past_commit(
+        &mut conn,
         company_id,
         bank_account_id,
         LOCK_TIMEOUT_SECS,
@@ -7425,9 +7357,6 @@ async fn cancel_reconciliation_once(
     .await;
     match result {
         Ok(done) => {
-            tx.commit()
-                .await
-                .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
             let vat_liability = super::reconciliation_vat::view_of(
                 Some(done.kind),
                 done.vat_liability_facts.as_ref(),
@@ -7453,7 +7382,6 @@ async fn cancel_reconciliation_once(
             })
         }
         Err(e) => {
-            let _ = tx.rollback().await;
             Err(match e {
                 ReconciliationError::AccountLocked {
                     bank_account_id,
@@ -7462,6 +7390,8 @@ async fn cancel_reconciliation_once(
                     bank_account_id,
                     timeout_secs,
                 },
+                // Inatteignable, comme à l'acceptation : le verrou est rendu après la
+                // fin de la transaction.
                 ReconciliationError::LockReleaseFailed {
                     bank_account_id, ..
                 } => AppError::ReconciliationLockReleaseFailed { bank_account_id },
@@ -7607,12 +7537,12 @@ async fn unreject_once(
     // répond). Lecture neuve, sur le pool, hors transaction : sans effet sur
     // les verrous ni sur la vue de la transaction qui suit.
     ensure_bank_account_open(pool, company_id, bank_account_id).await?;
-    let mut tx = pool
-        .begin()
+    let mut conn = pool
+        .acquire()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-    let lock_result: Result<UnrejectOutcome, ReconciliationError> = with_account_lock(
-        &mut tx,
+    let lock_result: Result<UnrejectOutcome, ReconciliationError> = with_account_lock_past_commit(
+        &mut conn,
         company_id,
         bank_account_id,
         LOCK_TIMEOUT_SECS,
@@ -7681,7 +7611,7 @@ async fn unreject_once(
     )
     .await;
 
-    match conclude_locked_attempt(tx, lock_result, "post_unreject").await? {
+    match conclude_locked_attempt(lock_result, "post_unreject")? {
         UnrejectOutcome::Unrejected => Ok(()),
         UnrejectOutcome::NotFound => Err(AppError::Database(DbError::NotFound)),
         UnrejectOutcome::NotRejected => Err(AppError::ReconciliationTransactionNotRejected {
@@ -7980,13 +7910,14 @@ async fn locked_link_attempt<T, F>(
 where
     F: AsyncFnOnce(&mut sqlx::Transaction<'_, sqlx::MySql>) -> Result<T, ReconciliationError>,
 {
-    let mut tx = pool
-        .begin()
+    let mut conn = pool
+        .acquire()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
     let lock_result =
-        with_account_lock(&mut tx, company_id, bank_account_id, LOCK_TIMEOUT_SECS, f).await;
-    conclude_locked_attempt(tx, lock_result, flow).await
+        with_account_lock_past_commit(&mut conn, company_id, bank_account_id, LOCK_TIMEOUT_SECS, f)
+            .await;
+    conclude_locked_attempt(lock_result, flow)
 }
 
 /// Le refus d'un rattachement, en erreur de l'API : `NotFound` et `NotPending`

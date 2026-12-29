@@ -9,7 +9,7 @@
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { integerOf, type NumberInputValue } from '$lib/shared/utils/number-input';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
+	import { accountCurrency, type AccountResponse } from '$lib/features/accounts/accounts.types';
 	import { withCurrentAccount } from '$lib/features/accounts/account-options';
 	import { listProjects } from '$lib/features/projects/projects.api';
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
@@ -316,7 +316,9 @@
 		>
 			<option value={null}>—</option>
 			{#each accountOptions as a (a.id)}
-				<option value={a.id}>{a.number} — {a.name}</option>
+				{@const currency = accountCurrency(a)}
+				<!-- #1485 : la devise du compte décide à quelles transactions la règle s'applique. -->
+				<option value={a.id}>{a.number} — {a.name}{currency ? ` (${currency})` : ''}</option>
 			{/each}
 		</select>
 	</div>

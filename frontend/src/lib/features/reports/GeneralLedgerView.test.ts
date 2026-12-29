@@ -598,6 +598,22 @@ describe('GeneralLedgerView — Story 55-3b (AC-6), la colonne « Justificatifs 
 		}
 	});
 
+	it('#1306 : le texte en devise commence sous « Libellé », avec ou sans la colonne « Justificatifs »', () => {
+		for (const hasDocuments of [false, true]) {
+			const s = section({
+				currency: 'USD',
+				lines: [line({ lineId: 31, hasDocuments, creditCurrency: '200.0000', exchangeRate: '0.95', rateSource: 'manual' })],
+			});
+			const { container, getByTestId, unmount } = render(GeneralLedgerView, { dto: dto({ sections: [s] }) });
+			const cols = byColumn(getByTestId('ledger-fx-31'));
+			const start = headers(container).indexOf('Libellé');
+			expect(start).toBeGreaterThan(0);
+			expect(cols.slice(0, start).every((c) => c === '')).toBe(true);
+			expect(cols[start]).toContain('USD 200.00');
+			unmount();
+		}
+	});
+
 	it('rejoué avec la colonne — le solde tombe sous « Solde progressif », le total sous « Débit » et « Crédit »', () => {
 		const { container, getByTestId } = render(GeneralLedgerView, {
 			dto: dto({ sections: [sectionAvecJustificatif({ totalDebit: '1234.00', totalCredit: '567.00' })] }),

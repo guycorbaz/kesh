@@ -1028,3 +1028,34 @@ fn fee_line_numbers_are_capped_but_counted() {
     assert_eq!(lines.len(), kesh_import::MAX_CSV_LINE_ERRORS);
     assert_eq!(lines[..3], [2, 3, 4]);
 }
+
+/// #1611 — la ligne citée est celle du fichier, après une ligne vide et avec
+/// des fins de ligne Windows.
+#[test]
+fn a_cited_line_is_the_one_of_the_file() {
+    for eol in ["\n", "\r\n"] {
+        let bad = String::from_utf8(set(CHF, 2, "Date", "x")).unwrap();
+        let mut lines: Vec<&str> = bad.lines().collect();
+        lines.insert(2, "");
+        assert_eq!(
+            line_codes(parse_wise_csv(lines.join(eol).as_bytes()).unwrap_err()),
+            vec![(5, WiseLineErrorCode::Date)],
+            "{eol:?}"
+        );
+    }
+}
+
+/// #1612 — au-delà du plafond, les erreurs rendues sont celles des premières
+/// lignes du fichier, quel que soit leur genre.
+#[test]
+fn beyond_the_cap_the_first_lines_are_reported() {
+    let cap = kesh_import::MAX_CSV_LINE_ERRORS;
+    let mut text = String::from_utf8(set(CHF, 0, "Date", "x")).unwrap();
+    let data = text.lines().count();
+    text.push_str(&"a,b\n".repeat(cap + 10));
+    let got = line_codes(parse_wise_csv(text.as_bytes()).unwrap_err());
+    assert_eq!(got.len(), cap);
+    assert_eq!(got[0], (2, WiseLineErrorCode::Date));
+    assert_eq!(got[1], (data + 1, WiseLineErrorCode::FieldCount));
+    assert_eq!(got[cap - 1].0, data + cap - 1);
+}

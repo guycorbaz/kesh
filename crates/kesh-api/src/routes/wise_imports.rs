@@ -171,6 +171,22 @@ pub fn iban_shaped(account: &str) -> Option<String> {
     shaped.then_some(compact)
 }
 
+/// Borne de chaque devise d'une conversion dans le libellé : très au-delà d'un
+/// code de devise, très en deçà de [`DETAILS_MAX_CHARS`].
+const EXCHANGE_CURRENCY_MAX_CHARS: usize = 64;
+
+/// [`truncate_chars`] d'un texte joint par [`DETAILS_SEPARATOR`] : une coupe
+/// tombée dans un séparateur n'en laisse pas de reste en fin de texte (#1614).
+/// Un texte qui tient est rendu tel quel.
+fn truncate_joined(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    truncate_chars(s, max)
+        .trim_end_matches([' ', '·'])
+        .to_string()
+}
+
 /// La ligne neutre ([`ProviderLine`]) d'une ligne du relevé Wise — Story
 /// 39-11b (AC-4), pour le cœur commun depuis la Story 39-14 : montant
 /// signé, date de la ligne, identifiant Wise, référence de paiement,
@@ -192,7 +208,10 @@ pub fn line_of_row(row: &WiseRow) -> ProviderLine {
             // reçu dans la devise VERS (`Exchange To Amount`). Aucun champ
             // structuré de `bank_transactions` ne le porte ; il n'existe qu'au
             // CSV, qui n'est pas conservé.
-            let mut segment = format!("{from}→{to}");
+            // Les deux devises sont du texte libre du fichier : bornées, elles
+            // laissent toujours tenir le segment entier (#1614).
+            let borne = |s: &str| truncate_chars(s, EXCHANGE_CURRENCY_MAX_CHARS);
+            let mut segment = format!("{}→{}", borne(from), borne(to));
             if let Some(to_amount) = row.exchange_to_amount {
                 segment.push_str(&format!(" {to_amount}"));
             }
@@ -219,7 +238,7 @@ pub fn line_of_row(row: &WiseRow) -> ProviderLine {
     let head = match &exchange {
         Some(segment) => {
             let reserved = DETAILS_SEPARATOR.chars().count() + segment.chars().count();
-            truncate_chars(&head, DETAILS_MAX_CHARS.saturating_sub(reserved))
+            truncate_joined(&head, DETAILS_MAX_CHARS.saturating_sub(reserved))
         }
         None => head,
     };
@@ -244,7 +263,7 @@ pub fn line_of_row(row: &WiseRow) -> ProviderLine {
         currency: row.currency.clone(),
         reference: non_empty(&row.payment_reference)
             .map(|s| truncate_chars(s, TXID_COLUMN_MAX_CHARS)),
-        details: truncate_chars(&details, DETAILS_MAX_CHARS),
+        details: truncate_joined(&details, DETAILS_MAX_CHARS),
         end_to_end_id: None,
         counterparty_name: counterparty.map(|s| truncate_chars(s, NAME_MAX_CHARS)),
         counterparty_email: None,
@@ -778,6 +797,66 @@ mod tests {
             t.details.contains(" · EUR→USD 109.00 au cours 1.09"),
             "{}",
             t.details
+        );
+    }
+
+    /// #1614 — une coupe tombée dans un séparateur n'en laisse pas de reste, ni
+    /// en tête (avant la conversion), ni en queue (avant la note).
+    #[test]
+    fn une_coupe_dans_le_separateur_n_en_laisse_pas_de_reste() {
+        let segment = "EUR→USD 109.00 au cours 1.09";
+        let place = DETAILS_MAX_CHARS - 3 - segment.chars().count();
+        // La coupe de la tête tombe après 0 à 3 caractères du séparateur.
+        for dans in 0..=3 {
+            let mut r = row(EUR, "CONVERSION_ORDER-90000011");
+            let description = "d".repeat(place - dans);
+            r.description = Some(description.clone());
+            r.note = None;
+            let details = transaction_of_row(&r, 1, 1).details;
+            assert_eq!(details, format!("{description} · {segment}"), "{dans}");
+        }
+        for dans in 0..=3 {
+            let mut r = row(CHF, "CARD-90000007");
+            r.details_type = String::new();
+            r.payee_account = None;
+            let description = "d".repeat(DETAILS_MAX_CHARS - dans);
+            r.description = Some(description.clone());
+            r.exchange_from = None;
+            r.note = Some("note".into());
+            assert_eq!(transaction_of_row(&r, 1, 1).details, description, "{dans}");
+        }
+    }
+
+    /// #1614 — des devises en texte libre très longues ne font perdre ni le
+    /// montant ni le cours de la conversion.
+    #[test]
+    fn un_segment_de_conversion_trop_long_garde_son_montant() {
+        let mut r = row(EUR, "CONVERSION_ORDER-90000011");
+        r.exchange_from = Some("X".repeat(600));
+        r.exchange_to = Some("Y".repeat(600));
+        r.note = Some("n".repeat(600));
+        let details = transaction_of_row(&r, 1, 1).details;
+        assert!(details.chars().count() <= DETAILS_MAX_CHARS);
+        assert!(details.contains(" 109.00 au cours 1.09 · n"), "{details}");
+    }
+
+    /// #1614 — sans description ni type, le libellé commence par la conversion ;
+    /// la note, en queue, est la seule rognée.
+    #[test]
+    fn tete_vide_et_note_rognee_la_premiere() {
+        let mut r = row(EUR, "CONVERSION_ORDER-90000011");
+        r.description = None;
+        r.details_type = String::new();
+        r.payee_account = None;
+        r.note = Some("n".repeat(600));
+        let details = transaction_of_row(&r, 1, 1).details;
+        let debut = "EUR→USD 109.00 au cours 1.09 · ";
+        assert_eq!(
+            details,
+            format!(
+                "{debut}{}",
+                "n".repeat(DETAILS_MAX_CHARS - debut.chars().count())
+            )
         );
     }
 

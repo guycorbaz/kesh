@@ -305,6 +305,24 @@ describe('page des comptes bancaires — le compte PayPal (Story 38-11d, AC-1)',
 		expect('paypal' in (updateBankAccountMock.mock.calls[0][1] as object)).toBe(false);
 	});
 
+	it('#1476 — compte ordinaire employé déclaré PayPal : le refus du serveur sous le formulaire, la saisie reste', async () => {
+		updateBankAccountMock.mockRejectedValue({
+			code: 'PROVIDER_ACCOUNT_IN_USE',
+			message: 'Créez un nouveau compte bancaire pour ce prestataire.',
+			status: 409,
+		});
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('edit-button-3'));
+		await fireEvent.click(await r.findByTestId('edit-is-paypal'));
+		await fill(await r.findByTestId('edit-paypal-account'), 'PayPal www');
+		await fireEvent.click(await r.findByTestId('edit-form-submit'));
+		expect((await r.findByTestId('edit-form-error')).textContent).toContain('Créez un nouveau compte bancaire');
+		expect(updateBankAccountMock).toHaveBeenCalledTimes(1);
+		expect(updateBankAccountMock.mock.calls[0][1]).toMatchObject({ paypal: { account: 'PayPal www' } });
+		expect(((await r.findByTestId('edit-is-paypal')) as HTMLInputElement).checked).toBe(true);
+		expect(((await r.findByTestId('edit-paypal-account')) as HTMLInputElement).value).toBe('PayPal www');
+	});
+
 	it('compte principal : la case est désactivée, avec son motif', async () => {
 		const r = render(Page);
 		await fireEvent.click(await r.findByTestId('edit-button-1'));

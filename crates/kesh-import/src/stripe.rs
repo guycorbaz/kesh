@@ -33,8 +33,9 @@ use rust_decimal::Decimal;
 
 use crate::csv::by_name::normalize;
 use crate::csv::encoding::{decode_bytes, detect_encoding};
-use crate::csv::{ColumnsByName, HeaderByNameError, parse_dot_decimal_amount};
-use crate::error::{CsvError, MAX_CSV_LINE_ERROR_VALUE_CHARS, MAX_CSV_LINE_ERRORS};
+use crate::csv::line_errors::{LineError, LineErrors};
+use crate::csv::{ColumnsByName, HeaderByNameError, parse_dot_decimal_amount, read_records};
+use crate::error::{CsvError, truncate_line_error_value};
 
 /// Colonne `automatic_payout_id`.
 pub const COL_PAYOUT_ID: &str = "automatic_payout_id";
@@ -195,7 +196,7 @@ pub struct StripeLineError {
     pub field: Option<&'static str>,
     /// Code stable.
     pub code: StripeLineErrorCode,
-    /// Valeur fautive, tronquée à [`MAX_CSV_LINE_ERROR_VALUE_CHARS`]
+    /// Valeur fautive, tronquée à [`crate::error::MAX_CSV_LINE_ERROR_VALUE_CHARS`]
     /// caractères (suffixe `…`).
     pub value: Option<String>,
 }
@@ -207,15 +208,7 @@ impl StripeLineError {
         code: StripeLineErrorCode,
         value: Option<&str>,
     ) -> Self {
-        let value = value.map(|v| {
-            if v.chars().count() <= MAX_CSV_LINE_ERROR_VALUE_CHARS {
-                v.to_string()
-            } else {
-                let mut s: String = v.chars().take(MAX_CSV_LINE_ERROR_VALUE_CHARS).collect();
-                s.push('…');
-                s
-            }
-        });
+        let value = value.map(truncate_line_error_value);
         Self {
             line,
             field,
@@ -243,7 +236,8 @@ pub enum StripeCsvError {
     /// `created_utc` ensemble.
     #[error("colonne Stripe en double : {0}")]
     DuplicateColumn(String),
-    /// Erreurs de ligne, au plus [`MAX_CSV_LINE_ERRORS`].
+    /// Erreurs de ligne, au plus [`crate::error::MAX_CSV_LINE_ERRORS`] : les
+    /// premières du fichier.
     #[error("{} ligne(s) Stripe en erreur", .0.len())]
     Lines(Vec<StripeLineError>),
 }
@@ -261,15 +255,13 @@ impl StripeCsvError {
     }
 }
 
-/// Collecte plafonnée des erreurs de ligne.
-#[derive(Default)]
-struct Errors(Vec<StripeLineError>);
+impl LineError for StripeLineError {
+    fn line(&self) -> usize {
+        self.line
+    }
 
-impl Errors {
-    fn push(&mut self, e: StripeLineError) {
-        if self.0.len() < MAX_CSV_LINE_ERRORS {
-            self.0.push(e);
-        }
+    fn field_count(line: usize, value: &str) -> Self {
+        Self::new(line, None, StripeLineErrorCode::FieldCount, Some(value))
     }
 }
 
@@ -348,7 +340,7 @@ fn missing_columns(header: &csv::StringRecord, plain_missing: &[String]) -> Vec<
 /// # Erreurs
 ///
 /// [`StripeCsvError`], dont [`StripeCsvError::Lines`] agrège les erreurs de
-/// ligne jusqu'à [`MAX_CSV_LINE_ERRORS`].
+/// ligne jusqu'à [`crate::error::MAX_CSV_LINE_ERRORS`].
 pub fn parse_stripe_payout_csv(bytes: &[u8]) -> Result<StripePayoutCsv, StripeCsvError> {
     let (encoding, bom_len) = detect_encoding(bytes).map_err(|e| match e {
         CsvError::EmptyFile { .. } => StripeCsvError::Empty,
@@ -356,47 +348,9 @@ pub fn parse_stripe_payout_csv(bytes: &[u8]) -> Result<StripePayoutCsv, StripeCs
     })?;
     let text = decode_bytes(&bytes[bom_len..], encoding).map_err(StripeCsvError::Encoding)?;
 
-    // `flexible(true)` : le nombre de cellules se contrôle ici, ce qui permet
-    // de sauter une ligne vide (fin de fichier) avant de la compter fausse.
-    let mut reader = csv::ReaderBuilder::new()
-        .has_headers(false)
-        .flexible(true)
-        .from_reader(text.as_bytes());
-
-    let mut errors = Errors::default();
-    let mut header: Option<csv::StringRecord> = None;
-    let mut records: Vec<(usize, csv::StringRecord)> = Vec::new();
-    for result in reader.records() {
-        match result {
-            Ok(record) => {
-                if record.iter().all(|c| c.trim().is_empty()) {
-                    continue;
-                }
-                let line = record.position().map_or(0, |p| p.line() as usize);
-                match &header {
-                    None => header = Some(record),
-                    Some(h) if record.len() != h.len() => errors.push(StripeLineError::new(
-                        line,
-                        None,
-                        StripeLineErrorCode::FieldCount,
-                        Some(&record.len().to_string()),
-                    )),
-                    Some(_) => records.push((line, record)),
-                }
-            }
-            Err(e) => {
-                let line = e.position().map_or(0, |p| p.line() as usize);
-                errors.push(StripeLineError::new(
-                    line,
-                    None,
-                    StripeLineErrorCode::FieldCount,
-                    Some(&e.to_string()),
-                ));
-            }
-        }
-    }
-
-    let Some(header) = header else {
+    let raw = read_records(&text);
+    let mut errors = LineErrors::of_malformed(&raw.malformed);
+    let Some(header) = raw.header else {
         return Err(StripeCsvError::Empty);
     };
     let columns = match ColumnsByName::locate(header.iter(), &REQUIRED_PLAIN, &OPTIONAL) {
@@ -428,7 +382,8 @@ pub fn parse_stripe_payout_csv(bytes: &[u8]) -> Result<StripePayoutCsv, StripeCs
     } else {
         COL_AVAILABLE_ON_UTC
     };
-    if records.is_empty() && errors.0.is_empty() {
+    let records = raw.records;
+    if records.is_empty() && errors.is_empty() {
         return Err(StripeCsvError::Empty);
     }
 
@@ -448,9 +403,8 @@ pub fn parse_stripe_payout_csv(bytes: &[u8]) -> Result<StripePayoutCsv, StripeCs
         }
     }
 
-    if !errors.0.is_empty() {
-        errors.0.sort_by_key(|e| e.line);
-        return Err(StripeCsvError::Lines(errors.0));
+    if !errors.is_empty() {
+        return Err(StripeCsvError::Lines(errors.into_sorted()));
     }
     Ok(StripePayoutCsv { rows })
 }
@@ -464,7 +418,7 @@ fn read_row(
     created_col: &'static str,
     available_col: &'static str,
     payout_currency: &mut HashMap<String, String>,
-    errors: &mut Errors,
+    errors: &mut LineErrors<StripeLineError>,
 ) -> Option<StripePayoutRow> {
     let mut push = |field, code, value: Option<&str>| {
         errors.push(StripeLineError::new(line, Some(field), code, value));

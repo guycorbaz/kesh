@@ -9,8 +9,9 @@
 //!    [`crate::CsvError::PartialFailure`] cap 100 (Pass 2 H'1).
 //!
 //! Aides des exports lus par noms de colonnes (Story 38-11a, PayPal ; reprises
-//! par Wise et Stripe) : [`by_name`] (en-tête par noms) et [`amount`]
-//! (montants à forme fermée).
+//! par Wise et Stripe) : [`by_name`] (en-tête par noms, boucle de lecture),
+//! `line_errors` (collecte des erreurs de ligne) et [`amount`] (montants à
+//! forme fermée).
 //!
 //! Pas de dépendance sur `kesh-core` ou `kesh-db` (crate publiable, cf.
 //! décision architecture #7).
@@ -18,6 +19,7 @@
 pub mod amount;
 pub mod by_name;
 pub mod encoding;
+pub(crate) mod line_errors;
 pub mod parser;
 pub mod profile;
 

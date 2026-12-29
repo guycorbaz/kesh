@@ -98,7 +98,7 @@ fn destination_label(a: &BankAccount) -> String {
 /// Pourquoi le compte de versement `a` (faits `facts`) n'est **pas
 /// utilisable** pour le versement d'un solde Stripe en `currency` — `None` s'il
 /// l'est. La règle des destinations ([`DestinationFacts::refusal`], la même
-/// qu'au réglage du compte Stripe : ni archivé, ni clos, ni Stripe, ni PayPal,
+/// qu'au réglage du compte Stripe : ni archivé, ni clos, ni carte, ni Stripe, ni PayPal,
 /// dans la devise du solde), **rejugée** ici parce que le compte désigné peut
 /// avoir changé de prestataire ou d'état depuis le réglage (revue
 /// d'intégration de l'Epic 39, M2) ; puis le lien à un compte du plan
@@ -315,6 +315,15 @@ impl EngineProposal for StripeProposal {
         }
     }
 
+    fn counterparty_ledgers(&self) -> Vec<i64> {
+        match self {
+            Self::Common(p) => EngineProposal::counterparty_ledgers(p),
+            // Le compte de versement est un compte bancaire, verrouillé par
+            // `payout_destinations`.
+            Self::Own(_) => Vec::new(),
+        }
+    }
+
     fn check_shape(&self) -> Result<(), String> {
         match self {
             Self::Common(p @ (Proposal::LinkEntry { .. } | Proposal::Fee { .. })) => {
@@ -394,13 +403,12 @@ impl EngineProposal for StripeProposal {
 ///
 /// Le compte de versement n'est pas gardé par `ensure_open_in_tx` : aucune
 /// ligne ne lui est rattachée (seule l'écriture touche son compte du plan).
-/// Le lot en tient le verrou nommé (`with_account_locks` : il exclut un
+/// Le lot en tient le verrou nommé (`with_account_locks_past_commit` : il exclut un
 /// import, une acceptation ou un rattachement concurrents sur ce compte), mais
-/// la relecture (`find_by_id_in_tx`) est cohérente et **non verrouillante** :
-/// les routes de clôture, d'archivage et de réglage du compte ne prennent pas
-/// ce verrou, et l'une d'elles peut passer entre la lecture et la validation.
-/// L'écriture ne touche que le compte du plan : l'inventaire des comptes
-/// clos reste juste.
+/// les routes de clôture, d'archivage et de réglage du compte ne le prennent
+/// pas : la lecture d'ici (`find_by_id_in_tx`), non verrouillante, est
+/// revérifiée sous verrou partagé en fin de lot, et le lot se rejoue si le
+/// compte a changé (#1541, en-tête de `routes::provider_accept`).
 async fn accept_payout(
     tx: &mut sqlx::Transaction<'_, MySql>,
     ctx: &AcceptContext<'_>,
@@ -729,6 +737,13 @@ mod tests {
             assert_eq!(refus(&a, None, "CHF"), motif, "{prestataire}");
         }
         a.provider_settings.provider = None;
+        // Une carte de crédit n'est jamais une destination (#1542).
+        a.account_kind = kesh_db::entities::bank_account::BankAccountKind::CreditCard;
+        assert_eq!(
+            refus(&a, None, "CHF"),
+            Some(ba::PAYOUT_DESTINATION_CREDIT_CARD)
+        );
+        a.account_kind = kesh_db::entities::bank_account::BankAccountKind::Bank;
         a.archived = true;
         assert_eq!(
             refus(&a, None, "CHF"),

@@ -8050,7 +8050,7 @@ fn spawn_post_274(
     })
 }
 
-/// Le lot en tâche est vu bloqué dans `with_account_lock` (`SELECT
+/// Le lot en tâche est vu bloqué dans `with_account_lock_past_commit` (`SELECT
 /// GET_LOCK(?, ?)`, `kesh-reconciliation/src/mutex.rs`) — sinon le montage
 /// ne prouve rien.
 async fn wait_blocked_on_account_lock_274(

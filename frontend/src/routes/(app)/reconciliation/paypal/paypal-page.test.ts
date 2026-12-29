@@ -250,6 +250,16 @@ describe('page PayPal (Story 38-11d)', () => {
 		expect((await r.findByTestId('paypal-accept-report')).textContent).toContain('1 proposition(s) acceptée(s), 0 refusée(s)');
 	});
 
+	it('un compte bancaire a changé pendant l’acceptation : le message dit que rien n’est enregistré (#1541)', async () => {
+		acceptMock.mockRejectedValue({ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'Conflit de version' });
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('paypal-check-1'));
+		await fireEvent.click(r.getByTestId('paypal-accept'));
+		const texte = (await r.findByTestId('paypal-accept-error')).textContent;
+		expect(texte).toContain('aucune proposition de ce lot n’a été enregistrée');
+		expect(texte).not.toContain('Conflit de version');
+	});
+
 	it('refus de l’acceptation : chacun avec son message', async () => {
 		acceptMock.mockResolvedValue({
 			accepted: [],
@@ -567,6 +577,33 @@ describe('page PayPal — téléchargement par l’API (Story 38-12b, AC-1 à AC
 		// Le même compte rendu que l'import du CSV, sous son propre préfixe.
 		expect((await r.findByTestId('paypal-download-report-CHF')).textContent).toContain('5 transaction(s) insérée(s)');
 		await waitFor(() => expect(reviewMock).toHaveBeenCalledTimes(2));
+	});
+
+	it('un téléchargement réussi efface le compte rendu de l’import de fichier (#1546)', async () => {
+		await as('Comptable');
+		listBankAccountsMock.mockResolvedValue([configured('live')]);
+		const rapport = (importId: number) => ({
+			account: 'PayPal www',
+			currencies: [{ currency: 'CHF', bankAccountId: 1, importId, inserted: 5, duplicates: 0 }],
+			skipped: { notCompleted: [], memo: 0, neutralPairs: 0 },
+		});
+		importMock.mockResolvedValue(rapport(3));
+		startDownloadMock.mockResolvedValue({ jobId: 8 });
+		getDownloadMock.mockResolvedValue({
+			state: 'done',
+			steps: { done: 1, total: 1 },
+			pausedUntilSeconds: null,
+			result: { ...rapport(4), lastRefreshed: '2020-12-31T06:00:00+00:00' },
+			error: null,
+		});
+		const r = render(Page);
+		const input = (await r.findByTestId('paypal-file-input')) as HTMLInputElement;
+		await fireEvent.change(input, { target: { files: [new File(['x'], 'p.csv', { type: 'text/csv' })] } });
+		expect(await r.findByTestId('paypal-import-report-CHF')).toBeTruthy();
+		await fireEvent.click(r.getByTestId('paypal-download-button'));
+		await fireEvent.click(await r.findByTestId('provider-download-start'));
+		expect(await r.findByTestId('paypal-download-report-CHF')).toBeTruthy();
+		await waitFor(() => expect(r.queryByTestId('paypal-import-report-CHF')).toBeNull());
 	});
 
 	it('bac à sable : la mention', async () => {

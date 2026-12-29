@@ -296,7 +296,7 @@ pub struct Linked {
 }
 
 /// Rattache la transaction au règlement, **dans une transaction fournie**,
-/// sous le verrou nommé du compte que tient l'appelant (`with_account_lock`).
+/// sous le verrou nommé du compte que tient l'appelant (`with_account_lock_past_commit`).
 /// Sans `BEGIN` ni `COMMIT`.
 ///
 /// # Ordre des verrous (lock-order), imposé
@@ -327,9 +327,9 @@ pub struct Linked {
 /// Tenu par la lecture ordinaire de l'étape 4.4, **sous le verrou de ligne du
 /// règlement** :
 ///
-/// - le verrou nommé ne sérialise **pas** : `with_account_lock` le relâche
-///   (`RELEASE_LOCK`) **avant** que la route commite ;
-/// - c'est le verrou de ligne de `s` qui sérialise : deux rattachements du
+/// - le verrou nommé, rendu **après** le commit de la route
+///   (`with_account_lock_past_commit`), sérialise déjà les gestes d'un compte ;
+/// - le verrou de ligne de `s` sérialise aussi, sans lui : deux rattachements du
 ///   même règlement visent deux transactions du **même** compte (condition 2) ;
 ///   le second attend à l'étape 4.2 (a) que le premier **commite** ; sa vue
 ///   naît après l'attente, à l'étape 4.3 ; l'étape 4.4 voit donc le
@@ -1181,10 +1181,12 @@ async fn bank_ledger_of(
 /// ⛔ **Sous le verrou nommé du compte**, après la relecture de `t` et avant
 /// toute écriture : le verrou sérialise le geste avec l'acceptation d'un
 /// versement Stripe vers ce compte et avec le rattachement ; la vue de la
-/// transaction est prise après son acquisition. Lectures ordinaires, non
-/// verrouillantes. Angles morts (fiche 74-2, D3) : la fenêtre du commit d'un
-/// versement Stripe (verrou rendu avant le commit), et l'acceptation PayPal ou
-/// Wise, qui ne prend pas le verrou du compte de la banque.
+/// transaction est prise après son acquisition. L'acceptation d'un prestataire
+/// prend aussi le verrou du compte de sa contrepartie (#1851) et ne le rend
+/// qu'après son commit : passée la première, elle est vue ici. Lectures
+/// ordinaires, non verrouillantes. La route appelante rend de même son verrou
+/// après son commit (`with_account_lock_past_commit`) : passée la première,
+/// l'acceptation qui attendait la voit.
 pub async fn refuse_if_posted_by_provider(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -1961,7 +1963,7 @@ pub async fn lock_entries_for_update(
 
 /// Rattache la transaction à l'écriture désignée, **dans une transaction
 /// fournie**, sous le verrou nommé du compte que tient l'appelant
-/// (`with_account_lock`). Sans `BEGIN` ni `COMMIT`.
+/// (`with_account_lock_past_commit`). Sans `BEGIN` ni `COMMIT`.
 ///
 /// # Ordre des verrous (lock-order), imposé
 ///
@@ -1983,8 +1985,8 @@ pub async fn lock_entries_for_update(
 /// # Qui sérialise : le verrou de ligne de `je`
 ///
 /// - le verrou nommé n'assure qu'une **exclusion mutuelle pendant les
-///   instructions** : `with_account_lock` le rend (`RELEASE_LOCK`) **avant**
-///   que la route commite ; après lui, le geste n'attend plus rien, il commite ;
+///   instructions** : `with_account_lock_past_commit` le rend juste
+///   **après** le commit de la route ;
 /// - deux rattachements de la même écriture — du même compte, ou de deux
 ///   comptes bancaires partageant le compte du grand livre (fiche, AC-2.12) —
 ///   se croisent sur la ligne de `je` : le second attend à l'étape 4.2 que le
@@ -2029,7 +2031,7 @@ pub async fn lock_entries_for_update(
 /// l'acceptation d'un prestataire (Story 38-11c2, `routes::provider_accept`),
 /// qui écrit des transactions de **plusieurs** comptes bancaires (les deux
 /// moitiés d'une conversion) : elle tient alors le verrou nommé de **chacun**
-/// (`with_account_locks`, pris avant toute écriture), si bien qu'elle s'exclut
+/// (`with_account_locks_past_commit`, pris avant toute écriture), si bien qu'elle s'exclut
 /// avec ce geste sur chacun des comptes qu'elle écrit. Elle prend aussi `je`
 /// **avant** `t` ([`lock_entries_for_update`], au début de son lot) : sans
 /// cycle pour la même raison — tout geste de rapprochement qui tient une

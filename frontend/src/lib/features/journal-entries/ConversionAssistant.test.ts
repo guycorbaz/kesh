@@ -9,7 +9,7 @@
 // envoi unique, et l'envoi qui attend les recherches de cours en vol (AC-9).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, screen, waitFor } from '@testing-library/svelte';
+import { render, fireEvent, screen, waitFor, within } from '@testing-library/svelte';
 
 const { conversionMock } = vi.hoisted(() => ({ conversionMock: vi.fn() }));
 
@@ -47,6 +47,7 @@ function account(id: number, number: string, extra: Partial<AccountResponse> = {
 const ACCOUNTS = [
 	account(21, '1021', { currency: 'EUR' }),
 	account(22, '1022', { currency: 'USD' }),
+	account(23, '1023', { currency: 'GBP' }),
 	account(30, '1090'),
 	account(31, '6840', { accountType: 'Revenue' }),
 	account(32, '6940', { accountType: 'Expense' })
@@ -98,21 +99,21 @@ async function pickIn(side: 'debit' | 'credit', number: string) {
 	await fireEvent.blur(input);
 }
 
-function mount() {
+function mount(rateLookup = cache()) {
 	return render(ConversionAssistant, {
 		props: {
 			accounts: ACCOUNTS,
 			onRetryAccounts: () => {},
 			company: { fxGainAccountId: 31, fxLossAccountId: 32, fxTransitAccountId: 30 },
 			openFiscalYears: [{ startDate: '2026-01-01', endDate: '2026-12-31' }],
-			cache: cache(),
+			cache: rateLookup,
 			onDone: vi.fn()
 		}
 	});
 }
 
-async function fill() {
-	const rendu = mount();
+async function fill(rateLookup = cache()) {
+	const rendu = mount(rateLookup);
 	await pickIn('debit', '1021');
 	await pickIn('credit', '1022');
 	await waitFor(() =>
@@ -347,6 +348,164 @@ describe('ConversionAssistant', () => {
 		await waitFor(() => expect(fields().disabled).toBe(false));
 		expect(conversionMock).not.toHaveBeenCalled();
 		expect(screen.getByTestId('conversion-submit')).toBeTruthy();
+		// #1314 : l'abandon se dit, et le message part quand la saisie redevient passable.
+		expect(screen.getByRole('alert').textContent).toContain('Conversion non passée');
+		await fireEvent.input(screen.getByTestId('conversion-credit-rate'), { target: { value: '0.89' } });
+		await waitFor(() => expect(screen.queryByTestId('conversion-changed-while-waiting')).toBeNull());
+		// Relecture L4 : le message ne revient pas quand la saisie redevient incomplète pour une autre raison.
+		await fireEvent.input(screen.getByTestId('conversion-credit-amount'), { target: { value: '' } });
+		expect(screen.queryByTestId('conversion-changed-while-waiting')).toBeNull();
+	});
+
+	it('#1324 : un frais refusé après un frais vide porte le message, pas le frais vide', async () => {
+		await fill();
+		const colonne = screen.getByTestId('conversion-column-credit');
+		const ajouter = within(colonne).getByRole('button', { name: 'Ajouter des frais' });
+		await fireEvent.click(ajouter);
+		await fireEvent.click(ajouter);
+		const compte = within(screen.getByTestId('conversion-credit-fee-1')).getByRole('textbox', {
+			name: 'Compte du frais'
+		});
+		await fireEvent.focus(compte);
+		const option = screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes('6940'));
+		await fireEvent.mouseDown(option!);
+		await fireEvent.blur(compte);
+		await fireEvent.input(
+			within(screen.getByTestId('conversion-credit-fee-1')).getByRole('textbox', { name: 'Montant du frais' }),
+			{ target: { value: '2.00' } }
+		);
+		conversionMock.mockRejectedValueOnce({
+			code: 'FX_ACCOUNT_IN_CHF',
+			status: 400,
+			message: 'serveur',
+			details: { entry: 2, line: 2 }
+		});
+		await fireEvent.click(screen.getByTestId('conversion-submit'));
+		expect((await screen.findByTestId('conversion-credit-fee-error-1')).textContent).toContain('Rechargez la page');
+		expect(screen.queryByTestId('conversion-credit-fee-error-0')).toBeNull();
+	});
+
+	// ----- Story 121-5 (#1312) : un refus de cours offre ses gestes, comme au formulaire -----
+
+	const rate = (side: 'debit' | 'credit') =>
+		(screen.getByTestId(`conversion-${side}-rate`) as HTMLInputElement).value;
+	const gesture = (side: 'debit' | 'credit', name: string) =>
+		within(screen.getByTestId(`conversion-${side}-rate-refusal`)).queryByRole('button', { name });
+	async function refused(details: Record<string, unknown>, code = 'FX_RATE_NOT_AFC') {
+		conversionMock.mockRejectedValueOnce({ code, status: 409, message: 'serveur', details });
+		await fireEvent.click(screen.getByTestId('conversion-submit'));
+		await screen.findByTestId('conversion-credit-rate-refusal');
+	}
+
+	it('#1312 : FX_RATE_NOT_AFC → « Reprendre le cours attendu » pose ce cours, renvoyé en afc', async () => {
+		await fill();
+		await refused({ entry: 2, line: 1, expectedRate: '0.89' });
+		expect(screen.queryByTestId('conversion-debit-rate-refusal')).toBeNull();
+		expect(gesture('credit', 'Récupérer le mois')).toBeNull();
+		await fireEvent.click(gesture('credit', 'Reprendre le cours attendu')!);
+		expect(rate('credit')).toBe('0.89');
+		expect(screen.queryByTestId('conversion-credit-rate-refusal')).toBeNull();
+		expect(screen.queryByTestId('conversion-credit-error')).toBeNull();
+		// Le geste n'envoie rien : la différence de change a bougé, elle se relit d'abord.
+		expect(conversionMock).toHaveBeenCalledTimes(1);
+		conversionMock.mockResolvedValueOnce({ entries: [] });
+		await fireEvent.click(screen.getByTestId('conversion-submit'));
+		await waitFor(() => expect(conversionMock).toHaveBeenCalledTimes(2));
+		expect(conversionMock.mock.calls[1][0].entries[1].lines[0].foreign).toMatchObject({
+			rate: '0.89',
+			rateSource: 'afc'
+		});
+	});
+
+	it('#1312 : « Garder mon cours » renvoie le même cours en manual ; sans cours attendu, c’est le seul geste', async () => {
+		await fill();
+		await refused({ entry: 2, line: 1, expectedRate: null });
+		expect(gesture('credit', 'Reprendre le cours attendu')).toBeNull();
+		await fireEvent.click(gesture('credit', 'Garder mon cours')!);
+		conversionMock.mockResolvedValueOnce({ entries: [] });
+		await fireEvent.click(screen.getByTestId('conversion-submit'));
+		await waitFor(() => expect(conversionMock).toHaveBeenCalledTimes(2));
+		const entries = conversionMock.mock.calls[1][0].entries;
+		expect(entries[1].lines[0].foreign).toMatchObject({ rate: '0.8846', rateSource: 'manual' });
+		expect(entries[0].lines[0].foreign.rateSource).toBe('afc');
+	});
+
+	it('#1312 : RATE_UNAVAILABLE → « Récupérer le mois » pose le cours reçu, sans rien renvoyer', async () => {
+		const rateLookup = cache();
+		await fill(rateLookup);
+		await refused({ entry: 2, line: 1, currency: 'USD', month: '2026-03-01' }, 'RATE_UNAVAILABLE');
+		expect(gesture('credit', 'Garder mon cours')).not.toBeNull();
+		const refresh = vi.spyOn(rateLookup, 'refresh').mockResolvedValue({
+			outcome: { kind: 'rate', rate: { rate: '0.9', source: 'afc', month: '2026-03-01' } },
+			note: null
+		});
+		await fireEvent.click(gesture('credit', 'Récupérer le mois')!);
+		await waitFor(() => expect(rate('credit')).toBe('0.9'));
+		expect(refresh).toHaveBeenCalledWith('USD', '2026-03-05');
+		expect(screen.queryByTestId('conversion-credit-error')).toBeNull();
+		expect(conversionMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('#1312 : « Récupérer le mois » sans résultat → le cours s’efface et la colonne dit de le saisir', async () => {
+		// Le cache de ces essais ne peut pas récupérer (`canFetch` faux).
+		await fill();
+		await refused({ entry: 2, line: 1, currency: 'USD', month: '2026-03-01' }, 'RATE_UNAVAILABLE');
+		await fireEvent.click(gesture('credit', 'Récupérer le mois')!);
+		await waitFor(() =>
+			expect(screen.getByTestId('conversion-credit-error').textContent).toContain('Aucun cours n’est disponible')
+		);
+		expect(rate('credit')).toBe('');
+	});
+
+	it('relecture L5 : compte changé pendant « Récupérer le mois » → aucun message pour l’autre devise', async () => {
+		const rateLookup = cache();
+		await fill(rateLookup);
+		await refused({ entry: 2, line: 1, currency: 'USD', month: '2026-03-01' }, 'RATE_UNAVAILABLE');
+		let release = () => {};
+		vi.spyOn(rateLookup, 'refresh').mockReturnValue(
+			new Promise((r) => (release = () => r({ outcome: { kind: 'none' }, note: 'manual-required' } as never)))
+		);
+		// Le cours de l'autre devise n'arrive pas : le champ reste vide.
+		vi.spyOn(rateLookup, 'get').mockReturnValue(new Promise(() => {}));
+		await fireEvent.click(gesture('credit', 'Récupérer le mois')!);
+		const compte = within(screen.getByTestId('conversion-column-credit')).getByRole('textbox', { name: 'Compte' });
+		await fireEvent.focus(compte);
+		await fireEvent.input(compte, { target: { value: '1023' } });
+		await fireEvent.mouseDown(screen.getAllByRole('option').find((o) => (o.textContent ?? '').includes('1023'))!);
+		await fireEvent.blur(compte);
+		expect(rate('credit')).toBe('');
+		release();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(screen.queryByTestId('conversion-credit-error')).toBeNull();
+	});
+
+	it('relecture M3 : assistant quitté pendant l’attente du cours → rien ne part', async () => {
+		const { unmount } = await fill();
+		held = { date: '2026-04-10', settle: () => {} };
+		await fireEvent.input(screen.getByTestId('conversion-credit-date'), { target: { value: '2026-04-10' } });
+		await fireEvent.click(screen.getByTestId('conversion-submit'));
+		await new Promise((r) => setTimeout(r, 20));
+		unmount();
+		held.settle('rate');
+		await new Promise((r) => setTimeout(r, 20));
+		expect(conversionMock).not.toHaveBeenCalled();
+	});
+
+	it('#1312 : un cours retapé après « Garder mon cours », égal au cours AFC, repart en afc', async () => {
+		await fill();
+		await refused({ entry: 2, line: 1, expectedRate: '0.89' });
+		await fireEvent.click(gesture('credit', 'Garder mon cours')!);
+		await fireEvent.input(screen.getByTestId('conversion-credit-rate'), { target: { value: '0.88460' } });
+		conversionMock.mockResolvedValueOnce({ entries: [] });
+		await fireEvent.click(screen.getByTestId('conversion-submit'));
+		await waitFor(() => expect(conversionMock).toHaveBeenCalledTimes(2));
+		expect(conversionMock.mock.calls[1][0].entries[1].lines[0].foreign.rateSource).toBe('afc');
+	});
+
+	it('#1316 : chaque colonne est un groupe nommé', () => {
+		mount();
+		expect(screen.getByRole('group', { name: 'Débit' })).toBe(screen.getByTestId('conversion-column-debit'));
+		expect(screen.getByRole('group', { name: 'Crédit' })).toBe(screen.getByTestId('conversion-column-credit'));
 	});
 
 	// Story 89-8 (#1938, D1-bis) : plan prêt, mais la liste des comptes en échec : rien ne s'envoie.
