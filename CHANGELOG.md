@@ -72,6 +72,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 - **Le PDF d'un avoir est dans la langue du client**, à défaut celle des documents de la société (#859). Cela vaut aussi pour un avoir déjà émis.
 - **Menu** : l'entrée de la page où l'on est ressort (#1881). *PayPal*, *Wise* et *Stripe* ne paraissent que si la société y a un compte, à déclarer dans *Comptes bancaires* (#1888). Le rôle Consultation ne voit plus *Réconciliation* (#2176), et *Importer des relevés* s'appelle pour lui *Relevés bancaires* (#2205). Le champ de recherche de la barre supérieure, qui ne cherchait rien, est retiré (#1882).
 - **Écriture d'une facture fournisseur** : son document s'ouvre à un seul endroit, *Pièces justificatives*.
+- **Documentation** : en langage clair, *Sauvegarde et restauration*, *Mise à jour de Kesh* et *Le serveur MCP* au manuel d'administration, et les parties 1 à 6 du guide de l'API (#1507).
 
 ### Corrigé
 
