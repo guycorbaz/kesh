@@ -197,7 +197,7 @@ describe('le brouillon d’une facture de loyer', () => {
 
 	it('reste verrouillé après « Recharger » sur un conflit de version', async () => {
 		updateInvoiceMock.mockRejectedValue({ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'x' });
-		getInvoiceMock.mockResolvedValue(brouillon({ version: 2 }));
+		getInvoiceMock.mockResolvedValue(brouillon({ version: 2, paymentTerms: '30 jours' }));
 		const { container, getByTestId, findByText } = await monter();
 		await fireEvent.click(getByTestId('create-invoice-button'));
 		await fireEvent.click(await findByText('Recharger'));

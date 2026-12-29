@@ -85,8 +85,12 @@ export function isUnknownOutcomeOrUnreadable(err: unknown): boolean {
  * tour : à la création et à la modification d'un brouillon, une issue inconnue fige le
  * formulaire et invite à vérifier avant de reprendre la saisie (aucun renvoi à l'aveugle) ;
  * à la complétion d'un document, elle mène à une relecture du document, qui dit si la
- * facture a été créée. Reste non couvert : le conflit de version qu'un renvoi rend après
- * une modification déjà écrite (`OPTIMISTIC_LOCK_CONFLICT`, #986, release ultérieure).
+ * facture a été créée. Le conflit de version qu'un renvoi rend après une modification déjà
+ * écrite (`OPTIMISTIC_LOCK_CONFLICT`, #986) relit la facture et la compare à la saisie.
+ *
+ * Correctif 1828 — la **modification d'une facture client** l'emploie de même, sans figer : la
+ * version protège, un renvoi ne s'écrit jamais deux fois. Le conflit qu'il rend relit la facture
+ * et la compare à l'envoi (`features/invoices/invoice-differences.ts`).
  *
  * Story 75-3 (#1357) — la **création d'un avoir** (fiche d'une facture client) l'emploie
  * aussi : une issue inconnue ferme le dialogue, relit la facture et dit si l'avoir a été

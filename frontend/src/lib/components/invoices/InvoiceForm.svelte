@@ -60,6 +60,8 @@
 		refusedField,
 		type ExternalField,
 	} from '$lib/features/invoices/external-invoice';
+	// Correctif 1828 — la facture relue après un conflit de version, contre la saisie envoyée.
+	import { invoiceDifferences, type InvoiceDifference } from '$lib/features/invoices/invoice-differences';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import LeaseLink from '$lib/features/leases/LeaseLink.svelte';
 	import { todayLocal } from '$lib/shared/utils/local-date';
@@ -403,6 +405,19 @@
 	let conflictOpen = $state(false);
 	let reloading = $state(false);
 	let conflictError = $state<string>('');
+	/** Correctif 1828 (D2, D4) — les champs que nomme la fenêtre de conflit ; vide si la relecture a échoué. */
+	let conflictDifferences = $state.raw<InvoiceDifference[]>([]);
+	/**
+	 * Correctif 1828 (D1, D2) — l'avis d'une **modification** : réponse perdue (`lost-reply`, saisie ouverte et
+	 * bouton actif : la version protège), facture qui porte déjà la saisie (`already-saved`) ou qui n'est plus un
+	 * brouillon (`not-draft`). Ces deux-là figent. Jamais `unknownOutcome`, qui est l'état de la création.
+	 */
+	let editNotice = $state<'lost-reply' | 'already-saved' | 'not-draft' | null>(null);
+	let noticeEl = $state<HTMLElement | null>(null);
+	/** Plus rien ne s'envoie de ce formulaire : création à vérifier, ou modification close (D7). */
+	const closed = $derived(unknownOutcome || editNotice === 'already-saved' || editNotice === 'not-draft');
+	/** Aucun geste n'écrit la saisie : formulaire clos, ou modification en cours d'envoi ou de relecture (D8). */
+	const frozen = $derived(closed || (!!invoice && submitting));
 	// Compteur de séquence : garantit qu'un double-click « Recharger » ne laisse
 	// qu'une seule réponse écrire dans l'état (la plus récente).
 	let reloadSeq = 0;
@@ -608,7 +623,7 @@
 
 	function onContactSelect(c: ContactResponse) {
 		// Story 75-2 (D2) : gelé (issue inconnue), aucun geste n'écrit la saisie.
-		if (unknownOutcome) return;
+		if (frozen) return;
 		// Story 48-13 (D1) : le choix jette la réponse tardive du chargement initial.
 		contactGen++;
 		selectedContact = c;
@@ -626,7 +641,7 @@
 	}
 
 	function addFreeLine() {
-		if (unknownOutcome) return;
+		if (frozen) return;
 		lines.push({
 			lineType: 'priced',
 			description: '',
@@ -653,7 +668,7 @@
 	 * type ne change plus : on la supprime et on en ajoute une autre.
 	 */
 	function addCommentLine() {
-		if (unknownOutcome) return;
+		if (frozen) return;
 		lines.push({
 			lineType: 'comment',
 			description: '',
@@ -668,7 +683,7 @@
 	}
 
 	function onProductSelect(p: ProductResponse) {
-		if (unknownOutcome) return;
+		if (frozen) return;
 		lines.push({
 			lineType: 'priced',
 			description: p.name,
@@ -701,7 +716,7 @@
 	 * ou un rechargement : la charge envoyée et l'écran ne doivent pas diverger (revue P1 de la 49-2).
 	 */
 	function removeLine(i: number) {
-		if (submitting || conflictOpen || reloading || unknownOutcome) return;
+		if (submitting || conflictOpen || reloading || closed) return;
 		lines.splice(i, 1);
 	}
 
@@ -724,7 +739,7 @@
 	 * bouton de la ligne déplacée, ou sur l'autre si celui-ci est devenu désactivé.
 	 */
 	async function moveLine(i: number, sens: -1 | 1) {
-		if (submitting || conflictOpen || reloading || unknownOutcome) return;
+		if (submitting || conflictOpen || reloading || closed) return;
 		const cible = i + sens;
 		if (i < 0 || i >= lines.length || cible < 0 || cible >= lines.length) return;
 		const key = lines[i]._uiKey;
@@ -825,7 +840,7 @@
 	/** Toucher la case pose un choix ; aucun geste pendant le gel de la saisie (75-2). */
 	function onReverseChargeChange(e: Event) {
 		const champ = e.currentTarget as HTMLInputElement;
-		if (unknownOutcome) {
+		if (frozen) {
 			champ.checked = autoliquidationCochee;
 			return;
 		}
@@ -834,7 +849,7 @@
 
 	/** « Revenir à la proposition » : la case suit de nouveau la proposition. */
 	function revenirALaProposition() {
-		if (unknownOutcome) return;
+		if (frozen) return;
 		choixAutoliquidation = null;
 	}
 
@@ -920,7 +935,7 @@
 
 	/** Une réponse de proposition : placée, non posée, ou rien (AC-4, C-4b-11). */
 	function onProposal(key: string, d: string, r: VatCodeProposal | null) {
-		if (unknownOutcome || d !== untrack(() => date)) return;
+		if (closed || d !== untrack(() => date)) return;
 		const l = lines.find((x) => x._uiKey === key);
 		if (!l || !estProposable(l)) return;
 		const decision = decisionDeProposition(r, codesDeLaVente, l.vatRate);
@@ -942,7 +957,7 @@
 
 	/** Le choix de l'utilisateur (sélecteur, « Appliquer ») : jamais remplacé par une proposition. */
 	function chooseCode(l: LineState, codeId: number | null) {
-		if (unknownOutcome) return;
+		if (frozen) return;
 		vat.cancel(l._uiKey);
 		l.vatCodeId = codeId;
 		l._codeSource = 'chosen';
@@ -967,7 +982,7 @@
 
 	/** Le compte de la ligne a changé : sa proposition se redemande (AC-4). */
 	function onRevenueAccountChange(l: LineState, id: number | null) {
-		if (unknownOutcome) return;
+		if (frozen) return;
 		l.revenueAccountId = id;
 		requestProposal(l);
 	}
@@ -1189,8 +1204,9 @@
 			notifyError(i18nMsg('invoice-form-error-conflict-first', "Veuillez d'abord résoudre le conflit de version avant de ré-enregistrer"));
 			return;
 		}
-		// Story 75-2 (D2, D3) : issue inconnue ou envoi abouti — rien ne repart, avant tout `await`.
-		if (unknownOutcome || created) return;
+		// Story 75-2 (D2, D3) : issue inconnue ou envoi abouti — rien ne repart, avant tout `await`. Correctif 1828
+		// (D7) : ni une modification déjà enregistrée, ni celle d'une facture qui n'est plus un brouillon.
+		if (closed || created) return;
 		// Positionner submitting EN PREMIER pour fermer la fenêtre de double-submit
 		// (clics rapides avant que la propagation $state n'atteigne le disabled du bouton).
 		if (submitting) return;
@@ -1220,7 +1236,7 @@
 			   (freshSettings.defaultReceivableAccountId !== invoiceSettings.defaultReceivableAccountId ||
 			    freshSettings.defaultRevenueAccountId !== invoiceSettings.defaultRevenueAccountId)) {
 				errorMsg = i18nMsg('invoice-form-error-settings-changed', 'Les paramètres de facturation ont changé. Rechargez la page et réessayez.');
-				submitting = false;
+				reopenAfterRefusal();
 				return;
 			}
 			// Settings validated successfully — update to fresh values for use in invoice creation.
@@ -1230,7 +1246,7 @@
 				i18nMsg('invoice-form-error-settings-check', 'Impossible de valider les paramètres de facturation'),
 				err,
 			);
-			submitting = false;
+			reopenAfterRefusal();
 			return;
 		}
 		// v0190-correction, D4 (revue P2, F2) — le champ client est resté éditable pendant
@@ -1238,7 +1254,7 @@
 		// retapé ci-dessous (36-3b).
 		if (contactUnresolved) {
 			showClientError(contactUnresolvedMessage());
-			submitting = false;
+			reopenAfterRefusal();
 			return;
 		}
 		// Story 36-3b (D5, C-36-3b-7) — la charge porte le prix normalisé (« 1'250 » →
@@ -1271,7 +1287,7 @@
 			const prix = readLineUnitPrice(i, lines[i].unitPrice);
 			if (!prix.ok) {
 				showClientError(prix.message);
-				submitting = false;
+				reopenAfterRefusal();
 				return;
 			}
 			payloadLines.push(ligneAEnvoyer({ ...lines[i], unitPrice: prix.payload }));
@@ -1295,11 +1311,14 @@
 		// Story 75-2 (D3) : le `try` ne couvre que l'appel d'écriture ; `notifySuccess` et `goto`
 		// en sortent, pour qu'une exception levée là ne se lise pas « issue inconnue ».
 		let savedId = 0;
+		// Correctif 1828 : l'envoi exact d'une modification, que la relecture compare.
+		const edited: UpdateInvoiceRequest | null = invoice ? { ...payload, version: invoice.version } : null;
+		editNotice = null;
+		conflictDifferences = [];
 		try {
 			let saved: InvoiceResponse;
-			if (invoice) {
-				const req: UpdateInvoiceRequest = { ...payload, version: invoice.version };
-				saved = await updateInvoice(invoice.id, req);
+			if (invoice && edited) {
+				saved = await updateInvoice(invoice.id, edited);
 			} else {
 				saved = await createInvoice(payload);
 			}
@@ -1307,28 +1326,22 @@
 			keepWarnings(saved);
 			created = true;
 		} catch (err) {
-			if (!invoice && isSettlementOutcomeUnknown(err)) {
+			if (invoice && edited) {
+				await refuseEdit(invoice.id, edited, err);
+			} else if (!isApiError(err) || isSettlementOutcomeUnknown(err)) {
 				// Story 75-2 (D2, D4, D5) : la facture a peut-être été créée. Ni message ni
 				// notification (l'avis suffit), aucune relecture automatique : l'utilisateur juge.
 				lostContactId = payload.contactId;
 				unknownOutcome = true;
-			} else if (isApiError(err)) {
-				if (err.code === 'OPTIMISTIC_LOCK_CONFLICT' && invoice) {
-					// Modale dédiée — la spec (T4.3) requiert un dialog avec bouton
-					// de rechargement, pas un simple toast.
-					conflictOpen = true;
-				} else {
-					showServerRefusal(err);
-				}
 			} else {
-				errorMsg = i18nMsg('common-error', 'Erreur inattendue');
-				notifyError(errorMsg);
+				showServerRefusal(err);
 			}
 		} finally {
 			// Après un succès l'envoi reste fermé (D3) : `goto` n'est pas attendu.
 			if (!created) submitting = false;
 		}
-		if (created) {
+		// Correctif 1828 (AC 12) : la page de modification quittée pendant l'envoi, l'utilisateur n'y est pas ramené.
+		if (created && !(edited && destroyed)) {
 			// Un lancer synchrone ici est consigné, il ne rouvre rien (D3, V2-1).
 			try {
 				notifySuccess(
@@ -1359,6 +1372,87 @@
 				w.code === 'VAT_CODE_COUNTRY_MISMATCH' && pays ? { ...w, country: pays } : w,
 			),
 		);
+	}
+
+	/**
+	 * Correctif 1828 (D1, D2) — la modification n'a pas abouti. Réponse perdue : l'avis, sans gel ni relecture.
+	 * Conflit de version, ou transition refusée : la facture relue dit ce qu'il en est, et rien d'elle n'est
+	 * adopté — seul *Recharger* remplace la saisie et sa version. Tout autre refus se montre tel quel.
+	 */
+	async function refuseEdit(id: number, sent: UpdateInvoiceRequest, err: unknown) {
+		const refusal = isApiError(err) && !isSettlementOutcomeUnknown(err) ? err : null;
+		const conflict = refusal?.code === 'OPTIMISTIC_LOCK_CONFLICT';
+		let stored: InvoiceResponse | null = null;
+		let differences: InvoiceDifference[] | null = null;
+		// `ILLEGAL_STATE_TRANSITION` dit aussi qu'un compte analytique est archivé : seul le statut relu tranche.
+		if (!destroyed && (conflict || refusal?.code === 'ILLEGAL_STATE_TRANSITION')) {
+			try {
+				stored = await getInvoice(id, { retry: false });
+				differences = invoiceDifferences(stored, sent);
+			} catch {
+				// Relecture en échec : la fenêtre sans noms, ou le refus.
+			}
+		}
+		if (destroyed) return;
+		// Le formulaire se rouvre avant tout déplacement du curseur : un champ figé ne le recevrait pas.
+		submitting = false;
+		if (refusal === null) {
+			showEditNotice('lost-reply');
+		} else if (stored && stored.status !== 'draft') {
+			showEditNotice('not-draft');
+		} else if (conflict && differences?.length === 0) {
+			showEditNotice('already-saved');
+		} else if (conflict) {
+			// Sans relecture, la liste reste celle que l'envoi a vidée.
+			if (differences) conflictDifferences = differences;
+			conflictOpen = true;
+		} else {
+			showServerRefusal(refusal);
+			if (!namesRefusedLine(refusal)) focusBanner();
+		}
+	}
+
+	/** L'avis d'une modification, en tête du formulaire ; l'envoi a fait perdre le curseur, il y va. */
+	function showEditNotice(notice: NonNullable<typeof editNotice>) {
+		editNotice = notice;
+		void tick().then(() => noticeEl?.focus());
+	}
+
+	/** Le curseur au bandeau d'erreur, une fois le formulaire rouvert et rendu. */
+	function focusBanner() {
+		void tick().then(() => errorBanner?.focus());
+	}
+
+	/** Un refus d'avant l'envoi : le formulaire se rouvre ; à la modification, les champs figés ont perdu le curseur. */
+	function reopenAfterRefusal() {
+		submitting = false;
+		if (invoice) focusBanner();
+	}
+
+	/** Correctif 1828 (D4, D5) — les champs que nomme la fenêtre, jamais leurs valeurs. */
+	const conflictFields = $derived(conflictDifferences.map(differenceLabel).join(', '));
+	function differenceLabel(d: InvoiceDifference): string {
+		switch (d.field) {
+			case 'contact':
+				return i18nMsg('invoice-form-contact', 'Contact');
+			case 'date':
+				return i18nMsg('invoice-form-date', 'Date');
+			case 'dueDate':
+				return i18nMsg('invoice-form-due-date', 'Échéance');
+			case 'paymentTerms':
+				return i18nMsg('invoice-form-payment-terms', 'Conditions de paiement');
+			case 'reverseCharge':
+				return i18nMsg('invoice-field-reverse-charge', 'Autoliquidation par le preneur');
+			case 'project':
+				// Le libellé de la fiche : celui du formulaire porte « (optionnel) ».
+				return i18nMsg('invoice-detail-project-label', 'Compte analytique');
+			case 'lines':
+				if (d.ranks === null) return i18nMsg('invoice-form-lines-title', 'Lignes');
+				if (d.ranks.length === 1) return i18nMsg('invoice-conflict-line', 'Ligne { $line }', { line: d.ranks[0] });
+				return i18nMsg('invoice-conflict-lines', 'Lignes { $lines }', {
+					lines: new Intl.ListFormat(i18nLocale(), { type: 'conjunction' }).format(d.ranks.map(String)),
+				});
+		}
 	}
 
 	/** Un refus du serveur, montré tel quel. */
@@ -1451,7 +1545,7 @@
 		if (field === null) {
 			showServerRefusal(err);
 			// La saisie figée pendant l'envoi a perdu le curseur.
-			if (!namesRefusedLine(err)) void tick().then(() => errorBanner?.focus());
+			if (!namesRefusedLine(err)) focusBanner();
 			return;
 		}
 		errorMsg = mismatchTextWhileEntering(err.code, err.details) ?? err.message;
@@ -1590,6 +1684,40 @@
 		</div>
 	{/if}
 
+	{#if editNotice !== null}
+		<!-- Correctif 1828 — l'avis d'une modification, à la place du bandeau d'erreur ; le lien s'ouvre dans un nouvel
+		     onglet, la saisie reste. `role="alert"` est porté par l'avis. -->
+		<div tabindex="-1" bind:this={noticeEl} data-testid="invoice-edit-notice">
+			{#if editNotice === 'lost-reply'}
+				<SupplierInvoiceNotice
+					testid="invoice-edit-lost-reply"
+					text={i18nMsg(
+						'invoice-form-edit-lost-reply',
+						'La réponse de Kesh n’est pas arrivée. Votre modification est peut-être enregistrée. Enregistrez de nouveau, avant de changer autre chose : Kesh vous dira si elle l’est.',
+					)}
+				/>
+			{:else}
+				<SupplierInvoiceNotice
+					testid="invoice-edit-{editNotice}"
+					text={editNotice === 'already-saved'
+						? i18nMsg(
+								'invoice-form-edit-already-saved',
+								'La facture porte déjà ces valeurs : votre modification est enregistrée.',
+							)
+						: i18nMsg(
+								'invoice-form-edit-not-draft',
+								'Cette facture n’est plus un brouillon : elle ne se modifie plus ici.',
+							)}
+					link={{
+						href: `/invoices/${invoice?.id}`,
+						label: i18nMsg('invoice-form-edit-notice-link', 'Ouvrir la facture'),
+						testid: `invoice-edit-${editNotice}-link`,
+					}}
+				/>
+			{/if}
+		</div>
+	{/if}
+
 	{#if invoiceSettings && (!invoiceSettings.defaultReceivableAccountId || !invoiceSettings.defaultRevenueAccountId)}
 		<div class="rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm text-warning" data-testid="invoice-config-warning">
 			{i18nMsg('config-incomplete-title', 'Configuration incomplète')} —
@@ -1622,11 +1750,12 @@
 
 	<!-- Story 75-2 (D2) — UN `<fieldset disabled>` enveloppe les champs et les lignes : figé après une
 	     issue inconnue, sans rien vider (comme `JournalEntryForm`). L'avis, son bouton de reprise et
-	     « Annuler » sont hors du fieldset, donc actifs. Atténué : un champ inactif doit en avoir l'air. -->
+	     « Annuler » sont hors du fieldset, donc actifs. Correctif 1828 (D8) : figé aussi pendant l'envoi et la
+	     relecture d'une modification — ce qui s'y taperait ne serait pas parti. Atténué : un champ inactif doit en avoir l'air. -->
 	<fieldset
 		bind:this={fieldsEl}
 		class="m-0 min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
-		disabled={unknownOutcome || externalPhase !== null}
+		disabled={frozen || externalPhase !== null}
 		data-testid="invoice-fields"
 	>
 	<!-- Story 115-4 (#1609) — « Facture émise ailleurs » : la case et le bloc à la création, l'original en lecture
@@ -1800,7 +1929,7 @@
 		<!-- Story 49-2 (D2) — la cellule d'actions d'une ligne, écrite une fois : monter, descendre,
 		     supprimer. Rendue par la rangée de texte comme par la rangée chiffrée. -->
 		{#snippet actionsDeLigne(line: LineState, i: number)}
-			{@const verrouille = submitting || conflictOpen || reloading || unknownOutcome}
+			{@const verrouille = submitting || conflictOpen || reloading || closed}
 			<div class="flex gap-0.5">
 				<Button
 					type="button"
@@ -1962,7 +2091,7 @@
 									method={vatMethod}
 									jurisdiction={JURIDICTION_SUISSE}
 									provenance={line._codeSource === 'proposed' ? (line._provenance ?? null) : null}
-									disabled={unknownOutcome || champsVerrouilles(invoice, line).code}
+									disabled={frozen || champsVerrouilles(invoice, line).code}
 									label={i18nMsg('invoice-line-vat-code-label', 'Code TVA, ligne { $n }', { n: i + 1 })}
 									onchoose={(codeId) => chooseCode(line, codeId)}
 								/>
@@ -2156,7 +2285,7 @@
 				<Plus class="h-4 w-4" aria-hidden="true" />
 				{i18nMsg('invoice-add-free-line', 'Ligne libre')}
 			</Button>
-			<Button type="button" variant="outline" onclick={() => { if (!unknownOutcome) productPickerOpen = true; }}>
+			<Button type="button" variant="outline" onclick={() => { if (!frozen) productPickerOpen = true; }}>
 				<Package class="h-4 w-4" aria-hidden="true" />
 				{i18nMsg('invoice-add-from-catalog', 'Depuis catalogue')}
 			</Button>
@@ -2231,7 +2360,7 @@
 			bind:ref={submitButton}
 			aria-disabled={sendsExternal && (submitting || created)}
 			class="aria-disabled:opacity-50"
-			disabled={(!sendsExternal && (submitting || created)) || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0 || !accountsLoaded}
+			disabled={(!sendsExternal && (submitting || created)) || closed || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0 || !accountsLoaded}
 			title={loadingSettings ? i18nMsg('common-loading', 'Chargement...') : (invoiceSettings && (!invoiceSettings.defaultReceivableAccountId || !invoiceSettings.defaultRevenueAccountId) ? i18nMsg('invoice-settings-required', "Configurez d'abord les comptes de facturation dans Administration → Facturation") : (invalidRevenueAccountLines.length > 0 ? invalidLinesMessage : undefined))}
 		>
 			{submitLabel}
@@ -2261,9 +2390,14 @@
 		<p class="text-sm">
 			{i18nMsg(
 				'invoice-conflict-form-body',
-				"Cette facture a été modifiée ailleurs depuis que vous l'avez ouverte. Rechargez la version actuelle pour continuer — vos modifications locales non enregistrées seront perdues."
+				'La facture enregistrée a changé depuis que vous l’avez ouverte, par quelqu’un d’autre ou par votre propre enregistrement. « Recharger » remplace votre saisie par la facture enregistrée. « Annuler » garde votre saisie à l’écran, mais Kesh refusera de l’enregistrer tant que vous n’aurez pas rechargé.'
 			)}
 		</p>
+		{#if conflictFields}
+			<p class="text-sm" data-testid="invoice-conflict-fields">
+				{i18nMsg('invoice-conflict-fields', 'Champs qui diffèrent de votre saisie : { $fields }.', { fields: conflictFields })}
+			</p>
+		{/if}
 		{#if conflictError}
 			<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
 				{conflictError}
@@ -2272,6 +2406,7 @@
 		<Dialog.Footer>
 			<Button
 				variant="outline"
+				data-testid="invoice-conflict-cancel"
 				onclick={() => {
 					conflictOpen = false;
 					conflictError = '';
@@ -2279,7 +2414,9 @@
 			>
 				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
-			<Button onclick={reloadFromServer} disabled={reloading}>{i18nMsg('invoice-conflict-reload', 'Recharger')}</Button>
+			<Button onclick={reloadFromServer} disabled={reloading} data-testid="invoice-conflict-reload">
+				{i18nMsg('invoice-conflict-reload', 'Recharger')}
+			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

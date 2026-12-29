@@ -2438,7 +2438,8 @@ describe('InvoiceForm — réordonner les lignes (Story 49-2)', () => {
 			message: 'conflit',
 		});
 		let repondre!: (v: InvoiceResponse) => void;
-		getInvoiceMock.mockReturnValue(
+		// La relecture d'avant la fenêtre (correctif 1828), puis celle de « Recharger », qui tarde.
+		getInvoiceMock.mockResolvedValueOnce({ ...brouillonABC(), version: 2 }).mockReturnValueOnce(
 			new Promise<InvoiceResponse>((r) => {
 				repondre = r;
 			}),
@@ -2843,6 +2844,7 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 
 		it('un 409 de version ouvre la modale de conflit', async () => {
 			updateInvoiceMock.mockRejectedValueOnce(erreur('OPTIMISTIC_LOCK_CONFLICT', 409));
+			getInvoiceMock.mockResolvedValue({ ...invoiceWith([null]), version: 2 });
 			const { container } = render(InvoiceForm, { invoice: invoiceWith([SERVICES.id]) });
 			await settle();
 			await soumettre(container.querySelector('form')!);

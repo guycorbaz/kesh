@@ -3,7 +3,7 @@
  */
 
 import { ENTRY_PIECE_UPLOAD_TIMEOUT_MS } from '$lib/features/journal-entries/entry-pieces.api';
-import { apiClient, EMAIL_SEND_TIMEOUT_MS } from '$lib/shared/utils/api-client';
+import { apiClient, EMAIL_SEND_TIMEOUT_MS, type CallOptions } from '$lib/shared/utils/api-client';
 import type {
 	CreateInvoiceRequest,
 	DueDatesQuery,
@@ -52,8 +52,9 @@ export async function listInvoices(
 	return apiClient.get(`/api/v1/invoices${buildQueryString(query)}`);
 }
 
-export async function getInvoice(id: number): Promise<InvoiceResponse> {
-	return apiClient.get(`/api/v1/invoices/${id}`);
+/** Lit une facture. `call` : options d'appel, `{ retry: false }` pour la relecture d'après un refus. */
+export async function getInvoice(id: number, call?: CallOptions): Promise<InvoiceResponse> {
+	return apiClient.get(`/api/v1/invoices/${id}`, call);
 }
 
 export async function createInvoice(req: CreateInvoiceRequest): Promise<InvoiceResponse> {

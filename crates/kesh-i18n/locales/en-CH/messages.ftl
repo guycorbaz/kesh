@@ -945,7 +945,10 @@ invoice-delete-confirm-title = Delete invoice?
 invoice-delete-confirm-body = This draft invoice will be permanently deleted.
 invoice-conflict-title = Version conflict
 invoice-conflict-reload = Reload
-invoice-conflict-form-body = This invoice was modified elsewhere since you opened it. Reload the current version to continue — your unsaved local changes will be lost.
+invoice-conflict-form-body = The saved invoice has changed since you opened it, through someone else or through your own save. “Reload” replaces your entry with the saved invoice. “Cancel” keeps your entry on screen, but Kesh will refuse to save it until you have reloaded.
+invoice-conflict-fields = Fields that differ from your entry: { $fields }.
+invoice-conflict-line = Line { $line }
+invoice-conflict-lines = Lines { $lines }
 invoice-form-lines-title = Lines
 invoice-form-create-button = Create invoice
 invoice-form-payment-terms-placeholder = e.g. 30 days net
@@ -5889,6 +5892,12 @@ audit-log-entity-vat-year = VAT year
 invoice-form-unknown-outcome = The creation may have succeeded. Check in the list whether the invoice exists before entering it again.
 invoice-form-unknown-outcome-link = See this customer's invoices
 invoice-form-resume-entry = I checked, it does not exist — resume the entry
+
+# Correctif 1828 — l’avis d’une modification dont la réponse s’est perdue, ou qui ne peut plus se faire.
+invoice-form-edit-lost-reply = Kesh’s reply did not arrive. Your change may have been saved. Save again before changing anything else: Kesh will tell you whether it was.
+invoice-form-edit-already-saved = The invoice already holds these values: your change is saved.
+invoice-form-edit-not-draft = This invoice is no longer a draft: it can no longer be edited here.
+invoice-form-edit-notice-link = Open the invoice
 
 # Story 115-4 (#1609) — enregistrer à l’écran une facture émise ailleurs.
 invoices-external-title = Invoice issued elsewhere

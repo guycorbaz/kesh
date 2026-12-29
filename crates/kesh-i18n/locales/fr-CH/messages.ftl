@@ -940,7 +940,10 @@ invoice-delete-confirm-title = Supprimer la facture ?
 invoice-delete-confirm-body = Cette facture brouillon sera supprimée définitivement.
 invoice-conflict-title = Conflit de version
 invoice-conflict-reload = Recharger
-invoice-conflict-form-body = Cette facture a été modifiée ailleurs depuis que vous l'avez ouverte. Rechargez la version actuelle pour continuer — vos modifications locales non enregistrées seront perdues.
+invoice-conflict-form-body = La facture enregistrée a changé depuis que vous l’avez ouverte, par quelqu’un d’autre ou par votre propre enregistrement. « Recharger » remplace votre saisie par la facture enregistrée. « Annuler » garde votre saisie à l’écran, mais Kesh refusera de l’enregistrer tant que vous n’aurez pas rechargé.
+invoice-conflict-fields = Champs qui diffèrent de votre saisie : { $fields }.
+invoice-conflict-line = Ligne { $line }
+invoice-conflict-lines = Lignes { $lines }
 invoice-form-lines-title = Lignes
 invoice-form-create-button = Créer la facture
 invoice-form-payment-terms-placeholder = ex: 30 jours net
@@ -5977,6 +5980,12 @@ audit-log-entity-vat-year = Année de TVA
 invoice-form-unknown-outcome = La création a peut-être abouti. Vérifiez dans la liste si la facture existe avant de la saisir de nouveau.
 invoice-form-unknown-outcome-link = Voir les factures de ce client
 invoice-form-resume-entry = J’ai vérifié, elle n’existe pas — reprendre la saisie
+
+# Correctif 1828 — l’avis d’une modification dont la réponse s’est perdue, ou qui ne peut plus se faire.
+invoice-form-edit-lost-reply = La réponse de Kesh n’est pas arrivée. Votre modification est peut-être enregistrée. Enregistrez de nouveau, avant de changer autre chose : Kesh vous dira si elle l’est.
+invoice-form-edit-already-saved = La facture porte déjà ces valeurs : votre modification est enregistrée.
+invoice-form-edit-not-draft = Cette facture n’est plus un brouillon : elle ne se modifie plus ici.
+invoice-form-edit-notice-link = Ouvrir la facture
 
 # Story 115-4 (#1609) — enregistrer à l’écran une facture émise ailleurs.
 invoices-external-title = Facture émise ailleurs
