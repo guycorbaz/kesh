@@ -5893,7 +5893,7 @@ invoice-form-unknown-outcome = The creation may have succeeded. Check in the lis
 invoice-form-unknown-outcome-link = See this customer's invoices
 invoice-form-resume-entry = I checked, it does not exist — resume the entry
 
-# Correctif 1828 — l’avis d’une modification dont la réponse s’est perdue, ou qui ne peut plus se faire.
+# Facture client, refs #1828 — l’avis d’une modification dont la réponse s’est perdue, ou qui ne peut plus se faire.
 invoice-form-edit-lost-reply = Kesh’s reply did not arrive. Your change may have been saved. Save again before changing anything else: Kesh will tell you whether it was.
 invoice-form-edit-already-saved = The invoice already holds these values: your change is saved.
 invoice-form-edit-not-draft = This invoice is no longer a draft: it can no longer be edited here.

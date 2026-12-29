@@ -5981,7 +5981,7 @@ invoice-form-unknown-outcome = La création a peut-être abouti. Vérifiez dans 
 invoice-form-unknown-outcome-link = Voir les factures de ce client
 invoice-form-resume-entry = J’ai vérifié, elle n’existe pas — reprendre la saisie
 
-# Correctif 1828 — l’avis d’une modification dont la réponse s’est perdue, ou qui ne peut plus se faire.
+# Facture client, refs #1828 — l’avis d’une modification dont la réponse s’est perdue, ou qui ne peut plus se faire.
 invoice-form-edit-lost-reply = La réponse de Kesh n’est pas arrivée. Votre modification est peut-être enregistrée. Enregistrez de nouveau, avant de changer autre chose : Kesh vous dira si elle l’est.
 invoice-form-edit-already-saved = La facture porte déjà ces valeurs : votre modification est enregistrée.
 invoice-form-edit-not-draft = Cette facture n’est plus un brouillon : elle ne se modifie plus ici.
