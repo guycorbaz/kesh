@@ -2829,13 +2829,14 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 		});
 	});
 
-	describe('AC7 — la modification garde son comportement', () => {
-		it('un 504 garde le message d’erreur, sans avis', async () => {
+	describe('AC7 — la modification a son propre chemin', () => {
+		it('un 504 montre l’avis d’une réponse perdue, sans message d’erreur (correctif 1828)', async () => {
 			updateInvoiceMock.mockRejectedValueOnce(erreur('GATEWAY_TIMEOUT', 504));
 			const { container, queryByTestId, getByTestId } = render(InvoiceForm, { invoice: invoiceWith([SERVICES.id]) });
 			await settle();
 			await soumettre(container.querySelector('form')!);
-			expect(getByTestId('invoice-form-error').textContent).toContain('message GATEWAY_TIMEOUT');
+			expect(getByTestId('invoice-edit-lost-reply')).toBeTruthy();
+			expect(queryByTestId('invoice-form-error')).toBeNull();
 			expect(queryByTestId('invoice-unknown-outcome')).toBeNull();
 			expect((getByTestId('create-invoice-button') as HTMLButtonElement).disabled).toBe(false);
 		});
