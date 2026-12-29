@@ -254,6 +254,7 @@ services/{cles_mcp.rs,poignees.rs}, lib.rs}`, `crates/kesh-db/src/entities/{mcp_
 - 2026-12-28 : **revue de code P1 (Opus 5.6, complète) 0/0/3/10** (CRITICAL/HIGH/MEDIUM/LOW), pour les deux fiches ; prémisses relues au code, corrigées en un lot de texte. Rapport : `kesh-gate-logs/rel032/e120/77-22-revue-p1.md`. M-1 : le `405` d'un serveur désactivé en tête du tableau des erreurs. M-2 : ce que l'agent lit des règlements. M-3 : une clé d'API `read-write` peut aussi modifier les livres. L-1 à L-9 corrigés ; L-10, par renvoi au dossier local.
 - 2026-12-28 : **revue de code P2 (Sonnet 5.6, ciblée) 0/0/0/6**, les six LOW corrigés en un lot de texte. Rapport : `kesh-gate-logs/rel032/e120/77-22-revue-p2.md`.
 - 2026-12-28 : la garde G18 (une installation, une société) refuse la requête sur la table des sociétés ajoutée par L-2 de la revue P1 ; requête retirée, le numéro se lit dans `company_id` du relevé des réglages.
+- 2026-12-29 : **pas à pas joué sur une installation jetable** (poste `poste-77-22-c`, tête 51d4c86de, client HTTP) : 44 étapes, aucune en échec : activation, codes 405, 401 et 200, filtre d'adresses, envoi validé et relu, journal d'audit, sauvegarde, les trois pannes de réglages réparées par les deux commandes SQL du manuel, mandataire invalide, clé révoquée. Gardes sur la même tête : 84 tests verts. **Revue terminée** : P1 Opus 0/0/3/10, P2 Sonnet ciblée 0/0/0/6. Restent le gate complet et l'E2E sur la tête finale de la 0.32.0.
 
 ## Dev Agent Record
 
@@ -273,7 +274,7 @@ services/{cles_mcp.rs,poignees.rs}, lib.rs}`, `crates/kesh-db/src/entities/{mcp_
 - **Relecture au code** : ce qu'elle change est au § *Relecture au code et marqueurs* de l'inventaire.
 - **Composition** hors du dépôt (`make admin user`) : aucune référence indéfinie dans les deux manuels, aucun débordement dans le chapitre, pages regardées. PDF de recette : `kesh-gate-logs/e77/77-22/`.
 - **Gardes** : lot `textes_coherents`, `configuration_transmise`, `mcp_matrice_manuel`, `lexique_sondes`, `test(le_manuel)` sur `3b8c2b250` : 129 réussis, 1 rouge (G2, « Réglages » en capitale dans le tableau du journal). Texte corrigé (`3d31a6e22`), puis `textes_coherents` et `mcp_matrice_manuel` rejoués : 84 réussis, 0 échec.
-- **Non éprouvé** : ni le pas à pas, ni la commande SQL de réparation n'ont été joués sur une installation jetable ; tout est lu au code.
+- **Éprouvé** le 2026-12-29 sur une installation jetable : le pas à pas et les commandes SQL de réparation (Change Log).
 - **Plan** : l'ancien paragraphe des contrôles devient une section à part, *Le parcours d'une requête* (`sec:mcp-parcours`), en plus des sections prévues.
 - **T5b, T5d, AC12, AC14** : passages retirés, `R053` retiré de `monitoring-et-logs.tex`, sans description.
 - **T5c et AC15 sans objet** : le chapitre utilisateur, réécrit depuis, ne cite plus le titre visé.
