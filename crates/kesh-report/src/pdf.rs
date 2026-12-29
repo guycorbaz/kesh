@@ -6532,7 +6532,7 @@ mod tests {
         for y in &y_mm {
             assert!(
                 *y >= MARGIN_BOTTOM_MM + LINE_HEIGHT_MM - 0.01,
-                "{cas} : « À reporter » à {y:.1} mm du bas"
+                "{cas} : « À reporter » à {y} mm du bas"
             );
         }
         y_mm.len()
