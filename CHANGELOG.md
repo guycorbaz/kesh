@@ -127,6 +127,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 - **Fin de l'assujettissement** : une facture en contre-prestations reçues encore ouverte ne se règle plus après cette date ; le manuel dit quoi faire avant (#2256).
 - Après un changement de mode, annuler un ancien paiement peut reporter sa TVA à une autre période ; Kesh avertit dans la plupart des cas (#2257).
 - Le taux forfaitaire n'est pas offert aux collectivités publiques ni aux fondations (#2024).
+- **Impôt sur les acquisitions, en contre-prestations reçues** : une facture d'avant un changement de taux, payée après, se déclare au nouveau taux. Le journal est juste, le fichier XML non ; le manuel dit quoi faire (#2352).
 - **Échéancier TVA** : Kesh ne calcule pas l'intérêt moratoire.
 - **Factures émises ailleurs** : Kesh ne lit pas le contenu du PDF. Le numéro et les montants ne se corrigent pas : supprimez le brouillon et recommencez. Lignes hors taxe et en CHF ; pas d'avoir émis ailleurs. Un paiement partiel, ou de plusieurs factures, n'est pas proposé par sa référence.
 - **Pièces** : effacer une pièce retire sa ligne, mais le fichier reste sur le disque.
