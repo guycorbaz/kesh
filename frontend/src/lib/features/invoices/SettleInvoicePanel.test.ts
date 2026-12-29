@@ -261,6 +261,26 @@ describe('SettleInvoicePanel — dans la page (116-4a, #2277)', () => {
 		await waitFor(() => expect(queryByTestId('settle-error')).toBeNull());
 	});
 
+	// Revue P1, LOW 2. MUTATIONS : l'avis masqué seulement ; jugé contre la valeur envoyée, non contre celle au refus.
+	it('refus du serveur : effacé dès qu’un champ change, il ne reparaît pas ; un champ changé pendant l’envoi ne le cache pas', async () => {
+		const { getByTestId, queryByTestId } = render(SettleInvoicePanelHost, {
+			lateAccounts: [],
+			bankAccounts: [banque],
+		});
+		await saisir(champ('settle-amount'), '40.00');
+		await fireEvent.click(confirmer());
+		await saisir(champ('settle-amount'), '45.00');
+		await fireEvent.click(getByTestId('host-refuse'));
+		await waitFor(() => getByTestId('settle-error'));
+		await saisir(champ('settle-amount'), '0');
+		await waitFor(() => expect(queryByTestId('settle-error')).toBeNull());
+		await fireEvent.click(confirmer());
+		await waitFor(() => expect(messages()).toEqual([POSITIVE]));
+		await saisir(champ('settle-amount'), '45.00');
+		await waitFor(() => expect(messages()).toEqual([]));
+		expect(queryByTestId('settle-error')).toBeNull();
+	});
+
 	it('un compte choisi qui quitte la liste est remis à vide, jamais remplacé (D5)', async () => {
 		const POSTE = { ...CAISSE, id: 1010, number: '1010', name: 'Poste' } as AccountResponse;
 		const { getByTestId } = render(SettleInvoicePanelHost, {

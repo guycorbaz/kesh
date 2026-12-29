@@ -355,6 +355,30 @@ describe('fiche facture — le panneau de règlement (116-4a, #2277)', () => {
 		expect(montant()).toBeNull();
 	});
 
+	// Revue P1, M3. MUTATION : l'issue relue en silence ; la relecture faite sur la facture d'arrivée.
+	it.each([
+		{ nom: 'issue inconnue, page quittée', issue: RESEAU, texte: /F-2026-005 n’est pas connue.*Ouvrez la facture/, partir: cleanup },
+		{ nom: 'conflit, page quittée', issue: CONFLIT, texte: /F-2026-005 n’a pas été enregistré.*Ouvrez la facture/, partir: cleanup },
+		{ nom: 'issue inconnue, autre facture', issue: RESEAU, texte: /F-2026-005 n’est pas connue/, partir: () => (pageState.params = { id: '6' }) },
+		{ nom: 'conflit, autre facture', issue: CONFLIT, texte: /F-2026-005 n’a pas été enregistré/, partir: () => (pageState.params = { id: '6' }) },
+	])(
+		'$nom pendant l’envoi : une notification nomme la facture, rien sur la page',
+		async ({ issue, texte, partir }) => {
+			render(Page);
+			const fin = await envoyer();
+			partir();
+			await waitFor(() => expect(montant()).toBeNull());
+			await souffler();
+			fin.ko(issue);
+			await waitFor(() =>
+				expect(notify.notifyError).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(texte)),
+			);
+			await souffler();
+			expect(document.body.textContent).not.toContain('F-2026-005 n’');
+			expect(tid('invoice-settle-unknown')).toBeNull();
+		},
+	);
+
 	// MUTATION : panneau laissé ouvert au changement de facture.
 	it('la fiche passe à une autre facture : panneau fermé, rien de repris (AC-9)', async () => {
 		render(Page);

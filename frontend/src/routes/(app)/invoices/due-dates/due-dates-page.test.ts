@@ -1000,6 +1000,20 @@ describe("échéancier — le panneau de règlement (116-4a, #2277)", () => {
     expect(settleMock.mock.calls[0][0]).toBe(5);
   });
 
+  // MUTATION : sujet non passé au panneau (revue P1, M2) ; deux loyers identiques ne se distinguent que là.
+  it("le titre du panneau nomme la facture et le client de la ligne cliquée", async () => {
+    listDueDatesMock.mockReset();
+    listDueDatesMock.mockResolvedValue(
+      response([item(), item({ id: 6, invoiceNumber: "F-2026-006", contactName: "Locataire B" })]),
+    );
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("due-dates-settle-6"));
+    const panneau = await r.findByTestId("settle-panel");
+    expect(panneau.querySelector("h2")?.textContent?.trim()).toBe(
+      "Enregistrer un règlement — F-2026-006 · Locataire B",
+    );
+  });
+
   // MUTATION : la fin d'une relecture supplantée donne l'envoi suivant pour fini.
   it("une relecture supplantée qui finit pendant l'envoi suivant ne le rouvre pas", async () => {
     const { r, fin } = await aEnvoyee();
@@ -1042,8 +1056,8 @@ describe("échéancier — le panneau de règlement (116-4a, #2277)", () => {
 
   // La page quittée ne montre plus l'avis : l'issue se notifie, comme quand une autre fenêtre le cachait (119-3).
   it.each([
-    { nom: "issue inconnue", ko: RESEAU, texte: /F-2026-005 n’est pas connue/ },
-    { nom: "conflit de version", ko: CONFLIT, texte: /F-2026-005 n’a pas été enregistré/ },
+    { nom: "issue inconnue", ko: RESEAU, texte: /F-2026-005 n’est pas connue.*Ouvrez la facture/ },
+    { nom: "conflit de version", ko: CONFLIT, texte: /F-2026-005 n’a pas été enregistré.*Ouvrez la facture/ },
   ])("$nom, page quittée pendant l'envoi : une notification nomme la facture", async ({ ko, texte }) => {
     vi.mocked(notifyError).mockClear();
     const { fin } = await aEnvoyee();
