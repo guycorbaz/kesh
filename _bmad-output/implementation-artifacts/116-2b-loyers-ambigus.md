@@ -1,13 +1,13 @@
 # Story 116-2b : loyers ambigus, choix du loyer et mois restant dus
 
-Status: ready-for-dev (validation terminée le 2026-12-26, quatre passes)
+Status: in-progress
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`, reprise le même jour. Sources :
 `epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, les fiches 116-2a, 116-5 et 116-6, le code relu à
 cette tête. Née de la coupe de la 116-2. Les questions portent les numéros du fichier d'epic.*
 
 Epic : `_bmad-output/planning-artifacts/epic-116-reglement-loyers.md`. Issue : **#223**. Commits : `refs #223`, aucun
-mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branche : `story/116-2b-loyers-ambigus`.
+mot-clé de fermeture. Release visée : **v0.33.0** (numéro provisoire). Branche : `story/116-2b-loyers-ambigus`.
 **Aucune migration.** Dépend de : 116-1, 116-5, 116-6, 116-2a. Bloque : rien.
 
 ## Ce qui est déjà décidé (Project Lead, 25 et 26 décembre 2026)
@@ -378,6 +378,18 @@ O1 à O3 sont des choix de l'orchestrateur, dits au Project Lead, qui peut les d
 - 2026-12-26 — **Validation terminée, quatre passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : 0/1/7/5 (Opus 5.6), 0/0/1/10 (Fable
   5.2), 0/0/1/4 (Opus 5.6), 0/0/0/2 (Sonnet, ciblée). Aucun reclassement. Un défaut né d'un correctif, déclaré à la passe 2. 10 critères, 8 tâches (T0 à T7), 18 mutations.
 - 2026-12-26 — **Après la validation** : une phrase à l'AC-6, par renvoi à la 116-2a (L9 de sa passe 4). Aucun décompte ne change.
+- 2026-12-29 — **Étape 0 du développement** : fiche relue au code de la 116-2a (`51dbc878e`). Aucun écart ne change un critère.
+  - Release : v0.33.0, et non v0.31.0.
+  - `InvoiceDateAllowance` (116-1) existe : elle reçoit le second champ. L'ancre ne se calcule qu'en Rust
+    (`invoice_payment_anchor`) : la candidate rend l'instant du dernier rappel, et le serveur la recompose.
+  - Un loyer payé en moins n'est candidat que si l'identité le désigne (`designates_rent`, 116-2a) : pour un payeur inconnu,
+    la règle ne compare donc que des montants exacts, à cinq centimes près. *Choisir un autre loyer* montre aussi les mois plus
+    élevés que le paiement, dont la différence suit alors la règle de la 116-2a.
+  - Lecture coupée (`rentsTruncated`, 116-2a) : la règle compare les candidates lues ; la phrase de la 116-2a demeure.
+  - Référence QR de Kesh d'un **autre** document : un loyer au montant exact reste proposé sur le nom, comme avant ; angle mort.
+  - *Choisir une autre facture* paraissait aussi après tout choix : la condition devra distinguer le choix facultatif.
+  - Il manque au tableau des textes la clé d'un mois de la liste : `reconciliation-rent-remaining-item`, « { $period } : { $due },
+    échéance { $dueDate } ». La période s'écrit « 01.09.2026 – 30.09.2026 », sans clé.
 
 ## Dev Agent Record
 
