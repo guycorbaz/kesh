@@ -984,4 +984,17 @@ describe('fiche fournisseur — un refus effacé par la relecture se dit (#1019)
 			expect(v.queryByTestId('supplier-unknown-outcome')).toBeNull();
 		});
 	}
+
+	it('statut changé sans refus affiché ⇒ pas d’avis « modifiée entre-temps »', async () => {
+		// *Repasser en brouillon* : son refus n'est pas un des trois que la relecture efface.
+		getMock.mockResolvedValueOnce(GESTURES[4].start).mockResolvedValueOnce(inv(PAID));
+		unvalidateMock.mockRejectedValue({ code: 'ILLEGAL_STATE_TRANSITION', status: 409, message: 'Refus.' });
+		const v = render(Page);
+		await GESTURES[4].act(v);
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Payée'),
+		);
+		await vidange();
+		expect(v.queryByTestId('supplier-unknown-outcome')).toBeNull();
+	});
 });

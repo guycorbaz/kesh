@@ -221,11 +221,11 @@ Deux passages au serveur d'exécution (28 et 29.12), après un premier tour des 
 - **Variante retenue de #1018** (`30ff4bfac`, test avant la garde) : 5 rouges sur 65.
 - **Frontend entier à `80444addb`** : `check` 0 erreur, 32 avertissements dans 6 fichiers ; `lint-i18n-ownership` vert ; build vert ; Vitest 695 fichiers, 12619 tests, **3 rouges** (`CLES_RELEVEES` de `i18n-un-repli-par-cle.test.ts` et deux tests « Dévalider refusé, puis … » de `supplier-invoice-draft-page.test.ts`), corrigés à la réunion de l'epic, non dans cette branche.
 - **E2E ciblés à `80444addb`** : 55 sur 55, dix specs (factures fournisseurs, clés d'API, articles, rappels, exercices).
-- **Mutations à `b60677d06`** (17 fichiers, 549 tests, les 2 rouges de base ci-dessus) : 23 jouées, **21 rougissent, 2 survivent**. Survivent : la condition « un refus était affiché » de l'avis `changed` retirée (aucun test ne change le statut sans refus affiché : **trou de test**) ; `oninput` de la description retiré (`formTouched` est déjà posé par la saisie du nom, ou par l'ouverture en édition).
+- **Mutations à `b60677d06`** (17 fichiers, 549 tests, les 2 rouges de base ci-dessus) : 23 jouées, **21 rougissent, 2 survivent**. Survivent : la condition « un refus était affiché » de l'avis `changed` retirée (trou de test, comblé le 29.12 : avec le test neuf, la condition retirée rougit 1 sur 67, le code vert 67 sur 67) ; `oninput` de la description retiré (`formTouched` est déjà posé par la saisie du nom, ou par l'ouverture en édition).
 
 ### Completion Notes List
 
-- Restent : **gate complet et E2E sur la tête finale de la 0.32.0** ; la recette visuelle (T7, aucune capture prise) ; `cargo test -p kesh-i18n` et `textes_coherents` (T8), non joués sur cette branche ; le test qui manque à la condition du refus affiché (#1019).
+- Restent : **gate complet et E2E sur la tête finale de la 0.32.0** ; la recette visuelle (T7, aucune capture prise) ; `cargo test -p kesh-i18n` et `textes_coherents` (T8), non joués sur cette branche .
 - `sitesTotal` (6694) et le relevé des libellés en dur : leurs gardes sont vertes dans le Vitest entier.
 - Écart : le test « second clic après une relecture en échec » (revue P2 de la 34-8, trois cas) attend désormais l'encadré `changed` au lieu d'aucun encadré, conséquence du § 2.
 - Écart : #1018, la règle de la fiche validée (rang des réponses) est remplacée par un seul geste à la fois (revues P1 et P2).
@@ -256,3 +256,4 @@ Deux passages au serveur d'exécution (28 et 29.12), après un premier tour des 
 | 2026-12-28 | Sonnet 5.6 | Revue de code, passe 2 (ciblée) : 0/0/2 MEDIUM/1 LOW. M1 et M2 naissaient du correctif de la passe 1 (recyclage) : variante simple, les compteurs de rang sont retirés au profit d'un seul geste à la fois (§ 1 et AC-1 réécrits, angle mort retiré) ; L1 (phrase du manuel). Sans compilation. |
 | 2026-12-28 | Sonnet 5.6 | Revue de code, passe 3 (ciblée, Opus 5.6) : 0/0/0/4, M1 et M2 fermés. L1 (aspect désactivé de quatre boutons), L2 (angle mort : corps de réponse non borné ; le renouvellement de session l'est par la 120-5b), L3 (le sélecteur teste la garde avant sa confirmation, avec test), L4 (manuel). Sans compilation. |
 | 2026-12-29 | Sonnet 5.6 | Revue de code, passe 4 (ciblée, Haiku 5.5) : 0/0/0/1. L-N1 (le renouvellement de session sans délai) : borné par la 120-5b, réunie dans l'epic ; rien écrit. Résultats du serveur consignés ; 21 mutations sur 23 rougissent. Story à `review`. |
+| 2026-12-29 | Sonnet 5.6 | Test ajouté à #1019 (statut changé sans refus affiché : aucun avis), vert 67/67, rouge 1/67 condition retirée, source restaurée. Ce fichier seul, sur la station. |
