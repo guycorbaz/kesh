@@ -2299,15 +2299,17 @@ describe('ReconciliationProposals — versement de prestataire déjà comptabili
 	});
 
 	it.each(['manual-match-button', 'split-button', 'group-settlement-button'])(
-		'%s est désactivé sur la ligne « versement », avec la phrase en title et l’avertissement en aria-describedby',
+		'%s est désactivé sur la ligne « versement », et l’avertissement sous la ligne, qu’il désigne, dit pourquoi',
 		async (bouton) => {
 			const view = await monter([ligne(1, [0, 1, 1, 1]), ligne(2, [0, 1, 1, 0])]);
 			const b = de(view, bouton, 1) as HTMLButtonElement;
 			expect(b.disabled).toBe(true);
-			expect(b.getAttribute('title')).toBe(VERSEMENT_UNE);
+			// Story 116-4b (D2) — plus de bulle : un bouton éteint ne reçoit pas la souris.
+			expect(b.hasAttribute('title')).toBe(false);
 			const decrit = b.getAttribute('aria-describedby');
 			expect(decrit).not.toBeNull();
 			expect(document.getElementById(decrit!)).toBe(de(view, 'already-booked-warning', 1));
+			expect(document.getElementById(decrit!)?.textContent?.trim()).toBe(VERSEMENT_UNE);
 			await fireEvent.click(b);
 			expect(view.queryByTestId('already-booked-confirm')).toBeNull();
 			expect(view.queryByTestId('stub-modal-success')).toBeNull();
@@ -4803,5 +4805,188 @@ describe('ReconciliationProposals — un échec garde la liste (120-6a, #2279)',
 		const avis = await view.findByTestId('reconciliation-error');
 		expect(avis.textContent).toContain('Accès refusé.');
 		expect(within(avis).queryByRole('button')).toBeNull();
+	});
+});
+
+// Story 116-4b (#2278) — la liste se lit : tableau commun, textes à la ligne, couleurs du thème, vrais boutons.
+// Aucune règle de proposition, d'acceptation ou de confirmation n'est en cause ici.
+describe('ReconciliationProposals — une liste lisible (Story 116-4b, #2278)', () => {
+	type P = GetProposalsResponse['proposals'][number];
+	const PERDUE = { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 1, providerPostedCount: 1 };
+
+	beforeEach(() => vi.clearAllMocks());
+	afterEach(() => cleanup());
+
+	async function monter(proposals: P[]) {
+		mockApi.getProposals.mockResolvedValue({ proposals, hasMore: false } satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+
+	/** Une ligne de chaque forme : facture, règle, facture fournisseur, avis, sans candidate, versement, choix à faire. */
+	function lignes(): P[] {
+		return [
+			makeProposalWithCandidate(1, 101, 1.0),
+			makeProposalWithCandidates(2, [ruleCandidate(7, 3000)]),
+			makeProposalWithCandidates(3, [supplierCandidate(77, 'ABC-1', 'Papeterie Exemple')]),
+			noticeRow(4, 'FF-LOT-1'),
+			makeProposalWithoutCandidate(5),
+			{ ...makeProposalWithCandidate(6, 106, 1.0), alreadyBooked: PERDUE },
+		];
+	}
+
+	const tons = (el: Element) => [...el.classList].filter((c) => c.startsWith('bg-badge-'));
+
+	it('AC 1 — le tableau est ui/table : chaque en-tête a scope="col" et un nom, colonne de sélection comprise', async () => {
+		const view = await monter(lignes());
+		const table = view.getByTestId('reconciliation-table');
+		expect(table.getAttribute('data-slot')).toBe('table');
+		const entetes = [...table.querySelectorAll('thead th')];
+		expect(entetes).toHaveLength(7);
+		for (const th of entetes) {
+			expect(th.getAttribute('scope')).toBe('col');
+			expect((th.textContent ?? '').trim()).not.toBe('');
+		}
+		expect(within(table).getByRole('columnheader', { name: 'Sélection' })).toBe(entetes[0]);
+	});
+
+	it('AC 2 — toute cellule passe à la ligne, sauf la case, la date, le montant et le score', async () => {
+		const view = await monter(lignes());
+		const rangees = view.getAllByTestId('reconciliation-row');
+		expect(rangees).toHaveLength(6);
+		const uneLigne = (td: Element) => td.classList.contains('whitespace-nowrap');
+		const aLaLigne = (td: Element) => td.classList.contains('whitespace-normal');
+		for (const tr of rangees) {
+			const cellules = [...tr.children];
+			// Case, date, montant : une ligne ; puis la contrepartie et ce qui suit.
+			expect(cellules.slice(1, 3).every(uneLigne)).toBe(true);
+			for (const td of cellules.slice(3)) {
+				const score = td.querySelector('[data-testid="score-badge"]') !== null;
+				expect(score ? uneLigne(td) : aLaLigne(td), td.textContent ?? '').toBe(true);
+			}
+		}
+		// Les lignes fusionnées des avis et des panneaux aussi.
+		const avis = view.getByTestId('already-booked-row').querySelector('td[colspan="6"]')!;
+		expect(aLaLigne(avis)).toBe(true);
+	});
+
+	it('AC 2 — le panneau de choix ouvert sous la ligne passe à la ligne', async () => {
+		const p = makeProposalWithCandidates(1, [invoiceCandidate(21), invoiceCandidate(22)]);
+		const view = await monter([{ ...p, review: { kind: 'choose', reason: 'several_customers' } } as P]);
+		await fireEvent.click(view.getByTestId('proposal-review-choose'));
+		const cellule = (await view.findByTestId('invoice-choice-row')).querySelector('td[colspan="6"]')!;
+		expect(cellule.classList.contains('whitespace-normal')).toBe(true);
+	});
+
+	it('D5 — le conteneur du tableau ne coupe pas ce qui déborde', async () => {
+		const view = await monter(lignes());
+		const conteneur = view.getByTestId('reconciliation-table').parentElement!;
+		expect(conteneur.getAttribute('data-slot')).toBe('table-container');
+		expect(conteneur.parentElement!.className).toContain('[&>[data-slot=table-container]]:overflow-visible');
+	});
+
+	it('AC 3 — la liste vide est un EmptyState, au même texte', async () => {
+		mockApi.getProposals.mockResolvedValue({ proposals: [], hasMore: false } satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		const vide = await view.findByTestId('reconciliation-empty');
+		expect(vide.textContent?.trim()).toBe('Aucune transaction en attente de réconciliation.');
+		expect(vide.classList.contains('border-dashed')).toBe(true);
+	});
+
+	it('D1 — les pastilles Règle (info) et Facture fournisseur (warning) sont des StatusBadge', async () => {
+		const view = await monter(lignes());
+		const regle = view.getByTestId('candidate-rule-badge');
+		expect(regle.textContent).toBe('Règle');
+		expect(regle.getAttribute('data-rule-id')).toBe('7');
+		expect(tons(regle)).toEqual(['bg-badge-info']);
+		const fournisseur = view.getByTestId('candidate-supplier-invoice-badge');
+		expect(fournisseur.textContent).toBe('Facture fournisseur');
+		expect(tons(fournisseur)).toEqual(['bg-badge-warning']);
+	});
+
+	it('D1 — « déjà comptabilisée » est un Notice attention, qui garde son id et sa transaction', async () => {
+		const view = await monter(lignes());
+		const avis = view.getByTestId('already-booked-warning');
+		expect(avis.getAttribute('data-tone')).toBe('attention');
+		expect(avis.getAttribute('data-tx-id')).toBe('6');
+		expect(avis.id).not.toBe('');
+	});
+
+	it('D1 — réussite et échecs partiels prennent les jetons du thème', async () => {
+		mockApi.acceptProposals.mockResolvedValue({
+			accepted: [{ bankTransactionId: 1 }],
+			failed: [{ bankTransactionId: 2, errorCode: 'INVOICE_ALREADY_PAID', details: null }],
+		} as unknown as AcceptResponse);
+		const view = await monter([makeProposalWithCandidate(1, 101, 1.0), makeProposalWithCandidate(2, 102, 1.0)]);
+		for (const c of view.getAllByTestId('tx-checkbox')) await fireEvent.click(c);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		expect((await view.findByTestId('reconciliation-success')).classList.contains('text-success')).toBe(true);
+		const titre = within(view.getByTestId('reconciliation-failed')).getByRole('heading', { name: 'Échecs partiels' });
+		expect(titre.classList.contains('text-error')).toBe(true);
+	});
+
+	it('D1 — Accepter est un Button plein, Rejeter un Button en contour', async () => {
+		const view = await monter(lignes());
+		const accepter = view.getByTestId('reconciliation-accept-btn');
+		const rejeter = view.getByTestId('reconciliation-reject-btn');
+		expect(accepter.getAttribute('data-slot')).toBe('button');
+		expect(accepter.classList.contains('bg-primary')).toBe(true);
+		expect(rejeter.getAttribute('data-slot')).toBe('button');
+		expect(rejeter.classList.contains('border-input')).toBe(true);
+	});
+
+	it('AC 5 — les quatre gestes : Button à libellé, dans l’ordre, rangés dans la dernière cellule', async () => {
+		const view = await monter(lignes());
+		const derniere = view.getAllByTestId('reconciliation-row')[0].lastElementChild!;
+		const gestes = [...derniere.querySelectorAll('button')];
+		expect(gestes.map((b) => [b.getAttribute('data-testid'), b.textContent?.trim()])).toEqual([
+			['manual-match-button', 'Écriture manuelle'],
+			['split-button', 'Éclater'],
+			['link-settlement-button', 'Rattacher à une écriture existante'],
+			['group-settlement-button', 'Régler des factures…'],
+		]);
+		for (const b of gestes) {
+			expect(b.getAttribute('data-slot')).toBe('button');
+			expect(b.getAttribute('data-tx-id')).toBe('1');
+		}
+		expect(new Set(gestes.map((b) => b.parentElement)).size).toBe(1);
+		expect([...gestes[0].parentElement!.classList]).toEqual(expect.arrayContaining(['flex', 'flex-wrap']));
+	});
+
+	/**
+	 * Les couleurs brutes d'un source `.svelte` : une classe de la palette de Tailwind (`text-red-700`), le blanc et
+	 * le noir (`text-white`), une valeur arbitraire (`bg-[#fff]`), une couleur en `style`. Angles morts : une classe
+	 * composée dans le script, une feuille de style.
+	 */
+	function couleursBrutes(source: string): string[] {
+		const nu = source.replace(/<!--[\s\S]*?-->/g, '');
+		const palette =
+			'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
+		return (
+			nu.match(
+				new RegExp(
+					`\\b[a-z]+(?:-[a-z]+)?-(?:(?:${palette})-\\d{2,3}|white|black)\\b|-\\[(?:#|rgb|hsl|oklch)[^\\]]*\\]|style="[^"]*color[^"]*"`,
+					'g',
+				),
+			) ?? []
+		);
+	}
+
+	it('sonde : la recherche voit chaque forme de couleur brute, et aucun jeton du thème', () => {
+		expect(
+			couleursBrutes(
+				'<p class="mb-2 text-green-700 hover:bg-amber-50 border-l-red-500">a</p><b class="text-white bg-[#fff]" style="color: red">b</b>',
+			),
+		).toEqual(['text-green-700', 'bg-amber-50', 'border-l-red-500', 'text-white', '-[#fff]', 'style="color: red"']);
+		expect(
+			couleursBrutes(
+				'<!-- text-red-700 --><p class="text-success bg-warning-soft whitespace-normal text-text-muted text-badge-warning-text">a</p>',
+			),
+		).toEqual([]);
+	});
+
+	it.each(['ReconciliationProposals.svelte', 'ScoreBadge.svelte'])('AC 4 — %s : aucune couleur brute', (fichier) => {
+		expect(couleursBrutes(readFileSync(join('src/lib/features/reconciliation', fichier), 'utf-8'))).toEqual([]);
 	});
 });
