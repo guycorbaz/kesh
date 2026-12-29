@@ -829,7 +829,7 @@ describe('failedProposalLabel', () => {
 		expect(calls).toEqual(['reconciliation-failed-payment-before-invoice']);
 		// Story 30-1b : le nombre de jours est lu sur `details.tolerance_days`, repli 1 (ici
 		// absent : un refus d'avant le champ).
-		// Revue de code P1 de la 30-1b (A5/B2) : un jour garde le libellé d'avant, cité au manuel.
+		// Story 116-1 : ce libellé ne nomme plus de durée, un jour ou un mois pour un loyer.
 		expect(label).toContain('daté trop tôt avant la facture');
 		expect(label).not.toContain('proposée');
 	});

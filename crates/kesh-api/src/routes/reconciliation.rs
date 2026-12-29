@@ -3518,19 +3518,15 @@ async fn accept_one_invoice(
     // Story 30-1b : la traduction du refus est commune aux deux sortes de
     // factures ; `details` gagne seulement `tolerance_days` (additif).
     // Story 116-1 (#223) : un loyer sans TVA s'encaisse jusqu'à un mois avant la
-    // date de sa facture ; `tolerance_days` garde la valeur commune.
-    let allowance =
-        match reconciliation_repo::rent_advance_allowed(&mut **tx, company_id, invoice_id).await {
-            Ok(rent_advance) => InvoiceDateAllowance { rent_advance },
-            Err(e) => {
-                return Err(database_error_failed_proposal(
-                    bank_transaction_id,
-                    CONTEXTE,
-                    &e,
-                ));
-            }
-        };
+    // date de sa facture ; `tolerance_days` garde la valeur commune. La permission
+    // n'est lue que si la borne ordinaire est dépassée.
     let window = InvoiceDateWindow::for_transaction(&bank_transaction);
+    let allowance = InvoiceDateAllowance {
+        rent_advance: invoice.date > window.latest_invoice_date
+            && reconciliation_repo::rent_advance_allowed(&mut **tx, company_id, invoice_id)
+                .await
+                .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?,
+    };
     if let Err(refusal) = window.check(invoice.date, anchor_date, allowance) {
         return Err(date_refusal_failed_proposal(
             bank_transaction_id,

@@ -2969,3 +2969,31 @@ async fn borne_mensuelle_sql_et_rust_d_accord(pool: MySqlPool) {
         }
     }
 }
+
+/// Les deux lectures de l'anticipation sont scopées société (KF-002) : le loyer
+/// d'une autre société n'est ni permis, ni rendu.
+#[sqlx::test(migrations = "./test-schema")]
+async fn anticipation_scopee_societe(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let loyer = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+    loyer::en_loyer(&pool, loyer).await;
+    let autre = create_test_company(&pool, "Autre").await;
+    for (societe, attendu) in [(b.company_id, true), (autre, false)] {
+        assert_eq!(
+            reconciliation_repo::rent_advance_allowed(&pool, societe, loyer)
+                .await
+                .expect("permission"),
+            attendu,
+            "société {societe}"
+        );
+        let dates = reconciliation_repo::rent_advance_dates(&pool, societe, &[loyer])
+            .await
+            .expect("dates");
+        assert_eq!(
+            dates.get(&loyer).copied(),
+            attendu.then(|| jour(2026, 12, 1)),
+            "société {societe}"
+        );
+        assert_eq!(dates.len(), usize::from(attendu));
+    }
+}

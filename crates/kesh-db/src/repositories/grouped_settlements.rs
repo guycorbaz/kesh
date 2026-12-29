@@ -871,9 +871,11 @@ async fn settle_client_inner(
             }));
         };
         // La date du paiement contre celle de la facture ; l'ancre n'est pas lue.
-        // Un loyer sans TVA s'encaisse d'avance (Story 116-1).
+        // Un loyer sans TVA s'encaisse d'avance (Story 116-1) ; lu seulement
+        // quand la borne ordinaire est dépassée.
         let allowance = InvoiceDateAllowance {
-            rent_advance: rent_advance_allowed(&mut **tx, company_id, *id).await?,
+            rent_advance: invoice.date > window.latest_invoice_date
+                && rent_advance_allowed(&mut **tx, company_id, *id).await?,
         };
         if window.payment_is_too_early(invoice.date, allowance) {
             return Ok(Err(GroupRefusal::PaymentBeforeInvoiceDate {

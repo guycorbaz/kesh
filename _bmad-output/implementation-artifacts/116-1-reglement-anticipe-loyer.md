@@ -1,6 +1,6 @@
 # Story 116-1 : règlement anticipé d'un loyer
 
-Status: ready-for-dev (validation terminée le 2026-12-26, cinq passes)
+Status: review (développée le 2026-12-29 ; revue de code, passe 1 faite, LOW corrigés ; second lot serveur et gates à jouer)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : `epic-116-reglement-loyers.md`,
 la section « Epic 116 » de l'epic 80, les fiches 80-5a et 80-5b, le code relu à cette tête, et la branche des Epics 86
@@ -121,7 +121,8 @@ suffisent à l'usage courant.
 ### Règle
 
 2. **AC-2 — Une seule condition d'anticipation.** `RENT_ADVANCE_ALLOWED_SQL`, dans `reconciliation.rs`, alias `i` : vraie
-   si `i.lease_kind <=> 'rent'` et si **aucune ligne n'a `vat_rate > 0`** (`NOT EXISTS`). La requête commune proscrit les formes
+   si `i.lease_kind <=> 'rent'` et si **aucune ligne n'est soumise à la TVA** (`NOT EXISTS`) : ni taux `vat_rate > 0`, ni
+   code TVA qui porte une catégorie de taux (`vat_codes.rate_category`), même à zéro franc d'impôt (D4). La requête commune proscrit les formes
    corrélées ; celle-ci est admise, car elle lit une clé indexée et ne s'évalue que pour les loyers. Le doc-comment le dit. Aucun équivalent en Rust : une fonction
    `rent_advance_allowed(executor, company_id, invoice_id)` exécute cette même expression. **C'est l'endroit à changer**
    après la réponse du contributeur ; son commentaire le dit.
@@ -150,6 +151,8 @@ suffisent à l'usage courant.
    **neutres**, vrais dans les deux cas (§ « Textes ») : `reconciliation-failed-payment-before-invoice`, et le message du
    serveur pour `settledOnBeforeInvoiceDate`, sous une clé neuve, car le dialogue garde l'ancienne pour une facture
    ordinaire. Ce message sert aussi le refus de `write_off_invoice` : il parle de « la date », non de la date de règlement. Ce refus ne s'atteint presque plus que par un appel direct.
+   Seul le dialogue de la fiche nomme le premier jour admis ; l'API et le rapprochement rendent `tolerance_days: 1` même
+   pour un loyer, ce que le guide de l'API explique (relevé L1 de la revue de code, conforme, rien à changer).
 9. **AC-9 — Réponses de facture.** Champ additif `settlementAllowedFrom` (date ou `null`) : `F − 1 mois` quand
    l'anticipation est permise, `null` sinon, et `null` hors d'une facture validée et non soldée ; dans le détail et dans
    la liste (que l'échéancier réemploie). Calculé avec l'expression de l'AC-2, sur les seules factures de la page rendue.
@@ -222,20 +225,20 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire la 80-5a livrée, puis, sur la base qui porte la 0.30.0, les quatre gardes,
+- [x] **T0 — Départ** : relire la 80-5a livrée, puis, sur la base qui porte la 0.30.0, les quatre gardes,
   `accept_one_invoice` et `vat_transfert.rs` : l'état des lieux les a lus avant elle. Éprouver sur la MariaDB du dépôt que `INTERVAL 1 MONTH` et `<=>` sont
   admis dans un `CHECK`, que l'`ALTER TABLE` unique passe avec le même nom de contrainte, et que `chrono` et MariaDB ramènent les fins de mois au même jour. Réponse du contributeur ?
-- [ ] **T1 — Tests rouges** ; commit.
-- [ ] **T2 — Migration** (AC-1) et ses suites : en-tête (non breaking, `min_required` inchangé), SQL de retour, qui
+- [x] **T1 — Tests rouges** ; commit.
+- [x] **T2 — Migration** (AC-1) et ses suites : en-tête (non breaking, `min_required` inchangé), SQL de retour, qui
   échoue s'il existe un loyer payé plus d'un jour d'avance et se joue **avant** celui d'`invoice_lease_link`, dont il lit la
   colonne (à dire en en-tête), empreinte `migrations.sha384`, squash,
   `test_schema_guard.rs`, ligne d'audit et ses deux totaux (P5), sites positionnels relus (P6), DDL seul, rien au registre
   des rejeux (P7). La migration publiée de 2026-04 ne se touche pas (P8). Commit.
-- [ ] **T3 — Règle et dépôt** (AC-2 à AC-7) ; commit.
-- [ ] **T4 — Routes, refus, réponses, guide de l'API** (AC-8, AC-9) : dans `docs/api-external.md`, le refus d'un règlement
+- [x] **T3 — Règle et dépôt** (AC-2 à AC-7) ; commit.
+- [x] **T4 — Routes, refus, réponses, guide de l'API** (AC-8, AC-9) : dans `docs/api-external.md`, le refus d'un règlement
   antérieur, le § « Dates » de l'acceptation, la recherche de factures du groupe et les refus du règlement groupé ; commit.
-- [ ] **T5 — Écran et textes** (AC-10) ; compteur `sitesTotal` ; commit.
-- [ ] **T6 — Manuel** (`.tex` seulement, marqueurs à la suite du plus grand).
+- [x] **T5 — Écran et textes** (AC-10) ; compteur `sitesTotal` ; commit.
+- [x] **T6 — Manuel** (`.tex` seulement, marqueurs à la suite du plus grand).
   - **Utilisateur** — `reconciliation-bancaire.tex` : le § « Une facture datée de plus d'un jour après le paiement… », qui
     cite l'ancien libellé, l'algorithme, et le § « À score égal, la facture échue la première », qui parle de la seule facture
     du lendemain ; `facturation.tex` : la règle marquée `R421` et le refus
@@ -251,7 +254,7 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
     loyer écrite à la main n'a pas cette tolérance.
   - **Administrateur** — `mise-a-jour-de-kesh.tex` : un paragraphe pour la migration, le total recompté, l'ordre et la
     condition du SQL de retour.
-- [ ] **T7 — Mutations** M1 à M7 (M2 en six sites), recette visuelle.
+- [ ] **T7 — Mutations** M1 à M7 (M2 en six sites), recette visuelle. *Partiel* : M2c, M2f, M6, M7 et deux captures restent.
 - [ ] **T8 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), E2E complet au dernier
   commit de code, Dev Agent Record, push de la branche `story/…`.
 
@@ -355,6 +358,13 @@ README, les brochures et les fiches techniques, sans occurrence.
   (Opus 5.6), 0/0/1/3 (Fable 5.2), 0/0/2/2 (Sonnet, ciblée), 0/0/1/4 (Haiku, ciblée), soit 0/0/0/5 après le reclassement de M1.
   Un recyclage, déclaré à la passe 4. 11 critères, 9 tâches (T0 à T8), 12 mutations.
 
+- 2026-12-29 — **Revue de code, passe 1** (complète, contexte frais, Fable, sur `6e51752a6` ; rapport hors dépôt,
+  `kesh-gate-logs/e116/revue-116-1-p1.md`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 7. **L1** : conforme à l'AC-8, dit à la
+  fiche. **L2** : trois commentaires récrits. **L3** : ligne d'audit complétée. **L4** : état, tâches, AC-2. **L5** : la
+  permission d'un loyer n'est lue que si la borne d'un jour est dépassée (règlement groupé, acceptation unitaire).
+  **L6** : prémisse écartée au code, la catégorie d'un code employé ne change pas ; test de cloisonnement ajouté pour les
+  deux lectures. **L7** : le test de concurrence dit ce qu'il garde. Aucune règle ne change.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -379,8 +389,9 @@ Claude Opus 5.6.
     de test de `kesh-api` ne compilait pas, mutation ou non. M6 et M7 non jouées.
 - Après correction, sur la station : `cargo check -p kesh-api --tests` vert ; M2c, M2f, M6 et M7 compilent
   (`cargo check` du crate).
-- **Reste à jouer** — second lot `poste-116-1-b`, prêt, non lancé : `kesh-api` (tests unitaires et sept binaires), clippy,
-  lint, spec E2E et ses captures, mutations M2c, M2f, M6, M7. Puis gate complet et E2E complet, à l'orchestrateur.
+- **Reste à jouer** — second lot `poste-116-1-b`, prêt, non lancé : `kesh-api` (tests unitaires et sept binaires), trois
+  binaires de `kesh-db` touchés par la correction des LOW, clippy, lint, spec E2E et ses captures, mutations M2c, M2f, M6,
+  M7, M2d et M5 (rejouées, leur ligne a changé), M8 et M9 (cloisonnement par société des deux lectures). Puis gate complet et E2E complet, à l'orchestrateur.
 - Recette visuelle : deux captures sur quatre (règlement d'un loyer, rapprochement) ; les deux autres suivent la spec.
 - Migration, sur la base de la story : les 122 premières puis la 123e (base montée, sans données), et le squash régénéré
   depuis une base neuve, 123 migrations, rejeu vérifié par `scripts/regen-test-schema.sh`.
@@ -395,9 +406,15 @@ Claude Opus 5.6.
 - **P6** : seul `migrations_upgrade_path.rs` compte par position (total 123, garde bruyante) ; les autres sites résolvent
   par version. **P7** sans objet, DDL seul. **P5** : 123 lignes, 15 `yes`, 108 `tracked-by-sqlx`.
 
+- **Catégorie de taux d'un code employé** (L6) : `PUT /vat-codes/{id}` la refuse (`409 VAT_CODE_IN_USE`,
+  `routes/vat_codes.rs`), `invoice_lines.vat_code_id` figurant aux `EMPLOIS` ; la réinstallation du jeu suisse ne l'écrit
+  jamais. Angle mort assumé : le décompte des emplois est lu sans verrou, une ligne codée dans le même instant peut y échapper.
+- **Concurrence** (L7) : `deux_reglements_anticipes_du_meme_loyer` garde le verrou existant de la facture, que la story ne
+  touche pas. Sans l'anticipation, il rougit sur son montage, non sur un double encaissement.
+
 ### Écarts à la fiche
 
-1. AC-2 : condition sur le code de la ligne en plus du taux (ci-dessus).
+1. AC-2 : condition sur le code de la ligne en plus du taux (ci-dessus) ; l'AC-2 a été alignée après la revue de code.
 2. AC-9 : `settlementAllowedFrom` est **absent** de la réponse d'un geste, qui ne le calcule pas, comme les champs `sale*` ;
    l'écran garde la valeur lue.
 3. `find_group_candidates` reçoit la fenêtre entière, non plus sa seule borne haute.

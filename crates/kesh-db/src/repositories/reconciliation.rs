@@ -324,7 +324,8 @@ pub const RENT_ADVANCE_ALLOWED_SQL: &str = "(i.lease_kind <=> 'rent' AND NOT EXI
 /// [`RENT_ADVANCE_ALLOWED_SQL`] pour une facture, dont l'état n'est pas lu.
 /// Scopée société (KF-002) : `false` si la facture n'y existe pas. Lecture
 /// ordinaire, sans verrou : les lignes et le lien au bail d'une facture validée
-/// ne changent plus.
+/// ne changent plus, ni la catégorie de taux d'un code employé par une ligne
+/// (`409 VAT_CODE_IN_USE`, [`super::vat_codes::EMPLOIS`]).
 pub async fn rent_advance_allowed<'e, E>(
     executor: E,
     company_id: i64,
@@ -590,8 +591,9 @@ pub struct InvoiceDateWindow {
     /// pour une facture fournisseur, l'exigibilité la plus ancienne admise,
     /// `D − 365 jours`.
     pub earliest_anchor_date: NaiveDate,
-    /// Date de facture la plus récente admise : `D + 1 jour` (fournisseur :
-    /// `D + 7 jours`).
+    /// Date de facture la plus récente admise **sans anticipation** :
+    /// `D + 1 jour` (fournisseur : `D + 7 jours`). Un loyer sans TVA peut être
+    /// daté plus tard : [`Self::payment_is_too_early`] en juge.
     pub latest_invoice_date: NaiveDate,
     /// La tolérance de la borne haute, en jours (1 client, 7 fournisseur) —
     /// le `details.tolerance_days` du refus `payment_date_before_invoice_date`

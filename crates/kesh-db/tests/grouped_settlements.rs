@@ -4098,6 +4098,11 @@ async fn groupe_refuse_un_loyer_imposable(pool: MySqlPool) {
 
 /// La fiche et le rapprochement règlent ensemble le même loyer d'avance : un seul
 /// aboutit, et le loyer n'est jamais encaissé deux fois.
+///
+/// Ce test garde le verrou **existant** de la facture pour deux règlements
+/// désormais admis ; il ne prouve pas l'anticipation. Sans elle, les deux gestes
+/// sont refusés pour leur date et il rougit sur son montage, non sur un double
+/// encaissement (l'anticipation : `groupe_decembre_et_janvier`).
 #[sqlx::test(migrations = "./test-schema")]
 async fn deux_reglements_anticipes_du_meme_loyer(pool: MySqlPool) {
     let m = monter(&pool).await;
