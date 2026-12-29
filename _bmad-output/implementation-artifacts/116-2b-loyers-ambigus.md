@@ -331,6 +331,8 @@ loyer n'est pas encore validé ; Duval doit 1500 francs depuis dix jours. Kesh p
 il ne distingue pas un payeur inconnu d'un payeur connu mais autre. Les deux noms sont à l'écran. Remède possible : confirmer tout loyer que
 ni numéro ni nom ne désigne, quelle que soit son ancienneté ; il en coûte une case à cocher quand un conjoint paie. Rien n'est codé.
 
+*Annotation du 2026-12-29* : tranché par la story 116-2c (`116-2c-loyer-paye-par-un-tiers.md`), où la règle retenue est écrite.
+
 ## Notes de version
 
 - Quand un loyer n'est pas la seule facture que le paiement peut désigner, Kesh montre les clients et les périodes et demande
