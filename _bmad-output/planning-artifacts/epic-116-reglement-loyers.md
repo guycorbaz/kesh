@@ -63,6 +63,7 @@ Un locataire a quatre mois de retard. Il paie désormais, chaque mois, le loyer 
 | **116-1** règlement anticipé | un loyer validé admet un règlement daté jusqu'à un mois avant sa facture, sur les quatre chemins : proposition, acceptation, règlement groupé, fiche de la facture | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/invoices`, `frontend/…/reconciliation` | **oui** : `CHECK` remplacé |
 | **116-2a** loyer payé en moins | le loyer d'un payeur reconnu est proposé même payé en moins, en paiement partiel ; la perte quitte la proposition par défaut ; petite différence : garder ou abandonner, demandé à chaque fois ; locataire et période affichés | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-2b** loyers ambigus | loyer disputé : choix obligatoire, payeur reconnu ou non ; vieux loyer d'un payeur inconnu à confirmer ; mois réglé et mois restant dus affichés, choix facultatif ; deux virements pour un même loyer | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
+| **116-2c** loyer payé par un tiers | loyer au montant exact payé par un client connu, absent du bail : à confirmer ; une personne notée au bail et reconnue en est dispensée (décisions de Guy du 2026-12-29) | `kesh-db`, `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-5** numéro dans la communication | numéro complet lu dans la communication, affichée ; fin du fragment dans la référence | `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-6** nom du payeur | nom comparé mot à mot ; ligne en attente d'un choix ou d'une confirmation | `kesh-core`, `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-3** personnes du bail | cotitulaires, conjoint, garant, occupant ; logement de la famille, solidarité | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | **oui** : `lease_parties`, deux colonnes de `leases` |
@@ -72,7 +73,7 @@ Un locataire a quatre mois de retard. Il paie désormais, chaque mois, le loyer 
 requête des candidates et le traitement de l'écart, le second ajoute un signal et un choix dans la ligne. Ensemble, ils
 faisaient deux règles neuves dans `ReconciliationProposals.svelte`, avec deux raisons de griser *Accepter*. Avec la 116-5,
 décidée le 26 décembre et coupée le même jour en 116-5 et 116-6, l'epic a **sept stories**, solde comprise. La 116-2b reste
-entière.
+entière. La **116-2c** s'y ajoute le 29 décembre, née d'une question de la revue de la 116-2b.
 
 **Un seul mécanisme de ligne en attente.** L'écart à traiter, la petite différence d'un loyer, le choix d'une facture et la
 confirmation d'un nom douteux passent par le même contrôle à l'écran, que la 116-6 livre ; les 116-2a et 116-2b n'en créent pas d'autre.
@@ -109,6 +110,7 @@ confirmation d'un nom douteux passent par le même contrôle à l'écran, que la
 | 116-1 | migration neuve et ses suites ; `kesh-db/src/repositories/{reconciliation,reconciliation_group_candidates,invoice_settlements_write,grouped_settlements,invoices}.rs` ; `kesh-api/src/routes/{reconciliation,reconciliation_group,invoices}.rs`, `errors.rs` ; `SettleInvoiceDialog.svelte` et ses deux pages ; `failed-proposal-label.ts` ; `docs/api-external.md` ; manuel |
 | 116-2a | `kesh-db/src/repositories/{reconciliation,reconciliation_group_candidates}.rs` ; `kesh-api/src/routes/{reconciliation,reconciliation_group}.rs` ; `group-settlement.ts`, `proposal-gap.ts`, `GroupSettlementModal.svelte`, `ReconciliationProposals.svelte` ; manuel |
 | 116-2b | `kesh-db/src/repositories/reconciliation.rs` ; `kesh-api/src/routes/reconciliation.rs` ; `ReconciliationProposals.svelte`, un fichier de règle neuf ; manuel |
+| 116-2c | `kesh-db/src/repositories/reconciliation.rs` ; `kesh-reconciliation/src/matching.rs` ; `kesh-api/src/routes/reconciliation.rs` ; `ReconciliationProposals.svelte` ; manuel |
 | 116-5 | `kesh-reconciliation/src/matching.rs` ; `kesh-api/src/routes/reconciliation.rs` (un champ) ; `ReconciliationProposals.svelte` ; manuel |
 | 116-6 | `kesh-core/src/text.rs`, `kesh-api/src/provider_env.rs` (retrait des accents partagé) ; `kesh-reconciliation/src/matching.rs` ; `kesh-api/src/routes/reconciliation.rs` ; `ReconciliationProposals.svelte`, un fichier de règle neuf ; manuel |
 | 116-3 | migration neuve et ses suites ; `kesh-db` (`entities/lease.rs`, `repositories/leases.rs`, `backup.rs`) ; `kesh-api` (`routes/leases.rs`, `exports/`, `errors.rs`) ; `frontend/src/lib/features/leases/` ; manuel |
