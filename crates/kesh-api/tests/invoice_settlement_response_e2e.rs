@@ -128,7 +128,14 @@ impl TestApp {
         // Story 86-4a (AC-22) : `saleForm` et `saleHasActivityCode`, lus sur
         // l'écriture de vente, ne sont rendus que par le détail ; même geste.
         // Story 86-4c (AC-20) : `saleVatIncluded`, même présence.
-        for champ in ["saleForm", "saleHasActivityCode", "saleVatIncluded"] {
+        // Story 116-1 (AC-9) : `settlementAllowedFrom`, que le geste ne calcule pas ;
+        // le détail le porte toujours, `null` compris.
+        for champ in [
+            "saleForm",
+            "saleHasActivityCode",
+            "saleVatIncluded",
+            "settlementAllowedFrom",
+        ] {
             assert!(
                 read.as_object_mut().unwrap().remove(champ).is_some(),
                 "le détail d'une facture émise porte {champ}"

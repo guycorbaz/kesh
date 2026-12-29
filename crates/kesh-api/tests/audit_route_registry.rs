@@ -199,8 +199,8 @@
 //!   Story 80-6, lot B : + 1, `companies::update_leases_settings`, enveloppe
 //!   `DbError`, opération du même nom — la case ne verrouille que la société ; rejouée
 //!   comme sa sœur `companies::update_currency_settings`, sans preuve dynamique ;
-//!   Story 80-5a : + 1, `lease_invoices::prepare_rent_invoices`, enveloppe
-//!   `DbError`, opération `lease_invoices::create`, un rejeu par bail — la création
+//!   Story 80-5a : + 1, `lease_invoices::prepare_rent_invoices`, dont l'aide
+//!   `lease_invoices::preparer` porte l'enveloppe `DbError`, opération `lease_invoices::create`, un rejeu par bail — la création
 //!   tient la fiche puis prend le compte du loyer, `leases::update` fait l'inverse ;
 //!   Story 80-4b : + 4, `leases::create_lease`, `leases::update_lease`,
 //!   `leases::archive_lease` et `leases::reactivate_lease`, enveloppe `DbError`,
@@ -2164,6 +2164,8 @@ fn les_appelantes_d_enveloppe_hors_registre_sont_ecrites() {
         "accounts::apply_groups_checked",
         // `POST` des avis de cours (`exchange_rates::acknowledge_notices`).
         "exchange_rates::acquitter",
+        // `POST /leases/invoices/prepare` (`lease_invoices::prepare_rent_invoices`).
+        "lease_invoices::preparer",
         // `GET /payment-batches/{id}/pain001` : route de lecture, hors registre.
         "payment_batches::get_payment_batch_pain001",
         // `POST /paypal-imports`, `/wise-imports`, `/stripe-imports`, et la

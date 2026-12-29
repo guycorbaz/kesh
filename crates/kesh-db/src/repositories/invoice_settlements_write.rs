@@ -189,14 +189,15 @@ pub async fn settle_invoice(
     //
     // Story 116-1 (#223) — un loyer sans TVA s'encaisse jusqu'à un mois d'avance.
     // La borne est celle du rapprochement ; la condition se lit sous le verrou de
-    // la facture.
+    // la facture, et seulement quand la borne ordinaire est dépassée.
+    let window = InvoiceDateWindow::for_payment_date(settled_on);
     let allowance = InvoiceDateAllowance {
-        rent_advance: rent_advance_allowed(&mut *tx, company_id, invoice_id).await?,
+        rent_advance: invoice_date > window.latest_invoice_date
+            && rent_advance_allowed(&mut *tx, company_id, invoice_id).await?,
         // Ce geste ne lit que la borne haute : l'ancienneté n'y a jamais borné.
         ..InvoiceDateAllowance::default()
     };
-    if InvoiceDateWindow::for_payment_date(settled_on).payment_is_too_early(invoice_date, allowance)
-    {
+    if window.payment_is_too_early(invoice_date, allowance) {
         return Err(DbError::InvalidInput("settledOnBeforeInvoiceDate".into()));
     }
 
