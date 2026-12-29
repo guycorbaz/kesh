@@ -1,6 +1,6 @@
 # Story 116-2b : loyers ambigus, choix du loyer et mois restant dus
 
-Status: in-progress
+Status: review
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`, reprise le même jour. Sources :
 `epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, les fiches 116-2a, 116-5 et 116-6, le code relu à
@@ -260,13 +260,13 @@ le même loyer, puis pour deux loyers ; vieux loyer à confirmer ; rôle Consult
 
 ## Tâches
 
-- [ ] **T0** — Relire les 116-5, 116-6 et 116-2a livrées.
-- [ ] **T1** — Tests rouges ; commit.
-- [ ] **T2** — Dépôt : borne des loyers, loyers ouverts du locataire ; `amount_to_settle` ; **l'ancre** (`invoice_payment_anchor`), ou
+- [x] **T0** — Relire les 116-5, 116-6 et 116-2a livrées.
+- [x] **T1** — Tests rouges ; commit.
+- [x] **T2** — Dépôt : borne des loyers, loyers ouverts du locataire ; `amount_to_settle` ; **l'ancre** (`invoice_payment_anchor`), ou
   le résultat de la borne de 30 jours, rendue avec la candidate, qui ne la porte pas aujourd'hui (AC-9) ; commit.
-- [ ] **T3** — `row_review`, `openRents`, `leaseId`, guide de l'API (les deux passages sur les 30 jours compris) ; commit.
-- [ ] **T4** — Écran, quatre langues, gardes d'inventaire du frontend ; commit.
-- [ ] **T5 — Manuel** (`.tex` seulement). `reconciliation-bancaire.tex` : la borne de 30 jours, la candidate affichée, et
+- [x] **T3** — `row_review`, `openRents`, `leaseId`, guide de l'API (les deux passages sur les 30 jours compris) ; commit.
+- [x] **T4** — Écran, quatre langues, gardes d'inventaire du frontend ; commit.
+- [x] **T5 — Manuel** (`.tex` seulement). `reconciliation-bancaire.tex` : la borne de 30 jours, la candidate affichée, et
   deux sous-sections à la suite du § « À score égal, la facture échue la première », pour les deux cas d'usage ;
   **partout où la borne de 30 jours est écrite** (`grep` de « 30 jours » et « 30~jours », PDF aplati compris) :
   `reconciliation-bancaire.tex` (l'algorithme, la facture postérieure, la référence QR, le rattachement), `facturation.tex`
@@ -286,7 +286,7 @@ le même loyer, puis pour deux loyers ; vieux loyer à confirmer ; rôle Consult
   même loyer ; un autre mois d'un montant différent se règle par *Régler des factures…* ; valider les loyers du mois avant
   de rapprocher ; corriger une erreur (annuler le rapprochement) ; en cas de mise en demeure, vérifier l'imputation avant
   d'accepter.
-- [ ] **T6** — Mutations, recette visuelle.
+- [ ] **T6** — Mutations (jouées, toutes rouges) ; recette visuelle (à jouer au poste serveur).
 - [ ] **T7** — Gate complet (`kesh-db`), E2E complet, Dev Agent Record, push de la branche `story/…`.
 
 ## Dev Notes
@@ -390,13 +390,53 @@ O1 à O3 sont des choix de l'orchestrateur, dits au Project Lead, qui peut les d
   - *Choisir une autre facture* paraissait aussi après tout choix : la condition devra distinguer le choix facultatif.
   - Il manque au tableau des textes la clé d'un mois de la liste : `reconciliation-rent-remaining-item`, « { $period } : { $due },
     échéance { $dueDate } ». La période s'écrit « 01.09.2026 – 30.09.2026 », sans clé.
+- 2026-12-29 — **Développement** : AC-1 à AC-10, prêts pour la revue de code. Écarts :
+  - M7 et M11 se jouent en Vitest, en plus des specs Playwright prévues ; M19 à M22 s'ajoutent à celles de la fiche. 22 mutations.
+  - R432 (rappel annulé) et `ecritures-comptables.tex` (jour d'un rappel) ne changent pas : leurs phrases restent vraies, les 30 jours
+    comptant aussi pour la confirmation d'un vieux loyer.
+  - *Choisir une autre facture* paraît si le serveur met la ligne en doute, ou après un choix antérieur ; *Choisir un autre loyer* sinon.
+  - Au rôle Consultation, l'invitation à choisir ne paraît pas, faute de bouton.
+  - **Angles morts ajoutés** : deux lignes sur un même loyer, dont l'une abandonne la différence, ne se retiennent que par leur somme : le
+    serveur refuse la seconde, les livres restent justes. Tant que les réglages ne sont pas lus, le reste d'un paiement partiel n'est
+    pas annoncé.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Opus 5.6.
+
 ### Debug Log References
+
+Contrôles joués sur la station le 2026-12-29, cible cargo propre à la story :
+
+- **Serveur** : `kesh-reconciliation` 177 verts ; `kesh-db` (`invoice_settlement`, `reconciliation_repository`, `grouped_settlements`) 158 verts ;
+  `kesh-api` (`--lib`, `reconciliation_e2e`, `reconciliation_group_e2e`, `reconciliation_link_e2e`, `vat_transfert_client_e2e`) 1480 verts, 7 ignorés ;
+  `textes_coherents` 85 verts ; `kesh-i18n` 46 verts ; `clippy` de ces quatre crates, toutes cibles, et `fmt` verts.
+- **Écran** : Vitest complet, 13066 verts ; `npm run check` sans erreur ; `lint-i18n-ownership` et `build` verts.
+- **Mutations** : M1 à M22, toutes rouges sur le test attendu.
+- **Manuel** : le manuel utilisateur se construit, sans renvoi indéfini (PDF non commité).
+
+**Non joués** : `reconciliation-rent-choice.spec.ts` et `reconciliation-rent-arrears.spec.ts` (seulement listées), les captures de la recette
+visuelle, l'E2E complet, le gate complet (`kesh-db` est touché : obligatoire).
 
 ### Completion Notes List
 
+- **Ordre du travail** : les tests du serveur ont précédé leur code (commit rouge). Ceux de l'écran ont été écrits après le code, dans le même
+  commit ; les mutations en tiennent lieu de preuve.
+- **Une définition par règle** : `row_review` et `rent_is_disputed` au serveur, `amount_to_settle` pour la note de montant ; à l'écran,
+  `rent-remaining.ts` pour les mois et les deux paiements d'un même loyer, `choiceScope` pour le bouton.
+- **Tests de la 116-1 modifiés** (`reconciliation_repository.rs`) : la borne basse et le décor du bailleur.
+- **Manuel** : repères neufs R3325 à R3338.
+
 ### File List
+
+- `crates/kesh-db/src/repositories/reconciliation.rs`, `grouped_settlements.rs`, `invoice_settlements_write.rs` ;
+  `crates/kesh-db/tests/reconciliation_repository.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`, `reconciliation_vat.rs` ; `crates/kesh-api/tests/reconciliation_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/reconciliation/` : `rent-remaining.ts` et `rent-remaining.test.ts` (neufs), `InvoiceChoicePanel.svelte`,
+  `ReconciliationProposals.svelte` et son test, `reconciliation.types.ts`, `row-review.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`
+- `frontend/tests/e2e/reconciliation-rent-choice.spec.ts`, `reconciliation-rent-arrears.spec.ts` (neufs)
+- `docs/api-external.md` ; `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,facturation,faq-et-depannage-utilisateur}.tex`
