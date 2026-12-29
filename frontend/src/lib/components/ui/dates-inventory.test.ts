@@ -40,7 +40,7 @@ const DATES_NATIVES: Record<string, string> = {
 	'lib/features/accounts/AccountFreezeDialog.svelte': TVA,
 	'lib/features/accounts/AccountUnfreezeDialog.svelte': TVA,
 	'lib/features/bank-import/ManualStatementForm.svelte': DEPLOIEMENT,
-	'lib/features/invoices/SettleInvoiceDialog.svelte': DEPLOIEMENT,
+	'lib/features/invoices/SettleInvoicePanel.svelte': DEPLOIEMENT,
 	'lib/features/invoices/WriteOffDialog.svelte': DEPLOIEMENT,
 	'lib/features/journal-entries/ConversionAssistant.svelte': DEPLOIEMENT,
 	'lib/features/journal-entries/JournalEntryForm.svelte': TVA,

@@ -1116,7 +1116,7 @@ Ouvrez \emph{Échéancier} et choisissez un filtre~: \emph{Toutes}, \emph{Impay�
     \item L'état de paiement se lit à une pastille~: \emph{Payée} verte, \emph{En retard} jaune, \emph{Partiellement payée} bleue, \emph{Impayée} grise. Le mot est toujours écrit. % R461
     \item Une facture réglée en partie garde la pastille \emph{Partiellement payée} après son échéance. Le fond orangé de sa ligne dit le retard. % R461
     \item La fiche d'une facture validée porte la même pastille. % R461
-    \item \emph{Régler} ouvre le dialogue de règlement, pré-rempli au reste dû, modifiable pour un acompte. % R262
+    \item \emph{Régler} ouvre, en haut de la page, le panneau de règlement, dont le titre porte le numéro et le client de la facture. Il est pré-rempli au reste dû, modifiable pour un acompte. Tant qu'il est ouvert, la recherche, les filtres, le tri, le changement de page, l'export et les autres boutons \emph{Régler} sont éteints (\S\ref{sec:reglement-client}). % R262
     \item Une facture aux rappels suspendus reste dans l'échéancier. % R264
     \item La même recherche que celle de la liste des factures s'applique à l'échéancier, à ses totaux du haut et à son export CSV. % R1533
     \item Si le contact d'un filtre ne peut pas être lu, la liste reste limitée à ses factures et un avis le dit, dans l'échéancier comme dans la liste des factures. \emph{Voir tous les contacts} retire ce filtre.
@@ -1133,9 +1133,9 @@ Un règlement enregistre une somme reçue du client contre sa facture, partielle
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Sur la fiche de la facture validée, cliquez sur \emph{Enregistrer un règlement}.
+    \item Sur la fiche de la facture validée, cliquez sur \emph{Enregistrer un règlement}. Un panneau s'ouvre en haut de la page.
     \item Choisissez le mode~: \emph{Virement bancaire} ou \emph{Espèces ou autre compte}.
-    \item Choisissez le compte, saisissez le montant et la date, puis confirmez.
+    \item Choisissez le compte, saisissez le montant et la date, puis cliquez sur \emph{Enregistrer le règlement}.
 \end{keshetapes}
 
 La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un virement déjà importé au règlement (\S\ref{sec:rattacher-reglement})~: sinon, il bloque la clôture du compte bancaire.
@@ -1146,15 +1146,23 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} enregistrent un règlement. % R265
     \item Le montant se lit comme celui d'une écriture (\texttt{1'250}), deux décimales au plus, zéros de fin non comptés (\texttt{10.0100} passe). % R266 % R267
     \item Un règlement partiel laisse la facture validée, avec son reste dû~; à zéro, elle est payée. % R271
-    \item Le dialogue affiche les frais de rappel non encaissés à côté du reste dû. Le montant peut aller jusqu'au reste dû plus ces frais. La part au-delà du reste dû va au compte de produit des frais de rappel~: le dialogue dit cette part et ce compte (\S\ref{sec:frais-de-rappel}). % R423
-    \item Sans compte de produit des frais désigné, le dialogue avertit dès que le montant dépasse le reste dû. L'\emph{Administrateur} y trouve un lien vers les réglages des rappels~; un autre rôle, la phrase qui le renvoie à lui. \emph{Enregistrer} reste actif~: le refus du serveur s'affiche dans le dialogue, saisie conservée. % R424
-    \item Une facture au total de plus de deux décimales se règle au reste dû arrondi au centime, que le dialogue propose. % R272
+    \item Tant que le panneau est ouvert, les autres boutons de la page qui changent la facture sont éteints~; les liens, les PDF et \emph{Relire} restent actifs. Enregistrez ou annulez pour les retrouver. % R3430
+    \item Les contrôles se font quand vous enregistrez. Un seul message à la fois s'affiche, sous le champ à corriger, et s'efface dès que vous changez ce champ. % R3431
+    \item Un refus du serveur s'affiche en tête du panneau, saisie conservée. Il s'efface dès que vous changez un champ. % R3438
+    \item Le montant se réécrit quand vous quittez le champ, avec l'apostrophe des milliers et deux décimales (\texttt{1'250.00}). Une saisie illisible, ambiguë ou à plus de deux décimales reste telle quelle. % R3432
+    \item Le \emph{Compte} se cherche par son numéro ou son nom~: tapez, puis choisissez dans la liste. Un texte sans choix ne compte pas~: le compte choisi auparavant reste. % R3433
+    \item Pendant l'enregistrement, le panneau ne se ferme pas. % R3434
+    \item Quitter la page avec une saisie changée, ou pendant l'enregistrement, demande confirmation. \emph{Annuler} et \emph{Échap} ferment sans question. % R3435
+    \item Quitter la page pendant l'enregistrement ne l'annule pas. S'il est refusé, si la facture a changé ou si son issue est inconnue, une notification le dit~; dans ces deux derniers cas, elle nomme la facture. Vérifiez ses règlements avant de ressaisir. % R3436
+    \item Le panneau affiche les frais de rappel non encaissés à côté du reste dû. Le montant peut aller jusqu'au reste dû plus ces frais. La part au-delà du reste dû va au compte de produit des frais de rappel~: le panneau dit cette part et ce compte (\S\ref{sec:frais-de-rappel}). % R423
+    \item Sans compte de produit des frais désigné, le panneau avertit dès que le montant dépasse le reste dû. L'\emph{Administrateur} y trouve un lien vers les réglages des rappels~; un autre rôle, la phrase qui le renvoie à lui. \emph{Enregistrer le règlement} reste actif~: le refus du serveur s'affiche dans le panneau, saisie conservée. % R424
+    \item Une facture au total de plus de deux décimales se règle au reste dû arrondi au centime, que le panneau propose. % R272
     \item Payer 10.01 une facture de 10.0050 la solde~: l'écart, un demi-centime au plus, va au compte de différences d'arrondi. % R273
     \item Un règlement passé avant l'archivage d'un compte bancaire s'annule toujours~; celui d'un compte clos, après sa réouverture (\S\ref{sec:clore-compte-bancaire}). % R276
     \item Une carte de crédit ou un compte de prestataire de paiement n'est pas proposé comme compte bancaire. % R277
-    \item Si les comptes n'ont pas pu être lus, la fenêtre le dit~; \emph{Réessayer} les relit, votre saisie reste.
+    \item Si les comptes n'ont pas pu être lus, le panneau le dit~; \emph{Réessayer} les relit, votre saisie reste. Seul un compte choisi qui n'est plus dans la liste est à choisir de nouveau. % R3437
     \item Le compte débiteurs de la facture n'est pas proposé comme contrepartie s'il porte le rôle \emph{Créances clients}. Sans ce rôle, il l'est, mais refusé. % R279
-    \item Le dialogue refuse une date antérieure à la date de facture~: «~La date de règlement ne peut être antérieure à la date de facture~». Le rapprochement bancaire et l'API tolèrent un jour, pour une date de valeur. Un loyer sans TVA se règle partout jusqu'à un mois avant (\S\ref{sec:loyer-paye-avance}). % R421
+    \item Le panneau refuse une date antérieure à la date de facture~: «~La date de règlement ne peut être antérieure à la date de facture~». Le rapprochement bancaire et l'API tolèrent un jour, pour une date de valeur. Un loyer sans TVA se règle partout jusqu'à un mois avant (\S\ref{sec:loyer-paye-avance}). % R421
 \end{itemize}
 
 \begin{keshrefus}
@@ -1163,7 +1171,7 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     un montant nul ou négatif, ou au-delà du reste dû plus les frais de rappel non encaissés & nul ou négatif, il ne règle rien~; au-delà, ce serait un trop-perçu & saisissez un montant positif, au plus le reste dû plus ces frais \\ % R270
     une part de frais de rappel sans compte de produit des frais utilisable (non désigné, inactif, non imputable, hors des produits, en devise) & la part de frais n'a pas de compte & un administrateur désigne un compte utilisable dans \emph{Paramètres} → \emph{Rappels débiteurs} \\ % R425
     l'écart d'arrondi, sans compte de différences d'arrondi & l'écart n'a pas de compte & faites désigner ce compte par un administrateur, dans \emph{Administration} → \emph{Facturation} (le message l'indique)~; un acompte passe toujours \\ % R274 % R1206
-    un compte bancaire archivé ou clos, que le dialogue ne propose pas & on n'encaisse plus sur un tel compte & choisissez un compte actif \\ % R275
+    un compte bancaire archivé ou clos, que le panneau ne propose pas & on n'encaisse plus sur un tel compte & choisissez un compte actif \\ % R275
     pour contrepartie le compte débiteurs, ou un compte bancaire qui lui est lié & l'écriture serait nulle & changez de contrepartie, ou reliez le compte bancaire à son compte de banque \\ % R278 % R280
     un compte de différences d'arrondi qui est le compte débiteurs, seulement s'il y a un écart d'arrondi & l'écart retomberait sur la créance elle-même & un administrateur en désigne un autre dans \emph{Administration} → \emph{Facturation} \\ % R281
     un compte interne inactif, non imputable ou hors francs & Kesh ne peut pas y passer l'écriture & choisissez un autre compte \\ % R282
@@ -1183,9 +1191,9 @@ Après la relecture de la facture, vérifiez la liste des règlements. Enregistr
 \keshregles
 
 \begin{itemize}
-    \item Refusé, le règlement n'écrit rien~; le dialogue se ferme et le dit. % R284
+    \item Refusé parce que la facture a changé, le règlement n'écrit rien~; le panneau se ferme et un avis le dit. % R284
     \item Un acompte légitime saisi dans un second onglet est aussi refusé si la facture a changé. Relancez-le après la relecture. % R285
-    \item Réponse perdue~: le dialogue dit l'issue inconnue~; la relecture montre le règlement s'il est passé. % R286
+    \item Réponse perdue~: le panneau se ferme et un avis dit l'issue inconnue~; la relecture montre le règlement s'il est passé. % R286
     \item Un clic après la relecture, comme une saisie dans une page rechargée ou un onglet ouvert après coup, est un nouveau règlement, accepté. % R287 % R289
     \item Avant une relecture réussie, le règlement reste indisponible~; \emph{Relire} relit la facture. % R288
     \item Après un délai dépassé, Kesh peut encore écrire le règlement. Attendez, relisez et vérifiez la liste avant de réessayer. % R290

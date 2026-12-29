@@ -1,7 +1,7 @@
 /**
  * Story 116-1 (#223) — un loyer payé d'avance : la facture du 1er, sans TVA, se propose au
  * paiement reçu quatre jours plus tôt, et « Accepter » la solde à la date du paiement. Une
- * facture ordinaire du même jour n'est pas proposée. Sur la fiche, le dialogue de règlement
+ * facture ordinaire du même jour n'est pas proposée. Sur la fiche, le panneau de règlement
  * nomme le premier jour admis et refuse le jour d'avant.
  *
  * Le mois est le mois courant : le paiement est toujours passé. Captures en thème clair, dans
@@ -143,9 +143,11 @@ test('la fiche dit le premier jour admis d’un loyer, et refuse le jour d’ava
 	await date.fill(BORNE);
 	await expect(page.getByTestId('settle-confirm')).toBeEnabled();
 	await capture(page, testInfo, 'reglement-loyer');
+	// Story 116-4a (#2277) : le refus se juge au clic, sous le champ ; le panneau reste, rien n'est envoyé.
 	await date.fill(ajouterJoursIso(BORNE, -1));
-	await expect(page.locator('#settle-client-error')).toContainText(suisse(BORNE));
-	await expect(page.getByTestId('settle-confirm')).toBeDisabled();
+	await page.getByTestId('settle-confirm').click();
+	await expect(page.locator('#settle-date-error')).toContainText(suisse(BORNE));
+	await expect(page.getByTestId('settle-confirm')).toBeEnabled();
 	await capture(page, testInfo, 'reglement-loyer-trop-tot');
 	await date.fill(BORNE);
 	await page.getByTestId('settle-confirm').click();
@@ -157,6 +159,7 @@ test('la fiche dit le premier jour admis d’un loyer, et refuse le jour d’ava
 	await expect(page.getByTestId('settle-rent-advance')).toHaveCount(0);
 	await capture(page, testInfo, 'reglement-facture-ordinaire');
 	await date.fill(ajouterJoursIso(PREMIER, -1));
-	await expect(page.locator('#settle-client-error')).toContainText(/\S/);
-	await expect(page.getByTestId('settle-confirm')).toBeDisabled();
+	await page.getByTestId('settle-confirm').click();
+	await expect(page.locator('#settle-date-error')).toContainText(/\S/);
+	await expect(page.getByTestId('settle-confirm')).toBeEnabled();
 });

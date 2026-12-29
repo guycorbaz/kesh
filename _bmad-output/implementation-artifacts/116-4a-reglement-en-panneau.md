@@ -1,6 +1,6 @@
 # Story 116-4a : solde de l'Epic 116 — enregistrer un règlement dans la page
 
-Status: ready-for-dev
+Status: review
 
 *Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers) et comparé à la 0.32.0 en intégration
 (`08dea5c20`). Née de la coupe de la 116-4 (Change Log). Validation terminée, trois passes.*
@@ -103,24 +103,24 @@ afin de passer un loyer reçu sans erreur ni double clic.
 
 ## Tâches
 
-- [ ] **T0 — Reprise.** Après la 0.32.0 et la 80-3, relire les lignes citées. Contrôler que la fusion a gardé dans S et dans les deux pages
+- [x] **T0 — Reprise.** Après la 0.32.0 et la 80-3, relire les lignes citées. Contrôler que la fusion a gardé dans S et dans les deux pages
   `listsError`, `onRetryLists`, `clearSettleNotice` et les avis « relecture en cours ». Relever de nouveau la liste de D2 : tout bouton neuf
   qui écrit s'y ajoute.
-- [ ] **T1 — Tests d'abord, rouges** : le test du composant (AC 3 à 7, 10 à 12, un test par refus) ; tests des deux pages (AC 1, 2, 8, 9, 11).
+- [x] **T1 — Tests d'abord, rouges** : le test du composant (AC 3 à 7, 10 à 12, un test par refus) ; tests des deux pages (AC 1, 2, 8, 9, 11).
   Les tests de S, ceux de la 0.32.0 compris, passent au fichier renommé.
-- [ ] **T2 — Composant** : `clientError` devient une fonction pure qui rend `{ champ, message }`, sans changer l'ordre des refus ; puis le
+- [x] **T2 — Composant** : `clientError` devient une fonction pure qui rend `{ champ, message }`, sans changer l'ordre des refus ; puis le
   panneau et ses champs. Échap dans la liste ouverte d'`AccountAutocomplete` ferme la liste, non le panneau : l'éprouver.
-- [ ] **T3 — Les deux pages** : gestes éteints, focus, toast, fermeture au changement de facture.
-- [ ] **T4 — Nom du fichier et inventaires.** Le nom `SettleInvoiceDialog` est écrit dans `scripts/lint-i18n-ownership.js` (une ligne par clé),
+- [x] **T3 — Les deux pages** : gestes éteints, focus, toast, fermeture au changement de facture.
+- [x] **T4 — Nom du fichier et inventaires.** Le nom `SettleInvoiceDialog` est écrit dans `scripts/lint-i18n-ownership.js` (une ligne par clé),
   `dates-` (43) et `formulaires-inventory.test.ts` (62), `fx-account-filter-inventory.test.ts` (82), `bank-accounts/provider.test.ts` (124),
   `SettleInvoiceDialogHost.test.svelte` et des commentaires : le chercher partout. Recompter `sitesTotal` et `notice-inventory.test.ts`.
   `dates-inventory` garde la date native. `account-autocomplete-retry-inventory.test.ts` : inscrire `SettleInvoicePanel` à la liste fermée, avec
   le motif de D5, et recompter (14 balises dans 12 fichiers, dont 9 avec `loadError`, sauf autre ajout).
-- [ ] **T5 — Mutations**, chacune rouge : jugement à la frappe ; message sous un autre champ ; Échap pendant l'envoi ; un geste de D2 laissé
+- [x] **T5 — Mutations**, chacune rouge : jugement à la frappe ; message sous un autre champ ; Échap pendant l'envoi ; un geste de D2 laissé
   actif ; panneau laissé ouvert au changement de facture ; focus rendu au bouton éteint ; toast remis ; garde de départ retirée ; départ pendant l'envoi non
   retenu ; focus rendu avant la relecture, ou au bouton après une issue inconnue ; `fieldset` retiré ; message gardé après correction ;
   réinitialisation à la relecture ; *Réessayer* retiré.
-- [ ] **T6 — E2E.** Specs qui emploient l'écran, par recherche de ses `data-testid` : `invoices`, `invoices_echeancier`,
+- [x] **T6 — E2E.** Specs qui emploient l'écran, par recherche de ses `data-testid` : `invoices`, `invoices_echeancier`,
   `invoices-settle-unknown-outcome`, `invoices-settle-version`, `invoices-settlement-cancel`, `invoice-role-consultation`,
   `consultation-echeancier-contacts-articles`, `montants-ambigus`, `reminder-fees`, `reconciliation-rent-advance`, `bank-accounts-closed`,
   `vat-return-settlement`, `vat-received-settlement`, `vat-mode-transition`. Refaire la recherche.
@@ -129,7 +129,7 @@ afin de passer un loyer reçu sans erreur ni double clic.
   - `montants-ambigus` (405-445) change d'attente : le message paraît au clic, le bouton reste actif, aucune requête ne part ; la charge se
     compare en nombre.
   - Partout ailleurs, seuls les sélecteurs changent.
-- [ ] **T7 — Manuel**, `docs/manual/fr/chapitres/utilisateur/` (le `.tex` seul) :
+- [x] **T7 — Manuel**, `docs/manual/fr/chapitres/utilisateur/` (le `.tex` seul) :
   - `facturation.tex` : « le dialogue » ou « la fenêtre » devient « le panneau » (R262, R423, la règle du compte de frais, R284, R286, la date
     refusée, la règle des comptes illisibles de la 0.32.0) ; `factures-recurrentes.tex` 629 de même ;
   - règles à écrire : les autres gestes, et les filtres et l'export de l'échéancier, sont éteints tant qu'il est ouvert ; les refus s'affichent sous le
@@ -157,6 +157,20 @@ Trois modules : `features/invoices`, les pages des factures, `kesh-i18n`.
 - **A2** — Un geste fait dans un autre onglet n'est pas éteint : le contrôle de version le couvre.
 - **A3** — Le panneau se ferme dès que l'issue est inconnue : un départ pendant la relecture qui suit n'est plus retenu. La facture, rouverte,
   montre le règlement s'il est écrit.
+- **A4** (temporaire, revue P1, M1) — Au refus « Choisissez un compte », le curseur au champ *Compte* ouvre sa liste, qui recouvre le message.
+  Décidé pour toute l'application (#2300) : la liste ne s'ouvrira plus à la seule arrivée du curseur. Le code est écrit sur la branche d'un
+  contributeur ; rien ici.
+- **A5** (LOW 1) — L'avis d'un règlement de la facture A, déjà affiché ou en relecture, resterait sur B si la fiche passait de l'une à l'autre
+  sans démontage. Aucun lien ne l'offre ; préexistant.
+- **A6** (LOW 6) — La question de départ, commune à l'application, propose « Quitter sans enregistrer » même pendant l'envoi, que quitter
+  n'annule pas. Le manuel le dit (R3436).
+- **A7** (LOW 7) — À l'échéancier, si la relecture d'après un règlement partiel est supplantée ou se replie sur la page précédente, un curseur
+  perdu va au titre, non au bouton de la ligne.
+- **A8** (passe 2, LOW 1) — À l'échéancier quitté pendant l'envoi, la notification d'une issue inconnue ou d'un conflit attend la fin de la
+  relecture (jusqu'à 30 s de plus, réseau coupé) ; quitté pendant la relecture, l'avis déjà affiché se notifie une seconde fois.
+- **A9** (passe 2, LOW 2) — Page quittée, la notification d'un succès ou d'un refus ordinaire ne nomme pas la facture.
+- **A10** (passe 2, LOW 3) — Après *Réessayer*, un compte bancaire présélectionné tardivement efface le refus du serveur, sans geste sur un
+  champ. Sans effet sur les données.
 
 ## Hors périmètre
 
@@ -174,6 +188,14 @@ Aucune en suspens.
 
 ## Change Log
 
+- 2026-12-29 : **revue terminée en deux passes**. Tendance : passe 1 (Sonnet, complète) 0/0/3/8 ; passe 2 (Opus, ciblée) 0/0/0/4. Passe 2 : LOW 1
+  à 3 en angles morts (A8 à A10) ; LOW 4, texte seul : le reste dû se dit « offener Betrag » et « saldo dovuto », comme sur la fiche, dans la
+  notification du conflit et les deux avis de l'échéancier. L'autre notification ne nomme pas de montant : inchangée. Aucun code de production
+  touché ; tests i18n ciblés seuls rejoués.
+- 2026-12-29 : revue de code, passe 1 (Sonnet, complète) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW, prémisses relues au code. M1 : angle mort
+  temporaire A4 (#2300). M2 : le titre du panneau nomme la facture et le client, à l'échéancier. M3 : issue inconnue et conflit notifiés, avec
+  le numéro, quand la page est quittée ou passée à une autre facture pendant l'envoi ; l'échéancier prend les mêmes textes. LOW 2 : le refus du
+  serveur s'efface dès qu'un champ change. LOW 3, 4, 5, 8 : manuel. LOW 1, 6, 7 : A5 à A7. Tête de la 80-3 reprise (`4a3d43723`).
 - 2026-12-29 : **validation terminée**, trois passes en contextes frais. Tendance : passe 1 (sur la 116-4 entière) 0/0/9/7 ; passe 2 (Opus,
   complète) 0/0/5/6 ; passe 3 (Sonnet, ciblée) 0/0/1/3. Tous appliqués, prémisses relues au code. **Reclassement** : le MEDIUM de la passe 3
   (D8 et l'AC 2 se contredisaient sur le curseur après une issue inconnue ou un conflit) est reclassé LOW par l'orchestrateur : accessibilité,
@@ -188,3 +210,44 @@ Aucune en suspens.
   `lint-i18n-ownership.js`, absent du relevé.
 - 2026-12-29 : #2280 confirmée hors de la story.
 - 2026-12-29 : fiche 116-4 rédigée ; dettes de l'epic relues au code à `60e0f0882` et à la 0.32.0 en intégration.
+
+## Dev Agent Record
+
+Développée le 2026-12-29 (Opus 5.6), de `61ae9c637`, la tête de la 80-3.
+
+**T0.** `listsError`, `onRetryLists`, `clearSettleNotice` et les avis « relecture en cours » sont dans le composant et les deux pages. La liste de
+D2 est relue : aucun bouton neuf qui écrit.
+
+**Ce qui a tourné, sur la station**
+
+- Tests d'abord : rouges (71 échecs, 20 fichiers sur 33, le composant neuf n'existant pas), puis le code.
+- vitest complet, au dernier commit de code : 723 fichiers, 13 475 tests verts. `check` : 0 erreur ; `lint-i18n-ownership` : vert ;
+  `build` : fait. `textes_coherents` : 87 verts ; `kesh-i18n` : 46 verts.
+- Mutations : 36, dont toutes celles de T5 et un geste éteint à la fois. 34 rouges au premier passage. Deux survivaient : le focus rendu au
+  bouton éteint (test neuf, `settle-panel-focus.test.ts`) et la recherche tapée juste avant l'ouverture (délai du test resserré). Rouges depuis ;
+  toutes restaurées.
+- Inventaires recomptés : `sitesTotal` 7166 → 7169 ; `notice-` : le règlement 1 → 2 ; `formulaires-` 47 → 46 ; `i18n-libelle-en-dur` 338 → 339 ;
+  `account-autocomplete-retry-` 13 → 14 balises, 11 → 12 fichiers.
+
+**Remédiation de la revue, passe 1** (`ad3723e2b`, tête de la 80-3 reprise) : 8 tests rouges d'abord. vitest complet : 723 fichiers, 13482 tests
+verts ; `check` : 0 erreur ; `lint-i18n-ownership`, `textes_coherents`, `kesh-i18n` : verts ; `build` non rejoué. 17 mutations rouges, restaurées ;
+l'une, mal écrite, a été corrigée puis rejouée. Inventaires : `sitesTotal` 7171 ; `i18n-libelle-en-dur` revenu à 338. Manuel : R3438 neuve, R262,
+R3432, R3433 et R3436 complétées.
+
+**Ce qui n'a pas tourné** : l'E2E, les captures (T8) et le gate complet (T9). Les specs sont typées par `tsc`, non lancées. Le poste est prêt hors du
+dépôt, `kesh-gate-logs/s116-4a/` : `poste-116-4a.sh` (quatorze specs) et `captures-116-4a.spec.ts`, avant et après.
+
+**Choix et écarts**
+
+- **Échéancier, D8** : *Régler* redevient actif dès que l'envoi a répondu, non à la fin de la relecture. La relecture masque la liste, si bien
+  que rien ne s'offre pendant ce temps ; éteint jusqu'au bout, il le serait resté quand un filtre supplante la relecture (test de la 34-5).
+  La fin d'un envoi ne compte qu'une fois : une relecture supplantée ne rouvre pas l'envoi suivant (test et mutation).
+- Une recherche tapée juste avant *Régler* part aussitôt : plus tard, son changement d'adresse aurait posé la question du départ.
+- Le curseur ne se rend que s'il est perdu, ou resté sur un bouton éteint ; posé ailleurs, il y reste.
+- Deux cas de l'échéancier (#1007, #963 : une autre ligne ouverte pendant l'envoi) sont devenus impossibles ; leurs tests sont réécrits.
+- Manuel : règles neuves R3430 à R3437 ; `reconciliation-bancaire.tex` touché pour un mot.
+
+**Fichiers** : `features/invoices/{SettleInvoicePanel.svelte,settle-invoice-refusal.ts,settle-panel-focus.ts}`, `WriteOffDialog.svelte` (commentaire) ;
+pages `invoices/[id]` et `invoices/due-dates` ; quatre catalogues ; `lint-i18n-ownership.js` ; trois chapitres du manuel ; leurs tests et inventaires ;
+dix specs E2E et `helpers/reglement.ts`.
+- 2026-12-29 : poste au serveur sur f9f0df0c8 : 86 parcours verts, 38 captures vues et bonnes ; vitest 13 481 sur 13 482, le seul rouge étant un dépassement de 5 s de l'inventaire des pastilles sous charge (0,7 s sur la station, 2 à 2,6 s d'ordinaire au serveur) : délai porté à 20 s. Reste le gate complet, avec l'intégration.

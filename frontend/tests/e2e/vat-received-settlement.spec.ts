@@ -2,6 +2,7 @@ import path from 'node:path';
 import { test, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
+import { reglerParCompte } from './helpers/reglement';
 import { retirerInscriptions } from './helpers/vat-settings';
 import { codesDeRecette, compteDeRole, creerCompte, type CodeTva, type Compte } from './helpers/vat-form-fixtures';
 
@@ -219,10 +220,9 @@ test('différé incohérent : le dialogue de règlement affiche le refus du serv
 		await page.goto(`/invoices/${id}`);
 		await page.getByTestId('settle-open').click();
 		await page.locator('#settle-amount').fill('10.00');
-		await page.getByTestId('settle-type').selectOption('internal_account');
-		await page.getByTestId('settle-account').selectOption({ index: 1 });
+		await reglerParCompte(page);
 		await page.getByTestId('settle-confirm').click();
-		// Le message du serveur s'affiche dans le dialogue (et dans la notification).
+		// Le message du serveur s'affiche dans le panneau, sans notification.
 		// Il nomme le code de la ligne, le rôle perdu et le geste qui le rend.
 		const refus = page.getByTestId('settle-error');
 		expect(code, 'code lisible de la vente').toBeTruthy();

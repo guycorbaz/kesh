@@ -1,24 +1,37 @@
 <!--
-  Story 24-3 (#372) — Dialogue « Enregistrer un règlement ».
+  Story 24-3 (#372) — « Enregistrer un règlement » ; un **panneau dans la page** depuis la Story 116-4a
+  (#2277), sur la fiche d'une facture et à l'échéancier.
 
   ⛔ REMPLACE `MarkPaidDialog` (Story 5.4), qui ne demandait qu'une date parce
   que le marquage n'écrivait rien. Un règlement PRODUIT son écriture : il lui
   faut donc une contrepartie et un montant.
 
   ⚠️ Le mode de règlement est indifférent au traitement comptable — espèces,
-  poste, compensation, virement : seule change la contrepartie. Le dialogue les
+  poste, compensation, virement : seule change la contrepartie. Le panneau les
   présente donc sur le même plan, sans hiérarchie.
 
+  La page le monte à l'ouverture (`{#if}`) et le démonte à la fermeture : la saisie part de la facture
+  affichée à ce moment, et ne survit pas. Elle éteint ses autres gestes tant qu'il est là ; la phrase qui le
+  dit (`SETTLE_PANEL_NOTE_ID`) est rendue ici, au-dessus du panneau.
+
   Émet `onConfirm({ settlementType, bankAccountId, accountId, amount, settledOn })` ;
-  le parent gère l'appel API et ses erreurs.
+  le parent gère l'appel API et ses erreurs. Tant que `submitting`, rien ne ferme et rien ne repart.
 -->
+<script module lang="ts">
+	/** La phrase « les autres boutons sont éteints », que ces boutons désignent par `aria-describedby`. */
+	export const SETTLE_PANEL_NOTE_ID = 'settle-panel-open-note';
+</script>
+
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Big from 'big.js';
+	import { AmountInput } from '$lib/components/ui/amount-input';
 	import { Button } from '$lib/components/ui/button';
+	import { FormField } from '$lib/components/ui/form-field';
 	import { Input } from '$lib/components/ui/input';
+	import { NativeSelect } from '$lib/components/ui/native-select';
 	import { Notice } from '$lib/components/ui/notice';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import { PagePanel } from '$lib/components/ui/page-panel';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
 		withoutForeignCurrency,
@@ -29,8 +42,12 @@
 	import { withoutCreditCards } from '$lib/features/bank-accounts/credit-card';
 	import { withoutProviders } from '$lib/features/bank-accounts/provider';
 	import { dueToCentime, formatExactAmount } from './invoice-helpers';
+	import { settlementRefusal, type SettlementField } from './settle-invoice-refusal';
+	import { focusLost } from './settle-panel-focus';
+	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import { readJournalAmount } from '$lib/features/journal-entries/balance';
-	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
+	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
+	import { formatAmountInput } from '$lib/shared/utils/amount-reading';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { feeAccountLabel } from '$lib/features/dunning/fee-income-account';
@@ -50,8 +67,10 @@
 	};
 
 	type Props = {
-		open: boolean;
-		onOpenChange: (v: boolean) => void;
+		/** Ce que le titre ajoute quand la page montre plusieurs factures : le numéro et le client. */
+		subject?: string;
+		/** *Annuler* ou Échap ; jamais appelé pendant l'envoi. */
+		onclose: () => void;
 		/** Date facture (YYYY-MM-DD) — borne basse de `settledOn`, sauf `settlementAllowedFrom`. */
 		invoiceDate: string;
 		/**
@@ -86,9 +105,9 @@
 		labelAccounts?: AccountResponse[];
 		bankAccounts: BankAccountSummary[];
 		/**
-		 * Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : la fenêtre le dit et
+		 * Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : le panneau le dit et
 		 * propose de la relire (`onRetryLists`). L'avis ne bloque rien : une contrepartie
-		 * manquante l'est déjà par `clientError`.
+		 * manquante l'est déjà par `settlementRefusal`.
 		 */
 		listsError?: boolean;
 		onRetryLists?: () => void;
@@ -98,8 +117,8 @@
 	};
 
 	let {
-		open,
-		onOpenChange,
+		subject = '',
+		onclose,
 		invoiceDate,
 		settlementAllowedFrom = null,
 		amountDue,
@@ -130,48 +149,27 @@
 		}
 	});
 
-	/** Nombre de décimales significatives d'un montant saisi ; `Infinity` si illisible. */
-	function centimesDigits(raw: string): number {
-		try {
-			const canon = new Big(raw.trim()).toFixed();
-			const dot = canon.indexOf('.');
-			return dot < 0 ? 0 : canon.length - dot - 1;
-		} catch {
-			return Number.POSITIVE_INFINITY;
-		}
-	}
+	// Les valeurs proposées, lues au montage et retenues : la saisie se juge contre elles (D6).
+	// ⛔ À l'ouverture SEULE (Story 118-7, revue P2, M1) : la fiche relit la facture pendant que le
+	// panneau est ouvert ; suivi, `amountDue` remplaçait la saisie, et l'écriture partait fausse. La
+	// borne du montant, elle, suit le reste dû relu.
+	// Story 25-4-b1 : le reste dû arrive à l'échelle du calcul SQL (« 68.1000 ») ; le champ montre des
+	// centimes, sous la forme qu'il prendrait à sa sortie (`AmountInput`).
+	const proposedAmount = untrack(() =>
+		amountDue !== null ? formatAmountInput(dueToCentime(amountDue).toFixed(2)) : '',
+	);
+	// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
+	const proposedDate = todayLocal();
 
 	let settlementType = $state<'bank_transfer' | 'internal_account'>('bank_transfer');
 	let bankAccountId = $state<number | null>(null);
 	/** Le compte bancaire vient-il de l'utilisateur, et non de la présélection ? */
 	let bankChosen = $state(false);
+	/** Le dernier compte bancaire présélectionné. */
+	let proposedBankId = $state<number | null>(null);
 	let accountId = $state<number | null>(null);
-	let amount = $state('');
-	// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
-	let settledOn = $state(todayLocal());
-
-	// Réinitialisation à l'ouverture — sans quoi le dialogue rouvrirait sur la
-	// saisie précédente, ce qui est particulièrement trompeur pour un montant.
-	// ⛔ À l'ouverture SEULE (Story 118-7, revue P2, M1) : `amountDue` se lit sans être
-	// suivi. La fiche relit la facture pendant que la fenêtre est ouverte ; suivi, il
-	// remplaçait le montant, la date, le mode et le compte saisis, et l'écriture partait
-	// fausse. La borne du montant (`clientError`), elle, suit le reste dû relu.
-	$effect(() => {
-		if (!open) return;
-		untrack(() => {
-			settledOn = todayLocal();
-			// Story 25-4-b1 : le reste dû arrive à l'échelle du calcul SQL
-			// (« 68.1000 ») ; le champ montre des centimes.
-			amount = amountDue !== null ? dueToCentime(amountDue).toFixed(2) : '';
-			settlementType = 'bank_transfer';
-			// La présélection du compte bancaire vit dans l'effet suivant (Story
-			// 15-6b) : elle dépend de `accounts`, que cet effet ne doit pas lire —
-			// une liste arrivée après l'ouverture effacerait la saisie en cours.
-			bankAccountId = null;
-			bankChosen = false;
-			accountId = null;
-		});
-	});
+	let amount = $state(proposedAmount);
+	let settledOn = $state(proposedDate);
 
 	// Story 15-6b (#474, AC8) — le compte débiteurs n'est jamais une contrepartie :
 	// `D 1100 / C 1100` s'équilibre, le reste dû baisserait sans que rien ne bouge
@@ -201,17 +199,18 @@
 	// de la liste (`null` compris) — un choix de l'utilisateur survit à l'arrivée
 	// tardive de `accounts`, et ni la date, ni le montant, ni le mode ne bougent.
 	// Un compte CHOISI qui quitte la liste n'est pas remplacé (Story 118-7, revue P2) :
-	// la fenêtre en redemande un, au lieu d'écrire sur un autre sans le dire.
+	// le panneau en redemande un, au lieu d'écrire sur un autre sans le dire.
 	$effect(() => {
-		if (!open) return;
 		const current = bankAccountId;
 		if (current !== null && eligibleBankAccounts.some((b) => b.id === current)) return;
 		if (bankChosen) {
 			bankAccountId = null;
 			return;
 		}
-		bankAccountId =
+		const proposed =
 			eligibleBankAccounts.find((b) => b.isPrimary)?.id ?? eligibleBankAccounts[0]?.id ?? null;
+		bankAccountId = proposed;
+		proposedBankId = proposed;
 	});
 
 	// ⚠️ Seuls les comptes ACTIFS **et IMPUTABLES** : le backend refuse l'un et
@@ -227,7 +226,7 @@
 	// les deux.
 	//
 	// Story 15-6b : ni le compte débiteurs (rôle `Receivable`) — cf. plus haut.
-	// Story 37-3b (AC-4) : ni compte en devise, filtré ici, à l'entrée du dialogue.
+	// Story 37-3b (AC-4) : ni compte en devise, filtré ici, à l'entrée du panneau.
 	let selectableAccounts = $derived(
 		withoutAccountIds(
 			withoutForeignCurrency(accounts).filter((a) => a.active && a.postable),
@@ -235,79 +234,16 @@
 		),
 	);
 
+	// Story 116-4a (D5) — un compte choisi qui quitte la liste est remis à vide, comme le compte bancaire.
+	$effect(() => {
+		if (accountId !== null && !selectableAccounts.some((a) => a.id === accountId)) accountId = null;
+	});
+
 	/** Story 116-1 (AC-10) — le premier jour admis pour un règlement. */
 	let earliestDay = $derived((settlementAllowedFrom ?? invoiceDate).slice(0, 10));
 
 	/** Story 36-18a (#1174, D8) — la lecture du montant saisi, rogné. */
 	let reading = $derived(readJournalAmount(amount.trim()));
-	/**
-	 * Story 36-18a (D8, V1-6) — le montant est-il ambigu ou illisible ? Le champ reçoit
-	 * alors la bordure et `aria-invalid`, et `aria-describedby` vers le bandeau quand
-	 * celui-ci dit ce refus (une date fautive passe avant). Un montant vide n'en est pas :
-	 * il garde son seul message « supérieur à zéro ».
-	 */
-	let amountInvalid = $derived(reading.kind === 'ambiguous' || reading.kind === 'unreadable');
-
-	let clientError = $derived.by(() => {
-		if (!settledOn) {
-			return i18nMsg('invoice-error-settled-on-required', 'Date de règlement obligatoire');
-		}
-		// Pas de borne haute : `settledOn` est une date de valeur, qui peut être
-		// future (ordre programmé, décalage week-end ou jour férié).
-		if (settledOn < earliestDay) {
-			if (settlementAllowedFrom) {
-				return i18nMsg(
-					'invoice-error-settled-on-before-rent-advance',
-					'La date de règlement ne peut être antérieure au { $date }.',
-					{ date: formatSwissDate(settlementAllowedFrom) },
-				);
-			}
-			return i18nMsg(
-				'invoice-error-settled-on-before-invoice-date',
-				'La date de règlement ne peut être antérieure à la date de facture',
-			);
-		}
-		// Story 36-18a (#1174, D8) — le montant se lit comme celui d'une écriture, sur la
-		// saisie rognée (C-36-18-4) : « 1.250 » est ambigu (dix francs, ou dix mille ?),
-		// « 1'250 » et « 1,25 » sont lus ; « 1e-3 » et cinq décimales sont illisibles.
-		const r = reading;
-		if (r.kind === 'ambiguous' || r.kind === 'unreadable') {
-			return amountEntryMessage(r.kind, 2);
-		}
-		if (r.kind !== 'clear' || r.value.lte(0)) {
-			return i18nMsg('invoice-error-amount-positive', 'Le montant doit être supérieur à zéro');
-		}
-		// Story 25-4-c3-b (#476) : un règlement se fait au centime. Les décimales
-		// se comptent sur la forme CANONIQUE de big.js — jamais sur la saisie :
-		// « 10.0100 » en a quatre écrites pour une valeur au centime (Story 36-18a,
-		// V1-1 : appliqué à la charge de la lecture).
-		if (centimesDigits(r.payload) > 2) {
-			return i18nMsg(
-				'invoice-error-amount-scale',
-				'Le montant ne peut avoir plus de deux décimales',
-			);
-		}
-		// Comparé au reste dû AU CENTIME, celui que le champ pré-remplit : le
-		// comparer au brut (10.0050) refusait le 10.01 proposé. Avec deux
-		// décimales au plus, « saisie > reste arrondi » est exactement la règle à
-		// double borne du serveur (`classify_payment`). Story 36-18a (V2-2) : sur la
-		// valeur lue (`new Big("1'250")` lèverait). Story 67-1b (AC 1, D9) : la borne
-		// gagne les frais de rappel non encaissés ; l'excédent au-delà du reste dû va
-		// au produit des frais.
-		if (amountDue !== null && r.value.gt(dueToCentime(amountDue).plus(unpaidFees))) {
-			return i18nMsg(
-				'invoice-error-amount-over-due',
-				'Le montant dépasse ce qui reste dû sur cette facture',
-			);
-		}
-		if (settlementType === 'bank_transfer' && bankAccountId === null) {
-			return i18nMsg('invoice-error-bank-account-required', 'Choisissez un compte bancaire');
-		}
-		if (settlementType === 'internal_account' && accountId === null) {
-			return i18nMsg('invoice-error-account-required', 'Choisissez un compte');
-		}
-		return '';
-	});
 
 	/**
 	 * Story 67-1b (AC 1) — la part du montant saisi portée au produit des frais de
@@ -324,33 +260,117 @@
 	/** Story 67-1b (D32) — l'avis du compte non désigné, avant le clic. */
 	let showFeeAccountWarning = $derived(feePart !== null && feeIncomeAccountId === null);
 
-	/** Story 36-18a (V1-6) — le bandeau dit-il le refus du montant ? */
-	let amountErrorShown = $derived(
-		(reading.kind === 'ambiguous' || reading.kind === 'unreadable') &&
-			clientError === amountEntryMessage(reading.kind, 2),
-	);
+	// Story 116-4a (D3) — on juge à l'envoi : le refus se pose au clic, sous son champ, et part dès que la
+	// valeur de ce champ change (jamais à sa sortie, qui déplacerait le bouton sous le clic).
+	const FIELD_IDS: Record<SettlementField, string> = {
+		date: 'settle-date',
+		amount: 'settle-amount',
+		bank: 'settle-bank',
+		account: 'settle-account',
+	};
+	let refusal = $state<{ field: SettlementField; message: string; value: string } | null>(null);
 
-	function handleConfirm() {
-		if (clientError) return;
+	/** La valeur que le refus a jugée ; un montant réécrit à la sortie du champ (« 40 » → « 40.00 ») n'a pas changé. */
+	function valueOf(field: SettlementField): string {
+		if (field === 'date') return settledOn;
+		if (field === 'amount') return formatAmountInput(amount);
+		return `${settlementType}:${field === 'bank' ? bankAccountId : accountId}`;
+	}
+	$effect(() => {
+		if (refusal !== null && valueOf(refusal.field) !== refusal.value) refusal = null;
+	});
+	/** La saisie que le serveur a refusée : dès qu'un champ change, son avis part et ne reparaît pas. */
+	let refusedInput = $state<string | null>(null);
+	const wholeInput = () =>
+		[valueOf('date'), valueOf('amount'), valueOf('bank'), valueOf('account')].join('|');
+	$effect(() => {
+		if (refusedInput !== null && wholeInput() !== refusedInput) refusedInput = null;
+	});
+	const errorOf = (field: SettlementField) =>
+		refusal?.field === field ? refusal.message : undefined;
+
+	async function handleConfirm() {
+		// La garde lit l'envoi, non le seul `disabled` du bouton : deux clics avant tout rendu ne partent qu'une fois.
+		if (submitting) return;
+		const refused = settlementRefusal({
+			settledOn,
+			earliestDay,
+			settlementAllowedFrom,
+			reading,
+			maxAmount: amountDue !== null ? dueToCentime(amountDue).plus(unpaidFees) : null,
+			settlementType,
+			bankAccountId,
+			accountId,
+		});
+		if (refused !== null) {
+			refusal = { ...refused, value: valueOf(refused.field) };
+			await tick();
+			document.getElementById(FIELD_IDS[refused.field])?.focus();
+			return;
+		}
+		refusal = null;
 		onConfirm({
 			settlementType,
 			bankAccountId: settlementType === 'bank_transfer' ? (bankAccountId ?? undefined) : undefined,
 			accountId: settlementType === 'internal_account' ? (accountId ?? undefined) : undefined,
-			// Story 36-18a (D8) : la charge de la lecture (« 1'250 » → `1250`) ; `clientError`
-			// vide garantit une lecture claire.
+			// Story 36-18a (D8) : la charge de la lecture (« 1'250 » → `1250`) ; sans refus, la
+			// lecture est claire.
 			amount: reading.kind === 'clear' ? reading.payload : amount.trim(),
 			settledOn,
 		});
 	}
+
+	/** *Annuler* ou Échap : sans question, et sans effet pendant l'envoi (D6). */
+	function close() {
+		if (!submitting) onclose();
+	}
+
+	// Après un refus du serveur, le curseur revient au bouton que l'envoi avait éteint ; posé ailleurs
+	// entre-temps, il y reste.
+	let confirmEl = $state<HTMLElement | null>(null);
+	let sent = false;
+	$effect(() => {
+		if (submitting) {
+			sent = true;
+			return;
+		}
+		if (!sent) return;
+		sent = false;
+		// La saisie d'après l'envoi : un champ changé pendant l'attente ne cache pas le refus.
+		refusedInput = untrack(wholeInput);
+		void tick().then(() => {
+			if (focusLost()) confirmEl?.focus();
+		});
+	});
+
+	// D6 — « changée » se juge contre les valeurs proposées ; pendant l'envoi, un départ se confirme toujours.
+	guardUnsavedChanges({
+		isDirty: () =>
+			submitting ||
+			settlementType !== 'bank_transfer' ||
+			bankAccountId !== proposedBankId ||
+			accountId !== null ||
+			formatAmountInput(amount) !== proposedAmount ||
+			settledOn !== proposedDate,
+	});
 </script>
 
-<Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content>
-		<Dialog.Header>
-			<Dialog.Title>
-				{i18nMsg('invoice-settle-dialog-title', 'Enregistrer un règlement')}
-			</Dialog.Title>
-		</Dialog.Header>
+<p id={SETTLE_PANEL_NOTE_ID} class="mb-4 text-sm text-text-muted" data-testid="settle-panel-open-note">
+	{i18nMsg(
+		'invoice-settle-panel-open-note',
+		'Enregistrez le règlement ou annulez pour retrouver les autres boutons de la page.',
+	)}
+</p>
+<PagePanel
+	title={i18nMsg('invoice-settle-dialog-title', 'Enregistrer un règlement') +
+		(subject ? ` — ${subject}` : '')}
+	testid="settle-panel"
+	onclose={close}
+>
+	<div class="space-y-4">
+		{#if errorMsg && refusedInput !== null}
+			<Notice tone="erreur" data-testid="settle-error">{errorMsg}</Notice>
+		{/if}
 		{#if listsError}
 			<Notice tone="erreur" data-testid="settle-lists-error">
 				{i18nMsg(
@@ -359,6 +379,7 @@
 				)}
 				{#snippet action()}
 					<Button
+						type="button"
 						variant="outline"
 						size="sm"
 						onclick={() => onRetryLists?.()}
@@ -390,109 +411,97 @@
 			</p>
 		{/if}
 
-		<div class="mt-2">
-			<label class="mb-1 block text-xs text-text-muted" for="settle-type">
-				{i18nMsg('invoice-settle-type-label', 'Mode de règlement')}
-			</label>
-			<select
-				id="settle-type"
-				class="w-full rounded border border-border px-2 py-1 text-sm"
-				bind:value={settlementType}
-				data-testid="settle-type"
-			>
-				<option value="bank_transfer">
-					{i18nMsg('invoice-settle-type-bank', 'Virement bancaire')}
-				</option>
-				<option value="internal_account">
-					{i18nMsg('invoice-settle-type-internal', 'Espèces ou autre compte')}
-				</option>
-			</select>
-		</div>
+		<FormField id="settle-type" label={i18nMsg('invoice-settle-type-label', 'Mode de règlement')}>
+			{#snippet children(control)}
+				<NativeSelect bind:value={settlementType} data-testid="settle-type" {...control}>
+					<option value="bank_transfer">
+						{i18nMsg('invoice-settle-type-bank', 'Virement bancaire')}
+					</option>
+					<option value="internal_account">
+						{i18nMsg('invoice-settle-type-internal', 'Espèces ou autre compte')}
+					</option>
+				</NativeSelect>
+			{/snippet}
+		</FormField>
 
 		{#if settlementType === 'bank_transfer'}
-			<div class="mt-2">
-				<label class="mb-1 block text-xs text-text-muted" for="settle-bank">
-					{i18nMsg('invoice-settle-bank-label', 'Compte bancaire')}
-				</label>
-				<select
-					id="settle-bank"
-					class="w-full rounded border border-border px-2 py-1 text-sm"
-					bind:value={bankAccountId}
-					onchange={() => (bankChosen = true)}
-					data-testid="settle-bank"
-				>
-					{#each eligibleBankAccounts as b (b.id)}
-						<option value={b.id}>{bankAccountOptionLabel(b)}</option>
-					{/each}
-				</select>
-				{#if noEligibleBankAccount}
-					<p class="mt-1 text-xs text-destructive" data-testid="settle-no-eligible-bank">
-						{i18nMsg(
-							'invoices-settle-no-eligible-bank-account',
-							'Aucun compte bancaire utilisable : le seul compte lié est le compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.',
-						)}
-					</p>
-				{/if}
-			</div>
+			<FormField
+				id="settle-bank"
+				label={i18nMsg('invoice-settle-bank-label', 'Compte bancaire')}
+				error={errorOf('bank')}
+			>
+				{#snippet children(control)}
+					<NativeSelect
+						bind:value={bankAccountId}
+						onchange={() => (bankChosen = true)}
+						data-testid="settle-bank"
+						{...control}
+					>
+						{#each eligibleBankAccounts as b (b.id)}
+							<option value={b.id}>{bankAccountOptionLabel(b)}</option>
+						{/each}
+					</NativeSelect>
+				{/snippet}
+			</FormField>
+			{#if noEligibleBankAccount}
+				<p class="text-xs text-destructive" data-testid="settle-no-eligible-bank">
+					{i18nMsg(
+						'invoices-settle-no-eligible-bank-account',
+						'Aucun compte bancaire utilisable : le seul compte lié est le compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.',
+					)}
+				</p>
+			{/if}
 		{:else}
-			<div class="mt-2">
-				<label class="mb-1 block text-xs text-text-muted" for="settle-account">
-					{i18nMsg('invoice-settle-account-label', 'Compte')}
-				</label>
-				<select
-					id="settle-account"
-					class="w-full rounded border border-border px-2 py-1 text-sm"
-					bind:value={accountId}
-					data-testid="settle-account"
-				>
-					<option value={null}>
-						{i18nMsg('invoice-settle-account-placeholder', '— Choisir un compte')}
-					</option>
-					{#each selectableAccounts as a (a.id)}
-						<option value={a.id}>{a.number} — {a.name}</option>
-					{/each}
-				</select>
-			</div>
+			<!-- Sans `loadError` ni `onRetry` (D5) : `listsError` couvre deux listes, et l'avis en tête
+			     porte le seul *Réessayer*. -->
+			<FormField
+				id="settle-account"
+				label={i18nMsg('invoice-settle-account-label', 'Compte')}
+				error={errorOf('account')}
+				data-testid="settle-account"
+			>
+				{#snippet children(control)}
+					<AccountAutocomplete
+						id={control.id}
+						describedBy={control['aria-describedby']}
+						accounts={selectableAccounts}
+						value={accountId}
+						ariaLabel={i18nMsg('invoice-settle-account-label', 'Compte')}
+						placeholder={i18nMsg('invoice-settle-account-placeholder', '— Choisir un compte')}
+						onSelect={(chosen) => (accountId = chosen)}
+					/>
+				{/snippet}
+			</FormField>
 		{/if}
 
-		<div class="mt-2 grid grid-cols-2 gap-2">
-			<div>
-				<label class="mb-1 block text-xs text-text-muted" for="settle-amount">
-					{i18nMsg('invoice-settle-amount-label', 'Montant')}
-				</label>
-				<!-- Story 36-18a (D8, V1-6) : un montant ambigu ou illisible marque le champ,
-				     décrit par le bandeau. -->
-				<Input
-					id="settle-amount"
-					type="text"
-					inputmode="decimal"
-					bind:value={amount}
-					aria-invalid={amountInvalid}
-					aria-describedby={amountErrorShown ? 'settle-client-error' : undefined}
-				/>
-			</div>
-			<div>
-				<label class="mb-1 block text-xs text-text-muted" for="settle-date">
-					{i18nMsg('invoice-settle-date-label', 'Date de règlement')}
-				</label>
-				<Input
-					id="settle-date"
-					type="date"
-					bind:value={settledOn}
-					min={earliestDay}
-					aria-describedby={settlementAllowedFrom ? 'settle-rent-advance' : undefined}
-				/>
-			</div>
+		<div class="grid gap-4 sm:grid-cols-2">
+			<FormField
+				id="settle-amount"
+				label={i18nMsg('invoice-settle-amount-label', 'Montant')}
+				error={errorOf('amount')}
+			>
+				{#snippet children(control)}
+					<AmountInput bind:value={amount} {...control} />
+				{/snippet}
+			</FormField>
+			<FormField
+				id="settle-date"
+				label={i18nMsg('invoice-settle-date-label', 'Date de règlement')}
+				help={settlementAllowedFrom
+					? i18nMsg(
+							'invoice-settle-rent-advance-hint',
+							'Un loyer peut être réglé dès le { $date }, un mois avant la date de sa facture.',
+							{ date: formatSwissDate(settlementAllowedFrom) },
+						)
+					: undefined}
+				error={errorOf('date')}
+				data-testid={settlementAllowedFrom ? 'settle-rent-advance' : undefined}
+			>
+				{#snippet children(control)}
+					<Input type="date" bind:value={settledOn} min={earliestDay} {...control} />
+				{/snippet}
+			</FormField>
 		</div>
-		{#if settlementAllowedFrom}
-			<p id="settle-rent-advance" class="text-xs text-text-muted" data-testid="settle-rent-advance">
-				{i18nMsg(
-					'invoice-settle-rent-advance-hint',
-					'Un loyer peut être réglé dès le { $date }, un mois avant la date de sa facture.',
-					{ date: formatSwissDate(settlementAllowedFrom) },
-				)}
-			</p>
-		{/if}
 
 		{#if feePart !== null}
 			<!-- Story 67-1b (AC 1) : la part portée au produit des frais et le compte qui la reçoit. -->
@@ -522,29 +531,28 @@
 			{/if}
 		{/if}
 
-		{#if clientError}
-			<div
-				id="settle-client-error"
-				class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+		<!-- Pas de `<form>` : Entrée n'enregistre rien (D3). -->
+		<div class="flex flex-wrap justify-end gap-2">
+			<Button
+				type="button"
+				variant="outline"
+				onclick={close}
+				disabled={submitting}
+				data-testid="settle-cancel"
 			>
-				{clientError}
-			</div>
-		{:else if errorMsg}
-			<div
-				data-testid="settle-error"
-				class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
-			>
-				{errorMsg}
-			</div>
-		{/if}
-
-		<Dialog.Footer>
-			<Button variant="outline" onclick={() => onOpenChange(false)} disabled={submitting}>
 				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
-			<Button onclick={handleConfirm} disabled={submitting || !!clientError} data-testid="settle-confirm">
-				{i18nMsg('invoice-settle-confirm', 'Enregistrer le règlement')}
+			<Button
+				type="button"
+				bind:ref={confirmEl}
+				onclick={handleConfirm}
+				disabled={submitting}
+				data-testid="settle-confirm"
+			>
+				{submitting
+					? i18nMsg('common-saving', 'Enregistrement…')
+					: i18nMsg('invoice-settle-confirm', 'Enregistrer le règlement')}
 			</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+		</div>
+	</div>
+</PagePanel>

@@ -82,8 +82,9 @@ const EMPLOIS: Record<string, number> = {
 	// Story 80-4c-bis : la lecture des objets en échec, au formulaire du bail et aux filtres de la liste.
 	// Story 80-3 (#2242) : l'avis du code TVA du bail (ton `attention`).
 	'lib/features/leases/LeaseForm.svelte': 2,
-	// Story 120-3 (#2138) : les comptes de la contrepartie n'ont pas pu être lus.
-	'lib/features/invoices/SettleInvoiceDialog.svelte': 1,
+	// Story 120-3 (#2138) : les comptes de la contrepartie n'ont pas pu être lus ; Story 116-4a (#2277) :
+	// le refus du serveur.
+	'lib/features/invoices/SettleInvoicePanel.svelte': 2,
 };
 
 function fichiersSvelte(dir: string): string[] {

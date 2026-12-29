@@ -42,6 +42,7 @@ import {
 	invoiceVersionViaApi,
 	todayInZurich,
 } from './helpers/api-fixtures';
+import { reglerParCompte } from './helpers/reglement';
 
 /** Le dossier des captures : `KESH_E2E_CAPTURES_DIR`, sinon la sortie du test (hors dépôt). */
 async function capture(
@@ -414,30 +415,35 @@ test('règlement : « 1.250 » refusé comme ambigu, rien n’est écrit ; « 1�
 		await page.goto(`/invoices/${id}`);
 		await page.getByTestId('settle-open').click();
 		const writes = countWrites(page, SETTLE_WRITES);
-		await page.getByTestId('settle-type').selectOption('internal_account');
-		await page.getByTestId('settle-account').selectOption({ index: 1 });
+		await reglerParCompte(page);
 
+		// Story 116-4a (#2277) : le refus se juge au clic, sous le champ ; le bouton reste actif.
 		await page.locator('#settle-amount').fill('1.250');
-		await expect.soft(page.locator('#settle-client-error')).toContainText('Montant ambigu');
+		await expect(page.locator('#settle-amount-error')).toHaveCount(0);
+		await page.getByTestId('settle-confirm').click();
+		await expect.soft(page.locator('#settle-amount-error')).toContainText('Montant ambigu');
 		await expect.soft(page.locator('#settle-amount')).toHaveAttribute('aria-invalid', 'true');
-		await expect.soft(page.getByTestId('settle-confirm')).toBeDisabled();
+		await expect.soft(page.getByTestId('settle-confirm')).toBeEnabled();
 		await capture(page, testInfo, 'reglement-ambigu');
-		await page.getByTestId('settle-confirm').click({ force: true });
 		await page.waitForTimeout(300);
 		expect(writes(), 'aucune requête de règlement').toEqual([]);
 		expect(new Big(await amountDue(ctx, id)).eq(new Big(dueBefore)), 'reste dû inchangé').toBe(true);
 		expect(await invoiceVersionViaApi(ctx, id)).toBe(versionBefore);
 
 		await page.locator('#settle-amount').fill("12'34");
-		await expect(page.locator('#settle-client-error')).toContainText('2 décimales au plus');
+		await page.getByTestId('settle-confirm').click();
+		await expect(page.locator('#settle-amount-error')).toContainText('2 décimales au plus');
 		await capture(page, testInfo, 'reglement-illisible');
 
 		await page.locator('#settle-amount').fill("1'250");
-		await expect(page.locator('#settle-client-error')).toHaveCount(0);
+		await expect(page.locator('#settle-amount-error')).toHaveCount(0);
+		expect(writes(), 'toujours aucune requête').toEqual([]);
 		const sent = waitForWrite(page, SETTLE_WRITES);
 		await page.getByTestId('settle-confirm').click();
 		const req = await sent;
-		expect((req.postDataJSON() as { amount: string }).amount).toBe('1250');
+		// Le champ se réécrit à sa sortie : la charge se compare en nombre.
+		const envoye = (req.postDataJSON() as { amount: string }).amount;
+		expect(new Big(envoye).eq(1250), `montant envoyé : ${envoye}`).toBe(true);
 		const res = await req.response();
 		expect(res?.ok(), `règlement : ${res?.status()}`).toBeTruthy();
 		await expect(page.getByTestId('settle-confirm')).toHaveCount(0);

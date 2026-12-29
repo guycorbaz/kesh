@@ -2100,7 +2100,11 @@ const ATTENDU = {
 	// champs que nomme la fenêtre de conflit (10), moins « Erreur inattendue », devenue inatteignable ; relevé par la garde.
 	// Correctif 1828, passe 1 : + 1 = **7178** — la réponse perdue après le départ de la page ; relevé par la garde.
 	// Réunion de la 80-3 et du correctif 1828 : 7166 + 14 = **7180**, relevé par la garde.
-	sitesTotal: 7180,
+	// Story 116-4a (#2277) : **7166 → 7169** — le panneau de règlement : la phrase des boutons éteints,
+	// « Enregistrement… » et le second emploi du libellé *Compte*. Relevé par la garde.
+	// Revue P1 : **7169 → 7171** — les deux notifications de la page quittée pendant l’envoi.
+	// Réunion de la 116-4a : 7180 + 5 = **7185**, relevé par la garde.
+	sitesTotal: 7185,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

@@ -8,7 +8,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Notice } from '$lib/components/ui/notice';
 	import { Download } from '@lucide/svelte';
-	import { onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import * as Table from '$lib/components/ui/table';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -44,12 +44,15 @@
 	import { getContact } from '$lib/features/contacts/contacts.api';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import PaymentStatusBadge from '$lib/features/invoices/PaymentStatusBadge.svelte';
-	import SettleInvoiceDialog, {
+	import SettleInvoicePanel, {
+		SETTLE_PANEL_NOTE_ID,
 		type SettlementPayload,
-	} from '$lib/features/invoices/SettleInvoiceDialog.svelte';
+	} from '$lib/features/invoices/SettleInvoicePanel.svelte';
+	import { settleLeftNotice } from '$lib/features/invoices/settle-left-notice';
+	import { restoreSettleFocus } from '$lib/features/invoices/settle-panel-focus';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — les comptes du règlement sont filtrés à l'entrée
-	// de `SettleInvoiceDialog`.
+	// de `SettleInvoicePanel`.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import {
 		listBankAccounts,
@@ -114,10 +117,16 @@
 	let mounted = $state(false);
 	let loadSeq = 0;
 
-	let markOpen = $state(false);
+	// Story 116-4a (#2277) — la facture dont le panneau de règlement est ouvert, `null` s'il est fermé. Ouvert,
+	// il éteint les autres gestes de la page (D2) : un filtre changerait l'adresse, donc quitterait la saisie.
 	let markTarget = $state<DueDateItem | null>(null);
+	const settleNoteId = $derived(markTarget !== null ? SETTLE_PANEL_NOTE_ID : undefined);
 	let markSubmitting = $state(false);
 	let markError = $state('');
+	let titleEl = $state<HTMLHeadingElement | null>(null);
+	/** La page est quittée : son panneau et ses avis ne montrent plus rien. */
+	let left = false;
+	onDestroy(() => (left = true));
 	// Revue P1 de la 33-6 (E-4 = A-4) : même geste que la fiche facture. Tant que la liste
 	// n'a pas été relue, ses montants sont périmés : aucun « Régler » n'est offert.
 	// Story 34-5 (#951, C-e343-4) : après un 409 de version, rien n'a été écrit —
@@ -197,11 +206,11 @@
 			? rereadAfterSettle('conflict-blocked', 'conflict')
 			: rereadAfterSettle('blocked', 'verify');
 	}
-	// Chargés une fois : le dialogue de règlement en a besoin pour proposer une
+	// Chargés une fois : le panneau de règlement en a besoin pour proposer une
 	// contrepartie (Story 24-3, #372).
 	let settleAccounts = $state<AccountResponse[]>([]);
 	let settleBankAccounts = $state<BankAccountSummary[]>([]);
-	/** Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : le dialogue le dit. */
+	/** Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : le panneau le dit. */
 	let settleListsError = $state(false);
 
 	/** Lit les deux listes ; celle qui se lit se garde, même si l'autre échoue. */
@@ -367,10 +376,15 @@
 	function onSearchInput(e: Event) {
 		search = (e.target as HTMLInputElement).value;
 		if (debounceHandle) clearTimeout(debounceHandle);
-		debounceHandle = setTimeout(() => {
-			effectiveSearch = search.trim();
-			offset = 0;
-		}, 300);
+		debounceHandle = setTimeout(applySearch, 300);
+	}
+
+	/** Applique la recherche tapée ; une attente en cours s'arrête là. */
+	function applySearch() {
+		if (debounceHandle) clearTimeout(debounceHandle);
+		debounceHandle = null;
+		effectiveSearch = search.trim();
+		offset = 0;
 	}
 
 	/**
@@ -407,23 +421,39 @@
 	}
 
 	function openMark(item: DueDateItem) {
+		// Une recherche tapée à l'instant part maintenant : plus tard, son changement d'adresse passerait pour
+		// un départ, et poserait la question d'une saisie à perdre.
+		if (debounceHandle) applySearch();
 		markTarget = item;
 		markError = '';
-		markOpen = true;
 	}
 
-	/** Ferme le dialogue s'il est toujours celui de `cible` : une autre ligne a pu s'ouvrir pendant l'envoi (#1007). */
-	function fermerSi(cible: DueDateItem) {
-		if (markTarget?.id !== cible.id) return;
-		markOpen = false;
+	const settleTestid = (item: DueDateItem) => `due-dates-settle-${item.id}`;
+
+	/** *Annuler* ou Échap : le curseur revient au bouton d'ouverture (D8). */
+	function cancelSettlePanel() {
+		if (!markTarget) return;
+		const opener = settleTestid(markTarget);
 		markTarget = null;
+		markError = '';
+		void restoreSettleFocus(opener, titleEl);
 	}
 
 	async function handleSettleConfirm(payload: SettlementPayload) {
-		if (!markTarget) return;
-		// Capturée avant l'envoi : une autre ligne peut s'ouvrir pendant l'attente, et
-		// l'avis nomme la facture réglée (revue P2 de la 33-6, P2-3).
+		if (!markTarget || markSubmitting) return;
+		// Capturée avant l'envoi : l'avis nomme la facture réglée (revue P2 de la 33-6, P2-3). Aucune autre ligne
+		// ne s'ouvre pendant l'attente : le panneau reste, et *Régler* est éteint.
 		const cible = markTarget;
+		// Où rendre le curseur une fois la liste relue ; `undefined` : le panneau reste ouvert.
+		let focusOpener: string | null | undefined;
+		// L'envoi finit AVANT la relecture : la liste masquée n'offre alors aucun *Régler*, et une fois relue elle
+		// l'offre, même si c'est un autre chargement qui l'a emporté. Une seule fois : la relecture supplantée
+		// peut finir pendant l'envoi SUIVANT, qu'elle ne doit pas donner pour fini (un second clic repartirait).
+		let sending = true;
+		const endSending = () => {
+			if (sending) markSubmitting = false;
+			sending = false;
+		};
 		markSubmitting = true;
 		markError = '';
 		try {
@@ -434,39 +464,43 @@
 					? i18nMsg('invoice-settle-success-full', 'Règlement enregistré — facture soldée')
 					: i18nMsg('invoice-settle-success-partial', 'Règlement partiel enregistré'),
 			);
-			fermerSi(cible);
+			markTarget = null;
+			focusOpener = settleTestid(cible);
 			settleOutcome = 'known';
 			// ⚠️ Rechargement systématique : un règlement PARTIEL laisse la facture
 			// dans la liste, avec un résiduel moindre. Ne recharger que sur solde
 			// complet ferait afficher un montant périmé.
+			endSending();
 			await load();
 		} catch (err) {
 			if (isSettlementOutcomeUnknown(err)) {
 				settleUnknownNumber = cible.invoiceNumber;
-				// Un autre dialogue ouvert cache l'avis : il se notifie aussi. La notification ne survit pas au
-				// prochain clic sur un bouton (*Régler* compris) : elle n'est là que pour être vue.
-				const cachee = markTarget?.id !== cible.id;
-				fermerSi(cible);
+				markTarget = null;
+				focusOpener = null;
+				endSending();
 				await rereadAfterSettle('blocked', 'verify');
-				if (cachee) notifyError(settleNotice);
+				// Page quittée pendant l'envoi : l'avis ne s'y lit plus, il se notifie.
+				if (left) notifyError(settleLeftNotice('verify', cible.invoiceNumber));
 			} else if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 				// Story 34-5 (C-e343-4) : la facture a changé, rien n'a été écrit. Le
-				// dialogue se ferme et la liste est relue ; l'avis nomme la facture
-				// d'après `cible`, capturée avant l'envoi : `markTarget` peut désigner une
-				// autre ligne ouverte pendant l'attente, dont le dialogue reste alors ouvert.
+				// panneau se ferme et la liste est relue ; l'avis nomme la facture
+				// d'après `cible`, capturée avant l'envoi.
 				settleUnknownNumber = cible.invoiceNumber;
-				const cachee = markTarget?.id !== cible.id;
-				fermerSi(cible);
+				markTarget = null;
+				focusOpener = null;
+				endSending();
 				await rereadAfterSettle('conflict-blocked', 'conflict');
-				if (cachee) notifyError(settleNotice);
+				if (left) notifyError(settleLeftNotice('conflict', cible.invoiceNumber));
 			} else if (isApiError(err)) {
-				// Le refus de `cible` ne s'écrit pas dans le dialogue d'une autre facture (#963) ; la
-				// notification, elle, paraît toujours.
-				if (markTarget?.id === cible.id) markError = err.message;
-				notifyError(err.message);
+				// D4 — le refus se lit dans le panneau ; il ne se notifie que si le panneau n'est plus là.
+				if (left) notifyError(err.message);
+				else markError = err.message;
 			}
 		} finally {
-			markSubmitting = false;
+			endSending();
+			if (focusOpener !== undefined && !left && markTarget === null) {
+				void restoreSettleFocus(focusOpener, titleEl);
+			}
 		}
 	}
 
@@ -506,7 +540,9 @@
 </svelte:head>
 
 <div class="mb-6 flex items-center justify-between">
-	<h1 class="text-2xl font-semibold text-text">{i18nMsg('due-dates-title', 'Échéancier')}</h1>
+	<h1 class="text-2xl font-semibold text-text" tabindex="-1" bind:this={titleEl}>
+		{i18nMsg('due-dates-title', 'Échéancier')}
+	</h1>
 	<div class="flex gap-2">
 		<!-- Story 21-6c (D-c3) : lien croisé vers la page Rappels. -->
 		{#if canWrite}
@@ -558,6 +594,26 @@
 	</div>
 {/if}
 
+{#if markTarget}
+	<!-- Story 25-4-b1 (#416) — la ligne porte le reste dû : le panneau est
+	     pré-rempli, et sa garde client de trop-perçu redevient active. Hors de la chaîne
+	     « chargement / erreur / liste » : une relecture ne le démonte pas. -->
+	<SettleInvoicePanel
+		subject={[markTarget.invoiceNumber, markTarget.contactName].filter(Boolean).join(' · ')}
+		onclose={cancelSettlePanel}
+		invoiceDate={markTarget.date}
+		settlementAllowedFrom={markTarget.settlementAllowedFrom ?? null}
+		amountDue={markTarget.amountDue}
+		accounts={settleAccounts}
+		bankAccounts={settleBankAccounts}
+		listsError={settleListsError}
+		onRetryLists={loadSettleLists}
+		submitting={markSubmitting}
+		errorMsg={markError}
+		onConfirm={handleSettleConfirm}
+	/>
+{/if}
+
 <!-- Summary -->
 {#if summaryKnown}
 <div
@@ -578,14 +634,15 @@
 </div>
 {/if}
 
-<!-- Filtres -->
+<!-- Filtres. Story 116-4a (D2) : panneau de règlement ouvert, ils s'éteignent avec l'avis du contact. -->
+<fieldset disabled={markTarget !== null} aria-describedby={settleNoteId} class="min-w-0">
 <div class="mb-4 flex flex-wrap items-end gap-3">
 	<div role="tablist" class="flex gap-1">
 		{#each VALID_PAYMENT_STATUS as ps (ps)}
 			<button
 				role="tab"
 				aria-selected={paymentStatus === ps}
-				class="rounded-md border px-3 py-1 text-sm"
+				class="rounded-md border px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50"
 				class:border-primary={paymentStatus === ps}
 				class:bg-primary={paymentStatus === ps}
 				class:text-primary-foreground={paymentStatus === ps}
@@ -676,6 +733,7 @@
 		</Notice>
 	</div>
 {/if}
+</fieldset>
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if loadError}
@@ -698,6 +756,9 @@
 		{i18nMsg('due-dates-no-results', 'Aucune facture à afficher.')}
 	</p>
 {:else}
+	<!-- Story 116-4a (D2) : éteint aussi, panneau ouvert ; les liens des factures restent. L'avis d'échec de
+	     lecture, plus haut, garde son *Réessayer*. -->
+	<fieldset disabled={markTarget !== null} aria-describedby={settleNoteId} class="min-w-0">
 	<table class="w-full border-collapse text-sm">
 		<thead>
 			<tr class="border-b border-border text-left">
@@ -780,8 +841,9 @@
 									variant="outline"
 									size="sm"
 									onclick={() => openMark(inv)}
-									disabled={settleBlocked}
-									data-testid="due-dates-settle-{inv.id}"
+									disabled={settleBlocked || markSubmitting}
+									aria-describedby={settleNoteId}
+									data-testid={settleTestid(inv)}
 								>
 									{i18nMsg('invoice-settle-button-short', 'Régler')}
 								</Button>
@@ -813,31 +875,7 @@
 			</Button>
 		</div>
 	</div>
-{/if}
-
-{#if markTarget}
-	<!-- Story 25-4-b1 (#416) — la ligne porte le reste dû : le dialogue est
-	     pré-rempli, et sa garde client de trop-perçu redevient active. -->
-	<SettleInvoiceDialog
-		open={markOpen}
-		onOpenChange={(o: boolean) => {
-			markOpen = o;
-			if (!o) {
-				markError = '';
-				if (!markSubmitting) markTarget = null;
-			}
-		}}
-		invoiceDate={markTarget.date}
-		settlementAllowedFrom={markTarget.settlementAllowedFrom ?? null}
-		amountDue={markTarget.amountDue}
-		accounts={settleAccounts}
-		bankAccounts={settleBankAccounts}
-		listsError={settleListsError}
-		onRetryLists={loadSettleLists}
-		submitting={markSubmitting}
-		errorMsg={markError}
-		onConfirm={handleSettleConfirm}
-	/>
+	</fieldset>
 {/if}
 
 <style>

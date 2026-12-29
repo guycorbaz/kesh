@@ -17,7 +17,7 @@ import type { InvoiceResponse } from "$lib/features/invoices/invoices.types";
 import type { ReminderResponse } from "$lib/features/reminders/reminders.types";
 
 vi.mock("$app/environment", () => ({ browser: true }));
-vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+vi.mock("$app/navigation", () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
 vi.mock("$app/state", () => ({
   page: { params: { id: "5" }, url: new URL("http://localhost/invoices/5") },
 }));
@@ -136,6 +136,7 @@ vi.mock("$lib/features/vat-settings/vat-settings.api", async (importOriginal) =>
 }));
 
 import Page from "./+page.svelte";
+import { choisirCompte } from "$lib/features/invoices/settle-panel.test-helper";
 import { featureFlags } from "$lib/shared/utils/feature-flags.svelte";
 import { poserResultatDuStub } from "$lib/features/reconciliation/cancel-reconciliation-stub.test-helper";
 import { clePiece, prendre } from "$lib/features/invoices/invoice-warnings.svelte";
@@ -327,7 +328,7 @@ const GESTES: Geste[] = [
       await fireEvent.change(await r.findByTestId("settle-type"), {
         target: { value: "internal_account" },
       });
-      await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+      await choisirCompte();
       await fireEvent.click(r.getByTestId("settle-confirm"));
       await waitFor(() => expect(api.settleInvoice).toHaveBeenCalled());
     },
@@ -577,10 +578,17 @@ describe("fiche facture — D35 : la facture et l'historique relus après chaque
     await waitFor(() => expect(r.getByTestId("invoice-total-claimed").textContent).toContain("90.00"));
     await fireEvent.click(await r.findByTestId("settle-open"));
     const input = () => document.getElementById("settle-amount") as HTMLInputElement;
-    await fireEvent.input(input(), { target: { value: "90.00" } });
-    expect(r.queryByText("Le montant dépasse ce qui reste dû sur cette facture")).toBeNull();
+    const TROP = "Le montant dépasse ce qui reste dû sur cette facture";
+    api.settleInvoice.mockClear();
     await fireEvent.input(input(), { target: { value: "90.01" } });
-    expect(await r.findByText("Le montant dépasse ce qui reste dû sur cette facture")).toBeTruthy();
+    await fireEvent.click(r.getByTestId("settle-confirm"));
+    expect(await r.findByText(TROP)).toBeTruthy();
+    // 90.00 passe la borne : le refus suivant est celui du compte bancaire, jugé après le montant.
+    await fireEvent.input(input(), { target: { value: "90.00" } });
+    await fireEvent.click(r.getByTestId("settle-confirm"));
+    expect(await r.findByText("Choisissez un compte bancaire")).toBeTruthy();
+    expect(r.queryByText(TROP)).toBeNull();
+    expect(api.settleInvoice).not.toHaveBeenCalled();
   });
 });
 
