@@ -579,6 +579,9 @@ Mutations touchées rejouées, et M25 à M31 ajoutées : toutes rouges. Manuel u
 `build` verts ; Vitest complet, 13062 verts. Mutations de l'écran, M3 à M37, toutes rouges sur le test attendu ; celles du serveur non rejouées, son code
 n'ayant pas changé. `make fr` construit les quatre PDF (non commités), manuel utilisateur sans renvoi indéfini.
 
+**Après la remédiation de la passe 3** (écran, textes) : `textes_coherents` 85 verts ; `kesh-i18n` 46 ; Vitest complet, 13045 verts ; `npm run check` sans
+erreur, `lint-i18n-ownership` et `build` verts ; les 33 mutations de l'écran, M3 à M45, toutes rouges sur le test attendu. Code Rust inchangé, ses tests non rejoués.
+
 **Non joués** : la spec Playwright `reconciliation-rent-partial.spec.ts` et celle de la 116-1, dont le décor a changé (toutes deux
 seulement listées), les captures de la recette visuelle, l'E2E complet, le gate complet (`kesh-db` est touché : obligatoire).
 
@@ -608,6 +611,6 @@ seulement listées), les captures de la recette visuelle, l'E2E complet, le gate
   `ReconciliationProposals.svelte`, `gap-label.ts`, `group-settlement.ts`, `proposal-gap.ts`, `row-review.ts`, `reconciliation.types.ts`, `ModalSuccessStubGroup.test.svelte`, et les tests
   `GroupSettlementModal`, `ReconciliationProposals`, `group-settlement`, `proposal-gap`
 - `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts` ; `frontend/src/routes/(app)/settings/invoicing/+page.svelte`
-- `frontend/tests/e2e/reconciliation-rent-partial.spec.ts` (neuf), `reconciliation-rent-advance.spec.ts`, `helpers/api-fixtures.ts`
+- `frontend/tests/e2e/reconciliation-rent-partial.spec.ts` (neuf), `reconciliation-rent-advance.spec.ts`, `reconciliation-group.spec.ts`, `helpers/api-fixtures.ts`
 - `docs/api-external.md` ; `docs/manual/fr/chapitres/administration/conformite-legale-suisse.tex`,
   `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,facturation,factures-recurrentes,faq-et-depannage-utilisateur}.tex`
