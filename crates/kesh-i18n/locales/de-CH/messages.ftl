@@ -2174,6 +2174,21 @@ reconciliation-rent-of = Mietzins vom { $start } bis { $end }, { $tenant }
 reconciliation-rents-truncated = Es sind zu viele Mietzinse offen, um alle mit dieser Zahlung zu vergleichen. Suchen Sie den Mietzins über «Rechnungen begleichen…».
 reconciliation-rent-partial-success = Teilzahlung der Rechnung { $number } erfasst; es bleiben { $rest } zu zahlen.
 reconciliation-rent-partial-link-failed = Zahlung auf der Rechnung erfasst, aber die Transaktion wurde nicht abgeglichen: { $reason }. Ordnen Sie sie über ihre Zeile zu («Einer bestehenden Buchung zuordnen»). Der Rest von { $rest } bleibt geschuldet.
+
+# Story 116-2b (#223) — le loyer réglé, ceux qui resteront dus, et le choix d'un autre.
+reconciliation-review-rent-uncertain = Mehrere Rechnungen können zu dieser Zahlung passen. Wählen Sie die richtige.
+reconciliation-review-old-rent = Dieser Mietzins ist seit mehr als 30 Tagen fällig und der Zahler wurde nicht erkannt. Bank: { $bank }. Kunde: { $contact }.
+reconciliation-review-option-rent = { $client }{ $unit }, Mietzins vom { $start } bis { $end }, Rechnung { $number }, { $due } geschuldet, fällig am { $dueDate }
+reconciliation-rent-settles = Diese Zahlung begleicht den Mietzins: { $period }.
+reconciliation-rent-settles-partly = Diese Zahlung begleicht einen Teil des Mietzinses: { $period }.
+reconciliation-rent-remaining = Weiterhin geschuldet, ohne die anderen Zahlungen dieser Liste:
+reconciliation-rent-not-yet-due = Noch nicht fällig:
+reconciliation-rent-remaining-more = Weitere offene Mietzinse: { $count }, insgesamt { $total }
+reconciliation-rent-imputation = Kesh schlägt in der Regel den ältesten fälligen Mietzins vor: Prüfen Sie den vorgeschlagenen Monat.
+reconciliation-rent-imputation-choose = Hat der Mieter einen anderen Mietzins angegeben, wählen Sie diesen.
+reconciliation-rent-choose-other = Anderen Mietzins wählen
+reconciliation-rent-same-twice = Die für den Mietzins { $period } ausgewählten Zahlungen übersteigen den offenen Betrag. Wählen Sie bei einer Zeile einen anderen Mietzins oder nehmen Sie zuerst eine an.
+reconciliation-rent-remaining-item = { $period }: { $due }, fällig am { $dueDate }
 reconciliation-group-close = Schliessen
 reconciliation-failed-group-too-few = Eine einzelne Rechnung wird so nur beglichen, wenn der Auszug von ihr abweicht; sonst nehmen Sie sie in den Vorschlägen an oder fügen eine weitere Rechnung hinzu.
 reconciliation-failed-group-too-many = Eine Zahlung mehrerer Rechnungen umfasst höchstens { $max } Rechnungen.

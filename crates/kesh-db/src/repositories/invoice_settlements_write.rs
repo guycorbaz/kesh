@@ -192,6 +192,8 @@ pub async fn settle_invoice(
     // la facture.
     let allowance = InvoiceDateAllowance {
         rent_advance: rent_advance_allowed(&mut *tx, company_id, invoice_id).await?,
+        // Ce geste ne lit que la borne haute : l'ancienneté n'y a jamais borné.
+        ..InvoiceDateAllowance::default()
     };
     if InvoiceDateWindow::for_payment_date(settled_on).payment_is_too_early(invoice_date, allowance)
     {

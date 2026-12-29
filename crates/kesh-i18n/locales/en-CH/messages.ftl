@@ -2174,6 +2174,21 @@ reconciliation-rent-of = Rent from { $start } to { $end }, { $tenant }
 reconciliation-rents-truncated = Too many rents are open to compare them all with this payment. Look for the rent with “Settle invoices…”.
 reconciliation-rent-partial-success = Partial payment of invoice { $number } recorded; { $rest } remains to be paid.
 reconciliation-rent-partial-link-failed = Payment recorded on the invoice, but the transaction was not reconciled: { $reason }. Link it from its row (“Link to an existing entry”). The remaining { $rest } is still owed.
+
+# Story 116-2b (#223) — le loyer réglé, ceux qui resteront dus, et le choix d'un autre.
+reconciliation-review-rent-uncertain = Several invoices may match this payment. Choose the right one.
+reconciliation-review-old-rent = This rent has been due for more than 30 days and the payer is not recognised. Bank: { $bank }. Customer: { $contact }.
+reconciliation-review-option-rent = { $client }{ $unit }, rent from { $start } to { $end }, invoice { $number }, { $due } due, payable by { $dueDate }
+reconciliation-rent-settles = This payment will settle the rent: { $period }.
+reconciliation-rent-settles-partly = This payment will settle part of the rent: { $period }.
+reconciliation-rent-remaining = Still owed, not counting the other payments in this list:
+reconciliation-rent-not-yet-due = Not yet due:
+reconciliation-rent-remaining-more = Other rents owed: { $count }, { $total } in total
+reconciliation-rent-imputation = Kesh usually proposes the oldest rent due: check the month proposed.
+reconciliation-rent-imputation-choose = If the tenant stated another rent, choose it.
+reconciliation-rent-choose-other = Choose another rent
+reconciliation-rent-same-twice = The payments selected for the rent { $period } exceed what is still owed. Choose another rent on one of the lines, or accept one first.
+reconciliation-rent-remaining-item = { $period }: { $due }, payable by { $dueDate }
 reconciliation-group-close = Close
 reconciliation-failed-group-too-few = A single invoice is settled this way only if the statement differs from it; otherwise accept it in the proposals or add another invoice.
 reconciliation-failed-group-too-many = A settlement of several invoices covers at most { $max }.

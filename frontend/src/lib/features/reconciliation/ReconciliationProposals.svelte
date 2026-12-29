@@ -85,6 +85,10 @@
   avec la liste (`rentSettings`, seulement si une ligne en propose un). Jusqu'au seuil, la ligne garde
   la marque et *Traiter l'écart*, qui ouvre `RentRestPanel` (garder le reste dû, ou l'abandonner) ;
   au-delà, elle dit le reste qui demeurera dû, sans marque, et *Accepter* est actif.
+
+  Story 116-2b (#223, AC-6 à AC-9) — un locataire qui doit plusieurs loyers : la ligne dit celui que le
+  paiement règle et ceux qui resteront dus (`rent-remaining.ts`), et offre *Choisir un autre loyer*
+  (`choiceScope`). Deux lignes cochées qui paieraient trop le même loyer grisent *Accepter*.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -124,13 +128,14 @@
 		answerFor,
 		awaitingGesture,
 		carryAnswers,
-		clientInvoiceCount,
+		choiceScope,
 		clientLabel,
 		currentAnswer,
 		displayedProposals,
 		type AwaitedGesture,
 		type ReviewAnswer,
 	} from './row-review';
+	import { overpaidRents, rentSummary, type RemainingRent } from './rent-remaining';
 	import { TriangleAlert } from '@lucide/svelte';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import {
@@ -738,12 +743,25 @@
 	const GAP_BLOCKED_ID = 'reconciliation-gap-accept-blocked';
 	/** Les lignes cochées qui attendent un choix ou une confirmation. */
 	const selectionReviews = $derived(selectionAwaiting.filter((a) => a.gesture !== 'gap'));
+	/**
+	 * Story 116-2b (AC-8) — les loyers que plusieurs lignes cochées paieraient trop. Une ligne qui attend un
+	 * choix n'a pas encore de loyer.
+	 */
+	const selectionOverpaidRents = $derived(
+		overpaidRents(
+			proposals.filter(
+				(p) => selected.has(p.bankTransactionId) && awaitingGesture(p, gestureState) !== 'choose',
+			),
+		),
+	);
+	const SAME_RENT_ID = 'reconciliation-rent-same-twice';
 	const REVIEW_MISSING_ID = 'reconciliation-review-missing';
 	/** Ce qui décrit *Accepter* grisé : les réponses qui manquent, puis (Story 116-2a) les loyers à traiter. */
 	const acceptDescribedBy = $derived(
 		[
 			...(selectionReviews.length > 0 ? [REVIEW_MISSING_ID, ...selectionReviews.map((a) => reviewReasonId(a.tx))] : []),
 			...(selectionAwaiting.some((a) => a.gesture === 'gap' && a.rest === 'ask') ? [GAP_BLOCKED_ID] : []),
+			...(selectionOverpaidRents.length > 0 ? [SAME_RENT_ID] : []),
 		].join(' ') || undefined,
 	);
 
@@ -757,8 +775,14 @@
 		return `reconciliation-review-lost-${tx}`;
 	}
 
-	/** Le texte de cette phrase : les deux noms d'un nom douteux, sinon « plusieurs clients ». */
+	/** Le texte de cette phrase, selon la raison du serveur. */
 	function reviewReasonText(p: ReconciliationProposal, gesture: AwaitedGesture | null): string {
+		if (gesture === 'choose' && p.review?.reason === 'rent_uncertain') {
+			return i18nMsg(
+				'reconciliation-review-rent-uncertain',
+				'Plusieurs factures peuvent correspondre à ce paiement. Choisissez la bonne.',
+			);
+		}
 		if (gesture === 'choose') {
 			return i18nMsg(
 				'reconciliation-review-several-customers',
@@ -766,13 +790,21 @@
 			);
 		}
 		const noName = i18nMsg('reconciliation-review-no-name', 'non indiqué');
+		const names = {
+			bank: p.transaction.counterpartyName?.trim() || noName,
+			contact: p.candidates[0]?.contactName?.trim() || noName,
+		};
+		if (p.review?.reason === 'old_rent_unknown_payer') {
+			return i18nMsg(
+				'reconciliation-review-old-rent',
+				'Ce loyer est échu depuis plus de 30 jours et le payeur n’est pas reconnu. Banque : { $bank }. Client : { $contact }.',
+				{ bank: names.bank, contact: names.contact },
+			);
+		}
 		return i18nMsg(
 			'reconciliation-review-doubtful-name',
 			'Le nom du payeur ne correspond pas exactement. Banque : { $bank }. Client : { $contact }.',
-			{
-				bank: p.transaction.counterpartyName?.trim() || noName,
-				contact: p.candidates[0]?.contactName?.trim() || noName,
-			},
+			{ bank: names.bank, contact: names.contact },
 		);
 	}
 
@@ -861,7 +893,8 @@
 	}
 
 	async function onAccept() {
-		if (selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0) return;
+		if (selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0 || selectionOverpaidRents.length > 0)
+			return;
 		busy = true;
 		errorMsg = null;
 		clearBatchReport();
@@ -993,8 +1026,76 @@
 	>
 		{testId === 'proposal-review-choose'
 			? i18nMsg('reconciliation-review-choose', 'Choisir la facture')
-			: i18nMsg('reconciliation-review-other', 'Choisir une autre facture')}
+			: testId === 'proposal-rent-choose-other'
+				? i18nMsg('reconciliation-rent-choose-other', 'Choisir un autre loyer')
+				: i18nMsg('reconciliation-review-other', 'Choisir une autre facture')}
 	</button>
+{/snippet}
+
+{#snippet remainingRents(rents: RemainingRent[], testId: string)}
+	<ul class="list-disc pl-5" data-testid={testId}>
+		{#each rents as r (r.invoiceId)}
+			<li>
+				{i18nMsg('reconciliation-rent-remaining-item', '{ $period } : { $due }, échéance { $dueDate }', {
+					period: r.period,
+					due: r.due,
+					dueDate: r.dueDate,
+				})}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
+<!-- Story 116-2b (#223, AC-6) — quel loyer ce paiement règle, et lesquels resteront dus. `choice` : la
+     ligne offre un bouton de choix. -->
+{#snippet rentAnnouncement(p: ReconciliationProposal, choice: boolean)}
+	{@const summary = rentSummary(p, rentSettings, treatmentOf(p, treatments, rentSettings))}
+	{#if summary}
+		<div class="mt-1 text-xs" data-testid="proposal-rent-summary">
+			<p class="font-medium" data-testid="proposal-rent-settles">
+				{summary.partly
+					? i18nMsg('reconciliation-rent-settles-partly', 'Ce paiement réglera une partie du loyer : { $period }.', {
+							period: summary.period,
+						})
+					: i18nMsg('reconciliation-rent-settles', 'Ce paiement réglera le loyer : { $period }.', {
+							period: summary.period,
+						})}
+			</p>
+			<p>
+				{i18nMsg(
+					'reconciliation-rent-remaining',
+					'Resteront dus, sans compter les autres paiements de cette liste :',
+				)}
+			</p>
+			{#if summary.overdue.length > 0}
+				{@render remainingRents(summary.overdue, 'proposal-rent-overdue')}
+			{/if}
+			{#if summary.notYetDue.length > 0}
+				<p>{i18nMsg('reconciliation-rent-not-yet-due', 'Pas encore échus :')}</p>
+				{@render remainingRents(summary.notYetDue, 'proposal-rent-not-yet-due')}
+			{/if}
+			{#if summary.more}
+				<p data-testid="proposal-rent-more">
+					{i18nMsg('reconciliation-rent-remaining-more', 'Autres loyers dus : { $count }, { $total } au total', {
+						count: summary.more.count,
+						total: summary.more.total,
+					})}
+				</p>
+			{/if}
+			<p class="text-text-muted" data-testid="proposal-rent-imputation">
+				{i18nMsg(
+					'reconciliation-rent-imputation',
+					'Kesh propose d’ordinaire le plus ancien loyer échu : vérifiez le mois proposé.',
+				)}
+				{#if choice}
+					{i18nMsg(
+						'reconciliation-rent-imputation-choose',
+						'Si le locataire a indiqué un autre loyer, choisissez-le.',
+					)}
+				{/if}
+			</p>
+		</div>
+	{/if}
 {/snippet}
 
 <!-- Story 116-2a (#223, AC-3) — tous les loyers ouverts n'ont pas pu être comparés : la ligne le dit. -->
@@ -1062,7 +1163,7 @@
 			<button
 				type="button"
 				class="rounded bg-primary px-4 py-2 text-white disabled:opacity-50"
-				disabled={busy || selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0}
+				disabled={busy || selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0 || selectionOverpaidRents.length > 0}
 				aria-describedby={acceptDescribedBy}
 				onclick={requestAccept}
 				data-testid="reconciliation-accept-btn"
@@ -1117,6 +1218,20 @@
 				{/if}
 				<!-- Story 116-6 (#223, AC-5, AC-6) — la raison d'*Accepter* grisé, que le bouton désigne avec
 				     la phrase de chaque ligne cochée qui attend. -->
+				<!-- Story 116-2b (#223, AC-8) — deux paiements pour un même loyer. -->
+				{#if selectionOverpaidRents.length > 0}
+					<div id={SAME_RENT_ID} class="text-sm text-text-muted" data-testid="reconciliation-rent-same-twice">
+						{#each selectionOverpaidRents as rent (rent.invoiceId)}
+							<p>
+								{i18nMsg(
+									'reconciliation-rent-same-twice',
+									'Les paiements sélectionnés pour le loyer { $period } dépassent ce qui reste dû. Choisissez un autre loyer sur l’une des lignes, ou acceptez-en une d’abord.',
+									{ period: rent.period },
+								)}
+							</p>
+						{/each}
+					</div>
+				{/if}
 				{#if selectionReviews.length > 0}
 					<p id={REVIEW_MISSING_ID} class="text-sm text-text-muted" data-testid="reconciliation-review-missing">
 						{i18nMsg(
@@ -1169,6 +1284,8 @@
 					<!-- Story 116-6 (#223) — ce que la ligne attend, et la réponse qu'elle a déjà. -->
 					{@const awaited = awaitingGesture(p, gestureState)}
 					{@const answer = currentAnswer(p, answers)}
+					<!-- Story 116-2b (AC-7) — le bouton de choix de la ligne, et la liste qu'il ouvre. -->
+					{@const scope = canWrite ? choiceScope(p, answers) : null}
 					{@const choicePanelOpen = openPanel?.tx === p.bankTransactionId && openPanel.kind === 'choice'}
 					<!-- `tabindex="-1"` : après un choix, le focus va à la ligne traitée (AC-7). -->
 					<tr id={rowId(p.bankTransactionId)} tabindex="-1" data-testid="reconciliation-row" data-tx-id={p.bankTransactionId}>
@@ -1425,6 +1542,7 @@
 											>{/if})
 									</span>
 								{/if}
+								{@render rentAnnouncement(p, scope !== null)}
 								<!-- Story 116-6 (#223, AC-6 à AC-8) — un nom douteux à confirmer, et le choix d'une autre
 								     facture ; un choix vaut confirmation et reste modifiable. -->
 								{#if p.review?.kind === 'confirm' && answer?.kind !== 'choice'}
@@ -1443,8 +1561,12 @@
 										</label>
 									{/if}
 								{/if}
-								{#if canWrite && (p.review || answer?.kind === 'choice') && clientInvoiceCount(p) > 1}
-									{@render openChoiceButton(p.bankTransactionId, 'proposal-review-other', choicePanelOpen)}
+								{#if scope !== null}
+									{@render openChoiceButton(
+										p.bankTransactionId,
+										scope === 'rents' ? 'proposal-rent-choose-other' : 'proposal-review-other',
+										choicePanelOpen,
+									)}
 								{/if}
 								{@render lostNotice(p.bankTransactionId)}
 								{@render rentsTruncated(p)}
@@ -1638,7 +1760,12 @@
 							<td colspan="6" class="pb-2">
 								<InvoiceChoicePanel
 									proposal={p}
-									initial={answer?.kind === 'choice' ? answer.invoiceId : null}
+									scope={scope ?? 'all'}
+									initial={scope === 'rents'
+										? p.candidates[0].invoiceId
+										: answer?.kind === 'choice'
+											? answer.invoiceId
+											: null}
 									onChoose={(id) => chooseInvoice(p, id)}
 									onCancel={() => void closeChoice(choiceButtonId(p.bankTransactionId))}
 								/>

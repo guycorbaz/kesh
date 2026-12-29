@@ -15026,33 +15026,29 @@ async fn avril_non_valide_mars_seul_candidat(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
     regle_1162a(&app, &pool, &ctx, "Tiers").await;
     let attendre = |attendu: Value, cas: &'static str| {
-        let (app, ctx) = (&app, &ctx);
+        let (app, ctx, tx) = (&app, &ctx, txs[0]);
         async move {
             let lues = proposals_1165(app, ctx).await;
-            let p = proposition_1162a(&lues, txs[0]);
+            let p = proposition_1162a(&lues, tx);
             assert_eq!(factures_1162a(p), vec![mars], "{cas} : {p}");
             assert!(!regle_offerte_1162a(p), "{cas}");
             assert_eq!(p["review"], attendu, "{cas}");
         }
     };
-    attendre.clone()(Value::Null, "trente jours").await;
+    attendre(Value::Null, "trente jours").await;
     sqlx::query("UPDATE invoices SET date = '2026-04-14' WHERE id = ?")
         .bind(mars)
         .execute(&pool)
         .await
         .unwrap();
-    attendre.clone()(vieux_1162b(), "trente et un jours").await;
+    attendre(vieux_1162b(), "trente et un jours").await;
     let rappel = add_reminder_671(&pool, ctx.company_id, mars, 1, dec!(0)).await;
-    attendre.clone()(Value::Null, "rappel récent").await;
-    sqlx::query(
-        "UPDATE invoice_reminders SET cancelled_at = '2026-05-11 09:00:00', \
-         cancelled_by_user_id = ? WHERE id = ?",
-    )
-    .bind(ctx.user_id)
-    .bind(rappel)
-    .execute(&pool)
-    .await
-    .unwrap();
+    attendre(Value::Null, "rappel récent").await;
+    sqlx::query("UPDATE invoice_reminders SET cancelled_at = '2026-05-11 09:00:00' WHERE id = ?")
+        .bind(rappel)
+        .execute(&pool)
+        .await
+        .unwrap();
     attendre(vieux_1162b(), "rappel annulé").await;
 }
 

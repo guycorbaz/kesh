@@ -2174,6 +2174,21 @@ reconciliation-rent-of = Pigione dal { $start } al { $end }, { $tenant }
 reconciliation-rents-truncated = Ci sono troppe pigioni aperte per confrontarle tutte con questo pagamento. Cercate la pigione con «Salda fatture…».
 reconciliation-rent-partial-success = Pagamento parziale della fattura { $number } registrato; restano { $rest } da pagare.
 reconciliation-rent-partial-link-failed = Pagamento registrato sulla fattura, ma la transazione non è stata riconciliata: { $reason }. Collegatela dalla sua riga («Collega a una scrittura esistente»). Il resto di { $rest } rimane dovuto.
+
+# Story 116-2b (#223) — le loyer réglé, ceux qui resteront dus, et le choix d'un autre.
+reconciliation-review-rent-uncertain = Più fatture possono corrispondere a questo pagamento. Scegliete quella giusta.
+reconciliation-review-old-rent = Questa pigione è scaduta da più di 30 giorni e chi ha pagato non è riconosciuto. Banca: { $bank }. Cliente: { $contact }.
+reconciliation-review-option-rent = { $client }{ $unit }, pigione dal { $start } al { $end }, fattura { $number }, { $due } dovuto, scadenza { $dueDate }
+reconciliation-rent-settles = Questo pagamento salderà la pigione: { $period }.
+reconciliation-rent-settles-partly = Questo pagamento salderà una parte della pigione: { $period }.
+reconciliation-rent-remaining = Resteranno dovuti, senza contare gli altri pagamenti di questo elenco:
+reconciliation-rent-not-yet-due = Non ancora scaduti:
+reconciliation-rent-remaining-more = Altre pigioni dovute: { $count }, { $total } in totale
+reconciliation-rent-imputation = Kesh propone di solito la pigione scaduta da più tempo: verificate il mese proposto.
+reconciliation-rent-imputation-choose = Se l’inquilino ha indicato un’altra pigione, scegliete quella.
+reconciliation-rent-choose-other = Scegliere un’altra pigione
+reconciliation-rent-same-twice = I pagamenti selezionati per la pigione { $period } superano quanto resta dovuto. Scegliete un’altra pigione su una delle righe, oppure accettatene prima una.
+reconciliation-rent-remaining-item = { $period }: { $due }, scadenza { $dueDate }
 reconciliation-group-close = Chiudi
 reconciliation-failed-group-too-few = Una fattura singola si salda così solo se l’estratto ne differisce; altrimenti accettatela nelle proposte o aggiungete un’altra fattura.
 reconciliation-failed-group-too-many = Un pagamento di più fatture ne comprende al massimo { $max }.

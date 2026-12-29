@@ -769,7 +769,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **335** ; `treatedText` rend `''` si la marque manque (neutre) : `conforme` **307**, `ecartee` **28**, relevés par la garde.
 // Story 116-2a, revue P1 : + `outcomeText` (`GroupSettlementModal.svelte`), en appels `i18nMsg` = **336**, `conforme` **308**.
 // Revue P2 : + `unconfirmedText` (même fichier), en appel `i18nMsg` = **337**, `conforme` **309**.
-const CANDIDATES_ATTENDUES = 337;
+// Story 116-2b (#223) : + `optionText` (`InvoiceChoicePanel.svelte`), en appels `i18nMsg` = **338**, `conforme` **310**.
+const CANDIDATES_ATTENDUES = 338;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1286,7 +1287,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 28, conforme: 309 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 28, conforme: 310 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

@@ -4372,3 +4372,217 @@ describe('ReconciliationProposals — un loyer payé en moins (Story 116-2a)', (
 		expect(invoicesMock.getInvoiceSettings).not.toHaveBeenCalled();
 	});
 });
+
+// Story 116-2b (#223, AC-1, AC-3, AC-6 à AC-9) — loyers ambigus et mois restant dus. Données inventées.
+describe('ReconciliationProposals — loyers ambigus (Story 116-2b)', () => {
+	type P = GetProposalsResponse['proposals'][number];
+	const INCERTAIN = { kind: 'choose', reason: 'rent_uncertain' } as const;
+	const VIEUX = { kind: 'confirm', reason: 'old_rent_unknown_payer' } as const;
+
+	/** Les loyers de septembre à décembre 2026 de « Marc Rossi », du même bail. */
+	const ouverts = [9, 10, 11, 12].map((m) => ({
+		invoiceId: m,
+		invoiceNumber: `L-${m}`,
+		leaseId: 1,
+		unitLabel: 'Appartement 3',
+		buildingName: 'Les Tilleuls',
+		periodStart: `2026-${String(m).padStart(2, '0')}-01`,
+		periodEnd: `2026-${String(m).padStart(2, '0')}-28`,
+		amountDue: '1500.00',
+		dueDate: `2026-${String(m).padStart(2, '0')}-01`,
+	}));
+
+	/** Une ligne de 1500.00 payée le 28 décembre ; candidates : les loyers `mois`, puis `autres`. */
+	function ligne(tx: number, mois: number[], review: P['review'] = null, autres: ('voisin' | 'ordinaire')[] = []): P {
+		const p = makeProposalWithCandidate(tx, 0, 0.6, { invoiceAmount: '1500.00', invoiceTotalTtc: null });
+		const base = { ...p.candidates[0], invoiceAmount: '1500.00', contactName: 'Marc Rossi', contactId: 5 };
+		return {
+			...p,
+			transaction: { ...p.transaction, amount: '1500.00', bookingDate: '2026-12-28', valueDate: null, counterpartyName: 'Tiers' },
+			review,
+			candidates: [
+				...mois.map((m) => {
+					const r = ouverts.find((o) => o.invoiceId === m)!;
+					return {
+						...base,
+						invoiceId: m,
+						invoiceNumber: r.invoiceNumber,
+						invoiceDate: r.periodStart,
+						dueDate: r.dueDate,
+						leaseId: 1,
+						leaseKind: 'rent' as const,
+						leasePeriodStart: r.periodStart,
+						leasePeriodEnd: r.periodEnd,
+						openRents: ouverts,
+					};
+				}),
+				...autres.map((genre) =>
+					genre === 'ordinaire'
+						? { ...base, invoiceId: 91, invoiceNumber: 'F-91', leaseKind: null }
+						: {
+								...base,
+								invoiceId: 90,
+								invoiceNumber: 'L-90',
+								contactName: 'Anna Müller',
+								contactId: 6,
+								leaseId: 2,
+								leaseKind: 'rent' as const,
+								leasePeriodStart: '2026-12-01',
+								leasePeriodEnd: '2026-12-31',
+								openRents: [{ ...ouverts[3], invoiceId: 90, leaseId: 2, unitLabel: 'Studio' }],
+							},
+				),
+			],
+		};
+	}
+
+	async function monter(proposals: P[]) {
+		mockApi.getProposals.mockResolvedValue({ proposals, hasMore: false });
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+	type V = Awaited<ReturnType<typeof monter>>;
+	const rangee = (view: V, tx: number) =>
+		within(view.getAllByTestId('reconciliation-row').find((e) => e.dataset.txId === String(tx)) as HTMLElement);
+	const cocher = (view: V, tx: number) => fireEvent.click(rangee(view, tx).getByTestId('tx-checkbox'));
+	const accepter = (view: V) => view.getByTestId('reconciliation-accept-btn') as HTMLButtonElement;
+	const texte = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+	const lignesDe = (el: Element) => [...el.querySelectorAll('li')].map(texte);
+
+	async function ouvrir(view: V, tx: number, bouton: string) {
+		await fireEvent.click(rangee(view, tx).getByTestId(bouton));
+		const panneau = within(await view.findByTestId('invoice-choice-panel'));
+		return { panneau, radios: panneau.getAllByRole('radio') as HTMLInputElement[] };
+	}
+	async function choisir(view: V, tx: number, bouton: string, invoiceId: number) {
+		const { panneau, radios } = await ouvrir(view, tx, bouton);
+		await fireEvent.click(radios.find((r) => r.value === String(invoiceId))!);
+		await fireEvent.click(panneau.getByTestId('invoice-choice-confirm'));
+		await waitFor(() => expect(view.queryByTestId('invoice-choice-panel')).toBeNull());
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockApi.getProposals.mockReset();
+		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] } satisfies AcceptResponse);
+	});
+	afterEach(() => {
+		cleanup();
+	});
+
+	it('choix obligatoire : la phrase, rien de coché, aucun mois ; après, le mois réglé et ceux qui restent', async () => {
+		const view = await monter([ligne(1, [9, 12], INCERTAIN, ['voisin', 'ordinaire'])]);
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toBe(
+			'Plusieurs factures peuvent correspondre à ce paiement. Choisissez la bonne.',
+		);
+		expect(rangee(view, 1).queryByTestId('candidate-top-1')).toBeNull();
+		expect(rangee(view, 1).queryByTestId('proposal-rent-summary')).toBeNull();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		const { panneau, radios } = await ouvrir(view, 1, 'proposal-review-choose');
+		expect(radios.map((r) => r.checked)).toEqual([false, false, false, false]);
+		const options = panneau.getAllByRole('radio').map((r) => texte(r.closest('label')));
+		expect(options[0]).toMatch(
+			/^Anna Müller, Les Tilleuls, Studio, loyer du 01\.12\.2026 au 31\.12\.2026, facture L-90, 1.?500\.00 dû, échéance /,
+		);
+		await fireEvent.click(panneau.getByTestId('invoice-choice-cancel'));
+		await choisir(view, 1, 'proposal-review-choose', 12);
+		expect(texte(rangee(view, 1).getByTestId('proposal-rent-settles'))).toBe(
+			'Ce paiement réglera le loyer : 01.12.2026 – 28.12.2026.',
+		);
+		expect(lignesDe(rangee(view, 1).getByTestId('proposal-rent-overdue'))).toHaveLength(3);
+		expect(accepter(view).disabled).toBe(false);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 12 },
+			]),
+		);
+	});
+
+	it('choix facultatif : la ligne n’attend rien ; le proposé coché, ni autre client ni facture ordinaire', async () => {
+		const view = await monter([ligne(1, [9, 10, 12], null, ['voisin', 'ordinaire'])]);
+		const annonce = rangee(view, 1).getByTestId('proposal-rent-summary');
+		expect(texte(annonce)).toContain('Resteront dus, sans compter les autres paiements de cette liste :');
+		expect(lignesDe(annonce)[0]).toMatch(/^01\.10\.2026 – 28\.10\.2026 : 1.?500\.00, échéance 01\.10\.2026$/);
+		expect(texte(rangee(view, 1).getByTestId('proposal-rent-imputation'))).toBe(
+			'Kesh propose d’ordinaire le plus ancien loyer échu : vérifiez le mois proposé. Si le locataire a indiqué un autre loyer, choisissez-le.',
+		);
+		expect(rangee(view, 1).queryByTestId('proposal-review-other')).toBeNull();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(false);
+		const { radios } = await ouvrir(view, 1, 'proposal-rent-choose-other');
+		expect(radios.map((r) => [r.value, r.checked])).toEqual([
+			['9', true],
+			['10', false],
+			['12', false],
+		]);
+		await fireEvent.click(radios[2]);
+		expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId, 'rien avant le bouton').toBe('9');
+		await fireEvent.click(view.getByTestId('invoice-choice-confirm'));
+		await waitFor(() =>
+			expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId).toBe('12'),
+		);
+		expect(lignesDe(rangee(view, 1).getByTestId('proposal-rent-summary'))[0]).toContain('01.09.2026');
+		// Le bouton demeure celui des loyers : le choix se modifie, dans la même liste.
+		const encore = await ouvrir(view, 1, 'proposal-rent-choose-other');
+		expect(encore.radios.map((r) => r.checked)).toEqual([false, false, true]);
+	});
+
+	it('sans autre loyer candidat : les mois, mais ni bouton ni invitation à choisir', async () => {
+		const view = await monter([ligne(1, [9], null, ['ordinaire'])]);
+		expect(lignesDe(rangee(view, 1).getByTestId('proposal-rent-summary'))).toHaveLength(3);
+		expect(rangee(view, 1).queryByTestId('proposal-rent-choose-other')).toBeNull();
+		expect(texte(rangee(view, 1).getByTestId('proposal-rent-imputation'))).toBe(
+			'Kesh propose d’ordinaire le plus ancien loyer échu : vérifiez le mois proposé.',
+		);
+	});
+
+	it('rôle Consultation : les mois sans bouton ni invitation ; un choix obligatoire, la phrase seule', async () => {
+		authState.login({ userId: '1', username: 'u', role: 'Consultation', expiresIn: 900 }, { broadcast: false });
+		const view = await monter([ligne(1, [9, 10]), ligne(2, [9], INCERTAIN, ['voisin'])]);
+		expect(lignesDe(rangee(view, 1).getByTestId('proposal-rent-summary'))).toHaveLength(3);
+		expect(rangee(view, 1).queryByTestId('proposal-rent-choose-other')).toBeNull();
+		expect(texte(rangee(view, 1).getByTestId('proposal-rent-imputation'))).not.toContain('choisissez-le');
+		expect(rangee(view, 2).getByTestId('proposal-review-reason')).toBeTruthy();
+		expect(rangee(view, 2).queryByTestId('proposal-review-choose')).toBeNull();
+		expect(rangee(view, 2).queryByTestId('proposal-rent-summary')).toBeNull();
+	});
+
+	it('ancien loyer, payeur inconnu : sa phrase et les deux noms, la case, puis Accepter', async () => {
+		const view = await monter([ligne(1, [9], VIEUX)]);
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toBe(
+			'Ce loyer est échu depuis plus de 30 jours et le payeur n’est pas reconnu. Banque : Tiers. Client : Marc Rossi.',
+		);
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-confirm'));
+		expect(accepter(view).disabled).toBe(false);
+	});
+
+	it('deux lignes pour le même loyer : Accepter grisé, sa raison reliée ; un autre loyer sur l’une le rend', async () => {
+		const view = await monter([ligne(1, [9, 12]), ligne(2, [9, 12])]);
+		await cocher(view, 1);
+		expect(view.queryByTestId('reconciliation-rent-same-twice')).toBeNull();
+		await cocher(view, 2);
+		expect(accepter(view).disabled).toBe(true);
+		const phrase = view.getByTestId('reconciliation-rent-same-twice');
+		expect(texte(phrase)).toContain('sélectionnés pour le loyer 01.09.2026 – 28.09.2026 dépassent ce qui reste dû.');
+		expect(accepter(view).getAttribute('aria-describedby')).toBe(phrase.id);
+		accepter(view).disabled = false;
+		await fireEvent.click(accepter(view));
+		await Promise.resolve();
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+		await choisir(view, 2, 'proposal-rent-choose-other', 12);
+		expect(view.queryByTestId('reconciliation-rent-same-twice')).toBeNull();
+		await waitFor(() => expect(accepter(view).disabled).toBe(false));
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 9 },
+				{ type: 'invoice', bankTransactionId: 2, invoiceId: 12 },
+			]),
+		);
+	});
+});

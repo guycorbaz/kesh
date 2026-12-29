@@ -2265,6 +2265,21 @@ reconciliation-rent-of = Loyer du { $start } au { $end }, { $tenant }
 reconciliation-rents-truncated = Trop de loyers sont ouverts pour les comparer tous à ce paiement. Cherchez le loyer par « Régler des factures… ».
 reconciliation-rent-partial-success = Paiement partiel de la facture { $number } enregistré ; il reste { $rest } à payer.
 reconciliation-rent-partial-link-failed = Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : { $reason }. Rattachez-la depuis sa ligne (« Rattacher à une écriture existante »). Le reste de { $rest } demeure dû.
+
+# Story 116-2b (#223) — le loyer réglé, ceux qui resteront dus, et le choix d'un autre.
+reconciliation-review-rent-uncertain = Plusieurs factures peuvent correspondre à ce paiement. Choisissez la bonne.
+reconciliation-review-old-rent = Ce loyer est échu depuis plus de 30 jours et le payeur n’est pas reconnu. Banque : { $bank }. Client : { $contact }.
+reconciliation-review-option-rent = { $client }{ $unit }, loyer du { $start } au { $end }, facture { $number }, { $due } dû, échéance { $dueDate }
+reconciliation-rent-settles = Ce paiement réglera le loyer : { $period }.
+reconciliation-rent-settles-partly = Ce paiement réglera une partie du loyer : { $period }.
+reconciliation-rent-remaining = Resteront dus, sans compter les autres paiements de cette liste :
+reconciliation-rent-not-yet-due = Pas encore échus :
+reconciliation-rent-remaining-more = Autres loyers dus : { $count }, { $total } au total
+reconciliation-rent-imputation = Kesh propose d’ordinaire le plus ancien loyer échu : vérifiez le mois proposé.
+reconciliation-rent-imputation-choose = Si le locataire a indiqué un autre loyer, choisissez-le.
+reconciliation-rent-choose-other = Choisir un autre loyer
+reconciliation-rent-same-twice = Les paiements sélectionnés pour le loyer { $period } dépassent ce qui reste dû. Choisissez un autre loyer sur l’une des lignes, ou acceptez-en une d’abord.
+reconciliation-rent-remaining-item = { $period } : { $due }, échéance { $dueDate }
 reconciliation-group-close = Fermer
 reconciliation-failed-group-too-few = Une facture seule ne se règle ainsi que si le relevé en diffère ; sinon, acceptez-la dans les propositions, ou ajoutez une autre facture.
 reconciliation-failed-group-too-many = Un règlement de plusieurs factures en compte au plus { $max }.

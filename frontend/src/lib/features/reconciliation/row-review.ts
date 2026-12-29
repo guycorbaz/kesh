@@ -21,6 +21,8 @@ import {
 	type GapTreatmentChoice,
 	type RentSettings,
 } from './proposal-gap';
+import { isRent } from './group-settlement';
+import { openRentOf, severalLeases, unitSuffix } from './rent-remaining';
 
 /** La réponse à une ligne : une facture choisie, ou la première confirmée. */
 export interface ReviewAnswer {
@@ -126,6 +128,8 @@ export interface InvoiceOption {
 	date: string;
 	due: string;
 	dueDate: string;
+	/** Story 116-2b — la période d'un loyer, et « , immeuble, objet » si la liste en montre plusieurs baux. */
+	rent: { start: string; end: string; unit: string } | null;
 }
 
 /**
@@ -150,13 +154,40 @@ export function clientInvoiceCount(p: ReconciliationProposal): number {
 	return p.candidates.filter((c) => c.candidateType === 'invoice' && c.invoiceId !== null).length;
 }
 
-/** Une seule liste pour tout choix : les factures client de la ligne, par nom, date, identifiant. */
-export function clientInvoiceOptions(p: ReconciliationProposal): InvoiceOption[] {
+/**
+ * Ce que la liste de choix montre : `all`, toutes les factures client de la ligne ; `rents`, les seuls
+ * loyers du client de la facture en tête (Story 116-2b, *Choisir un autre loyer*).
+ */
+export type ChoiceScope = 'all' | 'rents';
+
+/** Un loyer du client de la facture en tête ? */
+function isRentOfFirstClient(p: ReconciliationProposal, c: ReconciliationCandidate): boolean {
+	return c.candidateType === 'invoice' && isRent(c.leaseKind) && c.contactId === p.candidates[0].contactId;
+}
+
+/**
+ * Le bouton de choix d'une ligne **affichée** qui n'attend pas de choix, et ce qu'il montre ; `null` :
+ * pas de bouton. Une ligne que le serveur met en doute offre toutes ses factures ; sinon, un loyer dont le
+ * même client a un autre loyer candidat offre ces loyers-là, et la ligne n'attend rien.
+ */
+export function choiceScope(p: ReconciliationProposal, answers: ReviewAnswers): ChoiceScope | null {
+	const several = clientInvoiceCount(p) > 1;
+	if (p.review) return several ? 'all' : null;
+	const first = p.candidates[0];
+	if (first && isRent(first.leaseKind) && p.candidates.filter((c) => isRentOfFirstClient(p, c)).length > 1) {
+		return 'rents';
+	}
+	return several && currentAnswer(p, answers)?.kind === 'choice' ? 'all' : null;
+}
+
+/** Les factures d'une liste de choix, par nom, date, identifiant : jamais par ordre d'imputation. */
+export function clientInvoiceOptions(p: ReconciliationProposal, scope: ChoiceScope = 'all'): InvoiceOption[] {
 	const invoices = p.candidates.flatMap((c) =>
-		c.candidateType === 'invoice' && c.invoiceId !== null
+		c.candidateType === 'invoice' && c.invoiceId !== null && (scope === 'all' || isRentOfFirstClient(p, c))
 			? [{ ...c, invoiceId: c.invoiceId, name: (c.contactName ?? '').trim() }]
 			: [],
 	);
+	const several = severalLeases(invoices.filter((c) => isRent(c.leaseKind)).map((c) => c.leaseId));
 	return invoices
 		.toSorted(
 			(a, b) =>
@@ -171,5 +202,13 @@ export function clientInvoiceOptions(p: ReconciliationProposal): InvoiceOption[]
 			date: c.invoiceDate ? formatSwissDate(c.invoiceDate) : '—',
 			due: formatAmountString(c.invoiceAmount ?? ''),
 			dueDate: c.dueDate ? formatSwissDate(c.dueDate) : '—',
+			rent:
+				isRent(c.leaseKind) && c.leasePeriodStart && c.leasePeriodEnd
+					? {
+							start: formatSwissDate(c.leasePeriodStart),
+							end: formatSwissDate(c.leasePeriodEnd),
+							unit: unitSuffix(openRentOf(c), several),
+						}
+					: null,
 		}));
 }

@@ -876,6 +876,8 @@ async fn settle_client_inner(
         let allowance = InvoiceDateAllowance {
             rent_advance: invoice.date > window.latest_invoice_date
                 && rent_advance_allowed(&mut **tx, company_id, *id).await?,
+            // Ce geste ne lit que la borne haute : l'ancienneté n'y a jamais borné.
+            ..InvoiceDateAllowance::default()
         };
         if window.payment_is_too_early(invoice.date, allowance) {
             return Ok(Err(GroupRefusal::PaymentBeforeInvoiceDate {
