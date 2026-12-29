@@ -121,7 +121,7 @@ Les routes des tableaux s'entendent sous `/api/v1`. Une clé `read` qui tente un
 | Installation | `/admin/*`, lecture comprise : export et import d'installation, sauvegardes, sessions, serveur MCP, modèles d'e-mail, e-mail d'essai, numéros de client à corriger |
 | Assistant de configuration | `POST /onboarding/*` |
 | Mode d'interface Guidé ou Expert | `PUT /profile/mode` |
-| Société | `PUT /companies/current/name`, `/ide`, `/address`, `/email`, `/contact-details` et `/currency-settings` |
+| Société | `PUT /companies/current/name`, `/ide`, `/address`, `/email`, `/contact-details`, `/currency-settings` et `/leases-settings` |
 | Verrou de période | `POST /companies/current/books-lock/release` |
 | Facturation et rappels | `PUT /company/invoice-settings`, `PUT /company/dunning-settings`, écritures sur `/dunning-levels`, `POST /invoices/{id}/reminders/{reminderId}/cancel` |
 | TVA | écritures sur `/vat-rates`, `/vat-codes` et `/vat-settings/*`, `POST /vat-returns/{id}/reopen` |
