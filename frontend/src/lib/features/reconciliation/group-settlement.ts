@@ -38,6 +38,7 @@ import {
 	writeOffInvoice,
 } from '$lib/features/invoices/invoices.api';
 import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
+import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { isApiError } from '$lib/shared/utils/api-error';
 import { getLinkCandidates, linkTransaction } from './reconciliation.api';
@@ -92,11 +93,16 @@ export function formatSignedUnits(units: bigint, decimals: 2 | 4 = 4): string {
 /**
  * Le reste dû d'une facture tel que l'écran l'affiche : **brut** (quatre décimales) s'il porte
  * une fraction de centime, au centime sinon — la somme affichée est alors celle qui est
- * comparée (fiche, D3).
+ * comparée (fiche, D3). Avec le séparateur de milliers : un texte d'écran, jamais relu.
  */
 export function displayDue(raw: string): string {
 	const u = parseUnits(raw);
-	return u === null ? raw : formatTotal(u);
+	return u === null ? raw : displayUnits(u);
+}
+
+/** `displayDue` pour un montant déjà en unités. */
+export function displayUnits(units: bigint): string {
+	return formatAmountString(formatTotal(units));
 }
 
 /** Un montant en unités, au centime s'il n'a pas de fraction de centime, brut sinon. */
@@ -562,7 +568,7 @@ export type LossOutcome =
  * deux listes de codes cachaient des refus). Restent non confirmés : réseau, délai, 5xx, et un 4xx
  * sans code (`UNKNOWN_ERROR`), qui peut venir d'un relais.
  */
-function netRefusal(e: unknown): { code: string; reason: string } | null {
+export function netRefusal(e: unknown): { code: string; reason: string } | null {
 	if (!isApiError(e) || e.status < 400 || e.status >= 500 || e.code === 'UNKNOWN_ERROR') return null;
 	return { code: e.code, reason: typeof e.message === 'string' ? e.message : e.code };
 }
@@ -733,7 +739,7 @@ export function amountChangedText(remaining: string, amountDue: string): string 
 	return i18nMsg(
 		'reconciliation-group-loss-amount-changed',
 		'Paiement enregistré, mais le reste dû de la facture a changé : { $amountDue } au lieu de { $amount }. Rien n’a été passé en perte ; vérifiez ses règlements depuis sa fiche avant de solder le reste.',
-		{ amountDue: displayDue(amountDue), amount: remaining },
+		{ amountDue: displayDue(amountDue), amount: displayDue(remaining) },
 	);
 }
 

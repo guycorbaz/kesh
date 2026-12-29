@@ -363,7 +363,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		const { r } = monter(proposal('-1450.00'));
 		await r.findAllByTestId('group-result-row');
 		await ajouter(r, 12);
-		expect(texte(r, 'group-transaction-amount')).toBe('1450.00');
+		expect(texte(r, 'group-transaction-amount')).toBe('1’450.00');
 	});
 
 	it('une facture ajoutée part dans exclude et quitte les résultats ; retirée, elle y revient', async () => {
@@ -1770,8 +1770,8 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			expect(cb.onStale).toHaveBeenCalledTimes(1);
 			expect(cb.onOpenChange).toHaveBeenCalledWith(false);
 			expect(cb.onSuccess).not.toHaveBeenCalled();
-			expect(mockToast.warning).toHaveBeenCalledTimes(1);
-			expect(String(mockToast.warning.mock.calls[0][0])).toContain('Paiement enregistré, mais le solde du reste a échoué');
+			expect(mockToast.error).toHaveBeenCalledTimes(1);
+			expect(String(mockToast.error.mock.calls[0][0])).toContain('Facture F-12 : Paiement enregistré, mais le solde du reste a échoué');
 		});
 
 		it('reste dû changé entre le paiement et le solde : message distinct, aucun solde, grisé, Fermer seul (H1 de la 9c)', async () => {
@@ -1840,7 +1840,7 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			await fireEvent.click(r.getByTestId('group-cancel'));
 			expect(cb.onStale).toHaveBeenCalledTimes(1);
 			expect(cb.onSuccess).not.toHaveBeenCalled();
-			expect(String(mockToast.warning.mock.calls[0][0])).toContain('Kesh ne peut pas confirmer ce qui a été enregistré.');
+			expect(String(mockToast.error.mock.calls[0][0])).toContain('Facture F-12 : Kesh ne peut pas confirmer ce qui a été enregistré.');
 		});
 	});
 });
@@ -1940,7 +1940,7 @@ describe('GroupSettlementModal — un loyer payé en moins (116-2a)', () => {
 		expect(cb.onOpenChange).toHaveBeenCalledWith(false);
 		expect(cb.onStale).toHaveBeenCalledTimes(1);
 		expect(cb.onSuccess).not.toHaveBeenCalled();
-		expect(mockToast.warning).not.toHaveBeenCalled();
+		expect(mockToast.error).not.toHaveBeenCalled();
 	});
 
 	it('refusé alors que la fenêtre est fermée pendant l’envoi : la raison en toast, aucun succès compté', async () => {
@@ -1954,9 +1954,158 @@ describe('GroupSettlementModal — un loyer payé en moins (116-2a)', () => {
 		refuser({ status: 400, code: 'PERIOD_LOCKED', message: 'période verrouillée' });
 		await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
 		expect(cb.onSettledInBackground).toHaveBeenCalledWith(false);
-		expect(String(mockToast.warning.mock.calls[0][0])).toContain('période verrouillée');
+		expect(mockToast.error.mock.calls).toEqual([
+			['Facture F-12 : Rien n’a été enregistré. période verrouillée'],
+		]);
 		expect(mockToast.success).not.toHaveBeenCalled();
 		expect(cb.onSuccess).not.toHaveBeenCalled();
+	});
+
+	// Revue P2, M1 et M2 — la règle unique, une sortie par cas : fenêtre fermée pendant l'envoi, toute
+	// issue autre qu'un succès complet laisse une erreur qui nomme la facture et dit ce qui est
+	// enregistré ; la liste se relit, sans succès compté.
+	describe('fermée pendant l’envoi, sans succès complet', () => {
+		const NON_CONFIRME =
+			'Facture F-12 : Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture et vérifiez ses règlements avant toute nouvelle tentative.';
+
+		function verifier(cb: ReturnType<typeof monter>['cb'], message: string): void {
+			expect(mockToast.error.mock.calls).toEqual([[expect.stringContaining(message)]]);
+			expect(cb.onSettledInBackground.mock.calls).toEqual([[false]]);
+			expect(cb.onSuccess).not.toHaveBeenCalled();
+			expect(cb.onStale).not.toHaveBeenCalled();
+			expect(mockToast.success).not.toHaveBeenCalled();
+		}
+
+		/** Le paiement gardé partiel, dont le rattachement répond après la fermeture. */
+		it.each([
+			[
+				'rattachement refusé',
+				{ status: 409, code: 'X', message: 'plus rattachable.' },
+				'Facture F-12 : Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : plus rattachable.',
+			],
+			[
+				'déjà rapprochée ailleurs',
+				{ status: 404, code: 'RECONCILIATION_TRANSACTION_NOT_PENDING', message: 'x' },
+				'Facture F-12 : Paiement enregistré sur la facture, mais cette transaction a déjà été rapprochée ailleurs',
+			],
+			['rattachement sans réponse', { status: 0, code: 'TIMEOUT', message: 'délai' }, NON_CONFIRME],
+		])('garder, %s', async (_nom, erreur, message) => {
+			let echouer: (e: unknown) => void = () => {};
+			mockApi.linkTransaction.mockReturnValue(new Promise((_, ko) => (echouer = ko)) as never);
+			const { r, cb } = await fenetre('1400.00', [loyer(12, '1500.0000')]);
+			await r.findByTestId('group-rent-partial');
+			await fireEvent.click(submit(r));
+			await waitFor(() => expect(mockApi.linkTransaction).toHaveBeenCalledTimes(1));
+			await r.rerender({ open: false });
+			echouer(erreur);
+			await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
+			verifier(cb, message);
+		});
+
+		/** *Abandonner* : l'envoi groupé, dont la réponse vient après la fermeture. */
+		async function abandonnerPuisFermer() {
+			let repondre: (v: AcceptResponse) => void = () => {};
+			let echouer: (e: unknown) => void = () => {};
+			mockApi.acceptProposals.mockReturnValue(
+				new Promise((ok, ko) => {
+					repondre = ok;
+					echouer = ko;
+				}),
+			);
+			const { r, cb } = await fenetre('1499.97', [loyer(12, '1500.0000')]);
+			await r.findByTestId('rent-rest-question');
+			await fireEvent.click(radio(r, 'drop'));
+			await fireEvent.click(submit(r));
+			await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+			return { r, cb, repondre, echouer };
+		}
+
+		it.each(['RECONCILIATION_ALREADY_RECONCILED', 'RECONCILIATION_INVOICE_NOT_ELIGIBLE'])(
+			'abandonner, refusé (%s)',
+			async (errorCode) => {
+				const { r, cb, repondre } = await abandonnerPuisFermer();
+				await r.rerender({ open: false });
+				repondre({ accepted: [], failed: [{ bankTransactionId: TX, errorCode, details: null }] } as never);
+				await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
+				verifier(cb, 'Facture F-12 : Rien n’a été enregistré. ');
+			},
+		);
+
+		it('abandonner, refusé, fermée pendant la relecture des restes dus', async () => {
+			const { r, cb, repondre } = await abandonnerPuisFermer();
+			let relire: (v: never) => void = () => {};
+			mockApi.getGroupCandidates.mockReturnValue(new Promise((ok) => (relire = ok)) as never);
+			const avant = mockApi.getGroupCandidates.mock.calls.length;
+			repondre({
+				accepted: [],
+				failed: [{ bankTransactionId: TX, errorCode: 'RECONCILIATION_GROUP_DIFFERENCE_TOO_LARGE', details: null }],
+			} as never);
+			await waitFor(() => expect(mockApi.getGroupCandidates.mock.calls.length).toBeGreaterThan(avant));
+			await r.rerender({ open: false });
+			relire({ candidates: [] } as never);
+			await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
+			verifier(cb, 'Facture F-12 : Rien n’a été enregistré. ');
+		});
+
+		it.each([
+			['requête refusée', { status: 409, code: 'RECONCILIATION_ACCOUNT_LOCKED', message: 'compte occupé' }, 'Facture F-12 : Rien n’a été enregistré. compte occupé'],
+			['sans réponse', { status: 0, code: 'TIMEOUT', message: 'délai' }, NON_CONFIRME],
+			['erreur du serveur', { status: 500, code: 'INTERNAL_ERROR', message: 'x' }, NON_CONFIRME],
+		])('abandonner, %s', async (_nom, erreur, message) => {
+			const { r, cb, echouer } = await abandonnerPuisFermer();
+			await r.rerender({ open: false });
+			echouer(erreur);
+			await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
+			verifier(cb, message);
+		});
+
+		it('abandonner, réponse qui ne dit rien de la transaction', async () => {
+			const { r, cb, repondre } = await abandonnerPuisFermer();
+			await r.rerender({ open: false });
+			repondre({ accepted: [], failed: [] });
+			await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
+			verifier(cb, NON_CONFIRME);
+		});
+
+		it('quatre factures : trois numéros nommés, puis des points', async () => {
+			let echouer: (e: unknown) => void = () => {};
+			mockApi.acceptProposals.mockReturnValue(new Promise((_, ko) => (echouer = ko)) as never);
+			const { r, cb } = await fenetre(
+				'400.00',
+				[12, 13, 14, 15].map((id) => inv(id, '100.0000')),
+			);
+			await waitFor(() => expect(submit(r).disabled).toBe(false));
+			await fireEvent.click(submit(r));
+			await r.rerender({ open: false });
+			echouer({ status: 500, code: 'INTERNAL_ERROR', message: 'x' });
+			await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
+			verifier(cb, 'Factures F-12, F-13, F-14, … : Kesh ne peut pas confirmer');
+		});
+	});
+
+	// Revue P2, L1 : le message d'une issue inconnue effacé par un ajout, la liste se relit quand même.
+	it('issue inconnue, puis une facture ajoutée, puis Annuler : la liste est relue', async () => {
+		mockInvoice.settleInvoice.mockRejectedValue({ status: 0, code: 'TIMEOUT', message: 'délai' });
+		const { r, cb } = await fenetre('1400.00', [loyer(12, '1500.0000'), inv(15, '1.0000')], [12]);
+		await r.findByTestId('group-rent-partial');
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-loss-outcome');
+		await ajouter(r, 15);
+		expect(r.queryByTestId('group-loss-outcome')).toBeNull();
+		await fireEvent.click(r.getByTestId('group-cancel'));
+		expect(cb.onStale).toHaveBeenCalledTimes(1);
+		expect(cb.onSuccess).not.toHaveBeenCalled();
+	});
+
+	// Revue P2, L4 et L5.
+	it('le pied s’écrit comme la phrase, dans une région annoncée qui existe avant elle', async () => {
+		serve([loyer(12, '1500.0000')]);
+		const { r } = monter(proposal('1400.00'));
+		expect(r.getByTestId('group-rent-live').getAttribute('aria-live')).toBe('polite');
+		await ajouter(r, 12);
+		expect(r.getByTestId('group-rent-live').contains(await r.findByTestId('group-rent-partial'))).toBe(true);
+		expect(texte(r, 'group-transaction-amount')).toBe('1’400.00');
+		expect(texte(r, 'group-total-imputed')).toBe('1’500.00');
 	});
 
 	// Revue P1, L2 : le refus de « garder » ne reste pas à côté de celui d'« abandonner ».

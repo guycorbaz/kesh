@@ -2361,6 +2361,32 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		expect(view.queryByTestId('reconciliation-success')).toBeNull();
 	});
 
+	// Revue P2, L2 et L3 : les échecs d'un lot restent ; le compte de ses succès tombe.
+	it.each(['stub-group-background-refused', 'stub-group-close-then-stale'])(
+		'après un lot en partie refusé, paiement non abouti (%s) : les échecs restent, le succès ancien tombe',
+		async (geste) => {
+			const view = await monter();
+			const cases = view.getAllByTestId('tx-checkbox');
+			await fireEvent.click(cases[0]);
+			await fireEvent.click(cases[1]);
+			mockApi.acceptProposals.mockResolvedValue({
+				accepted: [{ bankTransactionId: 1, journalEntryId: 9, invoiceId: 101 }],
+				failed: [{ bankTransactionId: 2, errorCode: 'RECONCILIATION_ALREADY_RECONCILED', details: null }],
+			} as never);
+			await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+			await vi.waitFor(() => expect(bilan(view)).toContain('1 opération(s) réussie(s).'));
+			expect(view.container.textContent).toContain('Échecs partiels');
+			if (geste === 'stub-group-close-then-stale') {
+				await fireEvent.click(view.getAllByTestId('group-settlement-button')[0]);
+				await view.findByTestId('stub-modal-success');
+			}
+			await fireEvent.click(view.getByTestId(geste));
+			await vi.waitFor(() => expect(view.queryByTestId('reconciliation-success')).toBeNull());
+			await laisser();
+			expect(view.container.textContent).toContain('Échecs partiels');
+		},
+	);
+
 	it('fenêtre du groupe fermée sur un refus : la liste est relue une fois, aucun succès annoncé', async () => {
 		const view = await monter();
 		await fireEvent.click(view.getAllByTestId('group-settlement-button')[0]);

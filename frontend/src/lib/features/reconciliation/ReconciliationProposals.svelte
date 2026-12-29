@@ -135,6 +135,7 @@
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import {
 		amountChangedText,
+		displayDue,
 		formatUnits,
 		isRent,
 		loadDifferenceAccountContext,
@@ -571,7 +572,7 @@
 		groupProposal = null;
 		// Story 48-14 (revue P1, B4) : la relecture comptera un règlement abouti en arrière-plan ;
 		// elle ouvre alors un nouveau bilan, plutôt que d'ajouter au bilan d'un geste ancien.
-		if (settledInBackground > 0) clearBatchReport();
+		openGroupReport();
 		await load();
 	}
 
@@ -601,11 +602,21 @@
 	}
 
 	/**
+	 * Revue P2 de la 116-2a (L2, L3) — un règlement abouti ouvre un nouveau bilan ; sans aucun, les
+	 * *Échecs partiels* d'un lot restent (ils tiennent jusqu'à l'acceptation suivante), et seul tombe
+	 * le compte des succès d'un geste ancien, qui se lirait comme celui de ce paiement.
+	 */
+	function openGroupReport(): void {
+		if (settledInBackground > 0) clearBatchReport();
+		else lastSuccessCount = 0;
+	}
+
+	/**
 	 * Ce que fait le succès immédiat d'un règlement groupé : nouveau bilan, liste relue — `load()`
 	 * y compte les règlements en attente.
 	 */
 	async function reloadAfterGroupSettlement(): Promise<void> {
-		clearBatchReport();
+		openGroupReport();
 		await load();
 	}
 
@@ -1902,7 +1913,7 @@
 							{i18nMsg(
 								'reconciliation-group-loss-failed',
 								'Paiement enregistré, mais le solde du reste a échoué : { $reason }. La facture reste ouverte de { $amount } ; soldez-la depuis sa fiche (« Solder le reste »).',
-								{ reason: reasonWithoutFinalPeriod(l.reason), amount: l.remaining },
+								{ reason: reasonWithoutFinalPeriod(l.reason), amount: displayDue(l.remaining) },
 							)}
 						{:else}
 							{i18nMsg(

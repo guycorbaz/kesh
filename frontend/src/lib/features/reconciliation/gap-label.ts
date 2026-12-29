@@ -5,7 +5,7 @@
  * son sens), pour qu'un même écart se dise partout de la même façon.
  */
 import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
-import { formatUnits, gapSense, type GroupFamily } from './group-settlement';
+import { displayUnits, gapSense, type GroupFamily } from './group-settlement';
 
 /**
  * L'écart `gap` (en unités de 1/10 000, signé) en mots, ou « Aucun écart ».
@@ -21,7 +21,7 @@ export function gapSenseLabel(family: GroupFamily, gap: bigint, inSentence = fal
 }
 
 function senseLabel(family: GroupFamily, gap: bigint): string {
-	const amount = formatUnits(gap < 0n ? -gap : gap);
+	const amount = displayUnits(gap < 0n ? -gap : gap);
 	switch (gapSense(family, gap)) {
 		case 'client-under':
 			return i18nMsg('reconciliation-group-gap-client-under', 'Moins-payé de { $amount }', { amount });
