@@ -19,6 +19,9 @@ use crate::types::QrBillError;
 /// Les attributs qu'une page peut tenir de l'arbre des pages de son document.
 const ATTRIBUTS_HERITES: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"Rotate"];
 
+/// Ceux qui font la taille visible d'une page : la page blanche les reprend.
+const ATTRIBUTS_DE_FORMAT: [&[u8]; 3] = [b"MediaBox", b"CropBox", b"Rotate"];
+
 /// Toutes les pages de `documents`, dans l'ordre, en un seul PDF.
 ///
 /// Le contenu, les ressources et le format de chaque page sont recopiés tels quels. Le reste
@@ -32,8 +35,8 @@ const ATTRIBUTS_HERITES: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"
 /// Un document seul rend ses propres octets, sauf en recto verso avec `n` pair.
 ///
 /// # Errors
-/// [`QrBillError::PdfGeneration`] : aucun document, ou un document illisible ou incomplet ;
-/// jamais un fichier auquel il manquerait une page.
+/// [`QrBillError::PdfGeneration`] : aucun document, ou un document illisible, incomplet,
+/// chiffré ou à une page sans format ; jamais un fichier auquel il manquerait une page.
 pub fn assembler(documents: &[Vec<u8>], recto_verso: bool) -> Result<Vec<u8>, QrBillError> {
     if documents.is_empty() {
         return Err(echec(0, "aucun document"));
@@ -68,7 +71,8 @@ pub fn assembler(documents: &[Vec<u8>], recto_verso: bool) -> Result<Vec<u8>, Qr
 
 /// `document` peut-il entrer dans un assemblage ? Pour un PDF que Kesh n'a pas écrit
 /// (l'original d'une facture émise par un autre outil) : à juger **avant** le lot, qu'un
-/// seul document illisible, incomplet ou chiffré ferait échouer en entier.
+/// seul document illisible, incomplet, chiffré ou sans format de page ferait échouer en
+/// entier.
 ///
 /// # Errors
 /// [`QrBillError::PdfGeneration`], avec la cause.
@@ -83,11 +87,13 @@ fn echec(rang: usize, cause: &str) -> QrBillError {
     QrBillError::PdfGeneration(format!("assemblage, document {rang} : {cause}"))
 }
 
-/// Un document lu et ses pages, au nombre qu'il annonce.
+/// Un document lu et ses pages, au nombre qu'il annonce, chacune avec un format.
 fn lire(octets: &[u8]) -> Result<(Document, Vec<ObjectId>), String> {
     let document = Document::load_mem(octets).map_err(|e| e.to_string())?;
     // Recopiées sans leur clé, les pages d'un document chiffré seraient blanches ou fausses.
-    if document.is_encrypted() {
+    // La présence de la clé, non `is_encrypted` de `lopdf`, qui ne voit qu'un renvoi vers un
+    // objet lu : la clé peut être écrite dans le `trailer` même.
+    if document.trailer.has(b"Encrypt") {
         return Err("document chiffré".to_string());
     }
     let annonce = document
@@ -100,6 +106,12 @@ fn lire(octets: &[u8]) -> Result<(Document, Vec<ObjectId>), String> {
     let pages: Vec<ObjectId> = document.page_iter().collect();
     if pages.is_empty() || i64::try_from(pages.len()) != Ok(annonce) {
         return Err(format!("{} pages lues, {annonce} annoncées", pages.len()));
+    }
+    if pages
+        .iter()
+        .any(|page| attribut(&document, *page, b"MediaBox").is_none())
+    {
+        return Err("page sans MediaBox".to_string());
     }
     Ok((document, pages))
 }
@@ -141,23 +153,27 @@ impl Assemblage {
         }
     }
 
-    /// Insère au rang `rang` (à partir de 0, jamais en tête) une page sans contenu, au format
-    /// de la page qui la précède : un objet neuf à chaque fois.
+    /// Insère au rang `rang` (à partir de 0, jamais en tête) une page sans contenu, à la
+    /// taille visible de la page qui la précède ([`ATTRIBUTS_DE_FORMAT`]) : un objet neuf à
+    /// chaque fois.
     fn page_blanche(&mut self, rang: usize) -> Result<(), String> {
-        let format = rang
+        let avant = rang
             .checked_sub(1)
             .and_then(|avant| self.pages.get(avant))
             .and_then(|page| page.as_reference().ok())
             .and_then(|page| self.document.get_dictionary(page).ok())
-            .and_then(|fiche| fiche.get(b"MediaBox").ok())
-            .cloned()
-            .ok_or_else(|| "format de la page précédente introuvable".to_string())?;
-        let page = self.document.add_object(Dictionary::from_iter([
+            .ok_or_else(|| "page précédente introuvable".to_string())?;
+        let mut fiche = Dictionary::from_iter([
             ("Type", Object::from("Page")),
             ("Parent", self.racine.into()),
-            ("MediaBox", format),
             ("Resources", Dictionary::new().into()),
-        ]));
+        ]);
+        for cle in ATTRIBUTS_DE_FORMAT {
+            if let Ok(valeur) = avant.get(cle) {
+                fiche.set(cle, valeur.clone());
+            }
+        }
+        let page = self.document.add_object(fiche);
         self.pages.insert(rang, Object::Reference(page));
         Ok(())
     }

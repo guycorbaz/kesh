@@ -861,6 +861,10 @@ async fn original_de_plusieurs_pages_en_recto_verso(pool: MySqlPool) {
         let original = kesh_qrbill::assembler(&vec![page.clone(); pages], false).unwrap();
         joindre(&m, jointe, original).await;
         let f = fichier_recto_verso(&m, DECEMBRE).await;
-        assert_eq!(pages_du_fichier(&m, &f.octets).await, attendu, "{pages} pages");
+        assert_eq!(
+            pages_du_fichier(&m, &f.octets).await,
+            attendu,
+            "{pages} pages"
+        );
     }
 }

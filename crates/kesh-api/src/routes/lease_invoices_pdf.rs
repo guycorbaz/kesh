@@ -35,8 +35,9 @@ use crate::routes::issued_invoice_pdf::{self, PdfContext, Usage};
 use crate::routes::lease_invoices::{MonthQuery, baux_et_loyers, mois_demande, mois_json};
 use crate::routes::vat::requete;
 
-/// Le nombre de factures à rendre pour un mois, au plus : les documents réunis tiennent en
-/// mémoire.
+/// Le nombre de factures à rendre pour un mois, au plus : les documents **rendus par Kesh**,
+/// réunis, tiennent en mémoire. Le poids des originaux joints (10 Mio chacun) n'est pas borné :
+/// angle mort de la fiche 80-7.
 const DOCUMENTS_MAX: usize = 500;
 
 /// Le code d'un rendu en échec, seule erreur du serveur qui n'écarte que sa facture.
@@ -239,8 +240,9 @@ async fn documents_du_mois(
     Ok(contenu)
 }
 
-/// Le PDF émis d'un loyer. Celui d'un autre outil est d'abord contrôlé : illisible ou
-/// chiffré, il n'écarte que sa facture, au lieu de faire échouer le fichier entier.
+/// Le PDF émis d'un loyer. Celui d'un autre outil est d'abord contrôlé : illisible, sans
+/// format de page ou chiffré, il n'écarte que sa facture, au lieu de faire échouer le fichier
+/// entier.
 async fn pdf_du_loyer(ctx: &PdfContext<'_>, loyer: &LoyerDuMois) -> Result<Vec<u8>, AppError> {
     let octets =
         issued_invoice_pdf::get_or_freeze_for_batch(ctx, loyer.invoice_id, Usage::Download)
