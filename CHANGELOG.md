@@ -10,7 +10,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.32.0] — 2026-12-30
+## [0.32.0] — 2026-12-29
 
 **La TVA selon deux nouveaux régimes, des pièces jointes aux écritures, les factures émises par un autre outil, et de nombreuses corrections.**
 
