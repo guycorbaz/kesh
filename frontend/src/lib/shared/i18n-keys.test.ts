@@ -2104,7 +2104,9 @@ const ATTENDU = {
 	// « Enregistrement… » et le second emploi du libellé *Compte*. Relevé par la garde.
 	// Revue P1 : **7169 → 7171** — les deux notifications de la page quittée pendant l’envoi.
 	// Réunion de la 116-4a : 7180 + 5 = **7185**, relevé par la garde.
-	sitesTotal: 7185,
+	// Story 116-4b (#2278) : + 1 — le nom de la colonne de sélection des propositions = **7165**, relevé par la garde.
+	// Réunion de la 116-4b : 7185 + 1 = **7186**, relevé par la garde.
+	sitesTotal: 7186,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

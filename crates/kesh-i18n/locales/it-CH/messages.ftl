@@ -2023,6 +2023,7 @@ reconciliation-failed-rule-masked-designated = La regola non è applicata: quest
 reconciliation-failed-rule-masked = La regola non è applicata: una fattura corrisponde a questa transazione. Ricaricare la pagina e trattare la fattura. Usare «Registrazione manuale» solo se questa transazione non salda alcuna fattura registrata.
 reconciliation-failed-transaction-not-pending = Questa transazione non è più in attesa di riconciliazione.
 reconciliation-failed-unknown = Rifiuto non riconosciuto ({ $code }).
+reconciliation-cols-select = Selezione
 reconciliation-cols-tx-date = Data
 reconciliation-cols-tx-amount = Importo
 reconciliation-cols-tx-counterparty = Controparte

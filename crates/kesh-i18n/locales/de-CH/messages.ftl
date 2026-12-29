@@ -2023,6 +2023,7 @@ reconciliation-failed-rule-masked-designated = Die Regel wird nicht angewendet: 
 reconciliation-failed-rule-masked = Die Regel wird nicht angewendet: Eine Rechnung entspricht dieser Transaktion. Laden Sie die Seite neu und bearbeiten Sie die Rechnung. Verwenden Sie «Manuelle Buchung» nur, wenn diese Transaktion keine erfasste Rechnung begleicht.
 reconciliation-failed-transaction-not-pending = Diese Transaktion wartet nicht mehr auf den Abgleich.
 reconciliation-failed-unknown = Unbekannte Ablehnung ({ $code }).
+reconciliation-cols-select = Auswahl
 reconciliation-cols-tx-date = Datum
 reconciliation-cols-tx-amount = Betrag
 reconciliation-cols-tx-counterparty = Gegenpartei

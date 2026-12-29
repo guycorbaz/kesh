@@ -54,8 +54,8 @@
   (`isPostedByProvider`, `providerPostedCount > 0`) : le serveur refuse tout geste qui passerait
   une seconde écriture (`RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`). L'avertissement prend la
   forme « versement » ; *Écriture manuelle*, *Éclater* et *Régler des factures…* sont
-  désactivés sur la ligne (`title` = la phrase « versement », `aria-describedby` vers
-  l'avertissement) ; *Accepter* ne demande plus de confirmation pour elle (le serveur la rend dans
+  désactivés sur la ligne (`aria-describedby` vers l'avertissement, qui dit pourquoi) ;
+  *Accepter* ne demande plus de confirmation pour elle (le serveur la rend dans
   `failed[]`, avec son libellé) ; *Rejeter* garde sa confirmation ; *Rattacher à une écriture
   existante* reste le geste.
 
@@ -91,6 +91,9 @@
   Story 116-2b (#223, AC-6 à AC-9) — un locataire qui doit plusieurs loyers : la ligne dit celui que le
   paiement règle et ceux qui resteront dus (`rent-remaining.ts`), et offre *Choisir un autre loyer*
   (`choiceScope`). Deux lignes cochées qui paieraient trop le même loyer grisent *Accepter*.
+
+  Story 116-4b (#2278) — le tableau est `ui/table` ; les textes passent à la ligne (tout, sauf date, montant et
+  score) ; les couleurs sont celles du thème. Aucune règle n'a changé.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -140,7 +143,9 @@
 	import { overpaidRents, rentSummary, type RemainingRent } from './rent-remaining';
 	import { TriangleAlert } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { EmptyState } from '$lib/components/ui/empty-state';
 	import { Notice } from '$lib/components/ui/notice';
+	import * as Table from '$lib/components/ui/table';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import {
 		amountChangedText,
@@ -680,8 +685,8 @@
 
 	/**
 	 * Story 74-2 (#1596, D6) — l'identifiant de l'avertissement d'une ligne, que désignent les
-	 * boutons désactivés (`aria-describedby`) : un bouton désactivé ne prend pas le focus, son
-	 * `title` ne sert qu'à la souris ; la phrase reste lisible dans l'avertissement.
+	 * boutons désactivés (`aria-describedby`) : un bouton désactivé ne prend pas le focus et
+	 * ne reçoit pas la souris ; la phrase reste lisible dans l'avertissement.
 	 */
 	function warningId(p: ReconciliationProposal): string {
 		return `already-booked-warning-${p.bankTransactionId}`;
@@ -1139,7 +1144,7 @@
 	<!-- Story 15-5c (AC3, C38) — le compteur du dernier lot, hors des branches
 	     de la liste : il reste visible quand le lot l'a vidée. -->
 	{#if lastSuccessCount > 0}
-		<p class="mb-2 text-green-700" data-testid="reconciliation-success">
+		<p class="mb-2 text-success" data-testid="reconciliation-success">
 			{lastSuccessCount}
 			{i18nMsg('reconciliation-labels-success-suffix', 'opération(s) réussie(s).')}
 		</p>
@@ -1186,34 +1191,31 @@
 			{/snippet}
 		</Notice>
 	{:else if proposals.length === 0}
-		<p class="text-text-muted" data-testid="reconciliation-empty">
+		<EmptyState data-testid="reconciliation-empty">
 			{i18nMsg(
 				'reconciliation-labels-empty',
 				'Aucune transaction en attente de réconciliation.',
 			)}
-		</p>
+		</EmptyState>
 	{:else}
 		{#if canWrite}
 		<div class="mb-4 flex flex-wrap items-center gap-2">
-			<button
-				type="button"
-				class="rounded bg-primary px-4 py-2 text-white disabled:opacity-50"
+			<Button
 				disabled={busy || selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0 || selectionOverpaidRents.length > 0}
 				aria-describedby={acceptDescribedBy}
 				onclick={requestAccept}
 				data-testid="reconciliation-accept-btn"
 			>
 				{i18nMsg('reconciliation-actions-accept', 'Accepter')} ({selected.size})
-			</button>
-			<button
-				type="button"
-				class="rounded border border-text px-4 py-2 disabled:opacity-50"
+			</Button>
+			<Button
+				variant="outline"
 				disabled={busy || selected.size === 0}
 				onclick={requestReject}
 				data-testid="reconciliation-reject-btn"
 			>
 				{i18nMsg('reconciliation-actions-reject', 'Rejeter')}
-			</button>
+			</Button>
 			<!-- Story 29-6 (#665, AC10, C-29-6-18) — dans la rangée des boutons, et non entre
 			     elle et la table : un paragraphe apparu au cochage au-dessus de la table la
 			     descendrait sous le pointeur. Ne nomme aucun autre geste (C-29-6-16). -->
@@ -1291,591 +1293,610 @@
 			</p>
 		{/if}
 
-		<table class="w-full table-auto text-sm" data-testid="reconciliation-table">
-			<thead>
-				<tr>
-					<th class="pr-4 text-left"></th>
-					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-tx-date', 'Date')}</th>
-					<th class="pr-4 text-right">{i18nMsg('reconciliation-cols-tx-amount', 'Montant')}</th>
-					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-tx-counterparty', 'Contrepartie')}</th>
-					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-candidate', 'Proposition')}</th>
-					<th class="pr-4 text-left">{i18nMsg('reconciliation-cols-score', 'Score')}</th>
-					<th class="text-left" aria-label={i18nMsg('reconciliation-cols-actions', 'Actions')}>
-						<span class="sr-only">{i18nMsg('reconciliation-cols-actions', 'Actions')}</span>
-					</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each proposals as p (p.bankTransactionId)}
-					{@const warning = alreadyBookedWarning(p)}
-					<!-- Story 74-2 (#1596, D6) — la réception d'un versement de prestataire déjà
-					     comptabilisée : les gestes d'écriture sont désactivés (le serveur les refuserait). -->
-					{@const postedNotice = postedByProviderNotice(p)}
-					<!-- Story 101-9c (#2050) — la marque d'une ligne à écart et son traitement retenu. -->
-					<!-- Story 116-2a (#223) — le sort du reste d'un loyer payé en moins ; rien avant ses réglages. -->
-					{@const rest = rentRest(p, rentSettings)}
-					{@const gapMark = rest === 'pending' ? null : gapToTreat(p, rentSettings)}
-					{@const gapTreatment = treatmentOf(p, treatments, rentSettings)}
-					<!-- Story 116-6 (#223) — ce que la ligne attend, et la réponse qu'elle a déjà. -->
-					{@const awaited = awaitingGesture(p, gestureState)}
-					{@const answer = currentAnswer(p, answers)}
-					<!-- Story 116-2b (AC-7) — le bouton de choix de la ligne, et la liste qu'il ouvre. -->
-					{@const scope = canWrite ? choiceScope(p, answers) : null}
-					{@const choicePanelOpen = openPanel?.tx === p.bankTransactionId && openPanel.kind === 'choice'}
-					<!-- `tabindex="-1"` : après un choix, le focus va à la ligne traitée (AC-7). -->
-					<tr id={rowId(p.bankTransactionId)} tabindex="-1" data-testid="reconciliation-row" data-tx-id={p.bankTransactionId}>
-						<td class="pr-4">
-							<!-- Story 29-6 (#665, AC10) — une case sur toute ligne, avec ou sans proposition. -->
-							<!-- Story 29-9 (#678, AC11, C-29-9-20, C-29-9-24) — la case nomme sa transaction
-							     par ce que la ligne affiche, tel quel. Deux appels à clé LITTÉRALE : une clé
-							     calculée échapperait aux gardes i18n (i18n-entrees-a-variables.test.ts). Une
-							     contrepartie vide ou nulle n'est pas nommée (la cellule n'affiche rien). -->
-							<input
-								type="checkbox"
-								checked={selected.has(p.bankTransactionId)}
-								onchange={() => toggle(p.bankTransactionId)}
-								aria-describedby={lostAnswers.has(p.bankTransactionId) ? reviewLostId(p.bankTransactionId) : undefined}
-								aria-label={p.transaction.counterpartyName
-									? i18nMsg(
-											'reconciliation-labels-select-transaction',
-											'Sélectionner la transaction du { $date }, { $amount } { $currency }, { $counterparty }',
-											{
-												date: formatSwissDate(p.transaction.bookingDate),
-												amount: formatAmountString(p.transaction.amount),
-												currency: p.transaction.currency,
-												counterparty: p.transaction.counterpartyName,
-											},
-										)
-									: i18nMsg(
-											'reconciliation-labels-select-transaction-no-counterparty',
-											'Sélectionner la transaction du { $date }, { $amount } { $currency }',
-											{
-												date: formatSwissDate(p.transaction.bookingDate),
-												amount: formatAmountString(p.transaction.amount),
-												currency: p.transaction.currency,
-											},
-										)}
-								data-testid="tx-checkbox"
-								data-tx-id={p.bankTransactionId}
-							/>
-						</td>
-						<td class="pr-4">{formatSwissDate(p.transaction.bookingDate)}</td>
-						<td class="pr-4 text-right whitespace-nowrap">{formatAmountString(p.transaction.amount)} {p.transaction.currency}</td>
-						<td class="pr-4">
-							<span data-testid="transaction-counterparty">{p.transaction.counterpartyName ?? ''}</span>
-							<!-- Story 116-5 (#223, AC-10) — la communication du virement, à comparer à la proposition. -->
-							<TransactionDetails text={p.transaction.details} />
-						</td>
-						{#if p.notice}
-							<!-- Story 30-1b (#686, AC-b5, AC-b11) — la ligne ne propose rien, et dit pourquoi. -->
-							<td
-								colspan="2"
-								class="pr-4 text-text-muted"
-								data-testid="proposal-notice"
-								data-notice-code={p.notice.code}
-							>
-								{#if p.notice.code === 'supplier_invoice_in_payment_batch'}
-									{i18nMsg(
-										'reconciliation-labels-notice-supplier-invoice-in-batch',
-										'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
-										{
-											invoice: supplierInvoiceShortLabel({
-												id: p.notice.supplierInvoiceId,
-												internalNumber: p.notice.internalNumber,
-												supplierInvoiceNumber: p.notice.supplierInvoiceNumber,
-											}),
-											batch: p.notice.paymentBatchId,
-										},
-									)}
-								{:else if p.notice.code === 'invoice_designated_by_reference'}
-									<!-- Story 120-1 (#2092) — la référence QR désigne une facture : l'avis dit le fait et
-									     l'état ; un texte commun aux quatre états dit où regarder, et les gestes sont au manuel.
-									     Une clé littérale par état. -->
-									{@const invoice = p.notice.invoiceNumber ?? `#${p.notice.invoiceId}`}
-									{#if p.notice.invoiceState === 'paid'}
-										{i18nMsg(
-											'reconciliation-labels-notice-invoice-designated-paid',
-											'Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
-											{ invoice },
-										)}
-									{:else if p.notice.invoiceState === 'cancelled'}
-										{i18nMsg(
-											'reconciliation-labels-notice-invoice-designated-cancelled',
-											'Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
-											{ invoice },
-										)}
-									{:else if p.notice.invoiceState === 'draft'}
-										{i18nMsg(
-											'reconciliation-labels-notice-invoice-designated-draft',
-											'Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
-											{ invoice },
-										)}
-									{:else}
-										{i18nMsg(
-											'reconciliation-labels-notice-invoice-designated-open',
-											'Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
-											{ invoice },
-										)}
-									{/if}
-									<a
-										class="ml-1 text-primary underline"
-										href={`/invoices/${p.notice.invoiceId}`}
-										data-testid="proposal-notice-invoice-link"
-									>
-										{i18nMsg('reconciliation-labels-notice-invoice-designated-link', 'Ouvrir la facture')}
-									</a>
-									<p class="mt-1 text-xs" data-testid="proposal-notice-explanation">
-										{i18nMsg(
-											'reconciliation-labels-notice-invoice-designated-explanation',
-											'Ce paiement concerne peut-être cette facture. Une règle d’affectation l’enregistrerait sans tenir compte de la facture. Ouvrez la facture, puis comparez son montant et sa date avec ceux du paiement. La marche à suivre est au manuel, chapitre « Réconciliation bancaire ».',
-										)}
-									</p>
-								{/if}
-								<!-- Un crédit porte aussi un avis depuis la Story 120-1 : la réponse tombée (116-6) et
-								     les loyers trop nombreux (116-2a) s'y disent comme sur une ligne sans candidate. -->
-								{@render lostNotice(p.bankTransactionId)}
-								{@render rentsTruncated(p)}
-							</td>
-						{:else if p.candidates.length === 0}
-							<td colspan="2" class="pr-4 text-text-muted">
-								{i18nMsg('reconciliation-labels-no-candidate', 'Aucune correspondance')}
-								{@render lostNotice(p.bankTransactionId)}
-								{@render rentsTruncated(p)}
-							</td>
-						{:else if awaited === 'choose'}
-							<!-- Story 116-6 (AC-7) — tant que le choix manque : la phrase et le bouton, rien d'autre. -->
-							<td colspan="2" class="pr-4">
-								{@render lostNotice(p.bankTransactionId)}
-								{@render reviewReason(p, awaited)}
-								{#if canWrite}
-									{@render openChoiceButton(p.bankTransactionId, 'proposal-review-choose', choicePanelOpen)}
-								{/if}
-								{@render rentsTruncated(p)}
-							</td>
-						{:else}
-							<td class="pr-4">
-								{#if p.candidates[0].candidateType === 'rule'}
-									<span
-										class="mr-1 inline-block rounded bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800"
-										data-testid="candidate-rule-badge"
-										data-rule-id={p.candidates[0].ruleId}
-									>
-										{i18nMsg('reconciliation-rules-applied-badge', 'Règle')}
-									</span>
-									<span
-										data-testid="candidate-top-1"
-										data-candidate-type="rule"
-										data-rule-id={p.candidates[0].ruleId}
-									>
-										{p.candidates[0].ruleLabel ?? `#${p.candidates[0].ruleId}`}
-										→ <!-- Story 56-3 (AC-10, R1) — la contrepartie ouvre le grand livre de l'exercice de
-										     la transaction, à la date que prendra l'écriture (`accept_one_rule` : date de
-										     valeur, sinon de comptabilisation) ; rien n'est surligné. --><AccountLink
-											accountId={p.candidates[0].counterpartyAccountId}
-											label={p.candidates[0].counterpartyAccountName ??
-												`#${p.candidates[0].counterpartyAccountId}`}
-											at={{ date: p.transaction.valueDate ?? p.transaction.bookingDate }}
-											testId="candidate-rule-counterparty-link-{p.bankTransactionId}"
-										/>
-									</span>
-									<!-- Story 82-5b (AC-3) — le code TVA de la contrepartie, le choix par transaction ; à la
-									     date que prendra l'écriture (valeur, sinon comptabilisation). -->
-									<VatProposalLine
-										kind="rule"
-										vat={p.candidates[0].vat}
-										codes={vatCodes}
-										codesPending={vatCodesPending}
-										{accounts}
-										counterpartyAccountId={p.candidates[0].counterpartyAccountId}
-										registration={registrationAt(vatRegistrations, p.transaction.valueDate ?? p.transaction.bookingDate)}
-										transactionCurrency={p.transaction.currency}
-										transactionId={p.bankTransactionId}
-										choice={choiceOf(vatChoices, String(p.bankTransactionId))}
-										onchoose={(id) => vatChoices.set(String(p.bankTransactionId), id)}
-										idPrefix="reconciliation-vat-{p.bankTransactionId}"
-										disabled={busy}
-									/>
-								{:else if p.candidates[0].candidateType === 'supplier_invoice'}
-									<!-- Story 30-1b (#686, AC-b11) — une facture fournisseur, pour un débit. -->
-									<span
-										class="mr-1 inline-block rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900"
-										data-testid="candidate-supplier-invoice-badge"
-									>
-										{i18nMsg('reconciliation-labels-supplier-invoice-badge', 'Facture fournisseur')}
-									</span>
-									<span
-										data-testid="candidate-top-1"
-										data-candidate-type="supplier_invoice"
-										data-supplier-invoice-id={p.candidates[0].supplierInvoiceId}
-									>
-										{#if p.candidates[0].contactName}{`${p.candidates[0].contactName} — `}{/if}{supplierInvoiceLongLabel({
-											id: p.candidates[0].supplierInvoiceId ?? 0,
-											internalNumber: p.candidates[0].internalNumber,
-											supplierInvoiceNumber: p.candidates[0].invoiceNumber,
-										})}
-										({formatAmountString(p.candidates[0].invoiceAmount ?? '')})
-									</span>
-								{:else if p.candidates[0].candidateType === 'vat_liability' && p.candidates[0].vatLiability}
-									<!-- Story tva4b-6 (AC-1, AC-2) — le paiement ou le remboursement d'une dette de
-									     TVA : badge, libellé de la cible (lien vers le décompte), montant confirmé
-									     sans signe, référence RF ; l'écart et la proposition au montant seul dits. -->
-									{@const vl = p.candidates[0].vatLiability}
-									{@const ph = vatLiabilityPhrases(vl)}
-									{@const due = formatAmountString(unsignedAmountString(vl.amountDue))}
-									{@const ecart = vatLiabilityGapOf(vl.amountGap)}
-									{@const parts = ph.href ? splitAroundPlaceholder(ph.proposal(vl.direction, MARKER), MARKER) : null}
-									<StatusBadge
-										tone="neutral"
-										label={i18nMsg('reconciliation-vat-liability-badge', 'TVA')}
-										data-testid="candidate-vat-liability-badge"
-									/>
-									<span
-										data-testid="candidate-top-1"
-										data-candidate-type="vat_liability"
-										data-target-kind={vl.target.kind}
-										data-target-id={vl.target.id}
-									>
-										{#if parts && ph.href}{parts.before}<a
-												class={LINK_CLASS}
-												href={ph.href}
-												data-testid="candidate-vat-liability-link">{vatLiabilityTargetLabel(vl)}</a
-											>{parts.after}{:else}{ph.proposal(vl.direction, vatLiabilityTargetLabel(vl))}{/if}
-										({due}){#if vl.rfReference},
-											<span data-testid="candidate-vat-liability-rf"
-												>{i18nMsg('reconciliation-vat-liability-reference', 'référence { $reference }', {
-													reference: formatRfReference(vl.rfReference),
-												})}</span
-											>{/if}
-									</span>
-									{#if ecart}
-										<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-gap">
-											{ph.gap({ over: ecart.over, gap: formatAmountString(ecart.gap) }, due)}
-										</p>
-									{/if}
-									<!-- Story 87-6a2 (AC-7) — les notices servies (écart d'un acompte, 87-5a) : la phrase du
-									     serveur, en plus de la phrase d'écart ci-dessus. -->
-									{#each vl.notices ?? [] as n, i (i)}
-										<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-notice" data-code={n.code}>
-											{n.message ?? n.code}
-										</p>
-									{/each}
-									{#if !vl.referenceMatched}
-										<!-- Revue de code P1 (M3) — sans référence RF confirmée (un remboursement
-										     n'en porte pas), la proposition n'a rien cherché : elle le dit. -->
-										<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-amount-only">
-											{#if vl.rfReference === null}
-												{i18nMsg(
-													'reconciliation-vat-liability-amount-only-no-reference',
-													'Proposé d’après le montant : aucune référence RF n’a été confirmée.',
-												)}
-											{:else}
-												{i18nMsg(
-													'reconciliation-vat-liability-amount-only',
-													'Proposé d’après le montant seulement : aucune référence RF correspondante n’a été trouvée.',
-												)}
-											{/if}
-										</p>
-									{/if}
-									{#if vl.vatReturn?.settlementPending === true}
-										<!-- Revue de code P1 (Q-0-5) puis P2 (M1, L2) — un décompte payable non
-										     comptabilisé reste proposé, sans refus ; la ligne ne l'avertit (ton
-										     d'attention, CO2, celui du panneau de paiement) et ne renvoie au décompte
-										     que si le serveur dit le geste ouvert (`settlementPending` : déposé, méthode
-										     servie, sans écriture de décompte) — jamais pour un décompte rouvert,
-										     remplacé ou de méthode non servie, où *Comptabiliser* serait refusé. -->
-										<p
-											class="rounded border border-warning bg-warning-soft px-2 py-1 text-xs"
-											data-testid="candidate-vat-liability-not-settled"
-										>
-											{i18nMsg(
-												'reconciliation-vat-liability-not-settled',
-												'Ce décompte n’est pas encore comptabilisé : le compte de décompte ne se soldera qu’après sa comptabilisation.',
+		<!-- Story 116-4b (D5) — le conteneur de `ui/table` défile et couperait la liste des comptes du panneau
+		     d'écart, ouverte sur la dernière ligne : ici, il laisse déborder, et c'est la page qui défile. -->
+		<div class="[&>[data-slot=table-container]]:overflow-visible">
+			<Table.Root data-testid="reconciliation-table">
+				<Table.Header>
+					<Table.Row>
+						<Table.Head>
+							<span class="sr-only">{i18nMsg('reconciliation-cols-select', 'Sélection')}</span>
+						</Table.Head>
+						<Table.Head>{i18nMsg('reconciliation-cols-tx-date', 'Date')}</Table.Head>
+						<Table.Head class="text-right">{i18nMsg('reconciliation-cols-tx-amount', 'Montant')}</Table.Head>
+						<Table.Head>{i18nMsg('reconciliation-cols-tx-counterparty', 'Contrepartie')}</Table.Head>
+						<Table.Head>{i18nMsg('reconciliation-cols-candidate', 'Proposition')}</Table.Head>
+						<Table.Head>{i18nMsg('reconciliation-cols-score', 'Score')}</Table.Head>
+						<Table.Head aria-label={i18nMsg('reconciliation-cols-actions', 'Actions')}>
+							<span class="sr-only">{i18nMsg('reconciliation-cols-actions', 'Actions')}</span>
+						</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each proposals as p (p.bankTransactionId)}
+						{@const warning = alreadyBookedWarning(p)}
+						<!-- Story 74-2 (#1596, D6) — la réception d'un versement de prestataire déjà
+						     comptabilisée : les gestes d'écriture sont désactivés (le serveur les refuserait). -->
+						{@const postedNotice = postedByProviderNotice(p)}
+						<!-- Story 101-9c (#2050) — la marque d'une ligne à écart et son traitement retenu. -->
+						<!-- Story 116-2a (#223) — le sort du reste d'un loyer payé en moins ; rien avant ses réglages. -->
+						{@const rest = rentRest(p, rentSettings)}
+						{@const gapMark = rest === 'pending' ? null : gapToTreat(p, rentSettings)}
+						{@const gapTreatment = treatmentOf(p, treatments, rentSettings)}
+						<!-- Story 116-6 (#223) — ce que la ligne attend, et la réponse qu'elle a déjà. -->
+						{@const awaited = awaitingGesture(p, gestureState)}
+						{@const answer = currentAnswer(p, answers)}
+						<!-- Story 116-2b (AC-7) — le bouton de choix de la ligne, et la liste qu'il ouvre. -->
+						{@const scope = canWrite ? choiceScope(p, answers) : null}
+						{@const choicePanelOpen = openPanel?.tx === p.bankTransactionId && openPanel.kind === 'choice'}
+						<!-- `tabindex="-1"` : après un choix, le focus va à la ligne traitée (AC-7). -->
+						<!-- Pas de filet entre la ligne et ce qui la suit (avis, panneau) : ils se lisent ensemble. -->
+						<Table.Row
+							id={rowId(p.bankTransactionId)}
+							class={warning || openPanel?.tx === p.bankTransactionId ? 'border-b-0' : ''}
+							tabindex={-1}
+							data-testid="reconciliation-row"
+							data-tx-id={p.bankTransactionId}
+						>
+							<Table.Cell>
+								<!-- Story 29-6 (#665, AC10) — une case sur toute ligne, avec ou sans proposition. -->
+								<!-- Story 29-9 (#678, AC11, C-29-9-20, C-29-9-24) — la case nomme sa transaction
+								     par ce que la ligne affiche, tel quel. Deux appels à clé LITTÉRALE : une clé
+								     calculée échapperait aux gardes i18n (i18n-entrees-a-variables.test.ts). Une
+								     contrepartie vide ou nulle n'est pas nommée (la cellule n'affiche rien). -->
+								<input
+									type="checkbox"
+									checked={selected.has(p.bankTransactionId)}
+									onchange={() => toggle(p.bankTransactionId)}
+									aria-describedby={lostAnswers.has(p.bankTransactionId) ? reviewLostId(p.bankTransactionId) : undefined}
+									aria-label={p.transaction.counterpartyName
+										? i18nMsg(
+												'reconciliation-labels-select-transaction',
+												'Sélectionner la transaction du { $date }, { $amount } { $currency }, { $counterparty }',
+												{
+													date: formatSwissDate(p.transaction.bookingDate),
+													amount: formatAmountString(p.transaction.amount),
+													currency: p.transaction.currency,
+													counterparty: p.transaction.counterpartyName,
+												},
+											)
+										: i18nMsg(
+												'reconciliation-labels-select-transaction-no-counterparty',
+												'Sélectionner la transaction du { $date }, { $amount } { $currency }',
+												{
+													date: formatSwissDate(p.transaction.bookingDate),
+													amount: formatAmountString(p.transaction.amount),
+													currency: p.transaction.currency,
+												},
 											)}
-											<a
-												class={LINK_CLASS}
-												href={vatReturnHref(vl.target.id)}
-												data-testid="candidate-vat-liability-settle-link"
-												>{i18nMsg('reconciliation-vat-liability-settle-link', 'Comptabiliser le décompte')}</a
-											>
+									data-testid="tx-checkbox"
+									data-tx-id={p.bankTransactionId}
+								/>
+							</Table.Cell>
+							<Table.Cell>{formatSwissDate(p.transaction.bookingDate)}</Table.Cell>
+							<Table.Cell class="text-right">{formatAmountString(p.transaction.amount)} {p.transaction.currency}</Table.Cell>
+							<Table.Cell class="min-w-32 whitespace-normal [overflow-wrap:anywhere]">
+								<span data-testid="transaction-counterparty">{p.transaction.counterpartyName ?? ''}</span>
+								<!-- Story 116-5 (#223, AC-10) — la communication du virement, à comparer à la proposition. -->
+								<TransactionDetails text={p.transaction.details} />
+							</Table.Cell>
+							{#if p.notice}
+								<!-- Story 30-1b (#686, AC-b5, AC-b11) — la ligne ne propose rien, et dit pourquoi. -->
+								<Table.Cell
+									colspan={2}
+									class="text-text-muted whitespace-normal [overflow-wrap:anywhere]"
+									data-testid="proposal-notice"
+									data-notice-code={p.notice.code}
+								>
+									{#if p.notice.code === 'supplier_invoice_in_payment_batch'}
+										{i18nMsg(
+											'reconciliation-labels-notice-supplier-invoice-in-batch',
+											'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
+											{
+												invoice: supplierInvoiceShortLabel({
+													id: p.notice.supplierInvoiceId,
+													internalNumber: p.notice.internalNumber,
+													supplierInvoiceNumber: p.notice.supplierInvoiceNumber,
+												}),
+												batch: p.notice.paymentBatchId,
+											},
+										)}
+									{:else if p.notice.code === 'invoice_designated_by_reference'}
+										<!-- Story 120-1 (#2092) — la référence QR désigne une facture : l'avis dit le fait et
+										     l'état ; un texte commun aux quatre états dit où regarder, et les gestes sont au manuel.
+										     Une clé littérale par état. -->
+										{@const invoice = p.notice.invoiceNumber ?? `#${p.notice.invoiceId}`}
+										{#if p.notice.invoiceState === 'paid'}
+											{i18nMsg(
+												'reconciliation-labels-notice-invoice-designated-paid',
+												'Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
+												{ invoice },
+											)}
+										{:else if p.notice.invoiceState === 'cancelled'}
+											{i18nMsg(
+												'reconciliation-labels-notice-invoice-designated-cancelled',
+												'Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
+												{ invoice },
+											)}
+										{:else if p.notice.invoiceState === 'draft'}
+											{i18nMsg(
+												'reconciliation-labels-notice-invoice-designated-draft',
+												'Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
+												{ invoice },
+											)}
+										{:else}
+											{i18nMsg(
+												'reconciliation-labels-notice-invoice-designated-open',
+												'Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
+												{ invoice },
+											)}
+										{/if}
+										<a
+											class="ml-1 text-primary underline"
+											href={`/invoices/${p.notice.invoiceId}`}
+											data-testid="proposal-notice-invoice-link"
+										>
+											{i18nMsg('reconciliation-labels-notice-invoice-designated-link', 'Ouvrir la facture')}
+										</a>
+										<p class="mt-1 text-xs" data-testid="proposal-notice-explanation">
+											{i18nMsg(
+												'reconciliation-labels-notice-invoice-designated-explanation',
+												'Ce paiement concerne peut-être cette facture. Une règle d’affectation l’enregistrerait sans tenir compte de la facture. Ouvrez la facture, puis comparez son montant et sa date avec ceux du paiement. La marche à suivre est au manuel, chapitre « Réconciliation bancaire ».',
+											)}
 										</p>
 									{/if}
-								{:else if p.candidates[0].candidateType === 'vat_liability'}
-									<!-- Revue de code P1 (L3) — une candidate `vat_liability` sans son objet : genre connu,
-									     proposition incomplète (non acceptable, AC-7). -->
-									<span data-testid="candidate-top-1" data-candidate-type="vat_liability">
-										{i18nMsg('reconciliation-labels-incomplete-candidate', 'Proposition incomplète : elle ne peut pas être acceptée.')}
-									</span>
-								{:else if p.candidates[0].candidateType !== 'invoice'}
-									<!-- Story tva4b-6 (AC-7, C-6-15) — un genre que cet écran ne connaît pas (serveur
-									     plus récent) : une ligne neutre, le genre brut ; jamais rendue comme une facture. -->
-									<span data-testid="candidate-top-1" data-candidate-type={p.candidates[0].candidateType}>
-										{i18nMsg('reconciliation-labels-unknown-candidate', 'Proposition d’un genre inconnu ({ $type })', {
-											type: p.candidates[0].candidateType,
-										})}
-									</span>
-								{:else}
-									<span data-testid="candidate-top-1" data-candidate-type="invoice" data-invoice-id={p.candidates[0].invoiceId}>
-										<!-- Story 116-6 — le nom du client, comme pour une facture fournisseur : à
-										     vérifier avant d'accepter. Story 116-2a — un loyer dit aussi sa période. -->
-										{#if rentLabel(p)}{`${rentLabel(p)} — `}{:else if p.candidates[0].contactName}{`${clientLabel(p, p.candidates[0])} — `}{/if}{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
-										({formatAmountString(p.candidates[0].invoiceAmount ?? '')}{#if p.candidates[0].invoiceTotalTtc}
-											<span data-testid="candidate-top-1-amount-due-of"
-												>, {i18nMsg('reconciliation-labels-amount-due-of', 'reste dû sur { $total }', {
-													total: formatAmountString(p.candidates[0].invoiceTotalTtc),
-												})}</span
-											>{/if})
-									</span>
-								{/if}
-								{@render rentAnnouncement(p, scope !== null)}
-								<!-- Story 116-6 (#223, AC-6 à AC-8) — un nom douteux à confirmer, et le choix d'une autre
-								     facture ; un choix vaut confirmation et reste modifiable. -->
-								{#if p.review?.kind === 'confirm' && answer?.kind !== 'choice'}
-									{@render reviewReason(p, 'confirm')}
+									<!-- Un crédit porte aussi un avis depuis la Story 120-1 : la réponse tombée (116-6) et
+									     les loyers trop nombreux (116-2a) s'y disent comme sur une ligne sans candidate. -->
+									{@render lostNotice(p.bankTransactionId)}
+									{@render rentsTruncated(p)}
+								</Table.Cell>
+							{:else if p.candidates.length === 0}
+								<Table.Cell colspan={2} class="text-text-muted whitespace-normal [overflow-wrap:anywhere]">
+									{i18nMsg('reconciliation-labels-no-candidate', 'Aucune correspondance')}
+									{@render lostNotice(p.bankTransactionId)}
+									{@render rentsTruncated(p)}
+								</Table.Cell>
+							{:else if awaited === 'choose'}
+								<!-- Story 116-6 (AC-7) — tant que le choix manque : la phrase et le bouton, rien d'autre. -->
+								<Table.Cell colspan={2} class="whitespace-normal [overflow-wrap:anywhere]">
+									{@render lostNotice(p.bankTransactionId)}
+									{@render reviewReason(p, awaited)}
 									{#if canWrite}
-										<label class="flex items-center gap-1 text-xs">
-											<input
-												type="checkbox"
-												checked={answer !== null}
-												disabled={busy}
-												aria-describedby={reviewReasonId(p.bankTransactionId)}
-												onchange={(e) => toggleConfirmation(p, e.currentTarget.checked)}
-												data-testid="proposal-review-confirm"
-											/>
-											{i18nMsg('reconciliation-review-confirm', 'C’est bien ce client')}
-										</label>
+										{@render openChoiceButton(p.bankTransactionId, 'proposal-review-choose', choicePanelOpen)}
 									{/if}
-								{/if}
-								{#if scope !== null}
-									{@render openChoiceButton(
-										p.bankTransactionId,
-										scope === 'rents' ? 'proposal-rent-choose-other' : 'proposal-review-other',
-										choicePanelOpen,
-									)}
-								{/if}
-								{@render lostNotice(p.bankTransactionId)}
-								{@render rentsTruncated(p)}
-								<!-- Story 116-2a (#223, AC-6) — le reste d'un loyer demeure dû d'office : la ligne le
-								     dit, sans marque ni panneau. -->
-								{#if rest === 'partial'}
-									<p class="mt-1 text-xs" data-testid="proposal-rent-partial">
-										{rentPartialText(proposalGap(p))}
-									</p>
-								{/if}
-								<!-- Story 101-9c (#2050, AC3) — icône ET texte, jamais la couleur seule ; la
-								     mention sous la candidate ; traitée, la ligne dit son traitement. -->
-								{#if gapMark !== null}
-									{#if gapTreatment}
-										<p class="mt-1 text-xs">
-											<span data-testid="proposal-gap-treated">{treatedText(gapTreatment, gapMark)}</span>
-											{#if canWrite}
-												<button
-													type="button"
-													id={gapButtonId(p.bankTransactionId)}
-													class="ml-1 text-primary underline disabled:opacity-50"
-													disabled={busy}
-													onclick={() => (openPanel = { tx: p.bankTransactionId, kind: 'gap' })}
-													data-testid="proposal-gap-modify"
-												>
-													{i18nMsg('reconciliation-gap-modify', 'Modifier')}
-												</button>
-											{/if}
-										</p>
-									{:else}
-										<p class="mt-1 text-xs">
-											<span class="inline-flex items-center gap-1">
-												<TriangleAlert class="size-3 text-badge-warning-text" aria-hidden="true" />
-												<StatusBadge
-													tone="warning"
-													label={i18nMsg('reconciliation-gap-mark', 'Écart à traiter')}
-													data-testid="proposal-gap-mark"
-												/>
-											</span>
-											{#if canWrite}
-												<button
-													type="button"
-													id={gapButtonId(p.bankTransactionId)}
-													class="ml-1 text-primary underline disabled:opacity-50"
-													disabled={busy}
-													onclick={() => (openPanel = { tx: p.bankTransactionId, kind: 'gap' })}
-													data-testid="proposal-gap-treat"
-												>
-													{i18nMsg('reconciliation-gap-treat', 'Traiter l’écart')}
-												</button>
-											{/if}
-										</p>
-										{#if gapNoticeText(gapMark)}
-											<p class="text-xs text-text-muted" data-testid="proposal-gap-notice">
-												{gapNoticeText(gapMark)}
+									{@render rentsTruncated(p)}
+								</Table.Cell>
+							{:else}
+								<Table.Cell class="min-w-48 whitespace-normal [overflow-wrap:anywhere]">
+									{#if p.candidates[0].candidateType === 'rule'}
+										<StatusBadge
+											tone="info"
+											label={i18nMsg('reconciliation-rules-applied-badge', 'Règle')}
+											data-testid="candidate-rule-badge"
+											data-rule-id={p.candidates[0].ruleId}
+										/>
+										<span
+											data-testid="candidate-top-1"
+											data-candidate-type="rule"
+											data-rule-id={p.candidates[0].ruleId}
+										>
+											{p.candidates[0].ruleLabel ?? `#${p.candidates[0].ruleId}`}
+											→ <!-- Story 56-3 (AC-10, R1) — la contrepartie ouvre le grand livre de l'exercice de
+											     la transaction, à la date que prendra l'écriture (`accept_one_rule` : date de
+											     valeur, sinon de comptabilisation) ; rien n'est surligné. --><AccountLink
+												accountId={p.candidates[0].counterpartyAccountId}
+												label={p.candidates[0].counterpartyAccountName ??
+													`#${p.candidates[0].counterpartyAccountId}`}
+												at={{ date: p.transaction.valueDate ?? p.transaction.bookingDate }}
+												testId="candidate-rule-counterparty-link-{p.bankTransactionId}"
+											/>
+										</span>
+										<!-- Story 82-5b (AC-3) — le code TVA de la contrepartie, le choix par transaction ; à la
+										     date que prendra l'écriture (valeur, sinon comptabilisation). -->
+										<VatProposalLine
+											kind="rule"
+											vat={p.candidates[0].vat}
+											codes={vatCodes}
+											codesPending={vatCodesPending}
+											{accounts}
+											counterpartyAccountId={p.candidates[0].counterpartyAccountId}
+											registration={registrationAt(vatRegistrations, p.transaction.valueDate ?? p.transaction.bookingDate)}
+											transactionCurrency={p.transaction.currency}
+											transactionId={p.bankTransactionId}
+											choice={choiceOf(vatChoices, String(p.bankTransactionId))}
+											onchoose={(id) => vatChoices.set(String(p.bankTransactionId), id)}
+											idPrefix="reconciliation-vat-{p.bankTransactionId}"
+											disabled={busy}
+										/>
+									{:else if p.candidates[0].candidateType === 'supplier_invoice'}
+										<!-- Story 30-1b (#686, AC-b11) — une facture fournisseur, pour un débit. -->
+										<StatusBadge
+											tone="warning"
+											label={i18nMsg('reconciliation-labels-supplier-invoice-badge', 'Facture fournisseur')}
+											data-testid="candidate-supplier-invoice-badge"
+										/>
+										<span
+											data-testid="candidate-top-1"
+											data-candidate-type="supplier_invoice"
+											data-supplier-invoice-id={p.candidates[0].supplierInvoiceId}
+										>
+											{#if p.candidates[0].contactName}{`${p.candidates[0].contactName} — `}{/if}{supplierInvoiceLongLabel({
+												id: p.candidates[0].supplierInvoiceId ?? 0,
+												internalNumber: p.candidates[0].internalNumber,
+												supplierInvoiceNumber: p.candidates[0].invoiceNumber,
+											})}
+											({formatAmountString(p.candidates[0].invoiceAmount ?? '')})
+										</span>
+									{:else if p.candidates[0].candidateType === 'vat_liability' && p.candidates[0].vatLiability}
+										<!-- Story tva4b-6 (AC-1, AC-2) — le paiement ou le remboursement d'une dette de
+										     TVA : badge, libellé de la cible (lien vers le décompte), montant confirmé
+										     sans signe, référence RF ; l'écart et la proposition au montant seul dits. -->
+										{@const vl = p.candidates[0].vatLiability}
+										{@const ph = vatLiabilityPhrases(vl)}
+										{@const due = formatAmountString(unsignedAmountString(vl.amountDue))}
+										{@const ecart = vatLiabilityGapOf(vl.amountGap)}
+										{@const parts = ph.href ? splitAroundPlaceholder(ph.proposal(vl.direction, MARKER), MARKER) : null}
+										<StatusBadge
+											tone="neutral"
+											label={i18nMsg('reconciliation-vat-liability-badge', 'TVA')}
+											data-testid="candidate-vat-liability-badge"
+										/>
+										<span
+											data-testid="candidate-top-1"
+											data-candidate-type="vat_liability"
+											data-target-kind={vl.target.kind}
+											data-target-id={vl.target.id}
+										>
+											{#if parts && ph.href}{parts.before}<a
+													class={LINK_CLASS}
+													href={ph.href}
+													data-testid="candidate-vat-liability-link">{vatLiabilityTargetLabel(vl)}</a
+												>{parts.after}{:else}{ph.proposal(vl.direction, vatLiabilityTargetLabel(vl))}{/if}
+											({due}){#if vl.rfReference},
+												<span data-testid="candidate-vat-liability-rf"
+													>{i18nMsg('reconciliation-vat-liability-reference', 'référence { $reference }', {
+														reference: formatRfReference(vl.rfReference),
+													})}</span
+												>{/if}
+										</span>
+										{#if ecart}
+											<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-gap">
+												{ph.gap({ over: ecart.over, gap: formatAmountString(ecart.gap) }, due)}
 											</p>
 										{/if}
+										<!-- Story 87-6a2 (AC-7) — les notices servies (écart d'un acompte, 87-5a) : la phrase du
+										     serveur, en plus de la phrase d'écart ci-dessus. -->
+										{#each vl.notices ?? [] as n, i (i)}
+											<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-notice" data-code={n.code}>
+												{n.message ?? n.code}
+											</p>
+										{/each}
+										{#if !vl.referenceMatched}
+											<!-- Revue de code P1 (M3) — sans référence RF confirmée (un remboursement
+											     n'en porte pas), la proposition n'a rien cherché : elle le dit. -->
+											<p class="text-xs text-text-muted" data-testid="candidate-vat-liability-amount-only">
+												{#if vl.rfReference === null}
+													{i18nMsg(
+														'reconciliation-vat-liability-amount-only-no-reference',
+														'Proposé d’après le montant : aucune référence RF n’a été confirmée.',
+													)}
+												{:else}
+													{i18nMsg(
+														'reconciliation-vat-liability-amount-only',
+														'Proposé d’après le montant seulement : aucune référence RF correspondante n’a été trouvée.',
+													)}
+												{/if}
+											</p>
+										{/if}
+										{#if vl.vatReturn?.settlementPending === true}
+											<!-- Revue de code P1 (Q-0-5) puis P2 (M1, L2) — un décompte payable non
+											     comptabilisé reste proposé, sans refus ; la ligne ne l'avertit (ton
+											     d'attention, CO2, celui du panneau de paiement) et ne renvoie au décompte
+											     que si le serveur dit le geste ouvert (`settlementPending` : déposé, méthode
+											     servie, sans écriture de décompte) — jamais pour un décompte rouvert,
+											     remplacé ou de méthode non servie, où *Comptabiliser* serait refusé. -->
+											<p
+												class="rounded border border-warning bg-warning-soft px-2 py-1 text-xs"
+												data-testid="candidate-vat-liability-not-settled"
+											>
+												{i18nMsg(
+													'reconciliation-vat-liability-not-settled',
+													'Ce décompte n’est pas encore comptabilisé : le compte de décompte ne se soldera qu’après sa comptabilisation.',
+												)}
+												<a
+													class={LINK_CLASS}
+													href={vatReturnHref(vl.target.id)}
+													data-testid="candidate-vat-liability-settle-link"
+													>{i18nMsg('reconciliation-vat-liability-settle-link', 'Comptabiliser le décompte')}</a
+												>
+											</p>
+										{/if}
+									{:else if p.candidates[0].candidateType === 'vat_liability'}
+										<!-- Revue de code P1 (L3) — une candidate `vat_liability` sans son objet : genre connu,
+										     proposition incomplète (non acceptable, AC-7). -->
+										<span data-testid="candidate-top-1" data-candidate-type="vat_liability">
+											{i18nMsg('reconciliation-labels-incomplete-candidate', 'Proposition incomplète : elle ne peut pas être acceptée.')}
+										</span>
+									{:else if p.candidates[0].candidateType !== 'invoice'}
+										<!-- Story tva4b-6 (AC-7, C-6-15) — un genre que cet écran ne connaît pas (serveur
+										     plus récent) : une ligne neutre, le genre brut ; jamais rendue comme une facture. -->
+										<span data-testid="candidate-top-1" data-candidate-type={p.candidates[0].candidateType}>
+											{i18nMsg('reconciliation-labels-unknown-candidate', 'Proposition d’un genre inconnu ({ $type })', {
+												type: p.candidates[0].candidateType,
+											})}
+										</span>
+									{:else}
+										<span data-testid="candidate-top-1" data-candidate-type="invoice" data-invoice-id={p.candidates[0].invoiceId}>
+											<!-- Story 116-6 — le nom du client, comme pour une facture fournisseur : à
+											     vérifier avant d'accepter. Story 116-2a — un loyer dit aussi sa période. -->
+											{#if rentLabel(p)}{`${rentLabel(p)} — `}{:else if p.candidates[0].contactName}{`${clientLabel(p, p.candidates[0])} — `}{/if}{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
+											({formatAmountString(p.candidates[0].invoiceAmount ?? '')}{#if p.candidates[0].invoiceTotalTtc}
+												<span data-testid="candidate-top-1-amount-due-of"
+													>, {i18nMsg('reconciliation-labels-amount-due-of', 'reste dû sur { $total }', {
+														total: formatAmountString(p.candidates[0].invoiceTotalTtc),
+													})}</span
+												>{/if})
+										</span>
 									{/if}
-								{/if}
-							</td>
-							<td class="pr-4">
-								<ScoreBadge score={p.candidates[0].score.total} />
-							</td>
-						{/if}
-						<td>
-							{#if canWrite}
-							<!-- Story 8-5a-base FR45 — bouton « Écriture manuelle » (geste
-							     rebaptisé par la 34-3) disponible sur toutes les rows pending
-							     (avec ou sans candidate auto-matchée). -->
-							<button
-								type="button"
-								class="text-xs text-primary underline disabled:opacity-50"
-								disabled={busy || postedNotice !== null}
-								title={postedNotice ?? undefined}
-								aria-describedby={postedNotice !== null ? warningId(p) : undefined}
-								onclick={() => requestManualMatch(p)}
-								data-testid="manual-match-button"
-								data-tx-id={p.bankTransactionId}
-							>
-								{i18nMsg('reconciliation-manual-button-label', 'Écriture manuelle')}
-							</button>
-							<!-- Story 8-5a-bis FR48 — bouton « Éclater » disponible sur
-							     toutes les rows pending (cf. AC #93). -->
-							<button
-								type="button"
-								class="ml-2 text-xs text-primary underline disabled:opacity-50"
-								disabled={busy || postedNotice !== null}
-								title={postedNotice ?? undefined}
-								aria-describedby={postedNotice !== null ? warningId(p) : undefined}
-								onclick={() => requestSplit(p)}
-								data-testid="split-button"
-								data-tx-id={p.bankTransactionId}
-							>
-								{i18nMsg('reconciliation-split-button-label', 'Éclater')}
-							</button>
-							<!-- Story 29-8 (#670, AC4), Story v017-3a (#671, AC-13) — rattacher la
-							     transaction à une écriture existante (règlement saisi depuis une fiche,
-							     écriture saisie au journal) : toute ligne en CHF de montant non nul. -->
-							{#if canLink(p)}
-								<button
-									type="button"
-									class="ml-2 text-xs text-primary underline disabled:opacity-50"
-									disabled={busy}
-									onclick={() => openLink(p)}
-									data-testid="link-settlement-button"
-									data-tx-id={p.bankTransactionId}
-								>
-									{i18nMsg('reconciliation-link-button-label', 'Rattacher à une écriture existante')}
-								</button>
+									{@render rentAnnouncement(p, scope !== null)}
+									<!-- Story 116-6 (#223, AC-6 à AC-8) — un nom douteux à confirmer, et le choix d'une autre
+									     facture ; un choix vaut confirmation et reste modifiable. -->
+									{#if p.review?.kind === 'confirm' && answer?.kind !== 'choice'}
+										{@render reviewReason(p, 'confirm')}
+										{#if canWrite}
+											<label class="flex items-center gap-1 text-xs">
+												<input
+													type="checkbox"
+													checked={answer !== null}
+													disabled={busy}
+													aria-describedby={reviewReasonId(p.bankTransactionId)}
+													onchange={(e) => toggleConfirmation(p, e.currentTarget.checked)}
+													data-testid="proposal-review-confirm"
+												/>
+												{i18nMsg('reconciliation-review-confirm', 'C’est bien ce client')}
+											</label>
+										{/if}
+									{/if}
+									{#if scope !== null}
+										{@render openChoiceButton(
+											p.bankTransactionId,
+											scope === 'rents' ? 'proposal-rent-choose-other' : 'proposal-review-other',
+											choicePanelOpen,
+										)}
+									{/if}
+									{@render lostNotice(p.bankTransactionId)}
+									{@render rentsTruncated(p)}
+									<!-- Story 116-2a (#223, AC-6) — le reste d'un loyer demeure dû d'office : la ligne le
+									     dit, sans marque ni panneau. -->
+									{#if rest === 'partial'}
+										<p class="mt-1 text-xs" data-testid="proposal-rent-partial">
+											{rentPartialText(proposalGap(p))}
+										</p>
+									{/if}
+									<!-- Story 101-9c (#2050, AC3) — icône ET texte, jamais la couleur seule ; la
+									     mention sous la candidate ; traitée, la ligne dit son traitement. -->
+									{#if gapMark !== null}
+										{#if gapTreatment}
+											<p class="mt-1 text-xs">
+												<span data-testid="proposal-gap-treated">{treatedText(gapTreatment, gapMark)}</span>
+												{#if canWrite}
+													<button
+														type="button"
+														id={gapButtonId(p.bankTransactionId)}
+														class="ml-1 text-primary underline disabled:opacity-50"
+														disabled={busy}
+														onclick={() => (openPanel = { tx: p.bankTransactionId, kind: 'gap' })}
+														data-testid="proposal-gap-modify"
+													>
+														{i18nMsg('reconciliation-gap-modify', 'Modifier')}
+													</button>
+												{/if}
+											</p>
+										{:else}
+											<p class="mt-1 text-xs">
+												<span class="inline-flex items-center gap-1">
+													<TriangleAlert class="size-3 text-badge-warning-text" aria-hidden="true" />
+													<StatusBadge
+														tone="warning"
+														label={i18nMsg('reconciliation-gap-mark', 'Écart à traiter')}
+														data-testid="proposal-gap-mark"
+													/>
+												</span>
+												{#if canWrite}
+													<button
+														type="button"
+														id={gapButtonId(p.bankTransactionId)}
+														class="ml-1 text-primary underline disabled:opacity-50"
+														disabled={busy}
+														onclick={() => (openPanel = { tx: p.bankTransactionId, kind: 'gap' })}
+														data-testid="proposal-gap-treat"
+													>
+														{i18nMsg('reconciliation-gap-treat', 'Traiter l’écart')}
+													</button>
+												{/if}
+											</p>
+											{#if gapNoticeText(gapMark)}
+												<p class="text-xs text-text-muted" data-testid="proposal-gap-notice">
+													{gapNoticeText(gapMark)}
+												</p>
+											{/if}
+										{/if}
+									{/if}
+								</Table.Cell>
+								<Table.Cell>
+									<ScoreBadge score={p.candidates[0].score.total} />
+								</Table.Cell>
 							{/if}
-							<!-- Story 43-3 (#823, D1) — régler des factures par cette transaction
-							     (`canGroup`) ; geste gardé (« déjà comptabilisée »). Story 101-9b (#2050) :
-							     une bulle d'aide (survol et focus clavier), exposée comme description du
-							     bouton ; sur une ligne de versement d'un prestataire, le bouton reste
-							     désactivé et garde son `title` (une bulle ne s'ouvre pas sur un bouton
-							     désactivé). -->
-							{#if canGroup(p)}
-								<Tooltip.Root>
-									<Tooltip.Trigger>
-										{#snippet child({ props })}
-											<button
-												{...props}
-												type="button"
-												class="ml-2 text-xs text-primary underline disabled:opacity-50"
-												disabled={busy || postedNotice !== null}
-												title={postedNotice ?? undefined}
-												aria-describedby={postedNotice !== null
-													? warningId(p)
-													: props['data-state'] !== 'closed'
-														? groupHintId(p)
-														: undefined}
-												onclick={(e: MouseEvent) => {
-													// Les deux gestionnaires : celui de bits-ui (fermeture de la bulle), puis le nôtre.
-													(props as { onclick?: (ev: MouseEvent) => void }).onclick?.(e);
-													requestGroup(p);
-												}}
-												data-testid="group-settlement-button"
+							<Table.Cell class="pr-0 whitespace-normal">
+								{#if canWrite}
+									<!-- Story 116-4b (D2) — des boutons en toutes lettres (charte BO5), sans cadre (BO2, « discrets ») et hauts
+									     de 24 px : la place va au texte à comparer. Ils passent à la ligne ; aucune largeur n’est posée, la table
+									     les range, en français, sur deux rangs quand la ligne est courte (`gap-x-2` et `pr-0` : marge de 8 px en
+									     mode Guidé à 1280 px).
+									     Éteint, un bouton ne reçoit pas la souris : sa raison est l'avis sous la ligne, que
+									     `aria-describedby` désigne, et non une bulle. -->
+									<div class="flex flex-wrap items-center gap-x-2">
+										<!-- Story 8-5a-base FR45 — bouton « Écriture manuelle » (geste
+										     rebaptisé par la 34-3) disponible sur toutes les rows pending
+										     (avec ou sans candidate auto-matchée). -->
+										<Button
+											variant="link"
+											size="xs"
+											class="px-0"
+											disabled={busy || postedNotice !== null}
+											aria-describedby={postedNotice !== null ? warningId(p) : undefined}
+											onclick={() => requestManualMatch(p)}
+											data-testid="manual-match-button"
+											data-tx-id={p.bankTransactionId}
+										>
+											{i18nMsg('reconciliation-manual-button-label', 'Écriture manuelle')}
+										</Button>
+										<!-- Story 8-5a-bis FR48 — bouton « Éclater » disponible sur
+										     toutes les rows pending (cf. AC #93). -->
+										<Button
+											variant="link"
+											size="xs"
+											class="px-0"
+											disabled={busy || postedNotice !== null}
+											aria-describedby={postedNotice !== null ? warningId(p) : undefined}
+											onclick={() => requestSplit(p)}
+											data-testid="split-button"
+											data-tx-id={p.bankTransactionId}
+										>
+											{i18nMsg('reconciliation-split-button-label', 'Éclater')}
+										</Button>
+										<!-- Story 29-8 (#670, AC4), Story v017-3a (#671, AC-13) — rattacher la
+										     transaction à une écriture existante (règlement saisi depuis une fiche,
+										     écriture saisie au journal) : toute ligne en CHF de montant non nul. -->
+										{#if canLink(p)}
+											<Button
+												variant="link"
+												size="xs"
+												class="px-0"
+												disabled={busy}
+												onclick={() => openLink(p)}
+												data-testid="link-settlement-button"
 												data-tx-id={p.bankTransactionId}
 											>
-												{i18nMsg('reconciliation-group-button-label', 'Régler des factures…')}
-											</button>
-										{/snippet}
-									</Tooltip.Trigger>
-									<Tooltip.Content class="max-w-xs">
-										<span id={groupHintId(p)}>
-											{i18nMsg(
-												'reconciliation-group-button-hint',
-												'Une ou plusieurs factures, même si le relevé en diffère un peu (arrondi, frais, petit écart). Kesh propose le traitement de l’écart ; vous l’acceptez ou le modifiez. Un loyer réglé seul et payé en moins peut rester dû pour la différence.',
-											)}
-										</span>
-									</Tooltip.Content>
-								</Tooltip.Root>
-							{/if}
-							{/if}
-						</td>
-					</tr>
-					<!-- Story 101-9c (#2050, AC5) — le panneau de traitement de l'écart, sous la ligne,
-					     un seul ouvert à la fois. -->
-					{#if openPanel?.tx === p.bankTransactionId && openPanel.kind === 'gap'}
-						<tr data-testid="gap-panel-row" data-tx-id={p.bankTransactionId}>
-							<td></td>
-							<td colspan="6" class="pb-2">
-								{#if rest === 'ask'}
-									<!-- Story 116-2a (#223, AC-8) — la question d'un loyer payé en moins. -->
-									<RentRestPanel
-										proposal={p}
-										settings={rentSettings}
-										{accounts}
-										{bankLedgerAccountId}
-										initial={gapTreatment ?? null}
-										onConfirm={(c) => answerRest(p, c)}
-										onCancel={() => void closeChoice(gapButtonId(p.bankTransactionId))}
-									/>
-								{:else}
-									<GapTreatmentPanel
-										proposal={p}
-										{accounts}
-										{bankLedgerAccountId}
-										initial={gapTreatment ?? null}
-										onConfirm={(c) => confirmTreatment(p, c)}
-										onCancel={() => (openPanel = null)}
-									/>
+												{i18nMsg('reconciliation-link-button-label', 'Rattacher à une écriture existante')}
+											</Button>
+										{/if}
+										<!-- Story 43-3 (#823, D1) — régler des factures par cette transaction
+										     (`canGroup`) ; geste gardé (« déjà comptabilisée »). Story 101-9b (#2050) :
+										     une bulle d'aide (survol et focus clavier), exposée comme description du
+										     bouton ; sur une ligne de versement d'un prestataire, le bouton reste
+										     désactivé (la bulle ne s'ouvre pas sur un bouton désactivé). -->
+										{#if canGroup(p)}
+											<Tooltip.Root>
+												<Tooltip.Trigger>
+													{#snippet child({ props })}
+														<Button
+															{...props}
+															variant="link"
+															size="xs"
+															class="px-0"
+															disabled={busy || postedNotice !== null}
+															aria-describedby={postedNotice !== null
+																? warningId(p)
+																: props['data-state'] !== 'closed'
+																	? groupHintId(p)
+																	: undefined}
+															onclick={(e: MouseEvent) => {
+																// Les deux gestionnaires : celui de bits-ui (fermeture de la bulle), puis le nôtre.
+																(props as { onclick?: (ev: MouseEvent) => void }).onclick?.(e);
+																requestGroup(p);
+															}}
+															data-testid="group-settlement-button"
+															data-tx-id={p.bankTransactionId}
+														>
+															{i18nMsg('reconciliation-group-button-label', 'Régler des factures…')}
+														</Button>
+													{/snippet}
+												</Tooltip.Trigger>
+												<Tooltip.Content class="max-w-xs">
+													<span id={groupHintId(p)}>
+														{i18nMsg(
+															'reconciliation-group-button-hint',
+															'Une ou plusieurs factures, même si le relevé en diffère un peu (arrondi, frais, petit écart). Kesh propose le traitement de l’écart ; vous l’acceptez ou le modifiez. Un loyer réglé seul et payé en moins peut rester dû pour la différence.',
+														)}
+													</span>
+												</Tooltip.Content>
+											</Tooltip.Root>
+										{/if}
+									</div>
 								{/if}
-							</td>
-						</tr>
-					{/if}
-					<!-- Story 116-6 (#223, AC-7) — le panneau de choix, au même endroit. -->
-					{#if canWrite && choicePanelOpen}
-						<tr data-testid="invoice-choice-row" data-tx-id={p.bankTransactionId}>
-							<td></td>
-							<td colspan="6" class="pb-2">
-								<InvoiceChoicePanel
-									proposal={p}
-									scope={scope ?? 'all'}
-									initial={scope === 'rents'
-										? p.candidates[0].invoiceId
-										: answer?.kind === 'choice'
-											? answer.invoiceId
-											: null}
-									onChoose={(id) => chooseInvoice(p, id)}
-									onCancel={() => void closeChoice(choiceButtonId(p.bankTransactionId))}
-								/>
-							</td>
-						</tr>
-					{/if}
-					<!-- Story 34-4 (#828, AC-5) — sous la ligne, l'avertissement d'une transaction qui
-					     semble déjà comptabilisée ; aucun numéro d'issue, rien pour un compte nul. -->
-					{#if warning}
-						<tr data-testid="already-booked-row" data-tx-id={p.bankTransactionId}>
-							<td></td>
-							<td colspan="6" class="pb-2">
-								<p
-									id={warningId(p)}
-									class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900"
-									data-testid="already-booked-warning"
-									data-tx-id={p.bankTransactionId}
-								>
-									{warning}
-								</p>
-							</td>
-						</tr>
-					{/if}
-				{/each}
-			</tbody>
-		</table>
+							</Table.Cell>
+						</Table.Row>
+						<!-- Story 101-9c (#2050, AC5) — le panneau de traitement de l'écart, sous la ligne,
+						     un seul ouvert à la fois. -->
+						{#if openPanel?.tx === p.bankTransactionId && openPanel.kind === 'gap'}
+							<Table.Row class={warning ? 'border-b-0' : ''} data-testid="gap-panel-row" data-tx-id={p.bankTransactionId}>
+								<Table.Cell></Table.Cell>
+								<Table.Cell colspan={6} class="pb-2 whitespace-normal [overflow-wrap:anywhere]">
+									{#if rest === 'ask'}
+										<!-- Story 116-2a (#223, AC-8) — la question d'un loyer payé en moins. -->
+										<RentRestPanel
+											proposal={p}
+											settings={rentSettings}
+											{accounts}
+											{bankLedgerAccountId}
+											initial={gapTreatment ?? null}
+											onConfirm={(c) => answerRest(p, c)}
+											onCancel={() => void closeChoice(gapButtonId(p.bankTransactionId))}
+										/>
+									{:else}
+										<GapTreatmentPanel
+											proposal={p}
+											{accounts}
+											{bankLedgerAccountId}
+											initial={gapTreatment ?? null}
+											onConfirm={(c) => confirmTreatment(p, c)}
+											onCancel={() => (openPanel = null)}
+										/>
+									{/if}
+								</Table.Cell>
+							</Table.Row>
+						{/if}
+						<!-- Story 116-6 (#223, AC-7) — le panneau de choix, au même endroit. -->
+						{#if canWrite && choicePanelOpen}
+							<Table.Row class={warning ? 'border-b-0' : ''} data-testid="invoice-choice-row" data-tx-id={p.bankTransactionId}>
+								<Table.Cell></Table.Cell>
+								<Table.Cell colspan={6} class="pb-2 whitespace-normal [overflow-wrap:anywhere]">
+									<InvoiceChoicePanel
+										proposal={p}
+										scope={scope ?? 'all'}
+										initial={scope === 'rents'
+											? p.candidates[0].invoiceId
+											: answer?.kind === 'choice'
+												? answer.invoiceId
+												: null}
+										onChoose={(id) => chooseInvoice(p, id)}
+										onCancel={() => void closeChoice(choiceButtonId(p.bankTransactionId))}
+									/>
+								</Table.Cell>
+							</Table.Row>
+						{/if}
+						<!-- Story 34-4 (#828, AC-5) — sous la ligne, l'avertissement d'une transaction qui
+						     semble déjà comptabilisée ; aucun numéro d'issue, rien pour un compte nul. -->
+						{#if warning}
+							<Table.Row data-testid="already-booked-row" data-tx-id={p.bankTransactionId}>
+								<Table.Cell></Table.Cell>
+								<Table.Cell colspan={6} class="pb-2 whitespace-normal [overflow-wrap:anywhere]">
+									<Notice
+										tone="attention"
+										id={warningId(p)}
+										data-testid="already-booked-warning"
+										data-tx-id={p.bankTransactionId}
+									>
+										{warning}
+									</Notice>
+								</Table.Cell>
+							</Table.Row>
+						{/if}
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		</div>
 
 		<!-- Story 29-9 (#649, AC1, AC3) — s'il reste des transactions plus anciennes, l'écran le
 		     dit, immédiatement sous la table et avant les modales. Sous le plafond, un bouton
@@ -1980,7 +2001,7 @@
 	     transaction sortie de la liste) doit encore montrer son bilan. -->
 	{#if failed.length > 0 || lossFailures.length > 0}
 		<div class="mt-4" data-testid="reconciliation-failed">
-			<h3 class="font-semibold text-red-700">
+			<h3 class="font-semibold text-error">
 				{i18nMsg('reconciliation-labels-failed', 'Échecs partiels')}
 			</h3>
 			<ul class="list-disc pl-6 text-sm">

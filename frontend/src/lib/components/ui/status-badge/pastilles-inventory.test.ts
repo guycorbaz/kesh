@@ -34,8 +34,6 @@ const RESTE: Record<string, number> = {
 	'lib/features/mcp-prompts/McpPromptVersion.svelte': 1, // mixte : origine (agent), et « à valider »
 	'lib/features/mcp-sends/McpSendsList.svelte': 1, // état d'un envoi
 	'lib/features/provider-download/ProviderDownloadDialog.svelte': 1, // étiquette : bac à sable
-	'lib/features/reconciliation/ReconciliationProposals.svelte': 2, // étiquettes : règle, facture fournisseur
-	'lib/features/reconciliation/ScoreBadge.svelte': 1, // étiquette : une note en pour cent
 	'lib/features/reconciliation/rules/RulesList.svelte': 1, // étiquettes : filtres d'une règle
 	'lib/features/reminders/ReminderNoEmailBadge.svelte': 1, // étiquette : contact sans e-mail
 	'lib/features/reminders/ReminderTerminalBadge.svelte': 1, // état : dernier niveau atteint

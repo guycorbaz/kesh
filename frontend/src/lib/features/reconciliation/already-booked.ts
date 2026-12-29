@@ -51,7 +51,7 @@ export function isPostedByProvider(p: ReconciliationProposal): boolean {
 
 /**
  * Story 74-2 (#1596, D6) — la phrase « versement » seule, ou `null` si la ligne n'est pas
- * [`isPostedByProvider`] : la fin de l'avertissement, et le `title` des boutons désactivés. Au
+ * [`isPostedByProvider`] : la fin de l'avertissement, que désignent les boutons désactivés (`aria-describedby`). Au
  * pluriel quand `providerPostedCount ≥ 2` (clé `-provider-other`, sans sélecteur Fluent).
  */
 export function postedByProviderNotice(p: ReconciliationProposal): string | null {
