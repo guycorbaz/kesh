@@ -96,7 +96,8 @@ afin de ne pas la croire perdue, ni la perdre en rechargeant.
 10. La création n'est pas touchée : son avis, son gel et *Réessayer* (facture émise ailleurs) restent.
 11. Un refus expliqué (taux, champ manquant, **compte analytique archivé entre-temps**) reste un refus, au même endroit, formulaire
     modifiable ; le curseur est au bandeau, ou à la ligne nommée.
-12. Pendant l'envoi et la relecture, les champs sont figés et un second envoi est impossible. Quitter la page n'affiche rien après coup.
+12. Pendant l'envoi et la relecture, les champs sont figés et un second envoi est impossible. Quitter la page n'y ramène pas, mais
+    le résultat de l'envoi s'annonce toujours par une notification (amendé le 2026-12-29, Change Log).
 
 ## Tâches
 
@@ -158,6 +159,12 @@ Relevé par recherche des conflits de version **sans relecture comparée** ; cha
 - **A5** — Deux conflits de suite : chaque enregistrement refait une relecture. Aucune limite.
 - **A6** — Facture supprimée entre-temps : le `PUT` rend le message du serveur, comme aujourd'hui. Supprimée entre le refus et la relecture :
   la fenêtre s'ouvre sans noms, et *Recharger* dit qu'elle est introuvable.
+- **A7** — Formulaire figé : l'atténuation du `fieldset` s'ajoute à celle des champs, et les bulles « i » deviennent inactives. À juger sur
+  les captures de T8.
+- **A8** — Facture validée ou annulée entre la réponse perdue et le renvoi : « n'est plus un brouillon » ne dit pas si la modification y est.
+  Le lien permet de le voir (écrit au manuel).
+- **A9** — Un défaut du serveur qui se répète (500) donne à chaque envoi « peut-être enregistrée ». Le message du serveur, joint à l'avis, le
+  laisse voir.
 
 ## Hors périmètre
 
@@ -201,6 +208,12 @@ contrôlée.
   avant la version (`repositories/invoices.rs`, `status != "draft"` puis `version != expected_version`) ; un compte analytique archivé rend le même
   `IllegalStateTransition` (`repositories/projects.rs`, « le projet analytique est archivé »). Le tableau de D5 tient.
   Écarts : § *Dev Agent Record*. Revue de code, E2E et captures à faire.
+- 2026-12-29 : **AC 12 amendé par l'orchestrateur** : quitter la page ne redirige plus, mais le résultat s'annonce toujours.
+- 2026-12-29 : revue de code, passe 1 (Sonnet, complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 9 LOW. Corrigés, tests rouges d'abord : M1 (départ
+  pendant l'envoi ; le refus prononcé avant l'envoi s'annonce aussi) ; L1 (*Recharger* en cours : la fenêtre ne se ferme plus, *Enregistrer*
+  n'envoie rien) ; L2 (curseur à *Enregistrer* à la fermeture de la fenêtre, quelle qu'elle soit) ; L3 (« Enregistrement… », phrase existante) ;
+  L5 et L6 (manuel) ; L7 (message du serveur sous l'avis, hors coupure, délai, 502 et 504) ; L8 (`VAT_CODE_NOT_FOUND` testé là où la colonne est
+  rendue) ; L9 (`onDestroy`). Angles morts : L4 (A7), L5 (A8), L7 (A9). Passe 2 à faire.
 
 ## Dev Agent Record
 
@@ -223,7 +236,7 @@ complet. Aucun fichier Rust n'est touché.
   des échecs. Le curseur y est porté.
 - Les refus prononcés avant l'envoi (réglages, client, prix) portent aussi le curseur au bandeau ; ils laissent l'avis « réponse perdue » en
   place, rien n'étant parti.
-- Page quittée pendant l'envoi d'une modification : ni message, ni retour forcé à la facture.
+- Page quittée pendant l'envoi d'une modification : le résultat s'annonce, sans retour forcé à la facture (AC 12 amendé).
 - *Annuler* et *Recharger* de la fenêtre reçoivent un `data-testid` (garde KF-043).
 
 **Fichiers** : `frontend/src/lib/components/invoices/InvoiceForm.svelte` et ses tests (`InvoiceForm.test.ts`, `InvoiceForm.lease.test.ts`,
@@ -232,3 +245,7 @@ complet. Aucun fichier Rust n'est touché.
 `frontend/src/lib/features/supplier-invoices/supplier-invoice-form.ts` ; `frontend/src/lib/shared/` (`i18n-keys.test.ts`,
 `i18n-libelle-en-dur.test.ts`, `utils/unknown-outcome.ts`) ; `frontend/tests/e2e/invoice-edit-lost-reply.spec.ts` ; les quatre
 `crates/kesh-i18n/locales/*/messages.ftl` ; `docs/manual/fr/chapitres/utilisateur/facturation.tex`.
+
+**Après la passe 1 de revue** (2026-12-29, sur la station) : quatorze tests rouges constatés avant le code ; vitest complet, 720 fichiers et
+13459 tests verts ; `check`, 0 erreur ; `lint-i18n-ownership`, vert ; `textes_coherents`, 87 sur 87 ; `kesh-i18n`, 46 sur 46 ; mutations, 16 neuves
+sur les points touchés et les 19 premières rejouées, 35 rouges sur 35, restaurées. `npm run build`, E2E et captures : non rejoués ou non lancés.
