@@ -767,7 +767,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Lot de corrections de l'Epic 115 : + `tooLongText` et `sendingText` = **333**, `conforme` **306**, vérifiés par la garde.
 // Story 116-2a (#223) : + `rentPartialText` (`proposal-gap.ts`) et `rentLabel` (`ReconciliationProposals.svelte`), conformes =
 // **335** ; `treatedText` rend `''` si la marque manque (neutre) : `conforme` **307**, `ecartee` **28**, relevés par la garde.
-const CANDIDATES_ATTENDUES = 335;
+// Story 116-2a, revue P1 : + `outcomeText` (`GroupSettlementModal.svelte`), en appels `i18nMsg` = **336**, `conforme` **308**.
+const CANDIDATES_ATTENDUES = 336;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1284,7 +1285,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 28, conforme: 307 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 28, conforme: 308 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
