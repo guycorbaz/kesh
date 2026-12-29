@@ -91,6 +91,7 @@
 	}
 
 	function retryLoad() {
+		if (loading) return;
 		loading = true;
 		void load();
 	}
