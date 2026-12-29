@@ -1,8 +1,8 @@
 # Story 80-3 : solde de l'Epic 80 — la fiche et la liste des baux, finies
 
-Status: draft
+Status: ready-for-dev
 
-*Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers). Validation : passe 1 complète, rien au-dessus de LOW (Change Log).*
+*Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers). Validation terminée, deux passes (Change Log).*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issues, six (le plafond) : **#2239, #2236, #2237, #2243,
 #2242, #2238**. Commits : `refs #N`, aucun mot-clé de fermeture. **Ni migration, ni règle métier, ni changement d'API.**
@@ -39,7 +39,7 @@ Racines : **LF** = `frontend/src/lib/features/leases/LeaseForm.svelte` ; **LH** 
   chargement et la lecture en échec (la fiche d'un immeuble le montre déjà alors). Le retour mène à `/leases`, comme *Annuler* : l'état de la liste quittée se retrouve par le retour du navigateur.
 - **D3** — Un `AmountInput` minimal dans `ui`, sur `Input` : texte à droite ; à la sortie du champ, une saisie **claire**
   d'au plus deux décimales utiles se réécrit `1’250.00`. Une saisie vide, ambiguë (« 1.250 »), illisible, négative ou à plus
-  de deux décimales reste **telle quelle** : son refus la montre. Rien ne se réécrit pendant la frappe.
+  de deux décimales reste **telle quelle** : son refus la montre. La saisie est jugée **sans ses blancs de bord**, comme à l'envoi. Rien ne se réécrit pendant la frappe.
   `ui` n'importe rien de `features/` : la lecture (`readJournalAmount` et ses expressions, `journal-entries/balance.ts` 90-125) passe dans
   `shared/utils`, et `balance.ts` la ré-exporte, si bien que ses appels ne changent pas. L'écriture emploie `formatSwissAmount`, qui existe.
 - **D4** — Une fiche ouverte montre ses montants déjà sous cette forme (`formValuesFromLease`). Sinon, traverser le champ
@@ -48,7 +48,9 @@ Racines : **LF** = `frontend/src/lib/features/leases/LeaseForm.svelte` ; **LH** 
   `kesh:save` et retire l'écouteur au démontage. **D'abord les gardes** : sans effet en lecture seule, pendant un envoi, ou sous une
   fenêtre ouverte (un élément `[role="dialog"]` ou `[role="alertdialog"]` dans la page). **Ensuite seulement**, il rend le focus (les champs
   de contact et de compte finissent leur saisie) et appelle `requestSubmit()` : rendre le focus avant la garde jetterait un texte en
-  cours sans rien enregistrer. `FormFooter` n'est pas créé.
+  cours sans rien enregistrer. Après un refus qui ne place pas lui-même le focus, il revient au champ quitté, s'il est encore là. La touche
+  maintenue n'envoie qu'une fois : `routes/(app)/+layout.svelte` n'émet pas `kesh:save` quand `event.repeat` est vrai, mais retient toujours
+  l'enregistrement de page du navigateur. `FormFooter` n'est pas créé.
 - **D6** — Un toast nomme le bail par « locataire — objet » (`leaseUnitText`) : « Bail de { $tenant } — { $object } enregistré. »
 
 ## Critères d'acceptation
@@ -62,7 +64,7 @@ Racines : **LF** = `frontend/src/lib/features/leases/LeaseForm.svelte` ; **LH** 
    *Archiver*, *Réactiver* et l'enregistrement sans recharger.
 5. **Immeuble.** Sa fiche garde son retour (`building-back`) et ses boutons, rendus par `DetailHeader`. Le retour reste offert pendant le
    chargement et après une lecture en échec, sur les deux fiches. Un seul `<h1>` par page.
-6. **Montants (#2237).** Loyer et garantie sont à droite. `1250` → `1’250.00` ; `1250.5` → `1’250.50` ; `1.250`, `abc`, `-5`,
+6. **Montants (#2237).** Loyer et garantie sont à droite. `1250` → `1’250.00` ; `1250.5` → `1’250.50` ; ` 1250 ` → `1’250.00` ; `1.250`, `abc`, `-5`,
    `12.3456` et le vide restent tels quels, avec le message d'aujourd'hui à l'envoi.
 7. Le corps envoyé pour `1’250.00` est le même que pour `1250.00`. L'aperçu du loyer TVA comprise s'affiche toujours.
 8. **Pas de fausse modification.** Ouvrir une fiche, traverser ses champs de montant avec Tab, puis partir : rien n'est
@@ -72,6 +74,7 @@ Racines : **LF** = `frontend/src/lib/features/leases/LeaseForm.svelte` ; **LH** 
 11. **Ctrl+S (#2238).** À la création et sur une fiche : un seul envoi, mêmes contrôles et mêmes messages que le bouton. Deux
     pressions rapides : un seul appel. *Consultation*, bail archivé, fenêtre ouverte : aucun appel,
     et le champ actif garde son texte. Après avoir quitté la fiche, Ctrl+S n'appelle plus rien.
+    Touche maintenue : un seul appel. Refus du serveur : le focus revient au champ quitté, sauf si le refus désigne un champ.
 12. La saisie d'une écriture garde son Ctrl+S, avec **un seul** envoi.
 
 ## Tâches
@@ -88,7 +91,7 @@ Racines : **LF** = `frontend/src/lib/features/leases/LeaseForm.svelte` ; **LH** 
 - [ ] **T5 — Inventaires**, recomptés depuis la source : `sitesTotal` (`i18n-keys.test.ts`), `notice-`, `gabarit-`,
   `formulaires-inventory.test.ts`, `i18n-libelle-en-dur.test.ts`.
 - [ ] **T6 — Mutations**, chacune rouge : bouton sous filtre ; montant ambigu réécrit ; D4 retirée ; garde `submitting` ou
-  `readonly` de Ctrl+S retirée ; garde de fenêtre retirée ; focus rendu avant la garde ; écouteur laissé au démontage ; pastille figée à l'ouverture ; toast sans objet.
+  `readonly` de Ctrl+S retirée ; garde de fenêtre retirée ; focus rendu avant la garde ; écouteur laissé au démontage ; `event.repeat` non lu ; focus non rendu après un refus ; saisie non rognée ; pastille figée à l'ouverture ; toast sans objet.
 - [ ] **T7 — E2E** : `leases.spec.ts` — premier bail créé depuis la liste vide, enregistré par Ctrl+S, puis retour à la liste.
 - [ ] **T8 — Manuel**, `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex` et `annexes.tex` (le `.tex` seul) :
   - R571 : le bouton de création est aussi dans la liste vide, pour qui peut créer ;
@@ -101,7 +104,7 @@ Racines : **LF** = `frontend/src/lib/features/leases/LeaseForm.svelte` ; **LH** 
   écrit, *Consultation*, sous filtre) ; fiche dans ses quatre états ; loyer et garantie ; avis TVA ; toast ; fiche d'un immeuble.
 - [ ] **T10 — Gates** : ciblés pendant la boucle ; gate complet et E2E complet au dernier commit de code.
 
-Cinq modules au plus : `features/leases` (et ses pages), la page de l'immeuble, `components/ui`, `kesh-i18n`, plus le manuel. La lecture d'un montant change
+Cinq modules au plus : `features/leases` (et ses pages), la page de l'immeuble, `components/ui`, `kesh-i18n`, plus une ligne de `routes/(app)/+layout.svelte` et le manuel. La lecture d'un montant change
 de fichier (`journal-entries` vers `shared`), sans changer de comportement.
 
 ## Issues de l'epic non retenues
@@ -146,6 +149,9 @@ compte « à créer » (`DetailHeader`, `AmountInput`) et n'a pas de bouton dans
 
 ## Change Log
 
+- 2026-12-29 : **validation terminée**, deux passes complètes en contextes frais. Tendance : passe 1, 0/0/0/7 ; passe 2 (Opus), 0/0/0/3. Aucun
+  finding au-dessus de LOW. Les trois LOW de la passe 2 sont appliqués, prémisses relues au code : saisie rognée, focus après un refus, touche
+  maintenue.
 - 2026-12-29 : validation, passe 1 complète : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW. Six appliqués, prémisses relues au code (L1 à L6) ; le
   septième, le milestone des six issues, est tenu par l'orchestrateur.
 - 2026-12-29 : Q1 répondue, contrôle des composants consigné.
