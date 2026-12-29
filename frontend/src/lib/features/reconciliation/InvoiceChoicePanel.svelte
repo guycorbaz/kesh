@@ -5,24 +5,28 @@
   sans choix antérieur. Cocher ne choisit pas : les flèches parcourent la liste, et le choix ne vaut
   qu'au bouton *Choisir la facture* (`onChoose`), grisé tant que rien n'est coché. *Annuler* ou Échap
   rend la main (`onCancel`) sans rien changer ; l'appelant place le focus à la fermeture.
+
+  Story 116-2b (#223, AC-2, AC-7) — un loyer dit sa période ; `scope="rents"` réduit la liste aux loyers du
+  client de la facture proposée, que l'appelant coche (`initial`).
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import type { ReconciliationProposal } from './reconciliation.types';
-	import { clientInvoiceOptions } from './row-review';
+	import { clientInvoiceOptions, type ChoiceScope, type InvoiceOption } from './row-review';
 
 	type Props = {
 		proposal: ReconciliationProposal;
 		/** La facture déjà choisie, ou `null`. */
 		initial: number | null;
+		scope?: ChoiceScope;
 		onChoose: (invoiceId: number) => void;
 		onCancel: () => void;
 	};
-	let { proposal, initial, onChoose, onCancel }: Props = $props();
+	let { proposal, initial, scope = 'all', onChoose, onCancel }: Props = $props();
 
-	const options = $derived(clientInvoiceOptions(proposal));
+	const options = $derived(clientInvoiceOptions(proposal, scope));
 	const legendId = $derived(`invoice-choice-legend-${proposal.bankTransactionId}`);
 	// svelte-ignore state_referenced_locally
 	let checked = $state<number | null>(initial);
@@ -32,6 +36,28 @@
 		const radios = [...(root?.querySelectorAll<HTMLInputElement>('input[type="radio"]') ?? [])];
 		(radios.find((r) => r.checked) ?? radios[0])?.focus();
 	});
+
+	function optionText(o: InvoiceOption): string {
+		return o.rent
+			? i18nMsg(
+					'reconciliation-review-option-rent',
+					'{ $client }{ $unit }, loyer du { $start } au { $end }, facture { $number }, { $due } dû, échéance { $dueDate }',
+					{
+						client: o.client,
+						unit: o.rent.unit,
+						start: o.rent.start,
+						end: o.rent.end,
+						number: o.number,
+						due: o.due,
+						dueDate: o.dueDate,
+					},
+				)
+			: i18nMsg(
+					'reconciliation-review-option',
+					'{ $client }, facture { $number } du { $date }, { $due } dû, échéance { $dueDate }',
+					{ client: o.client, number: o.number, date: o.date, due: o.due, dueDate: o.dueDate },
+				);
+	}
 
 	function onKeydown(e: KeyboardEvent): void {
 		if (e.key !== 'Escape') return;
@@ -60,13 +86,7 @@
 					value={o.invoiceId}
 					bind:group={checked}
 				/>
-				<span>
-					{i18nMsg(
-						'reconciliation-review-option',
-						'{ $client }, facture { $number } du { $date }, { $due } dû, échéance { $dueDate }',
-						{ client: o.client, number: o.number, date: o.date, due: o.due, dueDate: o.dueDate },
-					)}
-				</span>
+				<span>{optionText(o)}</span>
 			</label>
 		{/each}
 	</div>

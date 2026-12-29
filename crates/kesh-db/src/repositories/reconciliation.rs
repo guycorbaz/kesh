@@ -32,6 +32,13 @@
 //!   borne basse écarte, à `overpayment_tolerance` près — jamais proposées,
 //!   lues pour qu'une règle d'affectation ne prenne pas leur place en silence
 //!   (Story 29-6, #665, revue de code P1). Pas de filtre currency non plus.
+//! - [`find_underpaid_rents_for_window`] : les **loyers** que le paiement laisse
+//!   en partie dus, au-delà de `underpayment_tolerance` — proposés en paiement
+//!   partiel si le payeur ou le numéro les désigne (Story 116-2a, #223) ;
+//!   [`has_open_rent`] dit s'il y en a à chercher ;
+//!   [`count_abandoned_rents_by_lease`] rappelle les différences déjà
+//!   abandonnées pour un bail ; [`find_open_rents_by_contact`] liste les loyers
+//!   que chaque locataire doit encore (Story 116-2b).
 //! - [`find_open_supplier_invoices_for_window`],
 //!   [`find_open_supplier_invoice_in_account_batch`],
 //!   [`find_supplier_invoices_masking`] : les factures **fournisseur** d'un
@@ -69,7 +76,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use kesh_core::dates::borne_basse_stockable;
 use kesh_core::horloge::{debut_du_jour_suisse, jour_suisse};
 use rust_decimal::Decimal;
-use sqlx::MySql;
+use sqlx::{MySql, QueryBuilder};
 use std::collections::HashMap;
 
 use crate::entities::bank_transaction::BankTransaction;
@@ -116,6 +123,21 @@ pub struct UnpaidInvoiceCandidate {
     /// jointure (`invoice_reminders::UNPAID_FEES_JOIN_SQL`), `0` sans rappel. Le
     /// montant que la proposition accepte en plus du reste dû.
     pub dunning_fees: Decimal,
+    /// L'instant UTC du dernier rappel **non annulé**, `None` sans rappel (Story
+    /// 116-2b) : le second terme de [`Self::anchor_date`].
+    pub last_reminder_at: Option<NaiveDateTime>,
+}
+
+impl UnpaidInvoiceCandidate {
+    /// La **date d'ancrage** de la candidate, par [`invoice_payment_anchor`] : ce que
+    /// lit l'acceptation au moyen de [`invoice_payment_anchor_date`]. Un loyer est
+    /// proposé même au-delà de la fenêtre (Story 116-2b) : l'ancre dit s'il l'est.
+    pub fn anchor_date(&self) -> NaiveDate {
+        invoice_payment_anchor(
+            invoice_exigibility_date(&self.invoice),
+            self.last_reminder_at,
+        )
+    }
 }
 
 /// Colonnes BankTransaction pour SELECT (cohérent bank_transactions::COLUMNS).
@@ -127,7 +149,8 @@ const BANK_TX_COLUMNS: &str = super::bank_transactions::COLUMNS;
 /// dernier rappel non annulé ([`invoice_payment_anchor`]) ; borne de
 /// [`InvoiceDateWindow::earliest_anchor_date`].
 ///
-/// Au-delà, le paiement n'est ni proposé ni accepté. Jusqu'à la Story 29-2
+/// Au-delà, le paiement n'est ni proposé ni accepté — sauf celui d'un loyer,
+/// sans limite d'ancienneté (Story 116-2b). Jusqu'à la Story 29-2
 /// (#529), les 30 jours couraient de la seule date de la facture : un
 /// paiement après l'échéance, ou après un rappel, n'était jamais proposé.
 /// Le nom de la constante reste : c'est le `details.window_days` du contrat
@@ -291,8 +314,110 @@ const INVOICE_PAYMENT_ANCHOR_TERMS_SQL: &str = concat!(
 /// métier locale : l'écart de fuseau suffit à faire paraître un paiement
 /// « la veille ». Un paiement antérieur de plus d'un jour — un acompte, par
 /// exemple — ne règle pas cette facture : Kesh n'a pas de modèle d'acompte,
-/// il se rapproche à la main.
+/// il se rapproche à la main. Un loyer fait exception
+/// ([`RENT_ADVANCE_ALLOWED_SQL`]).
 pub const PAYMENT_BEFORE_INVOICE_TOLERANCE_DAYS: i64 = 1;
+
+/// Cette facture admet-elle un règlement daté jusqu'à **un mois** avant sa
+/// date ? (Story 116-1, #223) — **la seule écriture de la condition**, lue par
+/// la proposition, l'acceptation, le règlement groupé et sa recherche, le
+/// règlement depuis la fiche et `settlementAllowedFrom`. Elle n'a pas
+/// d'équivalent en Rust : [`rent_advance_allowed`] l'exécute.
+/// **Prérequis : alias `i` sur `invoices`.**
+///
+/// Vraie pour une facture de **loyer** dont aucune ligne n'est soumise à la
+/// TVA. La TVA se juge sur le **code** de la ligne — un code qui porte une
+/// catégorie de taux est une vente imposable, quel que soit son montant — et,
+/// pour une ligne sans code, sur son taux. Une avance sur une prestation
+/// imposable appellerait l'impôt à l'encaissement : ce loyer garde le jour de
+/// tolérance. C'est l'endroit à changer si cette règle change.
+///
+/// ⚠️ `<=>`, jamais `=` : `lease_kind` est vide sur une facture ordinaire, et
+/// l'expression doit valoir faux, non `NULL`.
+///
+/// Forme **corrélée**, admise ici dans une liste : elle lit
+/// `idx_invoice_lines_invoice` et ne s'évalue que pour les loyers.
+///
+/// La contrainte `chk_invoices_paid_at_after_date` est plus large sur ce seul
+/// point : elle ne lit pas les lignes, donc pas la TVA.
+pub const RENT_ADVANCE_ALLOWED_SQL: &str = "(i.lease_kind <=> 'rent' AND NOT EXISTS (\
+     SELECT 1 FROM invoice_lines ral LEFT JOIN vat_codes rac ON rac.id = ral.vat_code_id \
+     WHERE ral.invoice_id = i.id AND (ral.vat_rate > 0 OR rac.rate_category IS NOT NULL)))";
+
+/// [`RENT_ADVANCE_ALLOWED_SQL`] pour une facture, dont l'état n'est pas lu.
+/// Scopée société (KF-002) : `false` si la facture n'y existe pas. Lecture
+/// ordinaire, sans verrou : les lignes et le lien au bail d'une facture validée
+/// ne changent plus, ni la catégorie de taux d'un code employé par une ligne
+/// (`409 VAT_CODE_IN_USE`, [`super::vat_codes::EMPLOIS`]).
+pub async fn rent_advance_allowed<'e, E>(
+    executor: E,
+    company_id: i64,
+    invoice_id: i64,
+) -> Result<bool, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_scalar::<_, bool>(&format!(
+        "SELECT EXISTS(SELECT 1 FROM invoices i \
+         WHERE i.company_id = ? AND i.id = ? AND {RENT_ADVANCE_ALLOWED_SQL})"
+    ))
+    .bind(company_id)
+    .bind(invoice_id)
+    .fetch_one(executor)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Le premier jour où une facture datée `invoice_date` peut être réglée quand
+/// l'anticipation est permise : un mois **calendaire** plus tôt, ramené au
+/// dernier jour du mois court (31 mars → 28 février).
+///
+/// ⚠️ Se calcule toujours depuis la date de la **facture**, comme en SQL
+/// (`i.date - INTERVAL 1 MONTH`) : la date du paiement plus un mois donnerait un
+/// autre jour aux fins de mois.
+pub fn rent_advance_from(invoice_date: NaiveDate) -> NaiveDate {
+    invoice_date
+        .checked_sub_months(chrono::Months::new(1))
+        .unwrap_or(NaiveDate::MIN)
+}
+
+/// Parmi les factures `invoice_ids`, celles qui peuvent être réglées d'avance
+/// **aujourd'hui** — validées, non soldées, [`RENT_ADVANCE_ALLOWED_SQL`] —, avec
+/// le premier jour admis ([`rent_advance_from`]). Une requête pour toute une
+/// page. Scopée société (KF-002).
+pub async fn rent_advance_dates<'e, E>(
+    executor: E,
+    company_id: i64,
+    invoice_ids: &[i64],
+) -> Result<HashMap<i64, NaiveDate>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    if invoice_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut qb: QueryBuilder<'_, MySql> = QueryBuilder::new(format!(
+        "SELECT i.id, i.date FROM invoices i \
+         WHERE i.status = 'validated' AND i.paid_at IS NULL \
+           AND {RENT_ADVANCE_ALLOWED_SQL} AND i.company_id = "
+    ));
+    qb.push_bind(company_id);
+    qb.push(" AND i.id IN (");
+    let mut ids = qb.separated(", ");
+    for id in invoice_ids {
+        ids.push_bind(*id);
+    }
+    qb.push(")");
+    let rows: Vec<(i64, NaiveDate)> = qb
+        .build_query_as()
+        .fetch_all(executor)
+        .await
+        .map_err(map_db_error)?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, date)| (id, rent_advance_from(date)))
+        .collect())
+}
 
 /// La date de paiement d'une transaction bancaire : sa **date de valeur**,
 /// à défaut sa date de comptabilisation.
@@ -426,12 +551,15 @@ pub fn imputation_order<D: PayableDocument + ?Sized>(a: &D, b: &D) -> std::cmp::
 }
 
 /// La fenêtre de dates dans laquelle une transaction peut régler une facture
-/// (Story 28-7, #548 ; Story 29-2, #529) : `F ≤ D + 1 jour` **et**
-/// `A ≥ D − 30 jours`, `D` étant la [date de paiement](payment_date), `F` la
+/// (Story 28-7, #548 ; Story 29-2, #529) : `F ≤ D + 1 jour` — ou, pour un
+/// loyer sans TVA, `F − 1 mois ≤ D` ([`InvoiceDateAllowance`], Story 116-1) —
+/// **et** `A ≥ D − 30 jours`, `D` étant la [date de paiement](payment_date), `F` la
 /// date de la facture et `A` sa **date d'ancrage**
 /// ([`invoice_payment_anchor`] : la plus tardive de `F`, de l'échéance et
 /// du jour de Zurich du dernier rappel non annulé), bornes incluses. Une facture sans échéance
-/// ni rappel (`A = F`) garde la fenêtre `D − 30 ≤ F ≤ D + 1` de la 28-7.
+/// ni rappel (`A = F`) garde la fenêtre `D − 30 ≤ F ≤ D + 1` de la 28-7. Un
+/// **loyer** n'a pas de borne basse ([`InvoiceDateAllowance::no_age_limit`], Story
+/// 116-2b).
 ///
 /// ⛔ **La borne haute reste sur `F`**, jamais sur `A` : la porter sur l'ancre
 /// ferait disparaître toute facture non échue (paiement avant l'échéance).
@@ -445,21 +573,23 @@ pub fn imputation_order<D: PayableDocument + ?Sized>(a: &D, b: &D) -> std::cmp::
 /// factures que l'acceptation refusait ensuite.
 ///
 /// **Pourquoi l'acceptation fait foi** (C-28-7-1) : admettre un paiement
-/// antérieur à sa facture changerait ce que Kesh écrit au journal — un
-/// règlement daté avant la créance —, romprait l'accord avec le règlement
-/// saisi depuis la fiche de la facture, et se heurterait à la base.
+/// antérieur à sa facture change ce que Kesh écrit au journal — un règlement
+/// daté avant la créance, et un compte débiteurs créditeur dans l'intervalle.
+/// Pour un loyer, payé d'avance par usage, c'est voulu (Story 116-1) ; pour
+/// toute autre facture, non. La proposition, l'acceptation, le règlement groupé
+/// et sa recherche, le règlement saisi depuis la fiche (`settle_invoice`, qui
+/// lit [`payment_is_too_early`](Self::payment_is_too_early)) appliquent la même
+/// borne.
 ///
 /// **Sites qui bornent la date de facture par rapport à une date de
-/// paiement sans lire cette fenêtre** — la tolérance d'un jour de la borne
-/// haute, `paiement ≥ F − 1` ; non résolus, assumés (C-28-7-7) :
-/// - `settle_invoice` et `write_off_invoice`
-///   (`repositories::invoice_settlements_write`, le règlement et le solde par
-///   escompte, perte, frais ou arrondi) : même tolérance d'un jour sur une
-///   date **saisie**, sans borne haute — ils ne règlent pas une transaction ;
+/// paiement sans lire cette fenêtre** ; non résolus, assumés (C-28-7-7) :
+/// - `write_off_invoice` (`repositories::invoice_settlements_write`, le solde
+///   par escompte, perte, frais ou arrondi) : un jour de tolérance sur une date
+///   **saisie**, loyer compris — une perte ne s'anticipe pas ;
 /// - la contrainte `chk_invoices_paid_at_after_date` (migration
-///   `20260419000001_invoice_paid_at.sql`, copiée dans le squash de
-///   `test-schema`) : `DATE(paid_at) >= date - INTERVAL 1 DAY`. La base
-///   double la tolérance d'un jour, qui ne se desserre que par une migration.
+///   `20270112000001_rent_early_settlement.sql`, copiée dans le squash de
+///   `test-schema`) : un jour, ou un mois pour un loyer. Elle ne lit pas la
+///   TVA, et ne se desserre que par une migration.
 ///
 /// Aucune borne n'est ramenée à la plage d'une colonne `DATE` : `check`
 /// compare exactement ce que comparait l'acceptation. Une transaction datée
@@ -478,19 +608,24 @@ pub fn imputation_order<D: PayableDocument + ?Sized>(a: &D, b: &D) -> std::cmp::
 /// des mois après le paiement, c'est l'usage nominal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvoiceDateWindow {
+    /// La date du paiement, `D`, d'où sortent les deux bornes ; l'anticipation
+    /// d'un loyer se juge sur elle (Story 116-1).
+    pub payment_date: NaiveDate,
     /// Date d'ancrage la plus ancienne admise : `D − 30 jours` (Story 29-2 ;
     /// `earliest_invoice_date` jusque-là, quand la borne portait sur `F`) ;
     /// pour une facture fournisseur, l'exigibilité la plus ancienne admise,
-    /// `D − 365 jours`.
+    /// `D − 365 jours`. Un loyer peut être plus ancien
+    /// ([`InvoiceDateAllowance::no_age_limit`], Story 116-2b).
     pub earliest_anchor_date: NaiveDate,
-    /// Date de facture la plus récente admise : `D + 1 jour` (fournisseur :
-    /// `D + 7 jours`).
+    /// Date de facture la plus récente admise **sans anticipation** :
+    /// `D + 1 jour` (fournisseur : `D + 7 jours`). Un loyer sans TVA peut être
+    /// daté plus tard : [`Self::payment_is_too_early`] en juge.
     pub latest_invoice_date: NaiveDate,
     /// La tolérance de la borne haute, en jours (1 client, 7 fournisseur) —
     /// le `details.tolerance_days` du refus `payment_date_before_invoice_date`
     /// (Story 30-1b).
     pub tolerance_days: i64,
-    /// La largeur de la borne basse, en jours (30 client, 365 fournisseur) —
+    /// La largeur de la borne basse, en jours (30 client, hors loyer ; 365 fournisseur) —
     /// le `details.window_days` du refus `payment_date_outside_window`.
     pub window_days: i64,
 }
@@ -503,15 +638,31 @@ pub const SUPPLIER_PAYMENT_BEFORE_INVOICE_TOLERANCE_DAYS: i64 = 7;
 /// exigibilité** (Story 30-1b, AC-b2), y compris à cheval sur deux exercices.
 pub const SUPPLIER_INVOICE_WINDOW_DAYS_AFTER_EXIGIBILITY: i64 = 365;
 
+/// Ce qu'une facture donnée admet **au-delà** de la fenêtre commune (Story
+/// 116-1). [`Default`] : rien — une facture fournisseur, une facture ordinaire.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct InvoiceDateAllowance {
+    /// Un paiement daté jusqu'à un mois avant la facture
+    /// ([`rent_advance_allowed`]).
+    pub rent_advance: bool,
+    /// Un paiement tardif, sans limite d'ancienneté : une facture de **loyer**
+    /// (Story 116-2b, #223). Le locataire en retard de plusieurs mois règle ainsi le
+    /// plus ancien, et non le plus récent. Même règle, en SQL, à
+    /// `unpaid_invoices_in_window_sql`.
+    pub no_age_limit: bool,
+}
+
 /// Pourquoi une facture sort de l'[`InvoiceDateWindow`] d'une transaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InvoiceDateRefusal {
-    /// La facture est datée de plus d'un jour **après** le paiement : le
-    /// paiement la précède (raison d'API `payment_date_before_invoice_date`).
+    /// La facture est datée de plus d'un jour **après** le paiement — de plus
+    /// d'un mois pour un loyer sans TVA : le paiement la précède de trop
+    /// (raison d'API `payment_date_before_invoice_date`).
     PaymentBeforeInvoice,
     /// Le paiement arrive plus de 30 jours après la date d'ancrage de la
     /// facture — la plus tardive de sa date, de son échéance et de son
     /// dernier rappel non annulé (raison d'API `payment_date_outside_window`).
+    /// Jamais pour un loyer (Story 116-2b).
     PaymentTooLate,
 }
 
@@ -550,6 +701,7 @@ impl InvoiceDateWindow {
     /// Une seule construction des bornes, pour les deux sortes de factures.
     fn with_days(d: NaiveDate, tolerance_days: i64, window_days: i64) -> Self {
         Self {
+            payment_date: d,
             earliest_anchor_date: d - chrono::Duration::days(window_days),
             latest_invoice_date: d + chrono::Duration::days(tolerance_days),
             tolerance_days,
@@ -557,25 +709,45 @@ impl InvoiceDateWindow {
         }
     }
 
+    /// Le paiement précède-t-il de trop une facture datée `invoice_date` ? La
+    /// borne haute seule : `F > D + tolérance`, et, si l'anticipation est
+    /// permise, `F − 1 mois > D`.
+    pub fn payment_is_too_early(
+        &self,
+        invoice_date: NaiveDate,
+        allowance: InvoiceDateAllowance,
+    ) -> bool {
+        invoice_date > self.latest_invoice_date
+            && !(allowance.rent_advance && rent_advance_from(invoice_date) <= self.payment_date)
+    }
+
+    /// Le paiement arrive-t-il après la fenêtre d'une facture ancrée à `anchor_date` ?
+    /// La borne basse seule : `A < D − 30`, sans égard à ce que la facture admet.
+    pub fn payment_is_too_late(&self, anchor_date: NaiveDate) -> bool {
+        anchor_date < self.earliest_anchor_date
+    }
+
     /// Une facture datée `invoice_date`, de date d'ancrage `anchor_date`
-    /// (lue par [`invoice_payment_anchor_date`]), est-elle dans la fenêtre ?
+    /// (lue par [`invoice_payment_anchor_date`]), est-elle dans la fenêtre,
+    /// compte tenu de ce qu'elle admet (`allowance`) ?
     ///
     /// # Errors
     ///
     /// Dans cet ordre :
-    /// - [`InvoiceDateRefusal::PaymentBeforeInvoice`] si
-    ///   `invoice_date > latest_invoice_date` ;
+    /// - [`InvoiceDateRefusal::PaymentBeforeInvoice`] si le paiement
+    ///   [précède de trop](Self::payment_is_too_early) la facture ;
     /// - [`InvoiceDateRefusal::PaymentTooLate`] si
-    ///   `anchor_date < earliest_anchor_date`.
+    ///   `anchor_date < earliest_anchor_date`, sauf ancienneté levée.
     pub fn check(
         &self,
         invoice_date: NaiveDate,
         anchor_date: NaiveDate,
+        allowance: InvoiceDateAllowance,
     ) -> Result<(), InvoiceDateRefusal> {
-        if invoice_date > self.latest_invoice_date {
+        if self.payment_is_too_early(invoice_date, allowance) {
             return Err(InvoiceDateRefusal::PaymentBeforeInvoice);
         }
-        if anchor_date < self.earliest_anchor_date {
+        if self.payment_is_too_late(anchor_date) && !allowance.no_age_limit {
             return Err(InvoiceDateRefusal::PaymentTooLate);
         }
         Ok(())
@@ -621,12 +793,14 @@ where
 /// 1. `company_id` (KF-002 Pattern 1, multi-tenant scoping).
 /// 2. `status = 'validated' AND paid_at IS NULL AND journal_entry_id IS NOT NULL`
 ///    (factures éligibles à la réconciliation v0.1).
-/// 3. `date <= window.latest_invoice_date AND <ancre> >= window.earliest_anchor_date`
-///    — la fenêtre de l'acceptation ([`InvoiceDateWindow`], Story 28-7), dont
+/// 3. `date <= window.latest_invoice_date` (ou, pour un loyer sans TVA,
+///    `date - 1 mois <= window.payment_date`, [`RENT_ADVANCE_ALLOWED_SQL`],
+///    Story 116-1) `AND <ancre> >= window.earliest_anchor_date` — la fenêtre de l'acceptation ([`InvoiceDateWindow`], Story 28-7), dont
 ///    la borne basse porte sur la date d'ancrage
 ///    ([`INVOICE_PAYMENT_ANCHOR_PREDICATE_SQL`], sur la jointure
 ///    [`INVOICE_PAYMENT_ANCHOR_JOIN_SQL`] ; Story 29-2, #529 ; jour de Zurich
-///    du dernier rappel, Story 36-10, #1053).
+///    du dernier rappel, Story 36-10, #1053). Un **loyer** n'a pas de borne basse
+///    (Story 116-2b, #223).
 ///    Résultat trié dans l'**ordre d'imputation** ([`imputation_order`] :
 ///    [`INVOICE_EXIGIBILITY_DATE_SQL`], puis `date`, puis `id`, croissants ;
 ///    Story 29-5, #668 — `date ASC, id ASC` jusque-là, C-28-7-10) **avant**
@@ -691,11 +865,14 @@ where
     // frais` — à l'arrondi au centime près, la tolérance sous le reste dû ne
     // s'appliquant pas à `R + F`. Un montant entre les deux n'est jamais proposé.
     sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
+        "",
         "(amount_due BETWEEN ? AND ? + ?) \
          OR (dunning_fees > 0 AND amount_due + dunning_fees >= ? AND amount_due + dunning_fees < ?)",
+        UNPAID_INVOICES_LIMIT,
     ))
     .bind(company_id)
     .bind(window.latest_invoice_date)
+    .bind(window.payment_date)
     .bind(e)
     .bind(debut_de_e)
     .bind(least_due_without_overpayment(tx_amount))
@@ -750,13 +927,16 @@ where
     // restent disjoints : la bande « exacte » de `R + F` est exclue de la première
     // alternative, et la seconde exige `R + F` au moins un demi-centime au-dessus.
     sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
+        "",
         "(amount_due >= ? - ? AND amount_due < ? \
            AND NOT (dunning_fees > 0 AND amount_due + dunning_fees >= ? \
                     AND amount_due + dunning_fees < ?)) \
          OR (dunning_fees > 0 AND amount_due < ? AND amount_due + dunning_fees >= ?)",
+        UNPAID_INVOICES_LIMIT,
     ))
     .bind(company_id)
     .bind(window.latest_invoice_date)
+    .bind(window.payment_date)
     .bind(e)
     .bind(debut_de_e)
     .bind(tx_amount)
@@ -771,14 +951,234 @@ where
     .map_err(map_db_error)
 }
 
-/// La requête commune de [`find_unpaid_invoices_for_window`] et de
-/// [`find_invoices_slightly_overpaid_for_window`] : filtres 1 à 3, ordre
-/// d'imputation, `LIMIT 50` ; seule la condition `having` sur le reste dû
-/// diffère. Les quatre premiers `?` sont `company_id`, `latest_invoice_date`,
-/// puis les deux valeurs de [`liaisons_de_l_ancre`] (les deux `?` de
+/// Le plafond de [`find_unpaid_invoices_for_window`] et de
+/// [`find_invoices_slightly_overpaid_for_window`].
+const UNPAID_INVOICES_LIMIT: i64 = 50;
+
+/// Le plafond de [`find_underpaid_rents_for_window`] (Story 116-2a, AC-3). Un
+/// loyer payé en moins n'a pas de montant qui le désigne : tous les loyers ouverts
+/// supérieurs au paiement sont lus, d'où un plafond plus haut que
+/// [`UNPAID_INVOICES_LIMIT`], et jamais muet ([`UnderpaidRents::truncated`]).
+pub const UNDERPAID_RENTS_LIMIT: i64 = 200;
+
+/// Le résultat de [`find_underpaid_rents_for_window`].
+#[derive(Debug, Clone)]
+pub struct UnderpaidRents {
+    /// Au plus [`UNDERPAID_RENTS_LIMIT`] loyers, dans l'ordre d'imputation.
+    pub rents: Vec<UnpaidInvoiceCandidate>,
+    /// Vrai si d'autres loyers répondaient aux critères au-delà du plafond.
+    pub truncated: bool,
+}
+
+/// Story 116-2a (#223, AC-1) — les **loyers** (`lease_kind = 'rent'`) dont le
+/// reste dû dépasse le paiement de plus de `underpayment_tolerance` : mêmes
+/// filtres 1 à 3, même fenêtre de dates et même ordre que
+/// [`find_unpaid_invoices_for_window`], dont la borne haute (`tx_amount +
+/// underpayment_tolerance`, comprise) commence celle-ci : une facture n'est
+/// jamais dans les deux listes.
+///
+/// ⚠️ Le montant n'y dit rien : l'appelant ne propose que les loyers que
+/// l'**identité** désigne (référence complète, nom ferme ou douteux). Une facture
+/// ordinaire ou un décompte de charges n'en font jamais partie (D2).
+pub async fn find_underpaid_rents_for_window<'e, E>(
+    executor: E,
+    company_id: i64,
+    window: InvoiceDateWindow,
+    tx_amount: Decimal,
+    underpayment_tolerance: Decimal,
+) -> Result<UnderpaidRents, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let (e, debut_de_e) = liaisons_de_l_ancre(window.earliest_anchor_date);
+    // Un de plus que le plafond : dit, sans compter, s'il a coupé.
+    let mut rents = sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
+        "AND i.lease_kind = 'rent'",
+        "amount_due > ? + ?",
+        UNDERPAID_RENTS_LIMIT + 1,
+    ))
+    .bind(company_id)
+    .bind(window.latest_invoice_date)
+    .bind(window.payment_date)
+    .bind(e)
+    .bind(debut_de_e)
+    .bind(tx_amount)
+    .bind(underpayment_tolerance)
+    .fetch_all(executor)
+    .await
+    .map_err(map_db_error)?;
+    let limit = usize::try_from(UNDERPAID_RENTS_LIMIT).unwrap_or(usize::MAX);
+    let truncated = rents.len() > limit;
+    rents.truncate(limit);
+    Ok(UnderpaidRents { rents, truncated })
+}
+
+/// La société a-t-elle un loyer validé et ouvert ? (Story 116-2a, AC-1.) Une
+/// lecture par page de propositions, qui épargne à une société sans loyer celle
+/// de [`find_underpaid_rents_for_window`] à chaque crédit. Le reste dû n'est pas
+/// lu : `true` ne promet pas qu'un loyer soit candidat.
+pub async fn has_open_rent<'e, E>(executor: E, company_id: i64) -> Result<bool, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM invoices \
+         WHERE company_id = ? AND lease_kind = 'rent' AND status = 'validated' \
+           AND paid_at IS NULL AND journal_entry_id IS NOT NULL)",
+    )
+    .bind(company_id)
+    .fetch_one(executor)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Story 116-2a (#223, AC-10) — par bail, le nombre de **loyers** dont une
+/// différence a été abandonnée dans les douze mois qui précèdent `today` (le jour
+/// anniversaire exclu). Un bail sans abandon est absent de la table. Rappel
+/// d'écran : il ne bloque rien.
+///
+/// Un loyer compte une fois, dès qu'un de ses règlements est :
+/// - un solde depuis la fiche (`write_off`), quelle que soit sa nature ; ou
+/// - le **seul** règlement d'une écriture groupée (`journal_entry_line_id` non
+///   nul) dont le montant soldé, frais de rappel compris, dépasse d'un
+///   demi-centime au moins le montant reçu, celui de la première ligne de
+///   l'écriture (la banque, cf. `grouped_settlements::difference_account_of`).
+///
+/// L'écart d'un règlement de **plusieurs** factures ne compte pas : aucune ne le
+/// porte. Annuler un règlement supprime sa ligne : il ne compte plus.
+///
+/// Scopée société (KF-002). Les baux sont lus par tranches de
+/// [`MAX_IN_CLAUSE_IDS`].
+pub async fn count_abandoned_rents_by_lease(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    lease_ids: &[i64],
+    today: NaiveDate,
+) -> Result<HashMap<i64, i64>, DbError> {
+    let unique: std::collections::BTreeSet<i64> = lease_ids.iter().copied().collect();
+    let unique: Vec<i64> = unique.into_iter().collect();
+    let mut out = HashMap::new();
+    for chunk in unique.chunks(MAX_IN_CLAUSE_IDS) {
+        let mut qb: QueryBuilder<'_, MySql> = QueryBuilder::new(
+            "SELECT i.lease_id, COUNT(DISTINCT i.id) \
+             FROM invoices i \
+             JOIN invoice_settlements s ON s.invoice_id = i.id AND s.company_id = i.company_id \
+             WHERE i.lease_kind = 'rent' AND i.company_id = ",
+        );
+        qb.push_bind(company_id);
+        qb.push(" AND s.settled_on > ");
+        qb.push_bind(today);
+        qb.push(" - INTERVAL 12 MONTH AND i.lease_id IN (");
+        let mut ids = qb.separated(", ");
+        for id in chunk {
+            ids.push_bind(*id);
+        }
+        qb.push(
+            ") AND (s.settlement_type = 'write_off' \
+                OR (s.journal_entry_line_id IS NOT NULL \
+                    AND NOT EXISTS (SELECT 1 FROM invoice_settlements o \
+                                    WHERE o.journal_entry_id = s.journal_entry_id AND o.id <> s.id) \
+                    AND s.amount + s.fee_amount - \
+                        (SELECT l.debit FROM journal_entry_lines l \
+                         WHERE l.entry_id = s.journal_entry_id ORDER BY l.line_order LIMIT 1) \
+                        >= ",
+        );
+        qb.push_bind(HALF_CENTIME);
+        qb.push(")) GROUP BY i.lease_id");
+        let rows: Vec<(i64, i64)> = qb
+            .build_query_as()
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
+        out.extend(rows);
+    }
+    Ok(out)
+}
+
+/// Un loyer ouvert d'un locataire ([`find_open_rents_by_contact`]).
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct OpenRent {
+    pub contact_id: i64,
+    pub invoice_id: i64,
+    pub invoice_number: Option<String>,
+    pub lease_id: i64,
+    /// L'objet loué et son immeuble.
+    pub unit_label: String,
+    pub building_name: String,
+    pub period_start: NaiveDate,
+    pub period_end: NaiveDate,
+    /// Le reste dû **brut**, frais de rappel non compris.
+    pub amount_due: Decimal,
+    pub due_date: Option<NaiveDate>,
+}
+
+/// Story 116-2b (#223, AC-5) — par client, **tous** ses loyers validés à reste dû
+/// positif, tous baux confondus, dans l'ordre d'imputation. Ni le montant d'un
+/// paiement ni le plafond des candidates ne les bornent : la ligne annonce ce que le
+/// locataire doit encore. Un client sans loyer ouvert est absent de la table.
+///
+/// Scopée société (KF-002). Les clients sont lus par tranches de
+/// [`MAX_IN_CLAUSE_IDS`].
+pub async fn find_open_rents_by_contact(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    contact_ids: &[i64],
+) -> Result<HashMap<i64, Vec<OpenRent>>, DbError> {
+    let unique: std::collections::BTreeSet<i64> = contact_ids.iter().copied().collect();
+    let unique: Vec<i64> = unique.into_iter().collect();
+    let mut out: HashMap<i64, Vec<OpenRent>> = HashMap::new();
+    for chunk in unique.chunks(MAX_IN_CLAUSE_IDS) {
+        let mut qb: QueryBuilder<'_, MySql> = QueryBuilder::new(format!(
+            "SELECT i.contact_id, i.id AS invoice_id, i.invoice_number, i.lease_id, \
+                    bu.label AS unit_label, bg.name AS building_name, \
+                    i.lease_period_start AS period_start, i.lease_period_end AS period_end, \
+                    {INVOICE_AMOUNT_DUE_DERIVED_SQL} AS amount_due, i.due_date \
+             FROM invoices i {joins} \
+             JOIN leases le ON le.id = i.lease_id \
+             JOIN building_units bu ON bu.id = le.unit_id \
+             JOIN buildings bg ON bg.id = bu.building_id \
+             WHERE i.lease_kind = 'rent' AND i.status = 'validated' \
+               AND i.paid_at IS NULL AND i.journal_entry_id IS NOT NULL \
+               AND i.company_id = ",
+            joins = amount_due_derived_joins(),
+        ));
+        qb.push_bind(company_id);
+        qb.push(" AND i.contact_id IN (");
+        let mut ids = qb.separated(", ");
+        for id in chunk {
+            ids.push_bind(*id);
+        }
+        qb.push(format!(
+            ") HAVING amount_due > 0 \
+             ORDER BY {INVOICE_EXIGIBILITY_DATE_SQL} ASC, i.date ASC, i.id ASC"
+        ));
+        let rows: Vec<OpenRent> = qb
+            .build_query_as()
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
+        for rent in rows {
+            out.entry(rent.contact_id).or_default().push(rent);
+        }
+    }
+    Ok(out)
+}
+
+/// La requête commune de [`find_unpaid_invoices_for_window`], de
+/// [`find_invoices_slightly_overpaid_for_window`] et de
+/// [`find_underpaid_rents_for_window`] : filtres 1 à 3, ordre
+/// d'imputation, au plus `limit` lignes ; la condition `having` sur le reste dû
+/// diffère. `and_where` (vide, ou `AND …` sans `?`) restreint d'abord les factures
+/// lues. Les cinq premiers `?` sont `company_id`, `latest_invoice_date`,
+/// `payment_date` (l'anticipation d'un loyer, Story 116-1), puis les deux valeurs de [`liaisons_de_l_ancre`] (les deux `?` de
 /// [`INVOICE_PAYMENT_ANCHOR_PREDICATE_SQL`], Story 36-10) ; ceux de `having`
 /// suivent.
-fn unpaid_invoices_in_window_sql(having: &str) -> String {
+///
+/// Un **loyer** échappe à la borne d'ancienneté (Story 116-2b, #223) : seule la limite
+/// `limit` le borne. Seconde écriture, en Rust, à
+/// [`InvoiceDateAllowance::no_age_limit`] ; les deux sont tenues d'accord par le test
+/// `borne_des_loyers_sql_et_rust_d_accord`.
+fn unpaid_invoices_in_window_sql(and_where: &str, having: &str, limit: i64) -> String {
     // Story 67-1a : `having` peut citer `dunning_fees` (alias du SELECT), comme
     // `amount_due`.
     // Alias `i` requis par les tables dérivées du reste dû (`… ON … = i.id`).
@@ -790,17 +1190,19 @@ fn unpaid_invoices_in_window_sql(having: &str) -> String {
     // alias de SELECT.
     format!(
         "SELECT {INVOICE_COLUMNS}, {due} AS amount_due, {ttc} AS total_ttc, \
-                COALESCE(uf.unpaid_fees, 0) AS dunning_fees \
+                COALESCE(uf.unpaid_fees, 0) AS dunning_fees, \
+                rmd.last_sent_at AS last_reminder_at \
          FROM invoices i {joins} {UNPAID_FEES_JOIN_SQL} {INVOICE_PAYMENT_ANCHOR_JOIN_SQL} \
          WHERE i.company_id = ? \
            AND i.status = 'validated' \
            AND i.paid_at IS NULL \
            AND i.journal_entry_id IS NOT NULL \
-           AND i.date <= ? \
-           AND {INVOICE_PAYMENT_ANCHOR_PREDICATE_SQL} \
+           AND (i.date <= ? \
+                OR (i.date - INTERVAL 1 MONTH <= ? AND {RENT_ADVANCE_ALLOWED_SQL})) \
+           AND (i.lease_kind <=> 'rent' OR {INVOICE_PAYMENT_ANCHOR_PREDICATE_SQL}) {and_where} \
          HAVING {having} \
          ORDER BY {INVOICE_EXIGIBILITY_DATE_SQL} ASC, i.date ASC, i.id ASC \
-         LIMIT 50",
+         LIMIT {limit}",
         due = INVOICE_AMOUNT_DUE_DERIVED_SQL,
         ttc = crate::repositories::invoices::INVOICE_TTC_DERIVED_SQL,
         joins = amount_due_derived_joins(),
@@ -1452,6 +1854,41 @@ mod tests {
         }
     }
 
+    /// Une facture qui n'admet rien de plus que la fenêtre commune.
+    const RIEN: InvoiceDateAllowance = InvoiceDateAllowance {
+        rent_advance: false,
+        no_age_limit: false,
+    };
+
+    /// Story 116-1 — l'anticipation : un mois calendaire depuis la date de la
+    /// **facture**, ramené au dernier jour du mois court ; la borne basse et la
+    /// fenêtre commune ne bougent pas.
+    #[test]
+    fn check_admits_a_rent_up_to_one_calendar_month_ahead() {
+        let loyer = InvoiceDateAllowance {
+            rent_advance: true,
+            ..RIEN
+        };
+        for (f, premier_jour) in [
+            (date(2027, 1, 1), date(2026, 12, 1)),
+            (date(2027, 3, 31), date(2027, 2, 28)),
+            (date(2028, 3, 31), date(2028, 2, 29)),
+            (date(2027, 7, 31), date(2027, 6, 30)),
+        ] {
+            assert_eq!(rent_advance_from(f), premier_jour);
+            let le = InvoiceDateWindow::for_payment_date;
+            assert_eq!(le(premier_jour).check(f, f, loyer), Ok(()), "{f}");
+            let trop_tot = Err(InvoiceDateRefusal::PaymentBeforeInvoice);
+            assert_eq!(le(premier_jour - days(1)).check(f, f, loyer), trop_tot);
+            assert_eq!(le(premier_jour).check(f, f, RIEN), trop_tot);
+            assert_eq!(le(f - days(1)).check(f, f, loyer), Ok(()), "la veille");
+            assert_eq!(
+                le(f + days(31)).check(f, f, loyer),
+                Err(InvoiceDateRefusal::PaymentTooLate)
+            );
+        }
+    }
+
     #[test]
     fn the_window_of_a_payment_date_is_thirty_days_before_to_one_day_after() {
         let d = date(2026, 6, 15);
@@ -1477,22 +1914,30 @@ mod tests {
             (-31, Err(InvoiceDateRefusal::PaymentTooLate)),
         ] {
             assert_eq!(
-                w.check(d + days(k), d + days(k)),
+                w.check(d + days(k), d + days(k), RIEN),
                 expected,
                 "F = A = D{k:+}"
             );
         }
         // L'ancre seule porte la borne basse.
-        assert_eq!(w.check(d - days(45), d - days(30)), Ok(()), "A = D − 30");
         assert_eq!(
-            w.check(d - days(45), d - days(31)),
+            w.check(d - days(45), d - days(30), RIEN),
+            Ok(()),
+            "A = D − 30"
+        );
+        assert_eq!(
+            w.check(d - days(45), d - days(31), RIEN),
             Err(InvoiceDateRefusal::PaymentTooLate),
             "A = D − 31"
         );
         // La date de facture seule porte la borne haute, ancre dans la fenêtre.
-        assert_eq!(w.check(d + days(1), d + days(31)), Ok(()), "F = D + 1");
         assert_eq!(
-            w.check(d + days(2), d + days(32)),
+            w.check(d + days(1), d + days(31), RIEN),
+            Ok(()),
+            "F = D + 1"
+        );
+        assert_eq!(
+            w.check(d + days(2), d + days(32), RIEN),
             Err(InvoiceDateRefusal::PaymentBeforeInvoice),
             "F = D + 2, A dans la fenêtre"
         );
@@ -1506,7 +1951,7 @@ mod tests {
         let d = date(2026, 6, 15);
         let w = InvoiceDateWindow::for_payment_date(d);
         assert_eq!(
-            w.check(d + days(2), d - days(31)),
+            w.check(d + days(2), d - days(31), RIEN),
             Err(InvoiceDateRefusal::PaymentBeforeInvoice)
         );
     }
@@ -1518,8 +1963,8 @@ mod tests {
     fn check_admits_an_invoice_not_yet_due() {
         let d = date(2026, 6, 15);
         let w = InvoiceDateWindow::for_payment_date(d);
-        assert_eq!(w.check(d - days(10), d + days(20)), Ok(()), "cas j");
-        assert_eq!(w.check(d - days(45), d + days(15)), Ok(()), "cas k");
+        assert_eq!(w.check(d - days(10), d + days(20), RIEN), Ok(()), "cas j");
+        assert_eq!(w.check(d - days(45), d + days(15), RIEN), Ok(()), "cas k");
     }
 
     /// T-b4 (Story 30-1b, AC-b2) — la fenêtre **fournisseur** : `F ≤ D + 7`
@@ -1569,7 +2014,7 @@ mod tests {
             ),
         ];
         for (name, f, e, expected) in cases {
-            assert_eq!(w.check(f, x(f, e)), expected, "{name}");
+            assert_eq!(w.check(f, x(f, e), RIEN), expected, "{name}");
         }
         assert_eq!(
             InvoiceDateWindow::for_supplier_transaction(&tx(d, Some(d - days(2)))),

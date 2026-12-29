@@ -538,7 +538,7 @@ L'écran \emph{Loyers du mois} montre où en est chaque loyer~: à préparer, en
 \textbf{Valider}
 
 \begin{itemize}
-    \item Validez les loyers du mois suivant avant le 25. Un locataire peut payer dès le 25, et le rapprochement ne propose qu'une facture validée. Un loyer payé plus d'un jour avant la date de sa facture ne se rapproche pas encore (\S\ref{sec:facture-posterieure}). % R2141
+    \item Validez les loyers du mois suivant avant le 25. Un locataire peut payer dès le 25, et le rapprochement ne propose qu'une facture validée. Un loyer sans TVA se règle jusqu'à un mois avant la date de sa facture (\S\ref{sec:loyer-paye-avance}). % R2141
     \item Les rôles \emph{Comptable} et \emph{Administrateur} valident, comme une clé d'API en écriture. % R2142
     \item Vous validez 500 factures au plus à la fois, des factures de loyer seulement. S'il en reste, cliquez de nouveau. Une facture refaite à la main se valide depuis sa fiche. Il en va de même d'une facture dont Kesh demande de confirmer le statut TVA~: la validation du mois ne le confirme pas pour vous. % R2143
     \item Le compte rendu ne se garde pas~: il disparaît quand vous changez de mois ou quittez l'écran. Ce qui est fait reste dans la liste. % R2168
@@ -615,6 +615,43 @@ Un brouillon au total nul, celui d'un mois offert, revient en refus à chaque va
 \end{keshrefus}
 
 %%── 13 ──
+\subsection{Un loyer payé d'avance}\label{sec:loyer-paye-avance}
+
+\keshconcept
+
+Un locataire paie souvent son loyer quelques jours avant le premier du mois. Kesh accepte ce paiement jusqu'à un mois avant la date de la facture. Vous n'avez pas à attendre ni à changer la date de la facture.
+
+\keshmiseenoeuvre
+
+\begin{enumerate}
+    \item Validez la facture du mois à venir (\S\ref{sec:bail-valider}).
+    \item Importez votre relevé~: le loyer est proposé en face du paiement. Acceptez-le (\S\ref{sec:algorithme-matching}).
+    \item Sans relevé, ouvrez la facture et enregistrez le règlement à la date du paiement (\S\ref{sec:reglement-client}). Le dialogue nomme le premier jour admis.
+\end{enumerate}
+
+\keshregles
+
+\begin{itemize}
+    \item Le premier jour admis est le même jour du mois précédent~: le 1\textsuperscript{er} décembre pour une facture du 1\textsuperscript{er} janvier. S'il n'existe pas, c'est le dernier jour de ce mois~: le 28 février pour une facture du 31 mars. % R3300
+    \item La facture doit être validée avant le rapprochement. Un brouillon n'est jamais proposé. % R3301
+    \item Un loyer soumis à la TVA garde la tolérance d'un jour. Kesh le juge sur le taux et sur le code TVA de ses lignes. % R3302
+    \item Une facture de loyer que vous avez écrite à la main, sans la fiche de bail, garde aussi la tolérance d'un jour. % R3303
+    \item Un bail trimestriel ou semestriel n'admet qu'un mois d'avance, lui aussi. % R3304
+    \item Si le loyer de décembre reste dû et que le paiement ne dit pas quel mois il règle, Kesh propose décembre avant janvier (\S\ref{sec:imputation-score-egal}). % R3305
+    \item Un seul versement peut régler deux loyers, celui du mois et le suivant (\S\ref{sec:reglement-groupe}). % R3306
+    \item Un loyer payé en moins, d'avance ou non, suit la \S\ref{sec:loyer-paye-en-moins}. % R3324
+    \item L'écriture porte la date du paiement. Jusqu'à la date de la facture, le compte débiteurs et le solde du locataire sont créditeurs de ce montant. C'est normal~: la facture les ramène à zéro. % R3307
+    \item Un loyer de janvier payé en décembre est un produit de janvier. Le résultat des deux années est juste. Au 31 décembre, le bilan montre ce montant en moins dans les débiteurs, ou sous leur compte miroir si le total des débiteurs s'inverse (\S\ref{sec:rapports-miroirs}). Kesh ne passe pas d'écriture pour le déplacer au passif~; votre comptable peut le demander (\S\ref{sec:transitoires}). % R3308
+\end{itemize}
+
+\begin{keshrefus}
+    un paiement plus ancien, par «~La date de règlement ne peut être antérieure au~\ldots~» sur la fiche & il ne règle sans doute pas ce loyer & vérifiez à quel mois il se rapporte \\ % R3309
+    un paiement daté d'un exercice clôturé, d'une période verrouillée ou d'un jour où un compte est gelé & l'écriture porterait cette date & importez le relevé de décembre avant de clôturer l'année \\ % R3310
+    en contre-prestations reçues, un paiement daté d'une période de TVA déposée, pour un loyer qui porte un code TVA & le règlement changerait un décompte déposé & suivez la \S\ref{sec:reglement-recu} \\ % R3312
+    de solder le reste d'un loyer avant la date de sa facture (\S\ref{sec:solder-reste}) & une perte ou un escompte ne se passe pas d'avance & datez le solde du jour de la facture au plus tôt \\ % R3311
+\end{keshrefus}
+
+%%── 14 ──
 \subsection{Ce que la fiche ne fait pas}\label{sec:bail-limites}
 
 \keshconcept

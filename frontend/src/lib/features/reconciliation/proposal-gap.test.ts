@@ -21,13 +21,21 @@ import * as invoicesApi from '$lib/features/invoices/invoices.api';
 import type { ReconciliationCandidate, ReconciliationProposal } from './reconciliation.types';
 import {
 	acceptItemOf,
+	carryTreatments,
 	gapPanelCase,
+	gapToTreat,
 	isUntreatedGap,
 	proposalGap,
 	proposalGapDecomposition,
+	rentPartialText,
+	rentRest,
 	settleLossesAfterBatch,
+	standingTreatments,
+	treatedText,
 	treatmentKey,
+	treatmentOf,
 	type GapTreatmentChoice,
+	type RentSettings,
 	type RuleItemExtras,
 } from './proposal-gap';
 
@@ -409,6 +417,97 @@ describe('settleLossesAfterBatch — le solde des lignes « perte » acceptées'
 			const echecs = await settleLossesAfterBatch([lossLine(1, 101)], new Set([1]));
 			expect(mockInvoices.writeOffInvoice).not.toHaveBeenCalled();
 			expect(echecs).toMatchObject([{ status: 'unconfirmed' }]);
+		}
+	});
+});
+
+// Story 116-2a (#223, AC-6 à AC-8) — la ligne d'un loyer payé en moins.
+describe('un loyer payé en moins (116-2a)', () => {
+	const reglages = (threshold: string | null = '0.05', roundingAccountId: number | null = 6960) =>
+		({
+			settings: null,
+			designated: { roundingAccountId, bankFeesAccountId: 6940 },
+			maxDifference: '5.00',
+			threshold,
+		}) as unknown as Exclude<RentSettings, null | undefined>;
+	const loyer = (paye: string, over: Partial<ReconciliationCandidate> = {}, tx = 1) =>
+		ligne(paye, { invoiceAmount: '1500.00', leaseKind: 'rent', ...over }, tx);
+	const abandon: GapTreatmentChoice = { kind: 'account', gap: -300n, accountId: 6960, accountLabel: '6960' };
+	const garde: GapTreatmentChoice = { kind: 'partial', gap: -300n };
+	const retenu = (p: ReconciliationProposal, t: GapTreatmentChoice) => new Map([[treatmentKey(p) as string, t]]);
+
+	it('à 100 francs d’écart : rien à traiter, la phrase du reste, et `invoice` au lot', () => {
+		const p = loyer('1400.00');
+		expect(rentRest(p, reglages())).toBe('partial');
+		expect(gapToTreat(p, reglages())).toBeNull();
+		expect(isUntreatedGap(p, new Map(), reglages())).toBe(false);
+		expect(rentPartialText(proposalGap(p))?.replace(/[’']/g, '')).toBe(
+			'1400.00 payé pour 1500.00 dû ; il restera 100.00 à payer.',
+		);
+		expect(acceptItemOf(p, undefined)).toEqual({ type: 'invoice', bankTransactionId: 1, invoiceId: 101 });
+	});
+
+	it('jusqu’au seuil : à traiter, puis chaque réponse suffit, avec son élément du lot', () => {
+		const p = loyer('1499.97');
+		expect(rentRest(p, reglages())).toBe('ask');
+		expect(isUntreatedGap(p, new Map(), reglages())).toBe(true);
+		for (const t of [garde, abandon]) expect(isUntreatedGap(p, retenu(p, t), reglages())).toBe(false);
+		expect(acceptItemOf(p, garde)).toEqual({ type: 'invoice', bankTransactionId: 1, invoiceId: 101 });
+		expect(acceptItemOf(p, abandon)).toEqual({
+			type: 'invoice_group',
+			bankTransactionId: 1,
+			invoiceIds: [101],
+			differenceAccountId: 6960,
+		});
+		expect(treatedText(garde, proposalGap(p))).toContain('il restera 0.03 à payer.');
+	});
+
+	it('réglages pas encore lus : la ligne attend ; illisibles : le reste demeure dû', () => {
+		const p = loyer('1499.97');
+		expect(rentRest(p, undefined)).toBe('pending');
+		expect(isUntreatedGap(p, new Map(), undefined)).toBe(true);
+		expect(rentRest(p, null)).toBe('partial');
+		expect(isUntreatedGap(p, new Map(), null)).toBe(false);
+	});
+
+	it('abandon retenu, puis seuil mis à 0 ou compte changé : il ne part pas', () => {
+		const p = loyer('1499.97');
+		const choix = retenu(p, abandon);
+		expect(treatmentOf(p, choix, reglages('0.00'))).toBeUndefined();
+		expect(acceptItemOf(p, treatmentOf(p, choix, reglages('0.00')))).toEqual({
+			type: 'invoice',
+			bankTransactionId: 1,
+			invoiceId: 101,
+		});
+		expect(treatmentOf(p, choix, reglages('0.05', 6999))).toBeUndefined();
+		expect(treatmentOf(p, choix, reglages())).toBe(abandon);
+		const relu = standingTreatments([p], choix, reglages('0.00'));
+		expect([...relu.lost]).toEqual([1]);
+		expect(relu.treatments.size).toBe(0);
+	});
+
+	it('au rechargement : la réponse d’un loyer changé tombe et se dit, celle d’une facture ordinaire tombe', () => {
+		const avant = [loyer('1499.97'), ligne('99.97', { invoiceId: 7 }, 2), loyer('1499.97', { invoiceId: 8 }, 3)];
+		const choix = new Map(avant.map((p) => [treatmentKey(p) as string, abandon]));
+		const apres = [
+			loyer('1499.97', { invoiceAmount: '1499.98' }),
+			ligne('99.97', { invoiceId: 7, invoiceAmount: '99.98' }, 2),
+			loyer('1499.97', { invoiceId: 8 }, 3),
+		];
+		const r = carryTreatments(avant, apres, choix);
+		expect([...r.lost]).toEqual([1]);
+		expect([...r.treatments.keys()]).toEqual([treatmentKey(apres[2])]);
+	});
+
+	it('facture ordinaire, décompte de charges, loyer exact ou payé en trop : la règle ne joue pas', () => {
+		for (const p of [
+			ligne('99.97'),
+			loyer('1499.97', { leaseKind: 'statement' }),
+			loyer('1500.00'),
+			loyer('1500.03'),
+		]) {
+			expect(rentRest(p, reglages())).toBeNull();
+			expect(gapToTreat(p, reglages())).toEqual(proposalGap(p));
 		}
 	});
 });

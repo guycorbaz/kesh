@@ -31,6 +31,7 @@
 	import { readJournalAmount } from '$lib/features/journal-entries/balance';
 	import { amountEntryMessage } from '$lib/features/journal-entries/amount-entry-message';
 	import { todayLocal } from '$lib/shared/utils/local-date';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { feeAccountLabel } from '$lib/features/dunning/fee-income-account';
 	import FeeAccountMissingNotice from '$lib/features/dunning/FeeAccountMissingNotice.svelte';
 	import {
@@ -50,8 +51,13 @@
 	type Props = {
 		open: boolean;
 		onOpenChange: (v: boolean) => void;
-		/** Date facture (YYYY-MM-DD) — borne basse de `settledOn`. */
+		/** Date facture (YYYY-MM-DD) — borne basse de `settledOn`, sauf `settlementAllowedFrom`. */
 		invoiceDate: string;
+		/**
+		 * Story 116-1 (AC-10) — le premier jour où cette facture admet un règlement avant sa
+		 * date (un loyer), tel que le serveur le calcule ; absent ou `null` : aucun.
+		 */
+		settlementAllowedFrom?: string | null;
 		/** Résiduel, qui pré-remplit le montant. `null` = non calculé. */
 		amountDue: string | null;
 		/**
@@ -87,6 +93,7 @@
 		open,
 		onOpenChange,
 		invoiceDate,
+		settlementAllowedFrom = null,
 		amountDue,
 		unpaidReminderFees = null,
 		feeIncomeAccountId = undefined,
@@ -218,6 +225,9 @@
 		),
 	);
 
+	/** Story 116-1 (AC-10) — le premier jour admis pour un règlement. */
+	let earliestDay = $derived((settlementAllowedFrom ?? invoiceDate).slice(0, 10));
+
 	/** Story 36-18a (#1174, D8) — la lecture du montant saisi, rogné. */
 	let reading = $derived(readJournalAmount(amount.trim()));
 	/**
@@ -234,7 +244,14 @@
 		}
 		// Pas de borne haute : `settledOn` est une date de valeur, qui peut être
 		// future (ordre programmé, décalage week-end ou jour férié).
-		if (invoiceDate && settledOn < invoiceDate.slice(0, 10)) {
+		if (settledOn < earliestDay) {
+			if (settlementAllowedFrom) {
+				return i18nMsg(
+					'invoice-error-settled-on-before-rent-advance',
+					'La date de règlement ne peut être antérieure au { $date }.',
+					{ date: formatSwissDate(settlementAllowedFrom) },
+				);
+			}
 			return i18nMsg(
 				'invoice-error-settled-on-before-invoice-date',
 				'La date de règlement ne peut être antérieure à la date de facture',
@@ -430,9 +447,24 @@
 				<label class="mb-1 block text-xs text-text-muted" for="settle-date">
 					{i18nMsg('invoice-settle-date-label', 'Date de règlement')}
 				</label>
-				<Input id="settle-date" type="date" bind:value={settledOn} min={invoiceDate} />
+				<Input
+					id="settle-date"
+					type="date"
+					bind:value={settledOn}
+					min={earliestDay}
+					aria-describedby={settlementAllowedFrom ? 'settle-rent-advance' : undefined}
+				/>
 			</div>
 		</div>
+		{#if settlementAllowedFrom}
+			<p id="settle-rent-advance" class="text-xs text-text-muted" data-testid="settle-rent-advance">
+				{i18nMsg(
+					'invoice-settle-rent-advance-hint',
+					'Un loyer peut être réglé dès le { $date }, un mois avant la date de sa facture.',
+					{ date: formatSwissDate(settlementAllowedFrom) },
+				)}
+			</p>
+		{/if}
 
 		{#if feePart !== null}
 			<!-- Story 67-1b (AC 1) : la part portée au produit des frais et le compte qui la reçoit. -->

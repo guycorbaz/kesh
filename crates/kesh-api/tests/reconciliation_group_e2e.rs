@@ -3693,3 +3693,71 @@ async fn une_panne_de_base_d_un_groupe_n_est_pas_recopiee(pool: MySqlPool) {
         assert_eq!(payee, 0, "le groupe frappé ne règle rien");
     }
 }
+
+#[path = "../../kesh-db/tests/support/loyer.rs"]
+mod loyer;
+
+/// Story 116-1 (#223, AC-6) — un versement règle le loyer du mois et celui du mois
+/// suivant : la recherche offre le loyer à venir, le groupe l'accepte ; un loyer soumis à
+/// la TVA n'est ni offert, ni accepté.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn groupe_avec_un_loyer_a_venir(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let juin = ctx.facture("L-06", "1500.00", "2026-06-01").await;
+    let juillet = ctx.facture("L-07", "1500.00", "2026-07-01").await;
+    let imposable = ctx.facture("L-08", "1500.00", "2026-07-01").await;
+    let _ordinaire = ctx.facture("F-09", "1500.00", "2026-07-01").await;
+    loyer::en_loyer(&pool, juin).await;
+    loyer::en_loyer(&pool, juillet).await;
+    loyer::en_loyer_imposable(&pool, imposable).await;
+    let tx = ctx.transaction("3000.00", "2026-06-26").await;
+    assert_eq!(ctx.ids_candidats(tx, "").await, vec![juin, juillet]);
+
+    let (_, ko) = ctx.grouper(tx, &[juin, imposable], None).await;
+    assert_eq!(ko["details"]["reason"], "payment_date_before_invoice_date");
+    assert_eq!(ko["details"]["tolerance_days"], 1);
+    assert_eq!(ko["details"]["invoiceId"], imposable);
+
+    let (ok, ko) = ctx.grouper(tx, &[juin, juillet], None).await;
+    assert!(ko.is_null(), "{ko}");
+    assert!(ok.is_object());
+}
+
+/// Story 116-2a (#223, AC-5, AC-10) — les candidates du groupe portent le genre, la
+/// période et le rappel des abandons du bail ; `null` hors bail.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_candidates_du_groupe_portent_genre_et_periode(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let bail = ctx.facture("L-06", "1500.00", "2026-06-01").await;
+    loyer::en_loyer(&pool, bail).await;
+    ctx.facture("F-09", "1500.00", "2026-06-02").await;
+    let tx = ctx.transaction("1400.00", "2026-06-26").await;
+    let (s, b) = ctx.candidats(tx, "").await;
+    assert_eq!(s, 200, "{b}");
+    let champs = |i: usize| {
+        [
+            "leaseKind",
+            "leasePeriodStart",
+            "leasePeriodEnd",
+            "leaseAbandonedCount",
+        ]
+        .map(|k| {
+            let c = b["candidates"][i].as_object().expect("candidate");
+            assert!(c.contains_key(k), "{k} absent : {b}");
+            c[k].clone()
+        })
+    };
+    assert_eq!(
+        champs(0),
+        [
+            json!("rent"),
+            json!("2026-06-01"),
+            json!("2026-06-30"),
+            json!(0)
+        ]
+    );
+    assert_eq!(
+        champs(1),
+        [Value::Null, Value::Null, Value::Null, Value::Null]
+    );
+}

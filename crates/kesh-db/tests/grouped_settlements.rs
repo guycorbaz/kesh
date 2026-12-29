@@ -4045,3 +4045,127 @@ async fn s1019b_rem2_a_single_invoice_without_account_is_judged_after_the_decomp
     );
     assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
 }
+
+// ---------------------------------------------------------------------------
+// Story 116-1 (#223) — un groupe admet un loyer payé d'avance
+// ---------------------------------------------------------------------------
+
+#[path = "support/loyer.rs"]
+mod loyer;
+
+/// AC-6, M5 — un versement du 27 décembre règle décembre et janvier.
+#[sqlx::test(migrations = "./test-schema")]
+async fn groupe_decembre_et_janvier(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let janvier_2027 = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+    let decembre = facture(&pool, &m, "L-12", dec!(1500.00), jour(12, 1), None).await;
+    let janvier = facture(&pool, &m, "L-01", dec!(1500.00), janvier_2027, None).await;
+    for id in [decembre, janvier] {
+        loyer::en_loyer(&pool, id).await;
+    }
+    let bt = transaction(&pool, &m, dec!(3000.00), jour(12, 27)).await;
+    regler(&pool, &m, bt, &[decembre, janvier], None)
+        .await
+        .expect("décembre et janvier");
+    let dates: Vec<NaiveDate> =
+        sqlx::query_scalar("SELECT DISTINCT DATE(paid_at) FROM invoices WHERE id IN (?, ?)")
+            .bind(decembre)
+            .bind(janvier)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(dates, vec![jour(12, 27)]);
+}
+
+/// M2d — un loyer soumis à la TVA garde un jour, et le refus garde sa forme.
+#[sqlx::test(migrations = "./test-schema")]
+async fn groupe_refuse_un_loyer_imposable(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let janvier_2027 = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+    let decembre = facture(&pool, &m, "L-12", dec!(1500.00), jour(12, 1), None).await;
+    loyer::en_loyer(&pool, decembre).await;
+    let janvier = facture(&pool, &m, "L-01", dec!(1500.00), janvier_2027, None).await;
+    loyer::en_loyer_imposable(&pool, janvier).await;
+    let bt = transaction(&pool, &m, dec!(3000.00), jour(12, 22)).await;
+    let avant = empreinte(&pool).await;
+    assert!(matches!(
+        regler(&pool, &m, bt, &[decembre, janvier], None).await,
+        Err(GroupRefusal::PaymentBeforeInvoiceDate { piece, tolerance_days: 1 })
+            if piece.document == GroupedDocument::Invoice(janvier)
+    ));
+    assert_eq!(empreinte(&pool).await, avant);
+}
+
+/// La fiche et le rapprochement règlent ensemble le même loyer d'avance : un seul
+/// aboutit, et le loyer n'est jamais encaissé deux fois.
+///
+/// Ce test garde le verrou **existant** de la facture pour deux règlements
+/// désormais admis ; il ne prouve pas l'anticipation. Sans elle, les deux gestes
+/// sont refusés pour leur date et il rougit sur son montage, non sur un double
+/// encaissement (l'anticipation : `groupe_decembre_et_janvier`).
+#[sqlx::test(migrations = "./test-schema")]
+async fn deux_reglements_anticipes_du_meme_loyer(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let janvier_2027 = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+    let decembre = facture(&pool, &m, "L-12", dec!(1500.00), jour(12, 1), None).await;
+    let janvier = facture(&pool, &m, "L-01", dec!(1500.00), janvier_2027, None).await;
+    for id in [decembre, janvier] {
+        loyer::en_loyer(&pool, id).await;
+    }
+    let bt = transaction(&pool, &m, dec!(3000.00), jour(12, 27)).await;
+    let version: i32 = sqlx::query_scalar("SELECT version FROM invoices WHERE id = ?")
+        .bind(janvier)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let fiche = kesh_db::repositories::invoice_settlements_write::settle_invoice(
+        &pool,
+        Acteur::utilisateur(m.s.admin_user_id),
+        m.s.company_id,
+        janvier,
+        kesh_db::entities::SettlementChoice::InternalAccount {
+            account_id: m.s.accounts["1000"],
+        },
+        dec!(1500.00),
+        jour(12, 27),
+        version,
+    );
+    let (fiche, groupe) = tokio::join!(fiche, async {
+        // Un interblocage est une issue admise de la course : rien n'est écrit.
+        let mut tx = pool.begin().await.unwrap();
+        let out = grouped_settlements::settle_invoices_in_tx(
+            &mut tx,
+            m.s.company_id,
+            m.bank_account_id,
+            bt,
+            &[decembre, janvier],
+            None,
+            1,
+            acteur(&m),
+            jour(12, 28),
+        )
+        .await;
+        match out {
+            Ok(Ok(_)) => {
+                tx.commit().await.unwrap();
+                true
+            }
+            _ => {
+                tx.rollback().await.unwrap();
+                false
+            }
+        }
+    });
+    assert!(
+        fiche.is_ok() != groupe,
+        "un seul des deux aboutit : fiche {fiche:?}, groupe {groupe}"
+    );
+    assert_eq!(reste(&pool, janvier).await, Decimal::ZERO);
+    let n: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM invoice_settlements WHERE invoice_id = ?")
+            .bind(janvier)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(n, 1);
+}

@@ -1141,7 +1141,7 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     \item Un règlement passé avant l'archivage d'un compte bancaire s'annule toujours~; celui d'un compte clos, après sa réouverture (\S\ref{sec:clore-compte-bancaire}). % R276
     \item Une carte de crédit ou un compte de prestataire de paiement n'est pas proposé comme compte bancaire. % R277
     \item Le compte débiteurs de la facture n'est pas proposé comme contrepartie s'il porte le rôle \emph{Créances clients}. Sans ce rôle, il l'est, mais refusé. % R279
-    \item Le dialogue refuse une date antérieure à la date de facture~: «~La date de règlement ne peut être antérieure à la date de facture~». Le rapprochement bancaire et l'API tolèrent un jour, pour une date de valeur. % R421
+    \item Le dialogue refuse une date antérieure à la date de facture~: «~La date de règlement ne peut être antérieure à la date de facture~». Le rapprochement bancaire et l'API tolèrent un jour, pour une date de valeur. Un loyer sans TVA se règle partout jusqu'à un mois avant (\S\ref{sec:loyer-paye-avance}). % R421
 \end{itemize}
 
 \begin{keshrefus}
@@ -1186,7 +1186,7 @@ Après la relecture de la facture, vérifiez la liste des règlements. Enregistr
 Solder le reste éteint le reste dû que le client ne paiera pas. Kesh le passe au compte d'une nature~: \emph{Escompte accordé}, \emph{Frais bancaires}, \emph{Perte sur débiteur} ou \emph{Reste d'arrondi}. La facture devient payée.
 
 \keshmiseenoeuvre
-Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifiez la \emph{Date du solde}, puis confirmez. Leurs comptes se désignent dans \emph{Administration} → \emph{Facturation}, section \emph{Solde du reste}. Depuis le relevé, la fenêtre \emph{Régler des factures\ldots} enchaîne aussi ce solde, en \emph{Perte sur débiteur}, pour une facture client seule payée en moins au-delà du seuil (\S\ref{sec:reglement-groupe}).
+Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifiez la \emph{Date du solde}, puis confirmez. Leurs comptes se désignent dans \emph{Administration} → \emph{Facturation}, section \emph{Solde du reste}. Depuis le relevé, la fenêtre \emph{Régler des factures\ldots} enchaîne aussi ce solde, en \emph{Perte sur débiteur}, pour une facture client seule payée en moins au-delà du seuil (\S\ref{sec:reglement-groupe}), sauf pour un loyer, dont le reste demeure dû (\S\ref{sec:loyer-paye-en-moins}).
 
 \keshregles
 
@@ -1213,7 +1213,7 @@ Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifie
     un compte de nature ou un compte d'arrondi qui est le compte débiteurs, quand le solde s'en sert & l'écriture serait nulle & rien ne s'écrit~: un administrateur désigne un autre compte dans \emph{Administration} → \emph{Facturation} \\ % R300 % R301
     un escompte ou une perte dont la TVA de la facture ne se retrouve pas sur son écriture de vente (écriture retouchée, ligne de TVA sur le compte débiteurs~; quand le solde s'écrit sans code, une vente codée dont la TVA est sur plusieurs comptes) --- message «~La TVA de cette facture ne se retrouve pas sur son écriture de vente~» & la correction de TVA n'a pas de compte à contre-passer & corrigez par une écriture manuelle \\ % R302 % R303 : règle réécrite par la 85-1 (le type du compte de TVA n'est plus contrôlé)
     un escompte ou une perte dont le compte de TVA de la vente est archivé & le solde contre-passe sur les comptes de la vente, que l'archivage ferme & réactivez le compte nommé dans le message (\S\ref{sec:avoir-compte-archive}) \\ % R1895 : refus \texttt{INACTIVE\_OR\_INVALID\_ACCOUNTS}
-    une date antérieure à la date de facture (l'API tolère un jour) & le solde ne précède pas la créance & corrigez la date \\ % R422
+    une date antérieure à la date de facture, loyer compris (l'API tolère un jour) & le solde ne précède pas la créance & corrigez la date \\ % R422
     un escompte ou une perte d'une facture codée, dans une année que le décompte compte, qui écrirait une ligne codée, daté d'une période de TVA déposée --- même si un code devenu inutilisable devait l'écrire sans code & la diminution changerait un décompte déposé & datez le solde dans une période ouverte \\
 \end{keshrefus}
 
@@ -1394,7 +1394,7 @@ Si un règlement est arrivé entre-temps, fermez l'aperçu et rouvrez-le~: il re
     \item Il ne part qu'avec un rappel par e-mail. % R356
     \item La QR-facture porte le reste dû plus les frais de rappel non encaissés, cumulés d'un niveau à l'autre, ceux de ce rappel compris. Le texte, son total et la QR disent les mêmes frais~; la ligne des frais du PDF les dit compris dans le bulletin de versement. % R352
     \item Le rapprochement bancaire propose la facture contre un paiement du reste dû. Il la propose aussi contre le reste dû plus les frais non encaissés, au centime~: le montant du dernier rappel. Un montant entre les deux se règle depuis la fiche de la facture (\S\ref{sec:reglement-client}). % R353
-    \item Le paiement doit arriver au plus 30 jours après le dernier rappel, l'échéance ou la date de facture, la plus tardive. Un rappel annulé ne compte pas (\S\ref{sec:algorithme-matching}). % R354 % R355
+    \item Le paiement doit arriver au plus 30 jours après le dernier rappel, l'échéance ou la date de facture, la plus tardive. Un rappel annulé ne compte pas (\S\ref{sec:algorithme-matching}). Un loyer établi depuis un bail n'a pas cette limite (\S\ref{sec:loyer-ambigu}). % R354 % R355
 \end{itemize}
 
 \begin{keshnote}

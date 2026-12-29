@@ -1,13 +1,13 @@
 # Story 116-2b : loyers ambigus, choix du loyer et mois restant dus
 
-Status: ready-for-dev (validation terminée le 2026-12-26, quatre passes)
+Status: review
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`, reprise le même jour. Sources :
 `epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, les fiches 116-2a, 116-5 et 116-6, le code relu à
 cette tête. Née de la coupe de la 116-2. Les questions portent les numéros du fichier d'epic.*
 
 Epic : `_bmad-output/planning-artifacts/epic-116-reglement-loyers.md`. Issue : **#223**. Commits : `refs #223`, aucun
-mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branche : `story/116-2b-loyers-ambigus`.
+mot-clé de fermeture. Release visée : **v0.33.0** (numéro provisoire). Branche : `story/116-2b-loyers-ambigus`.
 **Aucune migration.** Dépend de : 116-1, 116-5, 116-6, 116-2a. Bloque : rien.
 
 ## Ce qui est déjà décidé (Project Lead, 25 et 26 décembre 2026)
@@ -115,16 +115,16 @@ au Project Lead avant d'aller plus loin. Aucun n'est en vue.
    groupes, et paraît même si tous les loyers restants sont à échoir. Le **libellé de l'objet**, avec l'immeuble,
    accompagne le mois, ici comme dans la liste, quand les loyers affichés viennent de plusieurs baux.
    Au-delà de six mois, les deux groupes comptés ensemble, les six plus anciens, puis le nombre et le total des autres.
-   Dans un choix obligatoire, l'affichage paraît une fois le choix fait ; le rôle Consultation, qui ne choisit pas, n'y lit donc
-   que la phrase.
+   Dans un choix obligatoire, l'affichage paraît une fois le choix fait.
+   **Rôle Consultation** : sans objet, le serveur lui refuse la liste des propositions (116-6, AC-9).
 7. **AC-7 — *Choisir un autre loyer*** : bouton de la ligne, facultatif, offert si une autre candidate est un loyer du
-   même client et si la ligne ne porte pas déjà *Choisir une autre facture* (116-6) ; jamais au rôle Consultation, qui lit
-   les mois d'une ligne sans choix obligatoire. Il ouvre le panneau de la 116-6, **réduit aux loyers candidats du même client** (`contactId` de la facture
+   même client et si la ligne ne porte pas déjà *Choisir une autre facture* (116-6).
+   Il ouvre le panneau de la 116-6, **réduit aux loyers candidats du même client** (`contactId` de la facture
    proposée) : ni loyer d'un autre, ni facture ordinaire. Le loyer proposé y est coché ; rien ne change avant *Choisir la
    facture*. La ligne n'attend rien. Après le choix,
    les mois restant dus se recalculent.
 8. **AC-8 — Deux lignes pour le même loyer.** Si **au moins deux** lignes cochées visent la même facture de loyer et que leur
-   somme dépasse son reste dû plus ses frais de rappel, *Accepter* est grisé et la phrase invite à choisir un autre loyer sur
+   somme dépasse son reste dû plus ses frais de rappel, *Accepter* est grisé et la phrase nomme le locataire et invite à choisir un autre loyer sur
    l'une des lignes, ou à accepter l'une d'abord. Une ligne seule n'est jamais retenue par ce contrôle. Kesh ne répartit rien
    de lui-même. Deux moitiés d'un même loyer restent acceptables ensemble. Le serveur garde son refus.
 
@@ -186,13 +186,13 @@ Les libellés de la liste et de la ligne en attente viennent de la 116-6.
 | `reconciliation-review-option-rent` | { $client }{ $unit }, loyer du { $start } au { $end }, facture { $number }, { $due } dû, échéance { $dueDate } | { $client }{ $unit }, Mietzins vom { $start } bis { $end }, Rechnung { $number }, { $due } geschuldet, fällig am { $dueDate } | { $client }{ $unit }, pigione dal { $start } al { $end }, fattura { $number }, { $due } dovuto, scadenza { $dueDate } | { $client }{ $unit }, rent from { $start } to { $end }, invoice { $number }, { $due } due, payable by { $dueDate } |
 | `reconciliation-rent-settles` | Ce paiement réglera le loyer : { $period }. | Diese Zahlung begleicht den Mietzins: { $period }. | Questo pagamento salderà la pigione: { $period }. | This payment will settle the rent: { $period }. |
 | `reconciliation-rent-settles-partly` | Ce paiement réglera une partie du loyer : { $period }. | Diese Zahlung begleicht einen Teil des Mietzinses: { $period }. | Questo pagamento salderà una parte della pigione: { $period }. | This payment will settle part of the rent: { $period }. |
-| `reconciliation-rent-remaining` | Resteront dus, sans compter les autres paiements de cette liste : | Weiterhin geschuldet, ohne die anderen Zahlungen dieser Liste: | Resteranno dovuti, senza contare gli altri pagamenti di questo elenco: | Still owed, not counting the other payments in this list: |
-| `reconciliation-rent-not-yet-due` | Pas encore échus : | Noch nicht fällig: | Non ancora scaduti: | Not yet due: |
+| `reconciliation-rent-remaining` | Resteront dus, sans compter les autres paiements de cette liste : | Weiterhin geschuldet, ohne die anderen Zahlungen dieser Liste: | Resteranno dovute, senza contare gli altri pagamenti di questo elenco: | Still owed, not counting the other payments in this list: |
+| `reconciliation-rent-not-yet-due` | Pas encore échus : | Noch nicht fällig: | Non ancora scadute: | Not yet due: |
 | `reconciliation-rent-remaining-more` | Autres loyers dus : { $count }, { $total } au total | Weitere offene Mietzinse: { $count }, insgesamt { $total } | Altre pigioni dovute: { $count }, { $total } in totale | Other rents owed: { $count }, { $total } in total |
 | `reconciliation-rent-imputation` | Kesh propose d’ordinaire le plus ancien loyer échu : vérifiez le mois proposé. | Kesh schlägt in der Regel den ältesten fälligen Mietzins vor: Prüfen Sie den vorgeschlagenen Monat. | Kesh propone di solito la pigione scaduta da più tempo: verificate il mese proposto. | Kesh usually proposes the oldest rent due: check the month proposed. |
 | `reconciliation-rent-imputation-choose` | Si le locataire a indiqué un autre loyer, choisissez-le. | Hat der Mieter einen anderen Mietzins angegeben, wählen Sie diesen. | Se l’inquilino ha indicato un’altra pigione, scegliete quella. | If the tenant stated another rent, choose it. |
 | `reconciliation-rent-choose-other` | Choisir un autre loyer | Anderen Mietzins wählen | Scegliere un’altra pigione | Choose another rent |
-| `reconciliation-rent-same-twice` | Les paiements sélectionnés pour le loyer { $period } dépassent ce qui reste dû. Choisissez un autre loyer sur l’une des lignes, ou acceptez-en une d’abord. | Die für den Mietzins { $period } ausgewählten Zahlungen übersteigen den offenen Betrag. Wählen Sie bei einer Zeile einen anderen Mietzins oder nehmen Sie zuerst eine an. | I pagamenti selezionati per la pigione { $period } superano quanto resta dovuto. Scegliete un’altra pigione su una delle righe, oppure accettatene prima una. | The payments selected for the rent { $period } exceed what is still owed. Choose another rent on one of the lines, or accept one first. |
+| `reconciliation-rent-same-twice` | Les paiements sélectionnés pour { $tenant }, loyer { $period }, dépassent ce qui reste dû. Choisissez un autre loyer sur l’une des lignes, ou acceptez-en une d’abord. | Die für { $tenant }, Mietzins { $period }, ausgewählten Zahlungen übersteigen den offenen Betrag. Wählen Sie bei einer Zeile einen anderen Mietzins oder nehmen Sie zuerst eine an. | I pagamenti selezionati per { $tenant }, pigione { $period }, superano quanto resta dovuto. Scegliete un’altra pigione su una delle righe, oppure accettatene prima una. | The payments selected for { $tenant }, rent { $period }, exceed what is still owed. Choose another rent on one of the lines, or accept one first. |
 
 Quand les loyers viennent de plusieurs baux, la période est suivie de l'immeuble et de l'objet, et `$unit` vaut « , immeuble,
 objet » dans l'option de la liste ; sinon, il est vide. La phrase du haut de page vient de la
@@ -220,14 +220,14 @@ objet » dans l'option de la liste ; sinon, il est vide. La phrase du haut de pa
 - **`kesh-api`**, `tests/reconciliation_e2e.rs` : `ancien_et_nouveau_locataire`, `avril_non_valide_mars_seul_candidat`,
   `quatre_mois_de_retard_propose_le_plus_ancien` (et `openRents` complet), `accepter_le_loyer_du_mois_choisi` (les
   arriérés intacts), `accepter_un_loyer_echu_depuis_quatre_mois`, `loyer_avec_frais_exacts_payeur_inconnu_choisi_accepte`.
-- **Concurrence** : `deux_lignes_meme_loyer_acceptees_ensemble` — appel direct : une seule écriture, la seconde dans
-  `failed[]`.
+- **Deux lignes d'un même lot** : `deux_lignes_meme_loyer_acceptees_ensemble` — appel direct : une seule écriture, la seconde dans
+  `failed[]`, avec son code.
 - **Vitest** : `rent-remaining.test.ts` (somme par facture, **une ligne seule payée avec ses frais
   jamais retenue**, mois restants, partiel compris, plus de six mois sur les deux groupes, **loyers tous à échoir**, objet et
   immeuble pour deux baux et non pour un),
   `ReconciliationProposals.test.ts` (rien de coché au choix obligatoire ; proposé coché au choix facultatif, **aucun autre
-  client ni facture ordinaire dans cette liste** ; *Accepter* ; rôle Consultation :
-  aucun bouton, mois lus sur une ligne sans choix, **pas d'invitation à choisir** ; invitation absente aussi sans autre candidate).
+  client ni facture ordinaire dans cette liste** ; *Accepter* ; invitation à choisir absente sans autre candidate ; deux locataires
+  pour le même mois, chacun nommé).
 - **Playwright** : `reconciliation-rent-choice.spec.ts` et `reconciliation-rent-arrears.spec.ts`, les deux cas d'usage en
   entier.
 
@@ -256,17 +256,17 @@ objet » dans l'option de la liste ; sinon, il est vide. La phrase du haut de pa
 
 Données inventées, hors du dépôt : choix obligatoire avant et après ; loyer et facture ordinaire ; ligne d'un locataire en
 retard, mois restants lisibles sans clic ; choix facultatif ouvert ; paiement partiel ; plus de six mois ; deux lignes pour
-le même loyer, puis pour deux loyers ; vieux loyer à confirmer ; rôle Consultation.
+le même loyer, puis pour deux loyers ; vieux loyer à confirmer.
 
 ## Tâches
 
-- [ ] **T0** — Relire les 116-5, 116-6 et 116-2a livrées.
-- [ ] **T1** — Tests rouges ; commit.
-- [ ] **T2** — Dépôt : borne des loyers, loyers ouverts du locataire ; `amount_to_settle` ; **l'ancre** (`invoice_payment_anchor`), ou
+- [x] **T0** — Relire les 116-5, 116-6 et 116-2a livrées.
+- [x] **T1** — Tests rouges ; commit.
+- [x] **T2** — Dépôt : borne des loyers, loyers ouverts du locataire ; `amount_to_settle` ; **l'ancre** (`invoice_payment_anchor`), ou
   le résultat de la borne de 30 jours, rendue avec la candidate, qui ne la porte pas aujourd'hui (AC-9) ; commit.
-- [ ] **T3** — `row_review`, `openRents`, `leaseId`, guide de l'API (les deux passages sur les 30 jours compris) ; commit.
-- [ ] **T4** — Écran, quatre langues, gardes d'inventaire du frontend ; commit.
-- [ ] **T5 — Manuel** (`.tex` seulement). `reconciliation-bancaire.tex` : la borne de 30 jours, la candidate affichée, et
+- [x] **T3** — `row_review`, `openRents`, `leaseId`, guide de l'API (les deux passages sur les 30 jours compris) ; commit.
+- [x] **T4** — Écran, quatre langues, gardes d'inventaire du frontend ; commit.
+- [x] **T5 — Manuel** (`.tex` seulement). `reconciliation-bancaire.tex` : la borne de 30 jours, la candidate affichée, et
   deux sous-sections à la suite du § « À score égal, la facture échue la première », pour les deux cas d'usage ;
   **partout où la borne de 30 jours est écrite** (`grep` de « 30 jours » et « 30~jours », PDF aplati compris) :
   `reconciliation-bancaire.tex` (l'algorithme, la facture postérieure, la référence QR, le rattachement), `facturation.tex`
@@ -286,7 +286,7 @@ le même loyer, puis pour deux loyers ; vieux loyer à confirmer ; rôle Consult
   même loyer ; un autre mois d'un montant différent se règle par *Régler des factures…* ; valider les loyers du mois avant
   de rapprocher ; corriger une erreur (annuler le rapprochement) ; en cas de mise en demeure, vérifier l'imputation avant
   d'accepter.
-- [ ] **T6** — Mutations, recette visuelle.
+- [ ] **T6** — Mutations (jouées, toutes rouges) ; recette visuelle (à jouer au poste serveur).
 - [ ] **T7** — Gate complet (`kesh-db`), E2E complet, Dev Agent Record, push de la branche `story/…`.
 
 ## Dev Notes
@@ -323,8 +323,13 @@ le même loyer, puis pour deux loyers ; vieux loyer à confirmer ; rôle Consult
 
 ## Questions au Project Lead (numéros de l'epic)
 
-O1 à O3 sont des choix de l'orchestrateur, dits au Project Lead, qui peut les défaire. Les questions sont toutes tranchées le
+O1 à O3 sont des choix de l'orchestrateur, dits au Project Lead, qui peut les défaire. Celles de l'epic sont toutes tranchées le
 2026-12-26 : **Q2**, **Q3**, **Q4** (D1 à D4), **Q8** (pas de coupe), **Q9** (borne levée, AC-4).
+
+**En attente de décision** (revue de code, passe 1, 2026-12-29) — **le payeur est un autre client connu**. Rossi paie 1500 francs, son
+loyer n'est pas encore validé ; Duval doit 1500 francs depuis dix jours. Kesh propose le loyer de Duval, au seul montant, sans rien demander :
+il ne distingue pas un payeur inconnu d'un payeur connu mais autre. Les deux noms sont à l'écran. Remède possible : confirmer tout loyer que
+ni numéro ni nom ne désigne, quelle que soit son ancienneté ; il en coûte une case à cocher quand un conjoint paie. Rien n'est codé.
 
 ## Notes de version
 
@@ -378,13 +383,89 @@ O1 à O3 sont des choix de l'orchestrateur, dits au Project Lead, qui peut les d
 - 2026-12-26 — **Validation terminée, quatre passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : 0/1/7/5 (Opus 5.6), 0/0/1/10 (Fable
   5.2), 0/0/1/4 (Opus 5.6), 0/0/0/2 (Sonnet, ciblée). Aucun reclassement. Un défaut né d'un correctif, déclaré à la passe 2. 10 critères, 8 tâches (T0 à T7), 18 mutations.
 - 2026-12-26 — **Après la validation** : une phrase à l'AC-6, par renvoi à la 116-2a (L9 de sa passe 4). Aucun décompte ne change.
+- 2026-12-29 — **Étape 0 du développement** : fiche relue au code de la 116-2a (`51dbc878e`). Aucun écart ne change un critère.
+  - Release : v0.33.0, et non v0.31.0.
+  - `InvoiceDateAllowance` (116-1) existe : elle reçoit le second champ. L'ancre ne se calcule qu'en Rust
+    (`invoice_payment_anchor`) : la candidate rend l'instant du dernier rappel, et le serveur la recompose.
+  - Un loyer payé en moins n'est candidat que si l'identité le désigne (`designates_rent`, 116-2a) : pour un payeur inconnu,
+    la règle ne compare donc que des montants exacts, à cinq centimes près. *Choisir un autre loyer* montre aussi les mois plus
+    élevés que le paiement, dont la différence suit alors la règle de la 116-2a.
+  - Lecture coupée (`rentsTruncated`, 116-2a) : la règle compare les candidates lues ; la phrase de la 116-2a demeure.
+  - Référence QR de Kesh d'un **autre** document : un loyer au montant exact reste proposé sur le nom, comme avant ; angle mort.
+  - *Choisir une autre facture* paraissait aussi après tout choix : la condition devra distinguer le choix facultatif.
+  - Il manque au tableau des textes la clé d'un mois de la liste : `reconciliation-rent-remaining-item`, « { $period } : { $due },
+    échéance { $dueDate } ». La période s'écrit « 01.09.2026 – 30.09.2026 », sans clé.
+- 2026-12-29 — **Développement** : AC-1 à AC-10, prêts pour la revue de code. Écarts :
+  - M7 et M11 se jouent en Vitest, en plus des specs Playwright prévues ; M19 à M22 s'ajoutent à celles de la fiche. 22 mutations.
+  - R432 (rappel annulé) et `ecritures-comptables.tex` (jour d'un rappel) ne changent pas : leurs phrases restent vraies, les 30 jours
+    comptant aussi pour la confirmation d'un vieux loyer.
+  - *Choisir une autre facture* paraît si le serveur met la ligne en doute, ou après un choix antérieur ; *Choisir un autre loyer* sinon.
+  - **Angles morts ajoutés** : deux lignes sur un même loyer, dont l'une abandonne la différence, ne se retiennent que par leur somme : le
+    serveur refuse la seconde, les livres restent justes. Tant que les réglages ne sont pas lus, le reste d'un paiement partiel n'est
+    pas annoncé.
+- 2026-12-29 — **Revue de code, passe 1** (complète, contexte frais, Opus 5.6, deux volets ; rapports hors dépôt, `kesh-gate-logs/s116-2b/`).
+  Serveur 0/0/0/7, écran et manuel 0/0/2/6. **M1** : le serveur refuse la liste au rôle Consultation ; ses deux tests et sa capture sont retirés, AC-6 et
+  AC-7 corrigés, la route reste fermée. **M2** : la phrase des deux paiements nomme le locataire. **LOW** de l'écran, tous corrigés (manuel, accords
+  italiens, commentaire déplacé). **LOW** du serveur : L3 à L6 corrigés (échéance dans l'ancre, écriture des frais, code du refus,
+  commentaires) ; L1 en attente de décision (§ « Questions ») ; L2 et L7 en angles morts :
+  - référence QR de Kesh d'un autre document, par exemple un ordre permanent qui garde celle d'un mois payé : un loyer au montant exact
+    reste proposé, sur le nom **ou sur le seul montant** ;
+  - `openRents` se répète sur chaque candidate du même locataire : sans effet à l'échelle visée.
+  Spec `reconciliation-rent-advance.spec.ts` accordée à la 116-2a (fiches 116-1 et 116-2a) ; aucune autre spec ne rapproche un loyer.
+  M23 (échéance retirée de l'ancre) et M24 (locataire tu) ajoutées : 24 mutations.
+- 2026-12-29 — **Revue de code, passe 2** (complète, contexte frais, Sonnet ; rapport hors dépôt, `kesh-gate-logs/s116-2b/revue-p2.md`) : 0/0/1/3, texte
+  seul, tous corrigés. **M1** : le manuel disait encore qu'un paiement reçu plus de 30 jours après l'échéance n'est pas proposé, loyer compris.
+  Puis la valeur « 30 jours » relue au manuel, au guide de l'API, aux quatre catalogues et aux commentaires : exception des loyers ajoutée partout où elle
+  manquait. Laissés tels quels : R432 et `ecritures-comptables.tex` (quel jour compte un rappel, vrai aussi pour un loyer) ; les notes des versions passées.
+- 2026-12-29 — **Revue de code terminée, trois passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : passe 1 complète (Opus 5.6, deux volets) 0/0/2/13 ; passe 2
+  complète (Sonnet) 0/0/1/3 ; passe 3 ciblée (Haiku, `kesh-gate-logs/s116-2b/revue-p3.md`) 0/0/0/2. Aucun reclassement. Passe 3 : L2 appliqué
+  (renvoi au guide de l'API) ; L1 (R432) **écarté**, la phrase reste : pour un loyer aussi, un rappel annulé ne compte plus dans les 30 jours, ceux
+  qui dispensent de confirmer (`avril_non_valide_mars_seul_candidat`, cas « rappel annulé ») ; y écrire « hors loyer » serait faux.
+  Reste ouverte la question du payeur qui est un autre client connu (§ « Questions »).
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Opus 5.6.
+
 ### Debug Log References
+
+Contrôles joués sur la station le 2026-12-29, cible cargo propre à la story :
+
+- **Serveur** : `kesh-reconciliation` 177 verts ; `kesh-db` (`invoice_settlement`, `reconciliation_repository`, `grouped_settlements`) 158 verts ;
+  `kesh-api` (`--lib`, `reconciliation_e2e`, `reconciliation_group_e2e`, `reconciliation_link_e2e`, `vat_transfert_client_e2e`) 1480 verts, 7 ignorés ;
+  `textes_coherents` 85 verts ; `kesh-i18n` 46 verts ; `clippy` de ces quatre crates, toutes cibles, et `fmt` verts.
+- **Écran** : Vitest complet, 13066 verts ; `npm run check` sans erreur ; `lint-i18n-ownership` et `build` verts.
+- **Mutations** : M1 à M22, toutes rouges sur le test attendu.
+- **Manuel** : le manuel utilisateur se construit, sans renvoi indéfini (PDF non commité).
+
+**Après la remédiation de la passe 1**, mêmes conditions : `kesh-api` (mêmes binaires) 1480 verts, 7 ignorés ; `textes_coherents` 85 ; `kesh-i18n` 46 ;
+`clippy` des quatre crates et `fmt` verts ; Vitest complet, 13066 verts ; `npm run check` sans erreur, `lint-i18n-ownership` et `build` verts ; manuel
+utilisateur construit, sans renvoi indéfini. Mutations de l'écran et M23 rejouées, toutes rouges sur le test attendu ; M1 à M5, M8 à M10, M12 à M15 et M18
+non rejouées, le code qu'elles visent n'ayant pas changé. `kesh-db` et `kesh-reconciliation` inchangés, non rejoués.
+
+**Non joués** : `reconciliation-rent-choice.spec.ts` et `reconciliation-rent-arrears.spec.ts`, et `reconciliation-rent-advance.spec.ts` (116-1),
+adaptée à la 116-2a (seulement listées), les captures de la recette
+visuelle, l'E2E complet, le gate complet (`kesh-db` est touché : obligatoire).
 
 ### Completion Notes List
 
+- **Ordre du travail** : les tests du serveur ont précédé leur code (commit rouge). Ceux de l'écran ont été écrits après le code, dans le même
+  commit ; les mutations en tiennent lieu de preuve.
+- **Une définition par règle** : `row_review` et `rent_is_disputed` au serveur, `amount_to_settle` pour la note de montant ; à l'écran,
+  `rent-remaining.ts` pour les mois et les deux paiements d'un même loyer, `choiceScope` pour le bouton.
+- **Tests de la 116-1 modifiés** (`reconciliation_repository.rs`) : la borne basse et le décor du bailleur.
+- **Manuel** : repères neufs R3325 à R3338.
+
 ### File List
+
+- `crates/kesh-db/src/repositories/reconciliation.rs`, `grouped_settlements.rs`, `invoice_settlements_write.rs` ;
+  `crates/kesh-db/tests/reconciliation_repository.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`, `reconciliation_vat.rs` ; `crates/kesh-api/tests/reconciliation_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/reconciliation/` : `rent-remaining.ts` et `rent-remaining.test.ts` (neufs), `InvoiceChoicePanel.svelte`,
+  `ReconciliationProposals.svelte` et son test, `reconciliation.types.ts`, `row-review.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`
+- `frontend/tests/e2e/reconciliation-rent-choice.spec.ts`, `reconciliation-rent-arrears.spec.ts` (neufs), `reconciliation-rent-advance.spec.ts`
+- `docs/api-external.md` ; `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,facturation,faq-et-depannage-utilisateur}.tex`

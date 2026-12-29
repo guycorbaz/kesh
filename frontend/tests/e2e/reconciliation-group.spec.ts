@@ -760,16 +760,10 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 		}
 	});
 
-	// Story 48-14 (#1262, AC8, T6) — la fenêtre fermée par Échap pendant l'envoi retenu, puis
-	// rouverte sur une autre transaction : quand l'envoi aboutit, la fenêtre rouverte reste ouverte
-	// et intacte (la liste derrière elle encore périmée) ; fermée, la liste est relue et la
-	// transaction réglée n'y figure plus.
-	test('48-14 — règlement abouti fenêtre fermée puis rouverte : la liste se relit à la fermeture', async ({
-		page,
-	}, testInfo) => {
+	// Story 116-2a (revue P3) — pendant l'envoi retenu, ni Échap, ni un clic au dehors ne ferment la
+	// fenêtre, qui n'a plus de croix ; l'envoi abouti, elle se ferme et la liste est relue.
+	test('116-2a — la fenêtre ne se ferme pas pendant l’envoi', async ({ page }, testInfo) => {
 		const s = await clientScene(page, TEST_IBAN, 't6', 0);
-		const s2 = await clientScene(page, TEST_IBAN, 't6b', 0);
-		expect(s2.bankAccountId).toBe(s.bankAccountId);
 		let relacher!: () => void;
 		const retenu = new Promise<void>((res) => (relacher = res));
 		await page.route('**/api/v1/reconciliation/accept', async (route) => {
@@ -782,106 +776,23 @@ test.describe('Règlement groupé — l’écran (Story 43-3, #823)', () => {
 			await add(modal, s.fb.number, s.fb.id);
 			await expect(modal.getByTestId('group-gap')).toHaveText('Aucun écart');
 			await modal.getByTestId('group-submit').click();
-			// Prémisse (fiche, étape 0) : Échap ferme la fenêtre pendant l'envoi.
+			await expect(modal.getByTestId('group-cancel')).toBeDisabled();
+			await expect(modal.locator('[data-slot="dialog-close"]')).toHaveCount(0);
 			await page.keyboard.press('Escape');
-			await expect(modal).toBeHidden();
-			const ligne1 = page.locator(`[data-testid="reconciliation-row"][data-tx-id="${s.txId}"]`);
-			const ligne2 = page.locator(`[data-testid="reconciliation-row"][data-tx-id="${s2.txId}"]`);
-			await ligne2.getByTestId('group-settlement-button').click();
+			await page.mouse.click(5, 5);
+			await page.waitForTimeout(500);
 			await expect(modal).toBeVisible();
-			await add(modal, s2.fa.number, s2.fa.id);
+			await page.screenshot({ path: capturePath(testInfo, '116-2a-envoi-fenetre-tenue') });
 			relacher();
-			await expect(page.locator('[data-sonner-toast][data-type="success"]').first()).toBeVisible({
-				timeout: 10000,
-			});
-			// La fenêtre rouverte reste, intacte ; la liste derrière elle n'est pas encore relue.
-			await expect(modal).toBeVisible();
+			await expect(modal).toBeHidden({ timeout: 10000 });
 			await expect(
-				modal.locator(`[data-testid="group-imputed-row"][data-invoice-id="${s2.fa.id}"]`),
-			).toBeVisible();
-			await expect(ligne1).toHaveCount(1);
-			await page.screenshot({ path: capturePath(testInfo, '48-14-rouverte-intacte-liste-perimee') });
-			await page.keyboard.press('Escape');
-			await expect(modal).toBeHidden();
-			await expect(ligne1).toHaveCount(0, { timeout: 10000 });
-			await expect(ligne2).toBeVisible();
-			await page.screenshot({ path: capturePath(testInfo, '48-14-liste-relue-apres-fermeture') });
+				page.locator(`[data-testid="reconciliation-row"][data-tx-id="${s.txId}"]`),
+			).toHaveCount(0, { timeout: 10000 });
 		} finally {
 			relacher();
 			await page.unroute('**/api/v1/reconciliation/accept');
 			await cleanup(s.ctx, s.txId, s.importId);
-			await cleanup(s2.ctx, s2.txId, s2.importId);
 			await disposeContextSafe(s.ctx);
-			await disposeContextSafe(s2.ctx);
-		}
-	});
-
-	// Story 48-14 (#1262, AC7) — la confirmation « déjà comptabilisée » compte comme une modale : un
-	// règlement abouti en arrière-plan ne la referme pas et ne vide pas la sélection ; Annuler la
-	// ferme, et la liste est relue.
-	test('48-14 — règlement abouti pendant la confirmation « déjà comptabilisée » : relu à Annuler', async ({
-		page,
-	}, testInfo) => {
-		const s = await clientScene(page, TEST_IBAN, 't6c', 0);
-		const s2 = await clientScene(page, TEST_IBAN, 't6d', 0);
-		let entryId: number | null = null;
-		let relacher!: () => void;
-		const retenu = new Promise<void>((res) => (relacher = res));
-		try {
-			const ba = ((await (await s2.ctx.get('/api/v1/bank-accounts')).json()) as Array<{
-				id: number;
-				journalAccountId: number | null;
-			}>).find((b) => b.id === s2.bankAccountId);
-			const entry = await s2.ctx.post('/api/v1/journal-entries', {
-				data: {
-					entryDate: todayInZurich(),
-					journal: 'Banque',
-					description: `Déjà comptabilisée 48-14 ${s2.unique}`,
-					lines: [
-						{ accountId: ba!.journalAccountId, debit: s2.amount, credit: '0' },
-						{ accountId: fees.id, debit: '0', credit: s2.amount },
-					],
-				},
-			});
-			expect(entry.status(), await entry.text()).toBe(201);
-			entryId = ((await entry.json()) as { id: number }).id;
-			await page.route('**/api/v1/reconciliation/accept', async (route) => {
-				await retenu;
-				await route.continue();
-			});
-			const { modal } = await openGroup(page, s.bankAccountId, s.txId);
-			await add(modal, s.fa.number, s.fa.id);
-			await add(modal, s.fb.number, s.fb.id);
-			await modal.getByTestId('group-submit').click();
-			await page.keyboard.press('Escape');
-			await expect(modal).toBeHidden();
-			const ligne1 = page.locator(`[data-testid="reconciliation-row"][data-tx-id="${s.txId}"]`);
-			const ligne2 = page.locator(`[data-testid="reconciliation-row"][data-tx-id="${s2.txId}"]`);
-			await ligne2.getByTestId('tx-checkbox').check();
-			await ligne2.getByTestId('group-settlement-button').click();
-			const confirmation = page.getByTestId('already-booked-confirm');
-			await expect(confirmation).toBeVisible();
-			relacher();
-			await expect(page.locator('[data-sonner-toast][data-type="success"]').first()).toBeVisible({
-				timeout: 10000,
-			});
-			await expect(confirmation).toBeVisible();
-			await expect(ligne2.getByTestId('tx-checkbox')).toBeChecked();
-			await page.screenshot({ path: capturePath(testInfo, '48-14-confirmation-restee-ouverte') });
-			await confirmation.getByTestId('already-booked-confirm-cancel').click();
-			await expect(confirmation).toBeHidden();
-			await expect(ligne1).toHaveCount(0, { timeout: 10000 });
-			await expect(ligne2).toBeVisible();
-		} finally {
-			relacher();
-			await page.unroute('**/api/v1/reconciliation/accept');
-			if (entryId !== null) {
-				await s2.ctx.post(`/api/v1/journal-entries/${entryId}/reverse`, { data: {} });
-			}
-			await cleanup(s.ctx, s.txId, s.importId);
-			await cleanup(s2.ctx, s2.txId, s2.importId);
-			await disposeContextSafe(s.ctx);
-			await disposeContextSafe(s2.ctx);
 		}
 	});
 

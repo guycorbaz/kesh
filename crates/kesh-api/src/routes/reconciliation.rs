@@ -32,6 +32,7 @@ use axum::Json;
 use axum::extract::{Extension, FromRequest, Query, Request, State};
 use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
+use kesh_db::entities::LeaseKind;
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_account::BankAccountKind;
 use kesh_db::entities::bank_transaction::{BankTransaction, BankTransactionStatus};
@@ -39,7 +40,8 @@ use kesh_db::entities::invoice::Invoice;
 use kesh_db::errors::{ClaimSide, DbError};
 use kesh_db::repositories::invoice_settlements::{ClaimSubject, GapAccountRole, PaymentAgainstDue};
 use kesh_db::repositories::reconciliation::{
-    InvoiceDateRefusal, InvoiceDateWindow, SupplierInvoiceInAccountBatch, UnpaidInvoiceCandidate,
+    InvoiceDateAllowance, InvoiceDateRefusal, InvoiceDateWindow, OpenRent,
+    SupplierInvoiceInAccountBatch, UnderpaidRents, UnpaidInvoiceCandidate,
     invoice_exigibility_date, payment_date,
 };
 use kesh_db::repositories::supplier_invoices::{self, SupplierSettlementRefusal};
@@ -51,8 +53,8 @@ use kesh_db::repositories::{
 };
 use kesh_reconciliation::{
     MatchScore, ReconciliationError, SplitDetail, build_journal_entry_for_counterparty,
-    build_split_journal_entry, propose_matches, rule_matches, validate_split_balance,
-    with_account_lock,
+    build_split_journal_entry, carries_kesh_qrr, propose_matches, rule_matches,
+    validate_split_balance, with_account_lock,
 };
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -143,6 +145,12 @@ pub struct ReconciliationProposal {
     /// Story 116-6 (#223, AC-4) — le geste que la ligne demande avant d'être
     /// acceptée ([`row_review`]) ; `null` si rien ne fait doute. Champ additif.
     pub review: Option<ProposalReview>,
+    /// Story 116-2a (#223, AC-3) — trop de loyers sont ouverts pour les comparer
+    /// tous à ce paiement (`UNDERPAID_RENTS_LIMIT`), et aucune facture client
+    /// désignée par sa référence ou par un nom ferme n'est proposée : le loyer
+    /// payé en moins peut manquer à la liste. Aucune règle d'affectation n'est
+    /// alors proposée. Champ additif.
+    pub rents_truncated: bool,
 }
 
 /// Story 34-4 (#828, AC-1, AC-2, AC-8) — les trois nombres du signal « déjà
@@ -268,6 +276,29 @@ pub struct ReconciliationCandidate {
     /// clients de même nom ; `None` s'ils manquent, et hors facture client.
     pub client_number: Option<String>,
     pub contact_city: Option<String>,
+    /// Story 116-2b (#223, AC-2) — le bail d'une facture de bail ; `None` sinon.
+    /// Champ additif.
+    pub lease_id: Option<i64>,
+    /// Story 116-2a (#223, AC-5) — le genre d'une facture de bail (`rent`,
+    /// `statement`) et la période qu'elle facture ; `None` hors bail. Champs
+    /// additifs, comme le suivant.
+    pub lease_kind: Option<LeaseKind>,
+    pub lease_period_start: Option<chrono::NaiveDate>,
+    pub lease_period_end: Option<chrono::NaiveDate>,
+    /// Story 116-2a (AC-10) — pour un **loyer**, le nombre de loyers du même bail
+    /// dont une différence a été abandonnée sur les douze derniers mois ; `None`
+    /// sinon. Un rappel : il ne bloque rien.
+    pub lease_abandoned_count: Option<i64>,
+    /// Story 116-2b (#223, AC-5) — pour un **loyer**, tous les loyers ouverts du même
+    /// locataire, lui compris, tous baux confondus, du plus tôt exigible au plus tard ;
+    /// vide sinon. Il ne dépend ni du montant payé ni du plafond des candidates. Champ
+    /// additif.
+    pub open_rents: Vec<OpenRentView>,
+    /// Story 116-2b (AC-9) — le paiement arrive plus de trente jours après la date
+    /// d'ancrage de la facture : pour un loyer seulement, les autres ne sont pas
+    /// proposées. Lu par [`row_review`], jamais rendu.
+    #[serde(skip)]
+    pub past_payment_window: bool,
     // ----- Rule candidate fields (Story 8-5b) -----
     pub rule_id: Option<i64>,
     pub rule_label: Option<String>,
@@ -288,6 +319,42 @@ pub struct ReconciliationCandidate {
     /// additif, omis pour les autres types).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vat_liability: Option<super::reconciliation_vat::VatLiabilityCandidate>,
+}
+
+/// Un loyer ouvert, dans `openRents` (Story 116-2b, AC-5).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenRentView {
+    pub invoice_id: i64,
+    pub invoice_number: Option<String>,
+    pub lease_id: i64,
+    /// L'objet loué et son immeuble.
+    pub unit_label: String,
+    pub building_name: String,
+    pub period_start: chrono::NaiveDate,
+    pub period_end: chrono::NaiveDate,
+    /// Le reste dû au centime, frais de rappel non compris.
+    pub amount_due: String,
+    pub due_date: Option<chrono::NaiveDate>,
+}
+
+impl From<&OpenRent> for OpenRentView {
+    fn from(r: &OpenRent) -> Self {
+        Self {
+            invoice_id: r.invoice_id,
+            invoice_number: r.invoice_number.clone(),
+            lease_id: r.lease_id,
+            unit_label: r.unit_label.clone(),
+            building_name: r.building_name.clone(),
+            period_start: r.period_start,
+            period_end: r.period_end,
+            amount_due: super::reconciliation_group::fixed(
+                invoice_settlements::amount_due_to_centime(r.amount_due),
+                2,
+            ),
+            due_date: r.due_date,
+        }
+    }
 }
 
 /// Story 29-3 (#527) — le **rang** d'une candidate dans la priorité écrite
@@ -364,9 +431,10 @@ fn bears_identity_hint(s: &MatchScore) -> bool {
 /// priorité écrite de [`candidate_rank`] : une facture qui porte un signal
 /// d'identité passe **toujours** devant la règle d'affectation.
 ///
-/// L'écran n'affiche et n'accepte que `candidates[0]` (une seule candidate
-/// visible par ligne, KF-026 #76) : cet ordre est ce que l'utilisateur
-/// accepte d'un clic, et la page le dit au-dessus de la liste.
+/// L'écran affiche et accepte `candidates[0]` (une seule candidate visible
+/// par ligne, KF-026 #76), sauf si l'utilisateur en choisit une autre dans la
+/// liste de la ligne ([`row_review`], Stories 116-6 et 116-2b) : cet ordre est
+/// ce qu'il accepte d'un clic, et la page le dit au-dessus de la liste.
 ///
 /// Le tri est **stable** (`sort_by_key`, jamais `sort_unstable_by_key`) : à
 /// rang égal, l'ordre reçu de `propose_matches` est conservé — score
@@ -426,6 +494,11 @@ pub enum ReviewReason {
     SeveralCustomers,
     /// Le nom du payeur ne correspond pas exactement à celui du client.
     DoubtfulName,
+    /// Un loyer n'est pas la seule facture que le paiement peut désigner (Story 116-2b).
+    RentUncertain,
+    /// Un loyer dû depuis plus de trente jours, que ni numéro ni nom ne désigne (Story
+    /// 116-2b).
+    OldRentUnknownPayer,
 }
 
 /// `{ kind, reason }` : ce que l'utilisateur doit dire avant d'accepter la ligne.
@@ -436,41 +509,111 @@ pub struct ProposalReview {
     pub reason: ReviewReason,
 }
 
-/// **La seule définition** du geste que demande une ligne (Story 116-6, AC-4),
-/// lue sur ses candidates dans l'ordre servi. Rien, si la première n'est pas
-/// une facture client ou si la référence QR ou son numéro complet la désigne :
-/// le paiement dit alors quelle dette il règle.
+/// **La seule définition** du geste que demande une ligne (Story 116-6, AC-4 ; Story
+/// 116-2b, AC-1 et AC-9), lue sur ses candidates dans l'ordre servi. Rien, si la
+/// première n'est pas une facture client. Dans cet ordre :
 ///
-/// - `choose` : elle est reconnue par son nom, ferme ou douteux, et une facture
-///   d'un **autre client**, reconnu lui aussi, est candidate — homonymes, ou
-///   noms contenus l'un dans l'autre. Le montant n'entre pas en compte, même
-///   exact pour une seule des deux ;
-/// - `confirm` : son nom est douteux.
+/// - `choose` / `several_customers` : elle est reconnue par son nom, ferme ou douteux, et
+///   une facture d'un **autre client**, reconnu lui aussi, est candidate — homonymes, ou
+///   noms contenus l'un dans l'autre. Le montant n'entre pas en compte, même exact pour
+///   une seule des deux ;
+/// - `choose` / `rent_uncertain` : un loyer est disputé ([`rent_is_disputed`]) ;
+/// - `confirm` / `doubtful_name` : son nom est douteux ;
+/// - `confirm` / `old_rent_unknown_payer` : elle est un loyer dû depuis plus de trente
+///   jours, et rien ne dit qui paie. Sinon un crédit inconnu du même montant solderait
+///   d'un clic l'arriéré d'un locataire.
+///
+/// La référence QR ou le numéro complet de la première lève les trois gestes qui tiennent
+/// au nom : le paiement dit alors quelle dette il règle.
 ///
 /// L'acceptation n'exige pas de preuve du geste : elle exécute la facture
-/// nommée (AC-9).
+/// nommée (AC-9 de la 116-6).
 fn row_review(candidates: &[ReconciliationCandidate]) -> Option<ProposalReview> {
     let first = candidates.first()?;
-    if first.candidate_type != CandidateType::Invoice
-        || first.score.reference_score == 1.0
-        || first.score.contact_score == 0.0
-    {
+    if first.candidate_type != CandidateType::Invoice {
         return None;
     }
-    if candidates.iter().any(|c| {
-        c.candidate_type == CandidateType::Invoice
-            && c.contact_id != first.contact_id
-            && c.score.contact_score > 0.0
-    }) {
-        return Some(ProposalReview {
-            kind: ReviewKind::Choose,
-            reason: ReviewReason::SeveralCustomers,
-        });
+    let designated = first.score.reference_score == 1.0;
+    let named = first.score.contact_score > 0.0;
+    let (kind, reason) = if !designated
+        && named
+        && candidates.iter().any(|c| {
+            c.candidate_type == CandidateType::Invoice
+                && c.contact_id != first.contact_id
+                && c.score.contact_score > 0.0
+        }) {
+        (ReviewKind::Choose, ReviewReason::SeveralCustomers)
+    } else if rent_is_disputed(first, candidates) {
+        (ReviewKind::Choose, ReviewReason::RentUncertain)
+    } else if designated {
+        return None;
+    } else if named {
+        if first.score.contact_score == 1.0 {
+            return None;
+        }
+        (ReviewKind::Confirm, ReviewReason::DoubtfulName)
+    } else if is_rent(first) && first.past_payment_window {
+        (ReviewKind::Confirm, ReviewReason::OldRentUnknownPayer)
+    } else {
+        return None;
+    };
+    Some(ProposalReview { kind, reason })
+}
+
+/// Une facture de loyer ?
+fn is_rent(c: &ReconciliationCandidate) -> bool {
+    c.lease_kind == Some(LeaseKind::Rent)
+}
+
+/// Ce que le paiement dit d'une facture client, comparable : l'indice — référence QR ou
+/// numéro complet, nom ferme, nom douteux, rien —, puis, à indice égal, le montant exact.
+/// Un **fragment** de numéro (référence `0.5`) ne compte pas : deux factures de la même
+/// année le partagent.
+fn designation_rank(s: &MatchScore) -> (u8, bool) {
+    let hint = if s.reference_score == 1.0 {
+        3
+    } else if s.contact_score == 1.0 {
+        2
+    } else if s.contact_score > 0.0 {
+        1
+    } else {
+        0
+    };
+    (hint, s.amount_score == 1.0)
+}
+
+/// Story 116-2b (#223, AC-1) — un **loyer** est-il disputé ? La première facture n'est pas
+/// la seule au meilleur [rang](designation_rank) — une autre l'égale ou la dépasse, l'ordre
+/// servi pesant autrement les indices —, et elle ou l'une des meilleures est un loyer.
+///
+/// Une exception : la première est au meilleur rang, et toutes celles de ce rang sont des
+/// loyers du même bail et du même client. Le mois proposé est alors celui de l'ordre
+/// d'imputation (art. 87 CO), que la ligne affiche. Entre factures ordinaires, cet ordre
+/// reste seul juge.
+fn rent_is_disputed(
+    first: &ReconciliationCandidate,
+    candidates: &[ReconciliationCandidate],
+) -> bool {
+    let invoices = || {
+        candidates
+            .iter()
+            .filter(|c| c.candidate_type == CandidateType::Invoice)
+    };
+    let Some(best_rank) = invoices().map(|c| designation_rank(&c.score)).max() else {
+        return false;
+    };
+    let best: Vec<_> = invoices()
+        .filter(|c| designation_rank(&c.score) == best_rank)
+        .collect();
+    let first_is_best = designation_rank(&first.score) == best_rank;
+    if (first_is_best && best.len() == 1) || !(is_rent(first) || best.iter().any(|c| is_rent(c))) {
+        return false;
     }
-    (first.score.contact_score < 1.0).then_some(ProposalReview {
-        kind: ReviewKind::Confirm,
-        reason: ReviewReason::DoubtfulName,
-    })
+    let same_lease = first_is_best
+        && best.iter().all(|c| {
+            is_rent(c) && c.lease_id == first.lease_id && c.contact_id == first.contact_id
+        });
+    !same_lease
 }
 
 // ============================================================
@@ -486,6 +629,9 @@ enum TxDocuments {
     /// paiement dépasse de quelques centimes (Story 29-6, jamais proposées).
     Client {
         candidates: Vec<UnpaidInvoiceCandidate>,
+        /// Story 116-2a — les loyers que le paiement laisse en partie dus :
+        /// proposés si l'identité les désigne ([`designates_rent`]).
+        underpaid_rents: UnderpaidRents,
         slightly_overpaid: Vec<UnpaidInvoiceCandidate>,
     },
     /// Un **débit** : les factures fournisseur candidates, celles qui masquent
@@ -497,14 +643,26 @@ enum TxDocuments {
     },
 }
 
-/// Les triplets `(facture, contact, montant à régler)` de `propose_matches`
-/// pour des factures **client** : le montant est le **reste dû** (#420)
-/// **au centime** (#476).
+/// Le montant à régler d'une facture **client**, celui que la note de montant compare au
+/// paiement `paid` : le **reste dû** (#420) **au centime** (#476). Une seule définition
+/// pour la proposition et l'acceptation (Story 116-2b, AC-10).
 ///
 /// Story 67-1a (D6) : quand le paiement `paid` est **exactement** `reste dû + frais`
 /// (à l'arrondi au centime près, frais de rappel non annulés > 0), le montant à
 /// régler est ce total — le score de montant vaut alors 1, comme pour un reste dû
 /// exact. Un montant intermédiaire garde le reste dû seul : il ne score pas.
+fn amount_to_settle(due: Decimal, fees: Decimal, paid: Decimal) -> Decimal {
+    let due = invoice_settlements::amount_due_to_centime(due);
+    let with_fees = due + fees;
+    if fees > Decimal::ZERO && paid.abs() == with_fees {
+        with_fees
+    } else {
+        due
+    }
+}
+
+/// Les triplets `(facture, contact, montant à régler)` de `propose_matches`
+/// pour des factures **client** ([`amount_to_settle`]).
 fn client_triples(
     invoices: &[UnpaidInvoiceCandidate],
     contacts: &HashMap<i64, kesh_db::entities::Contact>,
@@ -513,20 +671,43 @@ fn client_triples(
     invoices
         .iter()
         .map(|c| {
-            let due = invoice_settlements::amount_due_to_centime(c.amount_due);
-            let with_fees = due + c.dunning_fees;
-            let to_settle = if c.dunning_fees > Decimal::ZERO && paid.abs() == with_fees {
-                with_fees
-            } else {
-                due
-            };
             (
                 c.invoice.clone(),
                 contacts.get(&c.invoice.contact_id).cloned(),
-                to_settle,
+                amount_to_settle(c.amount_due, c.dunning_fees, paid),
             )
         })
         .collect()
+}
+
+/// Story 116-2a (#223, AC-2) — ces sous-scores **désignent**-ils un loyer payé en
+/// moins ? Son montant ne dit rien : il faut la référence QR ou le numéro complet
+/// (`1.0`), ou le nom du payeur, ferme ou douteux. La note de référence `0.5`
+/// (quatre caractères communs en tête) ne suffit pas : deux factures de la même
+/// année les partagent. Et le nom ne suffit plus si `kesh_qrr` : la référence QR de Kesh
+/// que porte le paiement désigne alors un autre document (art. 86 CO).
+fn designates_rent(s: &MatchScore, kesh_qrr: bool) -> bool {
+    s.reference_score == 1.0 || (s.contact_score > 0.0 && !kesh_qrr)
+}
+
+/// Story 116-2a (AC-3) — l'identité est-elle **ferme** : référence complète, ou nom
+/// ferme ? Une lecture coupée se tait alors, la facture payée étant reconnue.
+fn firmly_identified(s: &MatchScore) -> bool {
+    s.reference_score == 1.0 || s.contact_score == 1.0
+}
+
+/// Story 116-2a (AC-10) — le `leaseAbandonedCount` d'une candidate, partagé par les
+/// deux routes : celui de son bail pour un loyer, `0` sans abandon ; `None` pour
+/// un décompte de charges et hors bail.
+pub(super) fn lease_abandoned_count(
+    lease_kind: Option<LeaseKind>,
+    lease_id: Option<i64>,
+    by_lease: &HashMap<i64, i64>,
+) -> Option<i64> {
+    match (lease_kind, lease_id) {
+        (Some(LeaseKind::Rent), Some(id)) => Some(by_lease.get(&id).copied().unwrap_or(0)),
+        _ => None,
+    }
 }
 
 /// Les triplets de `propose_matches` pour des factures **fournisseur**
@@ -595,7 +776,11 @@ enum RuleMask {
 /// story, gardé pour ne rien retirer à un client existant ; côté
 /// fournisseur, la facture presque au montant portant un indice, la facture
 /// exacte hors fenêtre portant un indice, la facture exacte dans un lot d'un
-/// **autre** compte portant un indice, et la liste masquante pleine. Ni
+/// **autre** compte portant un indice, et la liste masquante pleine. De même,
+/// côté client, le **loyer payé en moins** (Story 116-2a, AC-3) : ni celui qui
+/// passe devant la règle, ni la lecture coupée (`rentsTruncated`) ne font
+/// refuser une règle — un virement du locataire peut n'avoir rien à voir avec
+/// son loyer, et l'utilisateur l'a choisie. Ni
 /// l'une ni l'autre ne lit les factures **payées** (L1, #671).
 fn rule_mask_for(
     account_batch: Option<&SupplierInvoiceInAccountBatch>,
@@ -1566,6 +1751,17 @@ pub async fn get_proposals(
         }
         None => HashMap::new(),
     };
+    // Story 111-9 (#1033) — une carte de crédit ne propose aucune facture
+    // client (l'acceptation la refuserait, `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) :
+    // liste vide, sans erreur.
+    let carte = ba_check.account_kind == BankAccountKind::CreditCard;
+    // Story 116-2a (AC-1) — une vérification par page : sans loyer ouvert, ou
+    // sans crédit à rapprocher, les crédits ne lisent rien de plus.
+    let search_rents = !carte
+        && transactions
+            .iter()
+            .any(|t| t.currency == "CHF" && t.amount > Decimal::ZERO)
+        && reconciliation_repo::has_open_rent(&state.pool, current_user.company_id).await?;
     for tx in transactions {
         // A6-2 Pass 6 — currency tx-side guard (mono-CHF v0.1, cf. L38).
         // Skip transactions non-CHF. Défense en profondeur : depuis la
@@ -1635,10 +1831,6 @@ pub async fn get_proposals(
         // des deux côtés, en deux écritures (prédicat SQL ici, Rust à
         // l'acceptation) tenues d'accord par le test
         // `proposal_and_acceptance_agree_on_the_zurich_day_of_the_last_reminder`.
-        // Story 111-9 (#1033) — une carte de crédit ne propose aucune facture
-        // client (l'acceptation la refuserait, `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) :
-        // liste vide, sans erreur.
-        let carte = ba_check.account_kind == BankAccountKind::CreditCard;
         let candidates = if carte {
             Vec::new()
         } else {
@@ -1650,6 +1842,23 @@ pub async fn get_proposals(
                 underpayment_tolerance,
             )
             .await?
+        };
+        // Story 116-2a (#223, AC-1) — les loyers que ce paiement laisse en partie
+        // dus, au-delà de la tolérance ci-dessus.
+        let underpaid_rents = if search_rents {
+            reconciliation_repo::find_underpaid_rents_for_window(
+                &state.pool,
+                current_user.company_id,
+                InvoiceDateWindow::for_transaction(&tx),
+                tx.amount,
+                underpayment_tolerance,
+            )
+            .await?
+        } else {
+            UnderpaidRents {
+                rents: Vec::new(),
+                truncated: false,
+            }
         };
         // Story 29-6 (#665, revue de code P1, E1) — les factures que la borne
         // basse vient d'écarter (le paiement les dépasse de 1 à 5 centimes).
@@ -1672,7 +1881,11 @@ pub async fn get_proposals(
             )
             .await?
         };
-        for cand in candidates.iter().chain(&slightly_overpaid) {
+        for cand in candidates
+            .iter()
+            .chain(&underpaid_rents.rents)
+            .chain(&slightly_overpaid)
+        {
             // M1 Pass 1 — guard `contact_id > 0` : l'entité Invoice
             // expose `contact_id: i64` (pas `Option<i64>`) avec sentinel
             // 0 = pas de contact lié. Insérer 0 dans le set provoquerait
@@ -1685,6 +1898,7 @@ pub async fn get_proposals(
             tx,
             TxDocuments::Client {
                 candidates,
+                underpaid_rents,
                 slightly_overpaid,
             },
         ));
@@ -1694,18 +1908,53 @@ pub async fn get_proposals(
     // découpé par tranches de `MAX_IN_CLAUSE_IDS` (Story 30-1b, P5 R1-7 : 500
     // débits peuvent porter plus de 500 contacts).
     let ids_vec: Vec<i64> = distinct_contact_ids.into_iter().collect();
-    let contacts_map = {
+    // Story 116-2a (AC-10) — le rappel des abandons, une lecture pour les baux de
+    // tous les loyers de la page (aucune sans loyer). Story 116-2b (AC-5) : de même
+    // pour les loyers ouverts de leurs locataires.
+    let (lease_ids, tenant_ids): (Vec<i64>, Vec<i64>) = tx_candidates
+        .iter()
+        .flat_map(|(_, documents)| match documents {
+            TxDocuments::Client {
+                candidates,
+                underpaid_rents,
+                ..
+            } => [candidates.as_slice(), underpaid_rents.rents.as_slice()],
+            TxDocuments::Nothing | TxDocuments::Supplier { .. } => [&[][..], &[][..]],
+        })
+        .flatten()
+        .filter(|c| c.invoice.lease_kind == Some(LeaseKind::Rent))
+        .filter_map(|c| Some((c.invoice.lease_id?, c.invoice.contact_id)))
+        .unzip();
+    let (contacts_map, abandoned_by_lease, open_rents) = {
         let mut conn = state
             .pool
             .acquire()
             .await
             .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-        reconciliation_repo::find_contacts_by_ids_chunked(
-            &mut conn,
-            current_user.company_id,
-            &ids_vec,
+        (
+            reconciliation_repo::find_contacts_by_ids_chunked(
+                &mut conn,
+                current_user.company_id,
+                &ids_vec,
+            )
+            .await?,
+            reconciliation_repo::count_abandoned_rents_by_lease(
+                &mut conn,
+                current_user.company_id,
+                &lease_ids,
+                state.horloge.aujourd_hui(),
+            )
+            .await?,
+            reconciliation_repo::find_open_rents_by_contact(
+                &mut conn,
+                current_user.company_id,
+                &tenant_ids,
+            )
+            .await?
+            .into_iter()
+            .map(|(contact, rents)| (contact, rents.iter().map(OpenRentView::from).collect()))
+            .collect::<HashMap<i64, Vec<OpenRentView>>>(),
         )
-        .await?
     };
 
     // Pass 3.5 (Story 8-5b §rule-application) — accounts_info pour appliquer
@@ -1773,8 +2022,8 @@ pub async fn get_proposals(
     // règle, qui n'est pas même calculée. En dessous, la règle qui correspond
     // rejoint la liste, et `order_candidates` (Story 29-3, #527) fixe la
     // priorité : une facture qui porte un signal d'identité passe devant elle.
-    // ⚠️ L'écran n'affiche et n'accepte que `candidates[0]` — une seule des
-    // deux se voit.
+    // ⚠️ L'écran affiche et accepte `candidates[0]`, ou la facture client que
+    // l'utilisateur choisit : la règle, elle, ne se voit qu'en tête.
     // Story 29-6 (#665, revue P1) : une facture que le paiement dépasse de
     // quelques centimes écarte aussi la règle si elle porte un indice, comme
     // sa présence parmi les candidates le faisait avant la story.
@@ -1794,6 +2043,7 @@ pub async fn get_proposals(
             // partagés avec l'acceptation d'une règle passent par
             // `rule_mask_for`, AC-b17 ; les autres sont propres à la proposition).
             let mut rule_masked = false;
+            let mut rents_truncated = false;
             match documents {
                 TxDocuments::Nothing => {}
                 TxDocuments::Supplier {
@@ -1860,6 +2110,13 @@ pub async fn get_proposals(
                                     contact_id: None,
                                     client_number: None,
                                     contact_city: None,
+                                    lease_id: None,
+                                    lease_kind: None,
+                                    lease_period_start: None,
+                                    lease_period_end: None,
+                                    lease_abandoned_count: None,
+                                    open_rents: Vec::new(),
+                                    past_payment_window: false,
                                     rule_id: None,
                                     rule_label: None,
                                     rule_match_type: None,
@@ -1874,13 +2131,31 @@ pub async fn get_proposals(
                     }
                 }
                 TxDocuments::Client {
-                    candidates: candidate_invoices,
+                    candidates: mut candidate_invoices,
+                    underpaid_rents,
                     slightly_overpaid,
                 } => {
-                    let match_proposals = propose_matches(
+                    // Story 116-2a (AC-3) — les deux lectures dans **un seul**
+                    // appel : un même ordre (score, puis imputation) pour un loyer
+                    // payé en moins et un montant exact. Le loyer que rien ne
+                    // désigne en est retiré ensuite (AC-2).
+                    let underpaid_ids: std::collections::HashSet<i64> =
+                        underpaid_rents.rents.iter().map(|c| c.invoice.id).collect();
+                    candidate_invoices.extend(underpaid_rents.rents);
+                    let mut match_proposals = propose_matches(
                         &tx,
                         &client_triples(&candidate_invoices, &contacts_map, tx.amount),
                     );
+                    let kesh_qrr = carries_kesh_qrr(&tx);
+                    let window = InvoiceDateWindow::for_transaction(&tx);
+                    match_proposals.retain(|mp| {
+                        !underpaid_ids.contains(&mp.document_id)
+                            || designates_rent(&mp.score, kesh_qrr)
+                    });
+                    rents_truncated = underpaid_rents.truncated
+                        && !match_proposals
+                            .iter()
+                            .any(|mp| firmly_identified(&mp.score));
                     // AC #114 : une facture client de score ≥ 0,5 écarte la règle.
                     // Story 29-6 (#665, revue de code P1, E1) — une facture que le
                     // paiement dépasse de 1 à 5 centimes n'est plus candidate ; si
@@ -1894,7 +2169,10 @@ pub async fn get_proposals(
                         &tx,
                         &client_triples(&slightly_overpaid, &contacts_map, tx.amount),
                     );
-                    rule_masked = has_strong_invoice_match(&match_proposals)
+                    // Story 116-2a (AC-3) : une lecture coupée la retient aussi,
+                    // comme la liste masquante pleine d'un débit.
+                    rule_masked = rents_truncated
+                        || has_strong_invoice_match(&match_proposals)
                         || rule_mask_for(None, &[], &overpaid_matches).is_some();
 
                     candidates = match_proposals
@@ -1942,6 +2220,22 @@ pub async fn get_proposals(
                                 contact_id: Some(inv.contact_id),
                                 client_number: contact.and_then(|c| c.client_number.clone()),
                                 contact_city: contact.and_then(|c| c.address_city.clone()),
+                                lease_id: inv.lease_id,
+                                lease_kind: inv.lease_kind,
+                                lease_period_start: inv.lease_period_start,
+                                lease_period_end: inv.lease_period_end,
+                                lease_abandoned_count: lease_abandoned_count(
+                                    inv.lease_kind,
+                                    inv.lease_id,
+                                    &abandoned_by_lease,
+                                ),
+                                open_rents: match inv.lease_kind {
+                                    Some(LeaseKind::Rent) => {
+                                        open_rents.get(&inv.contact_id).cloned().unwrap_or_default()
+                                    }
+                                    _ => Vec::new(),
+                                },
+                                past_payment_window: window.payment_is_too_late(cand.anchor_date()),
                                 rule_id: None,
                                 rule_label: None,
                                 rule_match_type: None,
@@ -1989,6 +2283,13 @@ pub async fn get_proposals(
                     contact_id: None,
                     client_number: None,
                     contact_city: None,
+                    lease_id: None,
+                    lease_kind: None,
+                    lease_period_start: None,
+                    lease_period_end: None,
+                    lease_abandoned_count: None,
+                    open_rents: Vec::new(),
+                    past_payment_window: false,
                     rule_id: Some(rule.id),
                     rule_label: Some(rule.label.clone()),
                     rule_match_type: Some(rule.match_type.as_str().to_string()),
@@ -2021,7 +2322,8 @@ pub async fn get_proposals(
             }
 
             // Story 29-3 (#527) — la priorité écrite, DERNIER geste sur
-            // `candidates` : l'écran affiche et accepte `candidates[0]`.
+            // `candidates` : l'écran affiche et accepte `candidates[0]`, sauf choix
+            // d'une autre facture par l'utilisateur.
             order_candidates(&mut candidates);
 
             ReconciliationProposal {
@@ -2038,6 +2340,7 @@ pub async fn get_proposals(
                 candidates,
                 notice,
                 already_booked: already_booked_by_tx.remove(&tx.id),
+                rents_truncated,
             }
         })
         .collect();
@@ -3293,9 +3596,10 @@ pub(super) fn refuse_wrong_direction(
 /// (`accept_one_invoice`) comme pour une facture fournisseur
 /// (`accept_one_supplier_invoice`) : `RECONCILIATION_INVOICE_NOT_ELIGIBLE`,
 /// `details.reason` = `payment_date_before_invoice_date` (avec
-/// `tolerance_days`, champ ajouté par la 30-1b : 1 client, 7 fournisseur) ou
+/// `tolerance_days`, champ ajouté par la 30-1b : 1 client, 7 fournisseur ; 1
+/// aussi pour un loyer, qui admet un mois, Story 116-1) ou
 /// `payment_date_outside_window` (avec `window_days` : 30 client, 365
-/// fournisseur). Les nombres de jours sont lus sur la fenêtre elle-même.
+/// fournisseur ; jamais pour un loyer, Story 116-2b). Les nombres de jours sont lus sur la fenêtre elle-même.
 fn date_refusal_failed_proposal(
     bank_transaction_id: i64,
     refusal: InvoiceDateRefusal,
@@ -3509,15 +3813,26 @@ async fn accept_one_invoice(
         };
     // Story 28-7 (#548), Story 29-2 (#529) — la fenêtre de dates que la
     // proposition a déjà appliquée (`get_proposals`) : le paiement au plus un
-    // jour avant la date de la facture, au plus 30 jours après sa date
-    // d'ancrage. Codes, raisons et `details` inchangés (contrat d'API) ; le
+    // jour avant la date de la facture (un mois pour un loyer sans TVA), au plus 30 jours après sa date
+    // d'ancrage (sans limite pour un loyer). Codes, raisons et `details` inchangés (contrat d'API) ; le
     // refus n'est plus atteint qu'à une facture redatée, ou dont un rappel a
     // été annulé, entre la proposition et l'acceptation, ou par un appel
     // d'API direct.
     // Story 30-1b : la traduction du refus est commune aux deux sortes de
     // factures ; `details` gagne seulement `tolerance_days` (additif).
+    // Story 116-1 (#223) : un loyer sans TVA s'encaisse jusqu'à un mois avant la
+    // date de sa facture ; `tolerance_days` garde la valeur commune. La permission
+    // n'est lue que si la borne ordinaire est dépassée. Story 116-2b : un loyer n'a
+    // pas de limite d'ancienneté, comme à la proposition.
     let window = InvoiceDateWindow::for_transaction(&bank_transaction);
-    if let Err(refusal) = window.check(invoice.date, anchor_date) {
+    let allowance = InvoiceDateAllowance {
+        rent_advance: invoice.date > window.latest_invoice_date
+            && reconciliation_repo::rent_advance_allowed(&mut **tx, company_id, invoice_id)
+                .await
+                .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?,
+        no_age_limit: invoice.lease_kind == Some(LeaseKind::Rent),
+    };
+    if let Err(refusal) = window.check(invoice.date, anchor_date, allowance) {
         return Err(date_refusal_failed_proposal(
             bank_transaction_id,
             refusal,
@@ -3534,6 +3849,17 @@ async fn accept_one_invoice(
     let invoice_amount_due = invoice_settlements::amount_due(&mut **tx, invoice.id)
         .await
         .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
+    // Story 67-1a (D6, H2) : les frais de rappel NON ENCAISSÉS, lus sur le même
+    // instantané que le reste dû — sans verrou des rappels (il inverserait l'ordre
+    // facture puis rappels) : la barrière est l'`UPDATE … AND version = ?` plus bas,
+    // car tout geste qui baisse ces frais (annulation d'un rappel à frais,
+    // réémission à frais réduits) monte `invoices.version`. L'acceptation
+    // automatique n'admet que `R` (ou le partiel) et `R + frais` EXACT ; un montant
+    // entre les deux relève du règlement manuel (D4) et va dans `failed[]`.
+    // Story 116-2b (AC-10) : lus dès la note, que la proposition calcule avec eux.
+    let dunning_fees = invoice_reminders::unpaid_fees(&mut **tx, company_id, invoice_id)
+        .await
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let candidates_for_score: Vec<(
         Invoice,
         Option<kesh_db::entities::Contact>,
@@ -3541,8 +3867,8 @@ async fn accept_one_invoice(
     )> = vec![(
         invoice.clone(),
         contact.clone(),
-        // #476 (25-4-c3-b) : au centime, comme le triplet des propositions.
-        invoice_settlements::amount_due_to_centime(invoice_amount_due),
+        // Au centime, frais exacts compris, comme le triplet des propositions.
+        amount_to_settle(invoice_amount_due, dunning_fees, bank_transaction.amount),
     )];
     let proposals_score = propose_matches(&bank_transaction, &candidates_for_score);
     let score = proposals_score
@@ -3685,16 +4011,6 @@ async fn accept_one_invoice(
     //     refuse (`least_due_without_overpayment`) ; il ne se rencontre plus
     //     que par un appel direct, ou une facture modifiée entre les deux.
     let due_before = invoice_settlements::amount_due(&mut **tx, invoice_id)
-        .await
-        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
-    // Story 67-1a (D6, H2) : les frais de rappel NON ENCAISSÉS, lus sur le même
-    // instantané que le reste dû — sans verrou des rappels (il inverserait l'ordre
-    // facture puis rappels) : la barrière est l'`UPDATE … AND version = ?` plus bas,
-    // car tout geste qui baisse ces frais (annulation d'un rappel à frais,
-    // réémission à frais réduits) monte `invoices.version`. L'acceptation
-    // automatique n'admet que `R` (ou le partiel) et `R + frais` EXACT ; un montant
-    // entre les deux relève du règlement manuel (D4) et va dans `failed[]`.
-    let dunning_fees = invoice_reminders::unpaid_fees(&mut **tx, company_id, invoice_id)
         .await
         .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let classification =
@@ -4510,7 +4826,11 @@ async fn accept_one_supplier_invoice(
 
     // (4) La fenêtre fournisseur, sur la facture verrouillée.
     let window = InvoiceDateWindow::for_supplier_transaction(&bank_transaction);
-    if let Err(refusal) = window.check(invoice.invoice_date, invoice_exigibility_date(&invoice)) {
+    if let Err(refusal) = window.check(
+        invoice.invoice_date,
+        invoice_exigibility_date(&invoice),
+        InvoiceDateAllowance::default(),
+    ) {
         return Err(date_refusal_failed_proposal(
             bank_transaction_id,
             refusal,
@@ -8952,6 +9272,13 @@ mod candidate_order_tests {
             contact_id: None,
             client_number: None,
             contact_city: None,
+            lease_id: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
+            lease_abandoned_count: None,
+            open_rents: Vec::new(),
+            past_payment_window: false,
             rule_id: None,
             rule_label: None,
             rule_match_type: None,
@@ -8985,6 +9312,13 @@ mod candidate_order_tests {
             contact_id: None,
             client_number: None,
             contact_city: None,
+            lease_id: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
+            lease_abandoned_count: None,
+            open_rents: Vec::new(),
+            past_payment_window: false,
             rule_id: Some(7),
             rule_label: Some("Règle".to_string()),
             rule_match_type: Some("counterparty_contains".to_string()),
@@ -9483,6 +9817,13 @@ mod row_review_tests {
             contact_id: Some(contact),
             client_number: None,
             contact_city: None,
+            lease_id: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
+            lease_abandoned_count: None,
+            open_rents: Vec::new(),
+            past_payment_window: false,
             rule_id: None,
             rule_label: None,
             rule_match_type: None,
@@ -9605,5 +9946,260 @@ mod row_review_tests {
         let mut supplier = f(1, 1.0, 0.0, 0.5);
         supplier.candidate_type = CandidateType::SupplierInvoice;
         assert_eq!(row_review(&[supplier, f(2, 1.0, 0.0, 1.0)]), None);
+    }
+
+    // ----- Story 116-2b (#223) — les loyers ambigus -----
+
+    const UNCERTAIN: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Choose,
+        reason: ReviewReason::RentUncertain,
+    });
+    const OLD_RENT: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Confirm,
+        reason: ReviewReason::OldRentUnknownPayer,
+    });
+
+    /// Un loyer du bail `lease` et du client `contact`.
+    fn l(
+        contact: i64,
+        lease: i64,
+        amount: f64,
+        reference: f64,
+        name: f64,
+    ) -> ReconciliationCandidate {
+        ReconciliationCandidate {
+            lease_id: Some(lease),
+            lease_kind: Some(LeaseKind::Rent),
+            ..f(contact, amount, reference, name)
+        }
+    }
+
+    #[test]
+    fn mois_ordinaire_dix_loyers_egaux_rien() {
+        let mut lignes = vec![l(1, 1, 1.0, 0.0, 1.0)];
+        lignes.extend((2..12).map(|i| l(i, i, 1.0, 0.0, 0.0)));
+        assert_eq!(row_review(&lignes), None);
+    }
+
+    #[test]
+    fn loyer_partiel_et_place_de_parc_exacte_rien() {
+        assert_eq!(
+            row_review(&[l(1, 2, 1.0, 0.0, 1.0), l(1, 1, 0.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn loyers_du_meme_bail_pas_de_choix() {
+        for name in [1.0, 0.0] {
+            let loyer = || l(1, 1, 1.0, 0.0, name);
+            assert_eq!(row_review(&[loyer(), loyer(), loyer(), loyer()]), None);
+        }
+        // Au nom douteux : le client se confirme, le mois ne se choisit pas.
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.5), l(1, 1, 1.0, 0.0, 0.5)]),
+            CONFIRM
+        );
+    }
+
+    #[test]
+    fn locataire_reconnu_loyer_et_autre_facture_choix() {
+        let (loyer, autre) = (|| l(1, 1, 1.0, 0.0, 1.0), || f(1, 1.0, 0.0, 1.0));
+        assert_eq!(row_review(&[loyer(), autre()]), UNCERTAIN);
+        assert_eq!(row_review(&[autre(), loyer()]), UNCERTAIN);
+        assert_eq!(
+            serde_json::to_value(UNCERTAIN).unwrap(),
+            serde_json::json!({ "kind": "choose", "reason": "rent_uncertain" })
+        );
+    }
+
+    /// Le loyer porte un fragment de numéro, une facture ordinaire le nom ferme.
+    #[test]
+    fn nom_ferme_derriere_un_fragment_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.5, 0.0), f(2, 1.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn nom_ferme_a_trois_centimes_derriere_un_exact_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), l(2, 2, 0.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    /// Même bail : l'exception ne vaut que si la première est au meilleur rang.
+    #[test]
+    fn mois_designe_par_son_numero_derriere_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 1.0), l(1, 1, 0.0, 1.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn payeur_inconnu_deux_baux_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+        // Deux baux du même locataire.
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 1.0), l(1, 2, 1.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn un_loyer_et_une_facture_ordinaire_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), f(2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+        assert_eq!(
+            row_review(&[f(2, 1.0, 0.0, 0.0), l(1, 1, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+        // Un décompte de charges du même bail n'est pas un loyer.
+        let mut decompte = l(1, 1, 1.0, 0.0, 0.0);
+        decompte.lease_kind = Some(LeaseKind::Statement);
+        assert_eq!(row_review(&[l(1, 1, 1.0, 0.0, 0.0), decompte]), UNCERTAIN);
+    }
+
+    #[test]
+    fn meme_bail_et_une_facture_ordinaire_choix() {
+        assert_eq!(
+            row_review(&[
+                l(1, 1, 1.0, 0.0, 0.0),
+                l(1, 1, 1.0, 0.0, 0.0),
+                f(2, 1.0, 0.0, 0.0)
+            ]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn nom_douteux_parmi_dix_loyers_confirmation() {
+        let mut lignes = vec![l(1, 1, 1.0, 0.0, 0.5)];
+        lignes.extend((2..12).map(|i| l(i, i, 1.0, 0.0, 0.0)));
+        assert_eq!(row_review(&lignes), CONFIRM);
+    }
+
+    /// Le choix passe avant la confirmation.
+    #[test]
+    fn nom_douteux_et_numero_d_une_autre_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.5), l(2, 2, 0.0, 1.0, 0.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn plusieurs_clients_passe_avant_la_regle_des_loyers() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 1.0), l(2, 2, 1.0, 0.0, 1.0)]),
+            CHOOSE
+        );
+    }
+
+    #[test]
+    fn meme_bail_autre_client_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), l(2, 1, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn meme_bail_fragment_propose_le_mois_designe() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.5, 1.0), l(1, 1, 1.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn loyer_partiel_reconnu_derriere_un_montant_exact_choix() {
+        assert_eq!(
+            row_review(&[f(2, 1.0, 0.0, 0.0), l(1, 1, 0.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn numero_complet_exact_rien() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 1.0, 0.0), l(2, 2, 1.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn loyer_du_mois_payeur_inconnu_seul_rien() {
+        assert_eq!(row_review(&[l(1, 1, 1.0, 0.0, 0.0)]), None);
+    }
+
+    /// Les 30 et 31 jours, et les rappels, se jugent sur la base :
+    /// `avril_non_valide_mars_seul_candidat`.
+    #[test]
+    fn vieux_loyer_payeur_inconnu_confirmation() {
+        let vieux = |reference, name| ReconciliationCandidate {
+            past_payment_window: true,
+            ..l(1, 1, 1.0, reference, name)
+        };
+        assert_eq!(row_review(&[vieux(0.0, 0.0)]), OLD_RENT);
+        assert_eq!(row_review(&[vieux(0.5, 0.0)]), OLD_RENT, "fragment");
+        assert_eq!(row_review(&[vieux(1.0, 0.0)]), None, "numéro complet");
+        assert_eq!(row_review(&[vieux(0.0, 1.0)]), None, "nom ferme");
+        assert_eq!(row_review(&[vieux(0.0, 0.5)]), CONFIRM, "nom douteux");
+        assert_eq!(
+            row_review(&[vieux(0.0, 0.0), l(1, 1, 1.0, 0.0, 0.0)]),
+            OLD_RENT,
+            "même bail"
+        );
+        assert_eq!(
+            row_review(&[vieux(0.0, 0.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN,
+            "le choix d'abord"
+        );
+        assert_eq!(
+            serde_json::to_value(OLD_RENT).unwrap(),
+            serde_json::json!({ "kind": "confirm", "reason": "old_rent_unknown_payer" })
+        );
+    }
+
+    /// Un début commun à deux numéros ne distingue pas deux loyers.
+    #[test]
+    fn prefixe_commun_n_est_pas_un_indice() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.5, 0.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn factures_ordinaires_seules_pas_de_choix() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 0.0), f(2, 1.0, 0.0, 0.0)]),
+            None
+        );
+        // Un loyer hors du meilleur rang ne dispute rien.
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            None
+        );
+    }
+
+    /// AC-10 — le montant à régler, une seule définition.
+    #[test]
+    fn montant_a_regler_avec_ou_sans_frais() {
+        let d = |n: i64| Decimal::from(n);
+        assert_eq!(amount_to_settle(d(100), d(20), d(120)), d(120));
+        assert_eq!(amount_to_settle(d(100), d(20), d(-120)), d(120));
+        assert_eq!(amount_to_settle(d(100), d(20), d(110)), d(100));
+        assert_eq!(amount_to_settle(d(100), d(20), d(100)), d(100));
+        assert_eq!(amount_to_settle(d(100), d(0), d(100)), d(100));
     }
 }

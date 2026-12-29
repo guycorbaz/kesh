@@ -137,8 +137,8 @@
  * `supplier_invoice_in_payment_batch` (Story 30-1b) et `race_during_update` (Story 87-9), dont le
  * texte du règlement groupé dit de rajouter la facture. Depuis la
  * Story 28-7 (#548), la proposition et l'acceptation partagent la même fenêtre de dates
- * (`InvoiceDateWindow`, `kesh-db`) : une facture datée de plus d'un jour après le paiement
- * n'est plus proposée, et cette raison ne se rencontre plus que si la facture a été redatée
+ * (`InvoiceDateWindow`, `kesh-db`) : une facture datée trop longtemps après le paiement (plus
+ * d'un jour, ou plus d'un mois pour un loyer sans TVA, Story 116-1) n'est plus proposée, et cette raison ne se rencontre plus que si la facture a été redatée
  * entre la proposition et l'acceptation, ou par un appel d'API direct. Les autres raisons
  * gardent le libellé générique. Enfin, depuis la Story 27-4 (#634, choix
  * C-27-4-8), `RECONCILIATION_ALREADY_RECONCILED`, pour la seule raison `race_during_update` : la
@@ -769,13 +769,14 @@ export function failedProposalLabel(
 				// Story 30-1b — la tolérance est lue sur `details.tolerance_days` (1 jour pour une
 				// facture client, 7 pour une facture fournisseur) ; repli 1. Deux clés et non un
 				// sélecteur Fluent : le serveur pré-résout les messages sans argument, un
-				// `{ $days -> … }` n'atteindrait pas l'écran. Un jour garde le libellé d'avant
-				// (« plus d'un jour »), cité au manuel (revue de code P1, A5/B2).
+				// `{ $days -> … }` n'atteindrait pas l'écran. Côté client, le libellé ne nomme
+				// aucun nombre (Story 116-1) : la borne est d'un jour, d'un mois pour un loyer, et
+				// `tolerance_days` ne dit que la première. Il est cité au manuel.
 				const days = toleranceDays(details);
 				if (days === 1) {
 					return i18nMsg(
 						'reconciliation-failed-payment-before-invoice',
-						'Le paiement est daté de plus d’un jour avant la facture : il ne peut pas la régler.'
+						'Le paiement est daté trop tôt avant la facture : il ne peut pas la régler.'
 					);
 				}
 				return i18nMsg(

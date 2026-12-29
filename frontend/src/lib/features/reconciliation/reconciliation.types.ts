@@ -106,6 +106,19 @@ export interface AcceptedVatLiability {
 	notices?: VatReturnNotice[];
 }
 
+/** Story 116-2b (#223, AC-5) — un loyer ouvert du locataire ; `amountDue` : au centime, sans les frais de rappel. */
+export interface OpenRent {
+	invoiceId: number;
+	invoiceNumber: string | null;
+	leaseId: number;
+	unitLabel: string;
+	buildingName: string;
+	periodStart: string;
+	periodEnd: string;
+	amountDue: string;
+	dueDate: string | null;
+}
+
 export interface ReconciliationCandidate {
 	candidateType: CandidateType;
 	// Invoice candidate fields
@@ -138,6 +151,23 @@ export interface ReconciliationCandidate {
 	contactId?: number | null;
 	clientNumber?: string | null;
 	contactCity?: string | null;
+	/**
+	 * Story 116-2a (#223) — pour une facture née d'un bail : son genre (`rent`, `statement`) et sa
+	 * période ; `null` hors bail. `leaseAbandonedCount`, pour un loyer seulement : les loyers de ce bail
+	 * dont une différence a été abandonnée sur douze mois. Facultatifs : un serveur antérieur ne les
+	 * envoie pas.
+	 */
+	leaseKind?: string | null;
+	leasePeriodStart?: string | null;
+	leasePeriodEnd?: string | null;
+	leaseAbandonedCount?: number | null;
+	/**
+	 * Story 116-2b (#223) — le bail d'une facture de bail (`null` hors bail), et, pour un loyer, tous les
+	 * loyers ouverts du même locataire, lui compris, du plus tôt exigible au plus tard (vide sinon).
+	 * Facultatifs : un serveur antérieur ne les envoie pas.
+	 */
+	leaseId?: number | null;
+	openRents?: OpenRent[];
 	// Story 8-5b — Rule candidate fields
 	ruleId: number | null;
 	ruleLabel: string | null;
@@ -195,11 +225,12 @@ export interface AlreadyBooked {
 
 /**
  * Story 116-6 (#223, AC-4) — ce que la ligne demande avant d'être acceptée : choisir une facture
- * (le nom du payeur correspond à plusieurs clients), ou confirmer le client (nom douteux).
+ * (le nom du payeur correspond à plusieurs clients), ou confirmer le client (nom douteux). Story 116-2b :
+ * un loyer n'est pas la seule facture possible, ou un ancien loyer dont le payeur n'est pas reconnu.
  */
 export type ProposalReview =
-	| { kind: 'choose'; reason: 'several_customers' }
-	| { kind: 'confirm'; reason: 'doubtful_name' };
+	| { kind: 'choose'; reason: 'several_customers' | 'rent_uncertain' }
+	| { kind: 'confirm'; reason: 'doubtful_name' | 'old_rent_unknown_payer' };
 
 export interface ReconciliationProposal {
 	bankTransactionId: number;
@@ -209,6 +240,11 @@ export interface ReconciliationProposal {
 	notice: ProposalNotice | null;
 	/** Story 116-6 — `null` si rien ne fait doute ; facultatif : un serveur antérieur ne l'envoie pas. */
 	review?: ProposalReview | null;
+	/**
+	 * Story 116-2a (#223) — trop de loyers ouverts dépassent ce paiement pour être tous comparés, et
+	 * aucune facture client n'est sûrement identifiée ; facultatif : un serveur antérieur ne l'envoie pas.
+	 */
+	rentsTruncated?: boolean;
 	/**
 	 * Story 34-4 (#828) — `null` quand la transaction n'a rien à quoi se rattacher (hors CHF,
 	 * montant nul) ou que le compte bancaire n'est relié à aucun compte du grand livre.
@@ -348,6 +384,11 @@ export type GroupCandidate =
 			 * rappel) : la part d'un excédent du groupe qui irait au produit des frais.
 			 */
 			unpaidReminderFees?: string;
+			/** Story 116-2a (#223) — les mêmes champs de bail que `ReconciliationCandidate`. */
+			leaseKind?: string | null;
+			leasePeriodStart?: string | null;
+			leasePeriodEnd?: string | null;
+			leaseAbandonedCount?: number | null;
 	  }
 	| {
 			kind: 'supplier_invoice';

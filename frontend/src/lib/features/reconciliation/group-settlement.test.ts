@@ -15,6 +15,7 @@ import {
 	enoughInvoices,
 	gapTreatment,
 	paymentDateOf,
+	settleKeepingRest,
 	settleWithLoss,
 	writeOffAfterPayment,
 	formatSignedUnits,
@@ -819,5 +820,123 @@ describe('reasonWithoutFinalPeriod (revue de code P2, L1)', () => {
 		expect(reasonWithoutFinalPeriod('...')).toBe('...');
 		expect(reasonWithoutFinalPeriod('.')).toBe('.');
 		expect(reasonWithoutFinalPeriod('refusé…')).toBe('refusé…');
+	});
+});
+
+// Story 116-2a (#223, AC-7 à AC-9) — un loyer payé en moins. Table écrite en dur.
+describe('un loyer payé en moins (116-2a)', () => {
+	const u = (s: string) => parseUnits(s) as bigint;
+	const loyer = (maxDifference: string | null = '5.00') => ({ leaseKind: 'rent', maxDifference });
+
+	it.each([
+		// écart, seuil, plafond, attendu pour un loyer, attendu pour une facture ordinaire
+		['-0.03', '0.05', '5.00', 'ask', 'account'],
+		['-0.05', '0.05', '5.00', 'ask', 'account'],
+		['-0.06', '0.05', '5.00', 'partial', 'loss'],
+		['-0.20', '0.50', '5.00', 'ask', 'account'],
+		['-0.03', '0.00', '5.00', 'partial', 'loss'],
+		['-100.00', '0.05', '5.00', 'partial', 'loss'],
+		['-0.20', '0.50', '0.10', 'partial', 'account'],
+		['-0.03', null, '5.00', 'partial', 'account'],
+		['-0.03', '0.05', null, 'partial', 'account'],
+	] as const)('écart %s, seuil %s, plafond %s : loyer %s, facture ordinaire %s', (gap, seuil, max, attendu, ordinaire) => {
+		expect(gapTreatment('client', u(gap), 1, seuil, loyer(max)).kind).toBe(attendu);
+		expect(gapTreatment('client', u(gap), 1, seuil, { leaseKind: null, maxDifference: max }).kind).toBe(ordinaire);
+	});
+
+	it('la règle ne vaut que pour un loyer, seul, payé en moins', () => {
+		expect(gapTreatment('client', u('-0.03'), 2, '0.05', loyer()).kind).toBe('account');
+		expect(gapTreatment('client', u('0.03'), 1, '0.05', loyer()).kind).toBe('account');
+		expect(gapTreatment('client', 0n, 1, '0.05', loyer()).kind).toBe('account');
+		// Un décompte de charges suit la règle d'une facture ordinaire.
+		expect(gapTreatment('client', u('-1.00'), 1, '0.05', { leaseKind: 'statement', maxDifference: '5.00' }).kind).toBe('loss');
+	});
+
+	it('à 100 francs d’écart, le reste dû ne connaît ni plafond, ni compte, ni arrondi', () => {
+		const dec = decompose('1400.00', ['1500.0040']);
+		expect(enoughInvoices(1, dec, '5.00', 'partial')).toBe(true);
+		expect(enoughInvoices(1, dec, '5.00', 'loss')).toBe(false);
+		const input: SubmitInput = {
+			count: 1,
+			decomposition: dec,
+			maxDifference: '5.00',
+			roundingDesignated: false,
+			differenceAccountId: null,
+			treatment: 'partial',
+		};
+		expect(submitBlocks(input)).toEqual([]);
+		expect(submitBlocks({ ...input, restSettingsPending: true })).toEqual(['rest-settings-pending']);
+	});
+
+	it('jusqu’au seuil : la réponse manque, puis garder passe, abandonner veut un compte', () => {
+		const input: SubmitInput = {
+			count: 1,
+			decomposition: decompose('1499.97', ['1500.00']),
+			maxDifference: '5.00',
+			roundingDesignated: true,
+			differenceAccountId: 6960,
+			treatment: 'ask',
+			restAnswer: null,
+		};
+		expect(submitBlocks(input)).toEqual(['rest-answer-required']);
+		expect(submitBlocks({ ...input, differenceAccountId: null, restAnswer: 'keep' })).toEqual([]);
+		expect(submitBlocks({ ...input, restAnswer: 'drop' })).toEqual([]);
+		expect(submitBlocks({ ...input, restAnswer: 'drop', differenceAccountId: null })).toEqual(['account-required']);
+	});
+
+	it('compte proposé : aucun pour plusieurs factures dont un loyer, payées en moins ; sinon l’arrondi', () => {
+		const designated = { roundingAccountId: 6960, bankFeesAccountId: 6940 };
+		const compte = (gap: string, severalWithRent: boolean) =>
+			prefillAccount('client', u(gap), designated, '0.05', ACCOUNTS, BANK, severalWithRent);
+		expect(compte('-0.03', true)).toBeNull();
+		expect(compte('-0.03', false)).toBe(6960);
+		expect(compte('0.03', true)).toBe(6960);
+	});
+
+	describe('settleKeepingRest', () => {
+		const input = {
+			bankAccountId: 11,
+			bankTransactionId: 77,
+			transaction: { amount: '1400.00', valueDate: '2026-03-05', bookingDate: '2026-03-04' },
+			invoiceId: 5,
+			displayedAmountDue: '1500.0000',
+		};
+
+		beforeEach(() => {
+			for (const m of Object.values(mocks)) m.mockReset();
+			mocks.getInvoice.mockResolvedValue({ amountDue: '1500.00', version: 3 });
+			mocks.settleInvoice.mockResolvedValue({ journalEntryId: 900 });
+			mocks.getLinkCandidates.mockResolvedValue({ candidates: [{ settlementId: 2, journalEntryId: 900 }] });
+			mocks.linkTransaction.mockResolvedValue({ settlementId: 2 });
+		});
+
+		it('paiement puis rattachement, sans perte ; rend le reste dû', async () => {
+			expect(await settleKeepingRest(input)).toEqual({ status: 'done', remaining: '100.00' });
+			expect(mocks.settleInvoice).toHaveBeenCalledWith(5, {
+				settlementType: 'bank_transfer',
+				bankAccountId: 11,
+				amount: '1400.00',
+				settledOn: '2026-03-05',
+				version: 3,
+			});
+			expect(mocks.linkTransaction).toHaveBeenCalledWith(77, 2);
+			expect(mocks.getInvoice).toHaveBeenCalledTimes(1);
+			expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+		});
+
+		it.each([
+			[409, 'ACCOUNT_FROZEN'],
+			[400, 'FISCAL_YEAR_CLOSED'],
+			[409, 'VAT_PERIOD_FILED'],
+		])('refus avant écriture %i %s : la raison du serveur', async (status, code) => {
+			mocks.settleInvoice.mockRejectedValue({ status, code, message: `refus ${code}` });
+			expect(await settleKeepingRest(input)).toEqual({ status: 'payment-refused', reason: `refus ${code}` });
+			expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
+		});
+
+		it('rattachement refusé : link-failed, avec le reste', async () => {
+			mocks.linkTransaction.mockRejectedValue({ status: 409, code: 'X', message: 'refusé' });
+			expect(await settleKeepingRest(input)).toEqual({ status: 'link-failed', reason: 'refusé', remaining: '100.00' });
+		});
 	});
 });

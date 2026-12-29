@@ -667,3 +667,54 @@ describe('SettleInvoiceDialog — frais de rappel non encaissés (67-1b)', () =>
 		expect(queryByTestId('settle-fee-account-missing')).toBeNull();
 	});
 });
+
+// Story 116-1 (#223, AC-10) — un loyer se règle jusqu'à un mois avant la date de sa facture.
+describe('SettleInvoiceDialog — un loyer réglé d’avance', () => {
+	const AVANT_FACTURE = 'La date de règlement ne peut être antérieure à la date de facture';
+
+	function ouvrirAu(settlementAllowedFrom: string | null) {
+		const onConfirm = vi.fn();
+		const r = render(SettleInvoiceDialog, {
+			open: true,
+			onOpenChange: vi.fn(),
+			invoiceDate: '2027-01-01',
+			settlementAllowedFrom,
+			amountDue: '1500.00',
+			accounts: [],
+			bankAccounts: [banque],
+			onConfirm,
+		});
+		const date = document.getElementById('settle-date') as HTMLInputElement;
+		return { ...r, onConfirm, date };
+	}
+
+	it('la borne, la phrase et le règlement au premier jour admis', async () => {
+		const { date, getByTestId, onConfirm } = ouvrirAu('2026-12-01');
+		expect(date.min).toBe('2026-12-01');
+		expect(getByTestId('settle-rent-advance').textContent).toContain(
+			'Un loyer peut être réglé dès le 01.12.2026, un mois avant la date de sa facture.',
+		);
+		await saisir(date, '2026-12-01');
+		await fireEvent.click(getByTestId('settle-confirm'));
+		expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ settledOn: '2026-12-01' }));
+	});
+
+	it('un jour de trop : l’erreur nomme le premier jour admis', async () => {
+		const { date, getByTestId, findByText, queryByText, onConfirm } = ouvrirAu('2026-12-01');
+		await saisir(date, '2026-11-30');
+		expect(
+			await findByText('La date de règlement ne peut être antérieure au 01.12.2026.'),
+		).toBeTruthy();
+		expect(queryByText(AVANT_FACTURE)).toBeNull();
+		await fireEvent.click(getByTestId('settle-confirm'));
+		expect(onConfirm).not.toHaveBeenCalled();
+	});
+
+	it('une facture ordinaire garde la date de la facture, sans phrase', async () => {
+		const { date, findByText, queryByTestId } = ouvrirAu(null);
+		expect(date.min).toBe('2027-01-01');
+		expect(queryByTestId('settle-rent-advance')).toBeNull();
+		await saisir(date, '2026-12-31');
+		expect(await findByText(AVANT_FACTURE)).toBeTruthy();
+	});
+});

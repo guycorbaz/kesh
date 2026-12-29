@@ -703,6 +703,54 @@ export async function clientInvoice(
 	return { id, number: inv.invoiceNumber, total: fiche.amountDue };
 }
 
+/**
+ * Un loyer sans TVA (Stories 116-1 et 116-2a) : une fiche de bail au nom de `contactId`, à `amount` par
+ * mois depuis le premier mois de `months` (`AAAA-MM`), puis la facture de chaque mois, préparée et
+ * validée. Exige le menu « Loyers et baux » (`reglerLoyersEtBaux`). Rend les factures, dans l'ordre.
+ */
+export async function rentInvoicesViaApi(
+	ctx: APIRequestContext,
+	contactId: number,
+	amount: string,
+	months: string[],
+): Promise<Array<{ id: number; number: string }>> {
+	const post = async <T>(url: string, data: Record<string, unknown>): Promise<T> => {
+		const res = await ctx.post(url, { data });
+		expect(res.ok(), `${url} : ${res.status()} ${await res.text()}`).toBeTruthy();
+		return (await res.json()) as T;
+	};
+	const unique = `${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 10)}`;
+	const account = await post<{ id: number }>('/api/v1/accounts', {
+		number: `R${unique}`,
+		name: 'Produits des loyers',
+		accountType: 'Revenue',
+	});
+	const building = await post<{ id: number }>('/api/v1/buildings', { name: `Rue du Lac ${unique}`, address: null });
+	const unit = await post<{ id: number }>(`/api/v1/buildings/${building.id}/units`, {
+		label: 'Studio 3',
+		usage: 'dwelling',
+	});
+	const start = `${months[0]}-01`;
+	const lease = await post<{ id: number }>('/api/v1/leases', {
+		contactId,
+		unitId: unit.id,
+		rentAccountId: account.id,
+		startDate: start,
+		amounts: [{ validFrom: start, rentAmount: amount }],
+	});
+	const invoices: Array<{ id: number; number: string }> = [];
+	for (const month of months) {
+		const lot = await post<{ accepted: Array<{ leaseId: number; invoiceId: number }> }>(
+			'/api/v1/leases/invoices/prepare',
+			{ month },
+		);
+		const id = lot.accepted.find((a) => a.leaseId === lease.id)!.invoiceId;
+		const validated = await post<{ invoiceNumber: string }>(`/api/v1/invoices/${id}/validate`, {});
+		invoices.push({ id, number: validated.invoiceNumber });
+	}
+	return invoices;
+}
+
 /** Additionne des montants décimaux en centimes entiers (montants à deux décimales). */
 export function sumCents(...amounts: string[]): number {
 	return amounts.reduce((s, a) => s + Math.round(Number(a) * 100), 0);

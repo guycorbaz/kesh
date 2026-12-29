@@ -166,7 +166,6 @@ function monter(p: ReconciliationProposal = proposal(), accounts = ACCOUNTS) {
 		onOpenChange: vi.fn<(v: boolean) => void>(),
 		onSuccess: vi.fn<() => void>(),
 		onStale: vi.fn<() => void>(),
-		onSettledInBackground: vi.fn<() => void>(),
 	};
 	const r = render(GroupSettlementModal, {
 		open: true,
@@ -336,7 +335,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		expect(r.getByTestId('group-imputed-empty')).toBeTruthy();
 		expect(r.queryAllByTestId('group-imputed-row')).toHaveLength(0);
 		expect(submit(r).disabled).toBe(true);
-		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.');
+		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis. Un loyer seul, payé en moins, n’a pas cette limite.');
 	});
 
 	// Revue P1 (A M-1, E-M1) : sous deux factures, aucun écart annoncé, aucun sélecteur — le
@@ -351,7 +350,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		expect(texte(r, 'group-gap')).toBe('—');
 		expect(r.queryByTestId('group-account-section')).toBeNull();
 		expect(r.queryByTestId('group-rounding')).toBeNull();
-		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.');
+		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis. Un loyer seul, payé en moins, n’a pas cette limite.');
 	});
 
 	// Story 71-2b (#1020, D8, revue P1 L2/L5) : quand un montant d'une facture est illisible, la
@@ -363,7 +362,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		const { r } = monter(proposal('-1450.00'));
 		await r.findAllByTestId('group-result-row');
 		await ajouter(r, 12);
-		expect(texte(r, 'group-transaction-amount')).toBe('1450.00');
+		expect(texte(r, 'group-transaction-amount')).toBe('1’450.00');
 	});
 
 	it('une facture ajoutée part dans exclude et quitte les résultats ; retirée, elle y revient', async () => {
@@ -450,7 +449,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		mockSettings.mockReturnValue(new Promise(() => {}));
 		const { r } = monter();
 		await r.findByTestId('group-loading');
-		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.');
+		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis. Un loyer seul, payé en moins, n’a pas cette limite.');
 	});
 });
 
@@ -1235,81 +1234,6 @@ describe('GroupSettlementModal — gardes de concurrence (D4, AC3)', () => {
 		expect(r.getAllByTestId('group-result-row').map((x) => x.getAttribute('data-invoice-id'))).toEqual(['15']);
 	});
 
-	it('fermée pendant l’envoi : rouverte sur une autre transaction, la modale est propre et n’est pas touchée', async () => {
-		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL')]);
-		const { r, cb } = monter(proposal('800.00'));
-		await ajouter(r, 12);
-		await ajouter(r, 15);
-		await waitFor(() => expect(submit(r).disabled).toBe(false));
-		let resolveAccept!: (v: AcceptResponse) => void;
-		mockApi.acceptProposals.mockImplementation(() => new Promise((res) => (resolveAccept = res)));
-		await fireEvent.click(submit(r));
-		await r.rerender({ open: false });
-		await r.rerender({ open: true, proposal: proposal('50.00', 77, 'Autre') });
-		await waitFor(() =>
-			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(77, { q: 'Autre', exclude: [] }),
-		);
-		expect(r.queryAllByTestId('group-imputed-row')).toHaveLength(0);
-		resolveAccept({
-			accepted: [],
-			failed: [{ bankTransactionId: TX, errorCode: 'PERIOD_LOCKED', details: null }],
-		});
-		await new Promise((res) => setTimeout(res, 20));
-		// Le refus d'une session précédente n'agit pas sur la modale rouverte.
-		expect(r.queryByTestId('group-refusal')).toBeNull();
-		expect(cb.onSuccess).not.toHaveBeenCalled();
-	});
-
-	// Story 48-14 (#1262, D3) : la modale ne choisit plus entre relire et ne rien faire ; elle dit au
-	// parent que le règlement a abouti en arrière-plan, et le parent relit dès que rien ne retient
-	// la relecture — aucune modale ouverte, aucun lot *Accepter* ou *Rejeter* en cours
-	// (`reloadMustWait()`) ; un lot ne lance pas de relecture différée à sa fin (avant : `onSuccess`
-	// si la modale restait fermée).
-	it('fermée pendant l’envoi, le règlement passé : le parent est averti, en arrière-plan', async () => {
-		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL')]);
-		const { r, cb } = monter(proposal('800.00'));
-		await ajouter(r, 12);
-		await ajouter(r, 15);
-		await waitFor(() => expect(submit(r).disabled).toBe(false));
-		let resolveAccept!: (v: AcceptResponse) => void;
-		mockApi.acceptProposals.mockImplementation(() => new Promise((res) => (resolveAccept = res)));
-		await fireEvent.click(submit(r));
-		await r.rerender({ open: false });
-		resolveAccept(accepte());
-		await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
-		expect(cb.onSuccess).not.toHaveBeenCalled();
-		// Revue P1 (E-L7) : le règlement passé est dit, même la modale fermée.
-		expect(mockToast.success).toHaveBeenCalledTimes(1);
-	});
-
-	// Story 48-14 (#1262, AC6, T4) : rouverte sur une autre transaction pendant l'envoi, la fenêtre
-	// garde ce qu'on y a fait ; le règlement abouti avertit le parent sans la toucher.
-	it('T4 — rouverte sur une autre transaction, puis succès : onSettledInBackground, la fenêtre intacte', async () => {
-		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL'), inv(31, '50.0000', 'Autre')]);
-		const { r, cb } = monter(proposal('800.00'));
-		await ajouter(r, 12);
-		await ajouter(r, 15);
-		await waitFor(() => expect(submit(r).disabled).toBe(false));
-		let resolveAccept!: (v: AcceptResponse) => void;
-		mockApi.acceptProposals.mockImplementation(() => new Promise((res) => (resolveAccept = res)));
-		await fireEvent.click(submit(r));
-		await r.rerender({ open: false });
-		await r.rerender({ open: true, proposal: proposal('50.00', 77, 'Autre') });
-		await waitFor(() =>
-			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(77, { q: 'Autre', exclude: [] }),
-		);
-		await ajouter(r, 31);
-		await fireEvent.input(r.getByTestId('group-search-input'), { target: { value: 'Tiers' } });
-		resolveAccept(accepte());
-		await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
-		await new Promise((res) => setTimeout(res, 20));
-		expect(cb.onSuccess).not.toHaveBeenCalled();
-		expect(cb.onOpenChange).not.toHaveBeenCalled();
-		expect(mockToast.success).toHaveBeenCalledTimes(1);
-		expect(r.getAllByTestId('group-imputed-row').map((x) => x.getAttribute('data-invoice-id'))).toEqual(['31']);
-		expect((r.getByTestId('group-search-input') as HTMLInputElement).value).toBe('Tiers');
-	});
-
 	// Revue P1 (B-M1) : une recherche avortée par l'envoi ne laisse pas « Recherche… » affiché.
 	it('envoi pendant une recherche : « Recherche… » ne reste pas affiché après un refus', async () => {
 		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL')]);
@@ -1732,6 +1656,18 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			expect(cb.onOpenChange).toHaveBeenCalledWith(false);
 		});
 
+		// Revue P3 de la 116-2a (L4).
+		it('perte et plafond de plus de mille francs : séparateur de milliers', async () => {
+			const { r } = await client('99.60', '1600.0000', { maxDifference: '2000.00' });
+			await waitFor(() => expect(texte(r, 'group-loss-notice')).toContain('1’500.40 en perte'));
+			r.unmount();
+			serve([inv(12, '800.0000'), inv(15, '900.6000')], { maxDifference: '1000.00' });
+			const m = monter(proposal('99.60'));
+			await ajouter(m.r, 12);
+			await ajouter(m.r, 15);
+			await waitFor(() => expect(texte(m.r, 'group-gap')).toContain('1’601.00 (au plus 1’000.00)'));
+		});
+
 		it('compte de pertes non désigné → grisé avec sa phrase ; fraction de centime sans compte d’arrondi → grisé', async () => {
 			const { r } = await client('99.60', '100.0000', {}, { settings: settings(6960, 6940, null, '0.05') });
 			await waitFor(() =>
@@ -1747,7 +1683,7 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			expect(submit(m.r).disabled).toBe(true);
 		});
 
-		it('solde refusé après le paiement : message, lien vers la fiche, grisé, Fermer seul, onSuccess à la fermeture', async () => {
+		it('solde refusé après le paiement : message, lien vers la fiche, grisé, Fermer seul ; à la fermeture, relecture sans succès et message gardé', async () => {
 			enchainement();
 			// Le code que rend réellement le serveur pour un compte de TVA due non désigné
 			// (test d'API `s1019b_les_echecs_apres_le_paiement_et_la_perte_sans_tva`).
@@ -1765,9 +1701,13 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			expect(r.getByTestId('group-cancel').textContent?.trim()).toBe('Fermer');
 			expect(cb.onSuccess).not.toHaveBeenCalled();
 			expect(mockInvoice.writeOffInvoice).toHaveBeenCalledTimes(1);
+			expect(cb.onStale).not.toHaveBeenCalled();
 			await fireEvent.click(r.getByTestId('group-cancel'));
-			expect(cb.onSuccess).toHaveBeenCalledTimes(1);
+			expect(cb.onStale).toHaveBeenCalledTimes(1);
 			expect(cb.onOpenChange).toHaveBeenCalledWith(false);
+			expect(cb.onSuccess).not.toHaveBeenCalled();
+			expect(mockToast.error).toHaveBeenCalledTimes(1);
+			expect(String(mockToast.error.mock.calls[0][0])).toContain('Facture F-12 : Paiement enregistré, mais le solde du reste a échoué');
 		});
 
 		it('reste dû changé entre le paiement et le solde : message distinct, aucun solde, grisé, Fermer seul (H1 de la 9c)', async () => {
@@ -1834,7 +1774,421 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			expect(mockApi.getLinkCandidates).not.toHaveBeenCalled();
 			expect(submit(r).disabled).toBe(false);
 			await fireEvent.click(r.getByTestId('group-cancel'));
-			expect(cb.onSuccess).toHaveBeenCalledTimes(1);
+			expect(cb.onStale).toHaveBeenCalledTimes(1);
+			expect(cb.onSuccess).not.toHaveBeenCalled();
+			expect(String(mockToast.error.mock.calls[0][0])).toContain('Facture F-12 : Kesh ne peut pas confirmer ce qui a été enregistré.');
 		});
+	});
+});
+
+// Story 116-2a (#223, AC-7 à AC-10) — un loyer payé en moins, réglé seul dans la fenêtre : le reste
+// demeure dû au-delà du seuil ; jusque-là, Kesh demande. Montants inventés, seuil 0.05, plafond 5.00.
+describe('GroupSettlementModal — un loyer payé en moins (116-2a)', () => {
+	const mockInvoice = vi.mocked(invoicesApi);
+
+	function loyer(id: number, raw: string, abandons = 0): GroupCandidate {
+		return {
+			...(inv(id, raw) as Extract<GroupCandidate, { kind: 'invoice' }>),
+			leaseKind: 'rent',
+			leasePeriodStart: '2026-11-01',
+			leasePeriodEnd: '2026-11-30',
+			leaseAbandonedCount: abandons,
+		};
+	}
+
+	const reglages = (rounding: number | null = 6960) => settings(rounding, 6940, 6970, '0.05');
+
+	beforeEach(() => {
+		for (const f of [
+			mockInvoice.getInvoice,
+			mockInvoice.settleInvoice,
+			mockInvoice.writeOffInvoice,
+			mockApi.getLinkCandidates,
+			mockApi.linkTransaction,
+			mockApi.acceptProposals,
+		]) {
+			f.mockReset();
+		}
+		mockSettings.mockResolvedValue(reglages());
+		mockInvoice.getInvoice.mockResolvedValue({ amountDue: '1500.00', version: 3 } as never);
+		mockInvoice.settleInvoice.mockResolvedValue({ journalEntryId: 900 } as never);
+		mockApi.getLinkCandidates.mockResolvedValue({ candidates: [{ settlementId: 2, journalEntryId: 900 }] } as never);
+		mockApi.linkTransaction.mockResolvedValue({} as never);
+	});
+
+	async function fenetre(amount: string, pool: GroupCandidate[], ajouts = pool.map((c) => c.id)) {
+		serve(pool);
+		const m = monter(proposal(amount));
+		for (const id of ajouts) await ajouter(m.r, id);
+		return m;
+	}
+
+	const radio = (r: R, sort: 'keep' | 'drop') => r.getByTestId(`rent-rest-${sort}`) as HTMLInputElement;
+
+	/** Ce que désigne `aria-describedby` d'*Enregistrer*. */
+	function raison(r: R): string {
+		const id = submit(r).getAttribute('aria-describedby');
+		return id === null ? '' : (document.getElementById(id)?.textContent?.replace(/\s+/g, ' ').trim() ?? 'absente');
+	}
+
+	it('100 francs en moins : le reste est annoncé, sans sélecteur, ni arrondi, ni perte ; paiement partiel, sans perte', async () => {
+		const { r, cb } = await fenetre('1400.00', [loyer(12, '1500.0040')]);
+		mockInvoice.getInvoice.mockResolvedValue({ amountDue: '1500.0040', version: 3 } as never);
+		const phrase = await r.findByTestId('group-rent-partial');
+		expect(phrase.textContent).toContain('1’400.00 payé pour 1’500.0040 dû');
+		expect(phrase.textContent).toContain('il restera 100.0040 à payer.');
+		for (const t of ['group-account-section', 'group-rounding', 'group-loss-notice', 'rent-rest-question']) {
+			expect(r.queryByTestId(t), t).toBeNull();
+		}
+		expect(submit(r).disabled).toBe(false);
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(cb.onSuccess).toHaveBeenCalledTimes(1));
+		expect(mockInvoice.settleInvoice.mock.calls[0][1]).toMatchObject({ amount: '1400.00', version: 3 });
+		expect(mockApi.linkTransaction).toHaveBeenCalledWith(TX, 2);
+		expect(mockInvoice.writeOffInvoice).not.toHaveBeenCalled();
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+		expect(mockToast.success).toHaveBeenCalledWith(
+			'Paiement partiel de la facture F-12 enregistré ; il reste 100.0040 à payer.',
+		);
+	});
+
+	// Revue P1, L4 : la même phrase, en ligne et dans la fenêtre, s'écrit de même.
+	it('un reste de plus de mille francs : séparateur de milliers dans la phrase et le toast', async () => {
+		const { r, cb } = await fenetre('250.00', [loyer(12, '1500.0000')]);
+		await waitFor(() =>
+			expect(texte(r, 'group-rent-partial')).toBe('250.00 payé pour 1’500.00 dû ; il restera 1’250.00 à payer.'),
+		);
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(cb.onSuccess).toHaveBeenCalledTimes(1));
+		expect(String(mockToast.success.mock.calls[0][0])).toContain('il reste 1’250.00 à payer.');
+	});
+
+	// Revue P1, M1 : rien n'est écrit ; la liste se relit, aucun succès ne s'annonce.
+	it('paiement refusé puis Annuler : la raison, la liste relue, jamais un succès', async () => {
+		mockInvoice.settleInvoice.mockRejectedValue({ status: 400, code: 'PERIOD_LOCKED', message: 'période verrouillée' });
+		const { r, cb } = await fenetre('1400.00', [loyer(12, '1500.0000')]);
+		await r.findByTestId('group-rent-partial');
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-loss-outcome');
+		expect(texte(r, 'group-loss-outcome')).toContain('période verrouillée');
+		expect(r.getByTestId('group-cancel').textContent?.trim()).toBe('Annuler');
+		await fireEvent.click(r.getByTestId('group-cancel'));
+		expect(cb.onOpenChange).toHaveBeenCalledWith(false);
+		expect(cb.onStale).toHaveBeenCalledTimes(1);
+		expect(cb.onSuccess).not.toHaveBeenCalled();
+		expect(mockToast.error).not.toHaveBeenCalled();
+	});
+
+	// Revue P3, M1 — la fenêtre ne se ferme pas pendant un envoi, et toute issue s'y lit ensuite ;
+	// une sortie par cas, et la fenêtre se rend (*Annuler* ou *Fermer* actif, croix revenue).
+	describe('pendant l’envoi', () => {
+		const NON_CONFIRME = 'Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture';
+		const fenetreDom = () => document.querySelector('[data-testid="group-settlement-modal"]');
+		const croix = () => fenetreDom()?.querySelector('[data-slot="dialog-close"]') ?? null;
+		const pause = () => new Promise((res) => setTimeout(res, 40));
+
+		async function appuiDehors() {
+			// bits-ui n'écoute qu'un instant après l'ouverture, et diffère la fermeture.
+			await pause();
+			const fond = document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement;
+			await fireEvent.pointerDown(fond, { clientX: 500, clientY: 500, button: 0 });
+			await pause();
+		}
+		const echap = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+		/** Une promesse que le test tient. */
+		function retenue<T>() {
+			let repondre: (v: T) => void = () => {};
+			let echouer: (e: unknown) => void = () => {};
+			const p = new Promise<T>((ok, ko) => ((repondre = ok), (echouer = ko)));
+			return { p, repondre: (v: unknown) => repondre(v as T), echouer: (e: unknown) => echouer(e) };
+		}
+
+		async function envoyer(chemin: 'garder' | 'abandonner') {
+			const envoi = retenue<never>();
+			if (chemin === 'garder') mockInvoice.settleInvoice.mockReturnValue(envoi.p);
+			else mockApi.acceptProposals.mockReturnValue(envoi.p);
+			const { r, cb } = await fenetre(chemin === 'garder' ? '1400.00' : '1499.97', [loyer(12, '1500.0000')]);
+			if (chemin === 'garder') await r.findByTestId('group-rent-partial');
+			else {
+				await r.findByTestId('rent-rest-question');
+				await fireEvent.click(radio(r, 'drop'));
+			}
+			await fireEvent.click(submit(r));
+			const appel = chemin === 'garder' ? mockInvoice.settleInvoice : mockApi.acceptProposals;
+			await waitFor(() => expect(appel).toHaveBeenCalledTimes(1));
+			return { r, cb, ...envoi };
+		}
+
+		const annuler = (r: R) => r.getByTestId('group-cancel') as HTMLButtonElement;
+
+		/** L'issue se lit dans la fenêtre, qui se rend ; rien n'est annoncé au parent. */
+		async function lue(r: R, cb: ReturnType<typeof monter>['cb'], testid: string, message: string) {
+			await waitFor(() => expect(texte(r, testid)).toContain(message));
+			await waitFor(() => expect(annuler(r).disabled).toBe(false));
+			expect(croix()).not.toBeNull();
+			expect(cb.onOpenChange).not.toHaveBeenCalled();
+			expect(cb.onSuccess).not.toHaveBeenCalled();
+			expect(mockToast.success).not.toHaveBeenCalled();
+		}
+
+		/** Puis fermée : la liste se relit ou non, jamais de succès. */
+		async function fermer(r: R, cb: ReturnType<typeof monter>['cb'], relectures: number) {
+			await fireEvent.click(annuler(r));
+			expect(cb.onOpenChange.mock.calls).toEqual([[false]]);
+			expect(cb.onStale).toHaveBeenCalledTimes(relectures);
+			expect(cb.onSuccess).not.toHaveBeenCalled();
+		}
+
+		it.each(['garder', 'abandonner'] as const)('%s : ni Échap, ni la croix, ni un clic au dehors ne ferment', async (chemin) => {
+			const { r, cb } = await envoyer(chemin);
+			await waitFor(() => expect(croix()).toBeNull());
+			expect(annuler(r).disabled).toBe(true);
+			await echap();
+			await appuiDehors();
+			expect(fenetreDom()?.getAttribute('data-state')).toBe('open');
+			expect(cb.onOpenChange).not.toHaveBeenCalled();
+		});
+
+		it.each(['Échap', 'dehors'])('sans envoi, %s ferme', async (geste) => {
+			const { cb } = await fenetre('1400.00', [loyer(12, '1500.0000')]);
+			if (geste === 'Échap') await echap();
+			else await appuiDehors();
+			await waitFor(() => expect(cb.onOpenChange).toHaveBeenCalledWith(false));
+		});
+
+		it.each([
+			['paiement refusé', { status: 400, code: 'PERIOD_LOCKED', message: 'période verrouillée' }, 'période verrouillée'],
+			['paiement sans réponse', { status: 0, code: 'TIMEOUT', message: 'délai' }, NON_CONFIRME],
+			['exception', new Error('réponse illisible'), NON_CONFIRME],
+		])('garder, %s : lu dans la fenêtre, liste relue à la fermeture', async (_nom, erreur, message) => {
+			const { r, cb, echouer } = await envoyer('garder');
+			echouer(erreur);
+			await lue(r, cb, 'group-loss-outcome', message);
+			await fermer(r, cb, 1);
+		});
+
+		it.each([
+			['requête refusée', { status: 409, code: 'RECONCILIATION_ACCOUNT_LOCKED', message: 'compte occupé' }, 'compte occupé', 0],
+			['sans réponse', { status: 0, code: 'TIMEOUT', message: 'délai' }, NON_CONFIRME, 1],
+			['erreur du serveur', { status: 500, code: 'INTERNAL_ERROR', message: 'x' }, NON_CONFIRME, 1],
+			['exception', new Error('réponse illisible'), NON_CONFIRME, 1],
+		])('abandonner, %s : lu dans la fenêtre', async (_nom, erreur, message, relectures) => {
+			const { r, cb, echouer } = await envoyer('abandonner');
+			echouer(erreur);
+			await lue(r, cb, 'group-error', message);
+			await fermer(r, cb, relectures);
+		});
+
+		it('abandonner, réponse qui ne dit rien de la transaction : non confirmé, liste relue à la fermeture', async () => {
+			const { r, cb, repondre } = await envoyer('abandonner');
+			repondre({ accepted: [], failed: [] });
+			await lue(r, cb, 'group-error', NON_CONFIRME);
+			await fermer(r, cb, 1);
+		});
+
+		it('abandonner, refusé : la fenêtre tient pendant la relecture des restes dus, puis se rend', async () => {
+			const { r, cb, repondre } = await envoyer('abandonner');
+			const relecture = retenue<never>();
+			mockApi.getGroupCandidates.mockReturnValue(relecture.p);
+			const avant = mockApi.getGroupCandidates.mock.calls.length;
+			repondre({
+				accepted: [],
+				failed: [{ bankTransactionId: TX, errorCode: 'RECONCILIATION_GROUP_DIFFERENCE_TOO_LARGE', details: null }],
+			});
+			await waitFor(() => expect(mockApi.getGroupCandidates.mock.calls.length).toBeGreaterThan(avant));
+			expect(annuler(r).disabled).toBe(true);
+			await echap();
+			expect(cb.onOpenChange).not.toHaveBeenCalled();
+			relecture.echouer(new Error('réseau coupé'));
+			await waitFor(() => expect(r.queryByTestId('group-refusal')).not.toBeNull());
+			await waitFor(() => expect(annuler(r).disabled).toBe(false));
+		});
+
+		it('refus qui ferme la fenêtre : un toast, une relecture, aucun succès', async () => {
+			const { cb, repondre } = await envoyer('abandonner');
+			repondre({
+				accepted: [],
+				failed: [{ bankTransactionId: TX, errorCode: 'RECONCILIATION_ALREADY_RECONCILED', details: null }],
+			});
+			await waitFor(() => expect(cb.onStale).toHaveBeenCalledTimes(1));
+			expect(cb.onOpenChange.mock.calls).toEqual([[false]]);
+			expect(mockToast.error).toHaveBeenCalledTimes(1);
+			expect(cb.onSuccess).not.toHaveBeenCalled();
+		});
+	});
+
+	// Revue P2, L1 : le message d'une issue inconnue effacé par un ajout, la liste se relit quand même.
+	it('issue inconnue, puis une facture ajoutée, puis Annuler : la liste est relue', async () => {
+		mockInvoice.settleInvoice.mockRejectedValue({ status: 0, code: 'TIMEOUT', message: 'délai' });
+		const { r, cb } = await fenetre('1400.00', [loyer(12, '1500.0000'), inv(15, '1.0000')], [12]);
+		await r.findByTestId('group-rent-partial');
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-loss-outcome');
+		await ajouter(r, 15);
+		expect(r.queryByTestId('group-loss-outcome')).toBeNull();
+		await fireEvent.click(r.getByTestId('group-cancel'));
+		expect(cb.onStale).toHaveBeenCalledTimes(1);
+		expect(cb.onSuccess).not.toHaveBeenCalled();
+	});
+
+	// Revue P2, L4 et L5.
+	it('le pied s’écrit comme la phrase, dans une région annoncée qui existe avant elle', async () => {
+		serve([loyer(12, '1500.0000')]);
+		const { r } = monter(proposal('1400.00'));
+		expect(r.getByTestId('group-rent-live').getAttribute('aria-live')).toBe('polite');
+		await ajouter(r, 12);
+		expect(r.getByTestId('group-rent-live').contains(await r.findByTestId('group-rent-partial'))).toBe(true);
+		expect(texte(r, 'group-transaction-amount')).toBe('1’400.00');
+		expect(texte(r, 'group-total-imputed')).toBe('1’500.00');
+	});
+
+	// Revue P1, L2 : le refus de « garder » ne reste pas à côté de celui d'« abandonner ».
+	it('garder refusé, puis abandonner refusé : un seul message, le dernier', async () => {
+		mockInvoice.settleInvoice.mockRejectedValue({ status: 400, code: 'PERIOD_LOCKED', message: 'période verrouillée' });
+		mockApi.acceptProposals.mockRejectedValue(new Error('réseau coupé'));
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000')]);
+		await r.findByTestId('rent-rest-question');
+		await fireEvent.click(radio(r, 'keep'));
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-loss-outcome');
+		await fireEvent.click(radio(r, 'drop'));
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-error');
+		expect(r.queryByTestId('group-loss-outcome')).toBeNull();
+	});
+
+	// Revue P1, L6 : sans la liste des comptes, l'écran n'affirme pas qu'aucun n'est désigné.
+	it('liste des comptes pas encore lue : abandonner attend sans rien affirmer ; lue, il s’offre', async () => {
+		serve([loyer(12, '1500.0000')]);
+		const { r } = monter(proposal('1499.97'), []);
+		await ajouter(r, 12);
+		await r.findByTestId('rent-rest-question');
+		expect(radio(r, 'drop').disabled).toBe(true);
+		expect(r.queryByTestId('rent-rest-drop-hint')).toBeNull();
+		expect(radio(r, 'drop').getAttribute('aria-describedby')).toBeNull();
+		// La liste lue : `rerender` rejoue l'ouverture de la fenêtre, d'où la facture à remettre.
+		await r.rerender({ accounts: ACCOUNTS });
+		await ajouter(r, 12);
+		await r.findByTestId('rent-rest-question');
+		expect(texte(r, 'rent-rest-drop-hint')).toContain('6960 Différences d’arrondi');
+		expect(radio(r, 'drop').disabled).toBe(false);
+	});
+
+	it('rattachement refusé : le reste demeure dû, sans inviter à le solder', async () => {
+		mockApi.linkTransaction.mockRejectedValue({ status: 409, code: 'X', message: 'plus rattachable.' });
+		const { r } = await fenetre('1400.00', [loyer(12, '1500.0000')]);
+		await r.findByTestId('group-rent-partial');
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-loss-outcome');
+		const t = texte(r, 'group-loss-outcome');
+		expect(t).toContain('la transaction n’a pas été rapprochée : plus rattachable. Rattachez-la depuis sa ligne');
+		expect(t).toContain('Le reste de 100.00 demeure dû.');
+		expect(t).not.toMatch(/soldez/i);
+		expect(submit(r).disabled).toBe(true);
+	});
+
+	it('jusqu’au seuil : rien de coché, Enregistrer grisé et sa raison reliée ; garder enregistre un partiel', async () => {
+		const { r, cb } = await fenetre('1499.97', [loyer(12, '1500.0000')]);
+		await r.findByTestId('rent-rest-question');
+		expect([radio(r, 'keep').checked, radio(r, 'drop').checked]).toEqual([false, false]);
+		expect(submit(r).disabled).toBe(true);
+		expect(raison(r)).toContain('Que faire des 0.03 qui manquent ?');
+		expect(r.queryByTestId('group-account-section')).toBeNull();
+		expect(texte(r, 'rent-rest-drop-hint')).toBe('Écart de 0.03 au compte 6960 Différences d’arrondi.');
+		await fireEvent.click(radio(r, 'keep'));
+		expect(submit(r).disabled).toBe(false);
+		expect(submit(r).getAttribute('aria-describedby')).toBeNull();
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(cb.onSuccess).toHaveBeenCalledTimes(1));
+		expect(mockInvoice.settleInvoice).toHaveBeenCalledTimes(1);
+		expect(mockInvoice.writeOffInvoice).not.toHaveBeenCalled();
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+	});
+
+	it('abandonner envoie le compte d’arrondi, non celui choisi plus tôt pour deux factures', async () => {
+		mockApi.acceptProposals.mockResolvedValue(accepte());
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000'), inv(15, '1.0000')]);
+		await waitFor(() => expect(champCompte()).not.toBeNull());
+		await choisirCompte(r, '6940');
+		const retirer = r
+			.getAllByTestId('group-imputed-row')
+			.find((x) => x.getAttribute('data-invoice-id') === '15')
+			?.querySelector('button') as HTMLButtonElement;
+		await fireEvent.click(retirer);
+		await r.findByTestId('rent-rest-question');
+		await fireEvent.click(radio(r, 'drop'));
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+		expect(mockApi.acceptProposals.mock.calls[0][1][0]).toMatchObject({
+			type: 'invoice_group',
+			invoiceIds: [12],
+			differenceAccountId: 6960,
+		});
+		expect(mockInvoice.settleInvoice).not.toHaveBeenCalled();
+		// Revue P1, L5 : le compte des factures, sans accord fautif au singulier.
+		await waitFor(() =>
+			expect(mockToast.success).toHaveBeenCalledWith(
+				'Règlement enregistré ; factures réglées par cette transaction : 1.',
+			),
+		);
+	});
+
+	it('la réponse tombe quand un loyer égal remplace le premier', async () => {
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000'), loyer(13, '1500.0000')], [12]);
+		await r.findByTestId('rent-rest-question');
+		await fireEvent.click(radio(r, 'keep'));
+		expect(submit(r).disabled).toBe(false);
+		await fireEvent.click(r.getByTestId('group-imputed-row').querySelector('button') as HTMLButtonElement);
+		await ajouter(r, 13);
+		await r.findByTestId('rent-rest-question');
+		expect([radio(r, 'keep').checked, radio(r, 'drop').checked]).toEqual([false, false]);
+		expect(submit(r).disabled).toBe(true);
+	});
+
+	it('aucun compte d’arrondi désigné : abandonner est grisé et dit pourquoi ; garder reste offert', async () => {
+		mockSettings.mockResolvedValue(reglages(null));
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000')]);
+		await r.findByTestId('rent-rest-question');
+		expect(radio(r, 'drop').disabled).toBe(true);
+		expect(texte(r, 'rent-rest-drop-hint')).toContain('Aucun compte de différences d’arrondi n’est désigné');
+		expect(radio(r, 'keep').disabled).toBe(false);
+	});
+
+	it('réglages pas encore lus : Enregistrer attend, rien n’est annoncé ; illisibles : le reste demeure dû', async () => {
+		let rejeter: (e: unknown) => void = () => {};
+		mockSettings.mockReturnValue(new Promise((_, ko) => (rejeter = ko)));
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000')]);
+		expect(submit(r).disabled).toBe(true);
+		expect(r.queryByTestId('group-rent-partial')).toBeNull();
+		expect(r.queryByTestId('rent-rest-question')).toBeNull();
+		rejeter(new Error('illisible'));
+		await r.findByTestId('group-rent-partial');
+		expect(r.queryByTestId('rent-rest-question')).toBeNull();
+		expect(submit(r).disabled).toBe(false);
+	});
+
+	it('deux loyers payés 3 centimes en moins : champ du compte vide, puis actif une fois le compte choisi', async () => {
+		const { r } = await fenetre('2999.97', [loyer(12, '1500.0000'), loyer(13, '1500.0000')]);
+		await waitFor(() => expect(texte(r, 'group-account-section')).toContain('Kesh ne propose pas de compte'));
+		expect(champCompte()?.value).toBe('');
+		expect(r.queryByTestId('rent-rest-question')).toBeNull();
+		expect(submit(r).disabled).toBe(true);
+		await choisirCompte(r, '6960');
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+	});
+
+	it('le rappel des abandons du bail informe sans rien griser ; absent à zéro', async () => {
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000', 2)]);
+		await r.findByTestId('rent-rest-question');
+		expect(texte(r, 'rent-rest-history')).toBe(
+			'Loyers de ce bail dont une différence a été abandonnée sur douze mois : 2.',
+		);
+		expect(radio(r, 'drop').disabled).toBe(false);
+		r.unmount();
+		const s = await fenetre('1499.97', [loyer(12, '1500.0000', 0)]);
+		await s.r.findByTestId('rent-rest-question');
+		expect(s.r.queryByTestId('rent-rest-history')).toBeNull();
 	});
 });

@@ -516,6 +516,19 @@ pub fn propose_matches<D: MatchableDocument>(
     out.into_iter().map(|(_, proposal)| proposal).collect()
 }
 
+/// Story 116-2a (#223) — la référence retenue de la transaction est-elle une **référence
+/// QR de Kesh** valide ? Le débiteur a alors désigné ce qu'il paie : une facture dont la
+/// note de référence n'est pas `1.0` n'est pas celle-là, ce que la note `0.0`, qui vaut
+/// aussi pour l'absence de référence, ne dit pas.
+pub fn carries_kesh_qrr(tx: &BankTransaction) -> bool {
+    let retained = coalesce(
+        tx.reference.as_deref(),
+        tx.end_to_end_id.as_deref(),
+        tx.transaction_id.as_deref(),
+    );
+    matches!(read_qrr(retained), QrrReading::Kesh(_))
+}
+
 fn amount_score(tx_amount: rust_decimal::Decimal, amount_to_settle: rust_decimal::Decimal) -> f64 {
     // M4 (équivalent Story 8-3) : `Decimal::normalize()` strip trailing
     // zeros pour matcher 1.50 == 1.5 (DB peut renvoyer scale différent

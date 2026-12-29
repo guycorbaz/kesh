@@ -2588,3 +2588,168 @@ async fn export_csv_tri_inconnu_400(pool: MySqlPool) {
     }
     assert_eq!(statuts, [400, 400], "liste puis export");
 }
+
+// ---------------------------------------------------------------------------
+// Story 116-1 (#223) — un loyer réglé avant la date de sa facture
+// ---------------------------------------------------------------------------
+
+#[path = "../../kesh-db/tests/support/loyer.rs"]
+mod loyer;
+
+async fn lire(app: &TestApp, token: &str, chemin: &str) -> serde_json::Value {
+    let r = app
+        .client
+        .get(app.url(chemin))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200, "{chemin}");
+    r.json().await.unwrap()
+}
+
+/// Une facture validée du 31 mars 2026, sans TVA.
+async fn facture_sans_tva(pool: &MySqlPool, admin_id: i64, company_id: i64, contact: i64) -> i64 {
+    let le = NaiveDate::from_ymd_opt(2026, 3, 31).unwrap();
+    let (id, _) =
+        create_validated_invoice(pool, company_id, contact, admin_id, le, le, dec!(100.00)).await;
+    sqlx::query("UPDATE invoice_lines SET vat_rate = 0 WHERE invoice_id = ?")
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
+/// AC-9, M2f — `settlementAllowedFrom` : un mois avant pour un loyer sans TVA, validé et
+/// non soldé, dans la fiche, la liste et l'échéancier ; `null` pour toute autre facture ;
+/// absent de la réponse d'un geste, qui ne le calcule pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn settlement_allowed_from_dans_la_fiche_et_les_listes(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let contact = seed_contact(&pool, company_id, admin_id).await;
+    let mut ids = Vec::new();
+    for _ in 0..5 {
+        ids.push(facture_sans_tva(&pool, admin_id, company_id, contact).await);
+    }
+    let [ordinaire, loyer, imposable, solde, brouillon] = ids[..] else {
+        panic!("montage")
+    };
+    for id in [loyer, solde, brouillon] {
+        loyer::en_loyer(&pool, id).await;
+    }
+    loyer::en_loyer_imposable(&pool, imposable).await;
+    sqlx::query("UPDATE invoices SET paid_at = '2026-03-31' WHERE id = ?")
+        .bind(solde)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE invoices SET status = 'draft' WHERE id = ?")
+        .bind(brouillon)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let liste = lire(&app, &token, "/api/v1/invoices?limit=100").await;
+    let echeancier = lire(
+        &app,
+        &token,
+        "/api/v1/invoices/due-dates?paymentStatus=all&limit=100",
+    )
+    .await;
+    let dans = |page: &serde_json::Value, id: i64| {
+        page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == id)
+            .map(|i| i.get("settlementAllowedFrom").cloned())
+    };
+    for (id, attendu, nom) in [
+        (ordinaire, json!(null), "facture ordinaire"),
+        (loyer, json!("2026-02-28"), "loyer sans TVA"),
+        (imposable, json!(null), "loyer imposable"),
+        (solde, json!(null), "loyer soldé"),
+        (brouillon, json!(null), "brouillon"),
+    ] {
+        let fiche = lire(&app, &token, &format!("/api/v1/invoices/{id}")).await;
+        assert_eq!(
+            fiche.get("settlementAllowedFrom"),
+            Some(&attendu),
+            "fiche : {nom}"
+        );
+        assert_eq!(
+            dans(&liste, id),
+            Some(Some(attendu.clone())),
+            "liste : {nom}"
+        );
+        if id != brouillon {
+            assert_eq!(
+                dans(&echeancier, id),
+                Some(Some(attendu)),
+                "échéancier : {nom}"
+            );
+        }
+    }
+
+    // Réglé au premier jour admis, par l'API ; la réponse du geste n'a pas le champ.
+    let caisse = caisse_id(&pool, company_id).await;
+    let r = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{loyer}/settlements")))
+        .bearer_auth(&token)
+        .json(&json!({
+            "settlementType": "internal_account",
+            "accountId": caisse,
+            "amount": "40.00",
+            "settledOn": "2026-02-28",
+            "version": common::invoice_version(&pool, loyer).await
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let v: serde_json::Value = r.json().await.unwrap();
+    assert!(v["invoice"].get("settlementAllowedFrom").is_none(), "{v}");
+}
+
+/// AC-8 — le refus d'une date trop ancienne dit un texte vrai d'un jour comme d'un mois,
+/// d'un règlement comme d'un solde du reste : l'assertion lit le **message rendu**.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn refus_trop_tot_porte_le_libelle_neutre(pool: MySqlPool) {
+    let (admin_id, company_id) = seed_base(&pool).await;
+    let contact = seed_contact(&pool, company_id, admin_id).await;
+    let id = facture_sans_tva(&pool, admin_id, company_id, contact).await;
+    loyer::en_loyer(&pool, id).await;
+    let caisse = caisse_id(&pool, company_id).await;
+    let app = spawn_app(pool.clone()).await;
+    let token = login(&app).await;
+    let version = common::invoice_version(&pool, id).await;
+    for (geste, corps) in [
+        (
+            "settlements",
+            json!({ "settlementType": "internal_account", "accountId": caisse,
+                "amount": "100.00", "settledOn": "2026-02-27", "version": version }),
+        ),
+        (
+            "write-off",
+            json!({ "nature": "discount", "settledOn": "2026-03-29", "version": version }),
+        ),
+    ] {
+        let r = app
+            .client
+            .post(app.url(&format!("/api/v1/invoices/{id}/{geste}")))
+            .bearer_auth(&token)
+            .json(&corps)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 400, "{geste}");
+        let v: serde_json::Value = r.json().await.unwrap();
+        assert_eq!(
+            v["error"]["message"], "La date précède de trop celle de la facture.",
+            "{geste} : {v}"
+        );
+    }
+}

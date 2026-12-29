@@ -1,7 +1,9 @@
 <!--
   Story 8-4 (FR44) — une candidate par tx, checkbox tx-level. Les autres
   factures client ne paraissent que dans le panneau de choix, quand le nom du
-  payeur laisse un doute (Story 116-6) ; hors de ce cas, voir KF-026 #76.
+  payeur laisse un doute (Story 116-6), quand un loyer n'est pas la seule facture
+  possible, ou à la demande, pour un autre loyer du même client (Story 116-2b) ;
+  hors de ces cas, voir KF-026 #76.
 
   Liste de propositions de réconciliation avec sélection par tx
   (checkbox) + actions batch Accept/Reject. Pour chaque transaction
@@ -80,6 +82,15 @@
   le client d'un nom douteux, ou choisir la facture dans un panneau (`InvoiceChoicePanel`). `proposals`
   porte la facture choisie en tête (`withChoice`) ; ce que la ligne attend, écart compris, vient du
   seul `awaitingGesture`. Une ligne qui attend un choix ne montre ni facture, ni score, ni écart.
+
+  Story 116-2a (#223, AC-6 à AC-10) — un loyer payé en moins : la page lit les réglages de facturation
+  avec la liste (`rentSettings`, seulement si une ligne en propose un). Jusqu'au seuil, la ligne garde
+  la marque et *Traiter l'écart*, qui ouvre `RentRestPanel` (garder le reste dû, ou l'abandonner) ;
+  au-delà, elle dit le reste qui demeurera dû, sans marque, et *Accepter* est actif.
+
+  Story 116-2b (#223, AC-6 à AC-9) — un locataire qui doit plusieurs loyers : la ligne dit celui que le
+  paiement règle et ceux qui resteront dus (`rent-remaining.ts`), et offre *Choisir un autre loyer*
+  (`choiceScope`). Deux lignes cochées qui paieraient trop le même loyer grisent *Accepter*.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -114,31 +125,47 @@
 	import AlreadyBookedConfirmDialog from './AlreadyBookedConfirmDialog.svelte';
 	import GapTreatmentPanel from './GapTreatmentPanel.svelte';
 	import InvoiceChoicePanel from './InvoiceChoicePanel.svelte';
+	import RentRestPanel from './RentRestPanel.svelte';
 	import {
 		answerFor,
 		awaitingGesture,
 		carryAnswers,
-		clientInvoiceCount,
+		choiceScope,
 		clientLabel,
 		currentAnswer,
 		displayedProposals,
 		type AwaitedGesture,
 		type ReviewAnswer,
 	} from './row-review';
+	import { overpaidRents, rentSummary, type RemainingRent } from './rent-remaining';
 	import { TriangleAlert } from '@lucide/svelte';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
-	import { amountChangedText, formatUnits, reasonWithoutFinalPeriod } from './group-settlement';
+	import {
+		amountChangedText,
+		displayDue,
+		formatUnits,
+		isRent,
+		loadDifferenceAccountContext,
+		reasonWithoutFinalPeriod,
+	} from './group-settlement';
 	import {
 		acceptItemOf,
+		carryTreatments,
 		gapNoticeText,
+		gapToTreat,
+		isUnderpaidRentRow,
 		proposalGap,
+		rentPartialText,
+		rentRest,
 		settleLossesAfterBatch,
+		standingTreatments,
 		treatedText,
 		treatmentKey,
 		treatmentOf,
 		type GapTreatmentChoice,
 		type LossFailure,
 		type LossLine,
+		type RentSettings,
 	} from './proposal-gap';
 	import {
 		alreadyBookedWarning,
@@ -268,6 +295,27 @@
 	let treatments = $state<Map<string, GapTreatmentChoice>>(new Map());
 	let openPanel = $state<{ tx: number; kind: 'gap' | 'choice' } | null>(null);
 	let lossFailures = $state<LossFailure[]>([]);
+	// Story 116-2a (AC-8) — les réglages de facturation pour un loyer payé en moins : `undefined` tant
+	// qu'ils ne sont pas lus (une ligne de loyer attend, *Accepter* aussi), `null` s'ils sont illisibles.
+	let rentSettings = $state<RentSettings>(undefined);
+	/** Ce que l'écran a retenu, et ce qu'il a lu : l'état que lit `awaitingGesture`. */
+	const gestureState = $derived({ answers, treatments, settings: rentSettings });
+
+	/**
+	 * Story 116-2a (AC-8) — lit les réglages si une ligne propose un loyer payé en moins, sous toutes ses
+	 * factures (un choix peut en mettre une autre en tête). Relus à chaque chargement ; les réponses
+	 * qu'un seuil ou un compte changé n'admet plus tombent, et la ligne le dit.
+	 */
+	async function readRentSettings(rows: ReconciliationProposal[], myGen: number): Promise<void> {
+		rentSettings = undefined;
+		if (!rows.some((p) => p.candidates.some((c) => isUnderpaidRentRow({ ...p, candidates: [c] })))) return;
+		const settings = await loadDifferenceAccountContext();
+		if (myGen !== loadGen) return;
+		rentSettings = settings;
+		const standing = standingTreatments(proposals, treatments, settings);
+		treatments = standing.treatments;
+		lostAnswers = new Set([...lostAnswers, ...standing.lost]);
+	}
 
 	/** Relève, avant l'envoi d'un lot, les transactions qui le composent. */
 	function snapshotSelected(): void {
@@ -328,16 +376,6 @@
 		// la fonction lit avant son premier `await`, et une lecture ferait de chaque demande de
 		// confirmation le déclencheur d'une relecture, qui la refermerait aussitôt.
 		pendingGesture = null;
-		// Story 48-14 (#1262, D3) — toute relecture consomme les règlements groupés aboutis en
-		// arrière-plan ; consommés AVANT le premier `await`, pour que la microtâche de
-		// `flushPendingReload` ne relise pas une seconde fois. Variable non réactive : aucune
-		// dépendance de l'`$effect` ci-dessous. Revue P1 (B4) : ils s'ajoutent au bilan de la
-		// relecture qui les consomme, APRÈS le premier `await` (lire `lastSuccessCount` avant
-		// ferait de lui une dépendance de l'`$effect`). Une relecture en échec les rend à l'attente
-		// (la liste n'est pas relue) ; une relecture dépassée les compte au bilan, sans les rendre :
-		// la relecture plus récente, partie après elle, voit déjà ces règlements (reprise P1).
-		const settled = settledInBackground;
-		settledInBackground = 0;
 		const myGen = ++loadGen;
 		loading = true;
 		errorMsg = null;
@@ -360,31 +398,26 @@
 				vatRegistrations = registrations;
 			});
 			const r = await getProposals(bankAccountId, limit);
-			if (myGen !== loadGen) {
-				lastSuccessCount += settled;
-				return; // stale response, drop
-			}
+			if (myGen !== loadGen) return; // stale response, drop
+			const before = proposals;
 			served = r.proposals;
 			// Story 116-6 (AC-8) — les réponses d'abord : les écarts traités se lisent ensuite sur la
 			// facture choisie. Lu après le premier `await` : aucune dépendance de l'`$effect`.
 			const carried = carryAnswers(r.proposals, answers, lostAnswers);
 			answers = carried.answers;
-			lostAnswers = carried.lost;
 			hasMore = r.hasMore;
 			selected = new Set();
 			vatChoices.clear();
 			// Story 101-9c (AC5) — un traitement ne survit qu'à sa candidate inchangée (clé) ; le
 			// panneau se referme. Lu après le premier `await` : aucune dépendance de l'`$effect`.
-			const keys = new Set(displayedProposals(r.proposals, carried.answers).map(treatmentKey));
-			treatments = new Map([...treatments].filter(([k]) => keys.has(k)));
+			// Story 116-2a (AC-8) : la réponse tombée d'un loyer se dit.
+			const kept = carryTreatments(before, displayedProposals(r.proposals, carried.answers), treatments);
+			treatments = kept.treatments;
+			lostAnswers = new Set([...carried.lost, ...kept.lost]);
 			openPanel = null;
-			lastSuccessCount += settled;
+			void readRentSettings(r.proposals, myGen);
 		} catch (e) {
-			if (myGen !== loadGen) {
-				lastSuccessCount += settled;
-				return;
-			}
-			settledInBackground += settled;
+			if (myGen !== loadGen) return;
 			errorMsg = errorMessageOf(e);
 		} finally {
 			if (myGen === loadGen) loading = false;
@@ -523,60 +556,10 @@
 	async function onGroupStale() {
 		groupOpen = false;
 		groupProposal = null;
-		// Story 48-14 (revue P1, B4) : la relecture comptera un règlement abouti en arrière-plan ;
-		// elle ouvre alors un nouveau bilan, plutôt que d'ajouter au bilan d'un geste ancien.
-		if (settledInBackground > 0) clearBatchReport();
+		// Seul tombe le compte des succès d'un geste ancien, qui se lirait comme celui de ce paiement ;
+		// les *Échecs partiels* d'un lot restent (revue P2 de la 116-2a).
+		lastSuccessCount = 0;
 		await load();
-	}
-
-	/**
-	 * Story 48-14 (#1262, D3) — les règlements groupés aboutis en arrière-plan dont la liste n'a
-	 * pas encore été relue. Toute relecture démonte la modale ouverte (les modales vivent sous
-	 * `{:else}` de `{#if loading}`) et referme la confirmation : la relecture attend donc qu'aucune
-	 * modale ne soit ouverte, ni aucun lot *Accepter* / *Rejeter* en cours (revue P1, E2 : sa
-	 * relecture efface le relevé du lot). `load()` les consomme, quel que soit son appelant, et les
-	 * ajoute au bilan (revue P1, B4 : le bilan du règlement ne se perd pas). Non réactif.
-	 */
-	let settledInBackground = 0;
-
-	/** Une des cinq modales est ouverte : les quatre fenêtres et la confirmation « déjà comptabilisée ». */
-	function anyModalOpen(): boolean {
-		return groupOpen || manualOpen || splitOpen || linkOpen || pendingGesture !== null;
-	}
-
-	/** D3 — la relecture d'un règlement en arrière-plan attend : une modale ouverte, ou un lot en cours. */
-	function reloadMustWait(): boolean {
-		return anyModalOpen() || busy;
-	}
-
-	/**
-	 * Ce que fait le succès immédiat d'un règlement groupé : nouveau bilan, liste relue — `load()`
-	 * y compte les règlements en attente.
-	 */
-	async function reloadAfterGroupSettlement(): Promise<void> {
-		clearBatchReport();
-		await load();
-	}
-
-	/** D3 — le règlement a abouti, sa fenêtre fermée pendant l'envoi : relu aussitôt, ou différé. */
-	async function onGroupSettledInBackground(): Promise<void> {
-		settledInBackground += 1;
-		if (reloadMustWait()) return;
-		await reloadAfterGroupSettlement();
-	}
-
-	/**
-	 * D3 — une modale vient de se fermer par un chemin qui ne relit pas lui-même (Annuler, Échap) :
-	 * la relecture différée part, si plus rien ne la retient (jamais à la fin d'un lot, revue P2). Hors de la
-	 * pile d'appel (`queueMicrotask`) : une modale enchaîne fermeture et relecture dans un ordre qui
-	 * varie (`onSuccess` puis `onOpenChange(false)`, ou `onOpenChange(false)` puis `onStale`) ; la
-	 * relecture qu'elle lance consomme l'attente avant la microtâche — une seule relecture.
-	 */
-	function flushPendingReload(): void {
-		queueMicrotask(() => {
-			if (settledInBackground === 0 || reloadMustWait()) return;
-			void reloadAfterGroupSettlement();
-		});
 	}
 
 	/**
@@ -729,13 +712,9 @@
 		runGesture(gesture);
 	}
 
-	/**
-	 * *Annuler* : rien n'est fait. Story 48-14 (#1262, D3) : la relecture différée d'un règlement
-	 * groupé abouti pendant que la confirmation était ouverte part maintenant.
-	 */
+	/** *Annuler* : rien n'est fait. */
 	function cancelGesture(): void {
 		pendingGesture = null;
-		flushPendingReload();
 	}
 
 	// Story 29-6 (#665, AC10) — une ligne sans proposition se coche (pour
@@ -752,15 +731,41 @@
 	 */
 	const selectionAwaiting = $derived(
 		proposals.flatMap((p) => {
-			const gesture = selected.has(p.bankTransactionId) ? awaitingGesture(p, { answers, treatments }) : null;
-			return gesture === null ? [] : [{ tx: p.bankTransactionId, gesture }];
+			const gesture = selected.has(p.bankTransactionId) ? awaitingGesture(p, gestureState) : null;
+			return gesture === null ? [] : [{ tx: p.bankTransactionId, gesture, rest: rentRest(p, rentSettings) }];
 		}),
 	);
-	/** Story 101-9c (#2050, AC4, Q-k) — combien de lignes cochées attendent le traitement d'un écart. */
-	const selectionUntreatedGaps = $derived(selectionAwaiting.filter((a) => a.gesture === 'gap').length);
+	/**
+	 * Story 101-9c (#2050, AC4, Q-k) — combien de lignes cochées attendent le traitement d'un écart.
+	 * Une ligne qui n'attend que la lecture des réglages (Story 116-2a) n'a encore rien à traiter.
+	 */
+	const selectionUntreatedGaps = $derived(
+		selectionAwaiting.filter((a) => a.gesture === 'gap' && a.rest !== 'pending').length,
+	);
+	const GAP_BLOCKED_ID = 'reconciliation-gap-accept-blocked';
 	/** Les lignes cochées qui attendent un choix ou une confirmation. */
 	const selectionReviews = $derived(selectionAwaiting.filter((a) => a.gesture !== 'gap'));
+	/**
+	 * Story 116-2b (AC-8) — les loyers que plusieurs lignes cochées paieraient trop. Une ligne qui attend un
+	 * choix n'a pas encore de loyer.
+	 */
+	const selectionOverpaidRents = $derived(
+		overpaidRents(
+			proposals.filter(
+				(p) => selected.has(p.bankTransactionId) && awaitingGesture(p, gestureState) !== 'choose',
+			),
+		),
+	);
+	const SAME_RENT_ID = 'reconciliation-rent-same-twice';
 	const REVIEW_MISSING_ID = 'reconciliation-review-missing';
+	/** Ce qui décrit *Accepter* grisé : les réponses qui manquent, puis (Story 116-2a) les loyers à traiter. */
+	const acceptDescribedBy = $derived(
+		[
+			...(selectionReviews.length > 0 ? [REVIEW_MISSING_ID, ...selectionReviews.map((a) => reviewReasonId(a.tx))] : []),
+			...(selectionAwaiting.some((a) => a.gesture === 'gap' && a.rest === 'ask') ? [GAP_BLOCKED_ID] : []),
+			...(selectionOverpaidRents.length > 0 ? [SAME_RENT_ID] : []),
+		].join(' ') || undefined,
+	);
 
 	/** La phrase d'une ligne en attente d'un choix ou d'une confirmation, que désignent ses contrôles. */
 	function reviewReasonId(tx: number): string {
@@ -772,8 +777,14 @@
 		return `reconciliation-review-lost-${tx}`;
 	}
 
-	/** Le texte de cette phrase : les deux noms d'un nom douteux, sinon « plusieurs clients ». */
+	/** Le texte de cette phrase, selon la raison du serveur. */
 	function reviewReasonText(p: ReconciliationProposal, gesture: AwaitedGesture | null): string {
+		if (gesture === 'choose' && p.review?.reason === 'rent_uncertain') {
+			return i18nMsg(
+				'reconciliation-review-rent-uncertain',
+				'Plusieurs factures peuvent correspondre à ce paiement. Choisissez la bonne.',
+			);
+		}
 		if (gesture === 'choose') {
 			return i18nMsg(
 				'reconciliation-review-several-customers',
@@ -781,13 +792,21 @@
 			);
 		}
 		const noName = i18nMsg('reconciliation-review-no-name', 'non indiqué');
+		const names = {
+			bank: p.transaction.counterpartyName?.trim() || noName,
+			contact: p.candidates[0]?.contactName?.trim() || noName,
+		};
+		if (p.review?.reason === 'old_rent_unknown_payer') {
+			return i18nMsg(
+				'reconciliation-review-old-rent',
+				'Ce loyer est échu depuis plus de 30 jours et le payeur n’est pas reconnu. Banque : { $bank }. Client : { $contact }.',
+				{ bank: names.bank, contact: names.contact },
+			);
+		}
 		return i18nMsg(
 			'reconciliation-review-doubtful-name',
 			'Le nom du payeur ne correspond pas exactement. Banque : { $bank }. Client : { $contact }.',
-			{
-				bank: p.transaction.counterpartyName?.trim() || noName,
-				contact: p.candidates[0]?.contactName?.trim() || noName,
-			},
+			{ bank: names.bank, contact: names.contact },
 		);
 	}
 
@@ -818,6 +837,19 @@
 
 	const rowId = (tx: number) => `reconciliation-row-${tx}`;
 	const choiceButtonId = (tx: number) => `reconciliation-review-open-${tx}`;
+	/** *Traiter l'écart* ou *Modifier* d'une ligne : un seul des deux est à l'écran. */
+	const gapButtonId = (tx: number) => `reconciliation-gap-open-${tx}`;
+
+	/** Story 116-2a (AC-6) — « Loyer du … au …, locataire » pour un loyer et sa période ; `null` sinon. */
+	function rentLabel(p: ReconciliationProposal): string | null {
+		const c = p.candidates[0];
+		if (!c || !isRent(c.leaseKind) || !c.leasePeriodStart || !c.leasePeriodEnd) return null;
+		return i18nMsg('reconciliation-rent-of', 'Loyer du { $start } au { $end }, { $tenant }', {
+			start: formatSwissDate(c.leasePeriodStart),
+			end: formatSwissDate(c.leasePeriodEnd),
+			tenant: clientLabel(p, c),
+		});
+	}
 
 	/** Ferme le panneau de choix, puis place le focus : le bouton d'ouverture, ou la ligne traitée. */
 	async function closeChoice(focusId: string): Promise<void> {
@@ -840,6 +872,13 @@
 		next.set(key, choice);
 		treatments = next;
 		openPanel = null;
+		forgetLost(p.bankTransactionId);
+	}
+
+	/** Story 116-2a (AC-8) — la réponse d'un loyer : même rangement, et le focus revient à la ligne. */
+	function answerRest(p: ReconciliationProposal, choice: GapTreatmentChoice): void {
+		confirmTreatment(p, choice);
+		void closeChoice(rowId(p.bankTransactionId));
 	}
 
 	function toggle(txId: number) {
@@ -849,11 +888,15 @@
 		selected = next;
 		// Story 116-6 (AC-8) — une réponse tombée sur une ligne qui n'en demande plus : cocher la ligne
 		// est le geste qui lève la phrase.
-		if (next.has(txId) && !served.find((p) => p.bankTransactionId === txId)?.review) forgetLost(txId);
+		// Story 116-2a : un loyer dont Kesh redemande que faire du reste attend sa réponse, non la case.
+		const p = proposals.find((x) => x.bankTransactionId === txId);
+		const asked = p !== undefined && rentRest(p, rentSettings) === 'ask' && !treatmentOf(p, treatments, rentSettings);
+		if (next.has(txId) && !p?.review && !asked) forgetLost(txId);
 	}
 
 	async function onAccept() {
-		if (selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0) return;
+		if (selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0 || selectionOverpaidRents.length > 0)
+			return;
 		busy = true;
 		errorMsg = null;
 		clearBatchReport();
@@ -872,10 +915,10 @@
 				if (!p || p.candidates.length === 0) {
 					throw new Error(`No candidate for txId=${txId}`);
 				}
-				if (awaitingGesture(p, { answers, treatments }) !== null) {
+				if (awaitingGesture(p, gestureState) !== null) {
 					throw new Error(`Awaited gesture for txId=${txId}`);
 				}
-				const t = treatmentOf(p, treatments);
+				const t = treatmentOf(p, treatments, rentSettings);
 				// Story 82-5b (AC-3) — pour une règle, ce qui a été montré : le code, ou `null`, passé
 				// par `ruleExtras` (fusion de l'Epic 101 dans release/2026-12-18) ; tva4b-6 (AC-3) : le
 				// paiement d'une dette de TVA est construit par `acceptItemOf`.
@@ -942,11 +985,6 @@
 		} catch (e) {
 			errorMsg = errorMessageOf(e);
 		} finally {
-			// Story 48-14 (revue P2, P2-1) : pas de relecture différée ici — elle effacerait le bilan,
-			// les refus ou l'erreur du lot qui vient de finir. Un règlement abouti pendant le lot, avant
-			// sa relecture, est consommé par elle ; abouti pendant cette relecture ou après elle, ou le
-			// lot en échec, il attend la relecture suivante (fermeture d'une modale, autre geste), qui le
-			// compte au bilan.
 			busy = false;
 		}
 	}
@@ -966,7 +1004,6 @@
 		} catch (e) {
 			errorMsg = errorMessageOf(e);
 		} finally {
-			// Story 48-14 (revue P2, P2-1) : voir `onAccept`.
 			busy = false;
 		}
 	}
@@ -991,8 +1028,88 @@
 	>
 		{testId === 'proposal-review-choose'
 			? i18nMsg('reconciliation-review-choose', 'Choisir la facture')
-			: i18nMsg('reconciliation-review-other', 'Choisir une autre facture')}
+			: testId === 'proposal-rent-choose-other'
+				? i18nMsg('reconciliation-rent-choose-other', 'Choisir un autre loyer')
+				: i18nMsg('reconciliation-review-other', 'Choisir une autre facture')}
 	</button>
+{/snippet}
+
+{#snippet remainingRents(rents: RemainingRent[], testId: string)}
+	<ul class="list-disc pl-5" data-testid={testId}>
+		{#each rents as r (r.invoiceId)}
+			<li>
+				{i18nMsg('reconciliation-rent-remaining-item', '{ $period } : { $due }, échéance { $dueDate }', {
+					period: r.period,
+					due: r.due,
+					dueDate: r.dueDate,
+				})}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
+<!-- Story 116-2b (#223, AC-6) — quel loyer ce paiement règle, et lesquels resteront dus. `choice` : la
+     ligne offre un bouton de choix. -->
+{#snippet rentAnnouncement(p: ReconciliationProposal, choice: boolean)}
+	{@const summary = rentSummary(p, rentSettings, treatmentOf(p, treatments, rentSettings))}
+	{#if summary}
+		<div class="mt-1 text-xs" data-testid="proposal-rent-summary">
+			<p class="font-medium" data-testid="proposal-rent-settles">
+				{summary.partly
+					? i18nMsg('reconciliation-rent-settles-partly', 'Ce paiement réglera une partie du loyer : { $period }.', {
+							period: summary.period,
+						})
+					: i18nMsg('reconciliation-rent-settles', 'Ce paiement réglera le loyer : { $period }.', {
+							period: summary.period,
+						})}
+			</p>
+			<p>
+				{i18nMsg(
+					'reconciliation-rent-remaining',
+					'Resteront dus, sans compter les autres paiements de cette liste :',
+				)}
+			</p>
+			{#if summary.overdue.length > 0}
+				{@render remainingRents(summary.overdue, 'proposal-rent-overdue')}
+			{/if}
+			{#if summary.notYetDue.length > 0}
+				<p>{i18nMsg('reconciliation-rent-not-yet-due', 'Pas encore échus :')}</p>
+				{@render remainingRents(summary.notYetDue, 'proposal-rent-not-yet-due')}
+			{/if}
+			{#if summary.more}
+				<p data-testid="proposal-rent-more">
+					{i18nMsg('reconciliation-rent-remaining-more', 'Autres loyers dus : { $count }, { $total } au total', {
+						count: summary.more.count,
+						total: summary.more.total,
+					})}
+				</p>
+			{/if}
+			<p class="text-text-muted" data-testid="proposal-rent-imputation">
+				{i18nMsg(
+					'reconciliation-rent-imputation',
+					'Kesh propose d’ordinaire le plus ancien loyer échu : vérifiez le mois proposé.',
+				)}
+				{#if choice}
+					{i18nMsg(
+						'reconciliation-rent-imputation-choose',
+						'Si le locataire a indiqué un autre loyer, choisissez-le.',
+					)}
+				{/if}
+			</p>
+		</div>
+	{/if}
+{/snippet}
+
+<!-- Story 116-2a (#223, AC-3) — tous les loyers ouverts n'ont pas pu être comparés : la ligne le dit. -->
+{#snippet rentsTruncated(p: ReconciliationProposal)}
+	{#if p.rentsTruncated}
+		<p class="mt-1 text-xs text-text-muted" data-testid="proposal-rents-truncated">
+			{i18nMsg(
+				'reconciliation-rents-truncated',
+				'Trop de loyers sont ouverts pour les comparer tous à ce paiement. Cherchez le loyer par « Régler des factures… ».',
+			)}
+		</p>
+	{/if}
 {/snippet}
 
 {#snippet lostNotice(tx: number)}
@@ -1048,10 +1165,8 @@
 			<button
 				type="button"
 				class="rounded bg-primary px-4 py-2 text-white disabled:opacity-50"
-				disabled={busy || selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0}
-				aria-describedby={selectionReviews.length > 0
-					? [REVIEW_MISSING_ID, ...selectionReviews.map((a) => reviewReasonId(a.tx))].join(' ')
-					: undefined}
+				disabled={busy || selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0 || selectionOverpaidRents.length > 0}
+				aria-describedby={acceptDescribedBy}
 				onclick={requestAccept}
 				data-testid="reconciliation-accept-btn"
 			>
@@ -1086,9 +1201,9 @@
 					</p>
 				{/if}
 				<!-- Story 101-9c (#2050, AC4, Q-k) — une ligne cochée marquée et non traitée retient
-				     *Accepter* ; la phrase dit combien, sans `aria-describedby` (comme sa sœur). -->
+				     *Accepter* ; la phrase dit combien. Le bouton la désigne pour un loyer (116-2a). -->
 				{#if selectionUntreatedGaps > 0}
-					<p class="text-sm text-text-muted" data-testid="reconciliation-gap-accept-blocked">
+					<p id={GAP_BLOCKED_ID} class="text-sm text-text-muted" data-testid="reconciliation-gap-accept-blocked">
 						<!-- Deux clés plates : le dictionnaire servi au frontend résout sans
 						     arguments, un sélecteur Fluent y tomberait toujours sur `other`. -->
 						{selectionUntreatedGaps === 1
@@ -1102,6 +1217,20 @@
 									{ count: selectionUntreatedGaps },
 								)}
 					</p>
+				{/if}
+				<!-- Story 116-2b (#223, AC-8) — deux paiements pour un même loyer. -->
+				{#if selectionOverpaidRents.length > 0}
+					<div id={SAME_RENT_ID} class="text-sm text-text-muted" data-testid="reconciliation-rent-same-twice">
+						{#each selectionOverpaidRents as rent (rent.invoiceId)}
+							<p>
+								{i18nMsg(
+									'reconciliation-rent-same-twice',
+									'Les paiements sélectionnés pour { $tenant }, loyer { $period }, dépassent ce qui reste dû. Choisissez un autre loyer sur l’une des lignes, ou acceptez-en une d’abord.',
+									{ tenant: clientLabel(rent.line, rent.line.candidates[0]), period: rent.period },
+								)}
+							</p>
+						{/each}
+					</div>
 				{/if}
 				<!-- Story 116-6 (#223, AC-5, AC-6) — la raison d'*Accepter* grisé, que le bouton désigne avec
 				     la phrase de chaque ligne cochée qui attend. -->
@@ -1150,11 +1279,15 @@
 					     comptabilisée : les gestes d'écriture sont désactivés (le serveur les refuserait). -->
 					{@const postedNotice = postedByProviderNotice(p)}
 					<!-- Story 101-9c (#2050) — la marque d'une ligne à écart et son traitement retenu. -->
-					{@const gapMark = proposalGap(p)}
-					{@const gapTreatment = treatmentOf(p, treatments)}
+					<!-- Story 116-2a (#223) — le sort du reste d'un loyer payé en moins ; rien avant ses réglages. -->
+					{@const rest = rentRest(p, rentSettings)}
+					{@const gapMark = rest === 'pending' ? null : gapToTreat(p, rentSettings)}
+					{@const gapTreatment = treatmentOf(p, treatments, rentSettings)}
 					<!-- Story 116-6 (#223) — ce que la ligne attend, et la réponse qu'elle a déjà. -->
-					{@const awaited = awaitingGesture(p, { answers, treatments })}
+					{@const awaited = awaitingGesture(p, gestureState)}
 					{@const answer = currentAnswer(p, answers)}
+					<!-- Story 116-2b (AC-7) — le bouton de choix de la ligne, et la liste qu'il ouvre. -->
+					{@const scope = canWrite ? choiceScope(p, answers) : null}
 					{@const choicePanelOpen = openPanel?.tx === p.bankTransactionId && openPanel.kind === 'choice'}
 					<!-- `tabindex="-1"` : après un choix, le focus va à la ligne traitée (AC-7). -->
 					<tr id={rowId(p.bankTransactionId)} tabindex="-1" data-testid="reconciliation-row" data-tx-id={p.bankTransactionId}>
@@ -1225,6 +1358,7 @@
 							<td colspan="2" class="pr-4 text-text-muted">
 								{i18nMsg('reconciliation-labels-no-candidate', 'Aucune correspondance')}
 								{@render lostNotice(p.bankTransactionId)}
+								{@render rentsTruncated(p)}
 							</td>
 						{:else if awaited === 'choose'}
 							<!-- Story 116-6 (AC-7) — tant que le choix manque : la phrase et le bouton, rien d'autre. -->
@@ -1234,6 +1368,7 @@
 								{#if canWrite}
 									{@render openChoiceButton(p.bankTransactionId, 'proposal-review-choose', choicePanelOpen)}
 								{/if}
+								{@render rentsTruncated(p)}
 							</td>
 						{:else}
 							<td class="pr-4">
@@ -1399,8 +1534,8 @@
 								{:else}
 									<span data-testid="candidate-top-1" data-candidate-type="invoice" data-invoice-id={p.candidates[0].invoiceId}>
 										<!-- Story 116-6 — le nom du client, comme pour une facture fournisseur : à
-										     vérifier avant d'accepter. -->
-										{#if p.candidates[0].contactName}{`${clientLabel(p, p.candidates[0])} — `}{/if}{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
+										     vérifier avant d'accepter. Story 116-2a — un loyer dit aussi sa période. -->
+										{#if rentLabel(p)}{`${rentLabel(p)} — `}{:else if p.candidates[0].contactName}{`${clientLabel(p, p.candidates[0])} — `}{/if}{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
 										({formatAmountString(p.candidates[0].invoiceAmount ?? '')}{#if p.candidates[0].invoiceTotalTtc}
 											<span data-testid="candidate-top-1-amount-due-of"
 												>, {i18nMsg('reconciliation-labels-amount-due-of', 'reste dû sur { $total }', {
@@ -1409,6 +1544,7 @@
 											>{/if})
 									</span>
 								{/if}
+								{@render rentAnnouncement(p, scope !== null)}
 								<!-- Story 116-6 (#223, AC-6 à AC-8) — un nom douteux à confirmer, et le choix d'une autre
 								     facture ; un choix vaut confirmation et reste modifiable. -->
 								{#if p.review?.kind === 'confirm' && answer?.kind !== 'choice'}
@@ -1427,19 +1563,32 @@
 										</label>
 									{/if}
 								{/if}
-								{#if canWrite && (p.review || answer?.kind === 'choice') && clientInvoiceCount(p) > 1}
-									{@render openChoiceButton(p.bankTransactionId, 'proposal-review-other', choicePanelOpen)}
+								{#if scope !== null}
+									{@render openChoiceButton(
+										p.bankTransactionId,
+										scope === 'rents' ? 'proposal-rent-choose-other' : 'proposal-review-other',
+										choicePanelOpen,
+									)}
 								{/if}
 								{@render lostNotice(p.bankTransactionId)}
+								{@render rentsTruncated(p)}
+								<!-- Story 116-2a (#223, AC-6) — le reste d'un loyer demeure dû d'office : la ligne le
+								     dit, sans marque ni panneau. -->
+								{#if rest === 'partial'}
+									<p class="mt-1 text-xs" data-testid="proposal-rent-partial">
+										{rentPartialText(proposalGap(p))}
+									</p>
+								{/if}
 								<!-- Story 101-9c (#2050, AC3) — icône ET texte, jamais la couleur seule ; la
 								     mention sous la candidate ; traitée, la ligne dit son traitement. -->
 								{#if gapMark !== null}
 									{#if gapTreatment}
 										<p class="mt-1 text-xs">
-											<span data-testid="proposal-gap-treated">{treatedText(gapTreatment)}</span>
+											<span data-testid="proposal-gap-treated">{treatedText(gapTreatment, gapMark)}</span>
 											{#if canWrite}
 												<button
 													type="button"
+													id={gapButtonId(p.bankTransactionId)}
 													class="ml-1 text-primary underline disabled:opacity-50"
 													disabled={busy}
 													onclick={() => (openPanel = { tx: p.bankTransactionId, kind: 'gap' })}
@@ -1462,6 +1611,7 @@
 											{#if canWrite}
 												<button
 													type="button"
+													id={gapButtonId(p.bankTransactionId)}
 													class="ml-1 text-primary underline disabled:opacity-50"
 													disabled={busy}
 													onclick={() => (openPanel = { tx: p.bankTransactionId, kind: 'gap' })}
@@ -1566,7 +1716,7 @@
 										<span id={groupHintId(p)}>
 											{i18nMsg(
 												'reconciliation-group-button-hint',
-												'Une ou plusieurs factures, même si le relevé en diffère un peu (arrondi, frais, petit écart). Kesh propose le traitement de l’écart ; vous l’acceptez ou le modifiez.',
+												'Une ou plusieurs factures, même si le relevé en diffère un peu (arrondi, frais, petit écart). Kesh propose le traitement de l’écart ; vous l’acceptez ou le modifiez. Un loyer réglé seul et payé en moins peut rester dû pour la différence.',
 											)}
 										</span>
 									</Tooltip.Content>
@@ -1581,14 +1731,27 @@
 						<tr data-testid="gap-panel-row" data-tx-id={p.bankTransactionId}>
 							<td></td>
 							<td colspan="6" class="pb-2">
-								<GapTreatmentPanel
-									proposal={p}
-									{accounts}
-									{bankLedgerAccountId}
-									initial={gapTreatment ?? null}
-									onConfirm={(c) => confirmTreatment(p, c)}
-									onCancel={() => (openPanel = null)}
-								/>
+								{#if rest === 'ask'}
+									<!-- Story 116-2a (#223, AC-8) — la question d'un loyer payé en moins. -->
+									<RentRestPanel
+										proposal={p}
+										settings={rentSettings}
+										{accounts}
+										{bankLedgerAccountId}
+										initial={gapTreatment ?? null}
+										onConfirm={(c) => answerRest(p, c)}
+										onCancel={() => void closeChoice(gapButtonId(p.bankTransactionId))}
+									/>
+								{:else}
+									<GapTreatmentPanel
+										proposal={p}
+										{accounts}
+										{bankLedgerAccountId}
+										initial={gapTreatment ?? null}
+										onConfirm={(c) => confirmTreatment(p, c)}
+										onCancel={() => (openPanel = null)}
+									/>
+								{/if}
 							</td>
 						</tr>
 					{/if}
@@ -1599,7 +1762,12 @@
 							<td colspan="6" class="pb-2">
 								<InvoiceChoicePanel
 									proposal={p}
-									initial={answer?.kind === 'choice' ? answer.invoiceId : null}
+									scope={scope ?? 'all'}
+									initial={scope === 'rents'
+										? p.candidates[0].invoiceId
+										: answer?.kind === 'choice'
+											? answer.invoiceId
+											: null}
 									onChoose={(id) => chooseInvoice(p, id)}
 									onCancel={() => void closeChoice(choiceButtonId(p.bankTransactionId))}
 								/>
@@ -1669,10 +1837,7 @@
 			open={manualOpen}
 			onOpenChange={(v) => {
 				manualOpen = v;
-				if (!v) {
-					manualProposal = null;
-					flushPendingReload();
-				}
+				if (!v) manualProposal = null;
 			}}
 			{bankAccountId}
 			proposal={manualProposal}
@@ -1685,10 +1850,7 @@
 			open={splitOpen}
 			onOpenChange={(v) => {
 				splitOpen = v;
-				if (!v) {
-					splitProposal = null;
-					flushPendingReload();
-				}
+				if (!v) splitProposal = null;
 			}}
 			{bankAccountId}
 			proposal={splitProposal}
@@ -1701,10 +1863,7 @@
 			open={linkOpen}
 			onOpenChange={(v) => {
 				linkOpen = v;
-				if (!v) {
-					linkProposal = null;
-					flushPendingReload();
-				}
+				if (!v) linkProposal = null;
 			}}
 			proposal={linkProposal}
 			onSuccess={onLinkSuccess}
@@ -1714,10 +1873,7 @@
 			open={groupOpen}
 			onOpenChange={(v) => {
 				groupOpen = v;
-				if (!v) {
-					groupProposal = null;
-					flushPendingReload();
-				}
+				if (!v) groupProposal = null;
 			}}
 			{bankAccountId}
 			proposal={groupProposal}
@@ -1725,7 +1881,6 @@
 			{bankLedgerAccountId}
 			onSuccess={onGroupSuccess}
 			onStale={onGroupStale}
-			onSettledInBackground={onGroupSettledInBackground}
 		/>
 
 		<AlreadyBookedConfirmDialog
@@ -1774,7 +1929,7 @@
 							{i18nMsg(
 								'reconciliation-group-loss-failed',
 								'Paiement enregistré, mais le solde du reste a échoué : { $reason }. La facture reste ouverte de { $amount } ; soldez-la depuis sa fiche (« Solder le reste »).',
-								{ reason: reasonWithoutFinalPeriod(l.reason), amount: l.remaining },
+								{ reason: reasonWithoutFinalPeriod(l.reason), amount: displayDue(l.remaining) },
 							)}
 						{:else}
 							{i18nMsg(

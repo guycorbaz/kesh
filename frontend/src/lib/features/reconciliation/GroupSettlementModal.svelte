@@ -8,6 +8,10 @@
   du seuil est soldée par une perte sur débiteur : la fenêtre enchaîne, au clic, des gestes
   existants (`settleWithLoss`), sans sélecteur de compte.
 
+  Story 116-2a (#223) — un loyer SEUL payé en moins suit la règle de `gapTreatment` : jusqu'au seuil,
+  la fenêtre demande s'il faut garder ou abandonner la différence (`RentRestQuestion`) ; au-delà, elle
+  dit ce qui restera dû. Le reste gardé passe par `settleKeepingRest`, sans plafond ni perte.
+
   En tête, la ligne du relevé ; un champ de recherche (`GET …/group-candidates`, Story 43-2)
   dont chaque résultat s'AJOUTE d'un clic ; la liste des factures IMPUTÉES, chacune retirable,
   avec son reste dû ; en pied, le montant du relevé, le total imputé et l'« Écart », chacun
@@ -28,7 +32,8 @@
 
   Gardes de concurrence (D4, `modal-guards.ts`) : une session neuve à chaque ouverture,
   fermeture, changement de transaction et soumission ; une recherche à la fois (anti-rebond,
-  réponse dépassée ignorée).
+  réponse dépassée ignorée). Pendant un envoi, la fenêtre ne se ferme pas : ni Échap, ni la croix,
+  ni un clic au dehors, ni *Annuler*.
 -->
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
@@ -71,14 +76,16 @@
 		amountChangedText,
 		decompose,
 		displayDue,
+		displayUnits,
 		effectiveDifferenceAccount,
 		enoughInvoices as isEnoughInvoices,
 		gapTreatment,
 		loadDifferenceAccountContext,
+		netRefusal,
+		settleKeepingRest,
 		settleWithLoss,
 		type LossOutcome,
 		formatSignedUnits,
-		formatTotal,
 		formatUnits,
 		gapSense,
 		parseUnits,
@@ -88,8 +95,13 @@
 		submitBlocks,
 		type AccountChoice,
 		type DesignatedAccounts,
+		isRent,
+		isUnderpaidRent,
+		type GapTreatment,
 		type GroupFamily,
+		type RestAnswer,
 	} from './group-settlement';
+	import RentRestQuestion from './RentRestQuestion.svelte';
 	import { gapSenseLabel } from './gap-label';
 	import { createLatestRequest, createSessionGuard } from './modal-guards';
 
@@ -102,17 +114,11 @@
 		bankLedgerAccountId: number | null;
 		/** Le règlement est enregistré : le parent relit sa liste. */
 		onSuccess: () => void;
-		/** La transaction n'est plus réglable ici : la modale s'est fermée, le parent relit sa liste. */
-		onStale: () => void;
 		/**
-		 * Story 48-14 (#1262, D3) — le règlement a abouti alors que la modale avait été fermée
-		 * pendant l'envoi : le parent relit sa liste dès que rien ne retient la relecture — aucune
-		 * modale ouverte, aucun lot *Accepter* ou *Rejeter* en cours (`reloadMustWait()`). Un lot ne
-		 * lance pas de relecture différée à sa fin : sa propre relecture consomme le règlement abouti
-		 * avant elle ; sinon, celui-ci attend la relecture suivante (fermeture d'une modale, autre
-		 * geste). La modale ne regarde pas elle-même si elle a été rouverte, ni si une autre l'est.
+		 * La modale s'est fermée sans règlement mené au bout (transaction qui n'est plus réglable ici,
+		 * paiement refusé, incomplet ou non confirmé) : le parent relit sa liste, sans annoncer de succès.
 		 */
-		onSettledInBackground: () => void;
+		onStale: () => void;
 	};
 
 	let {
@@ -124,7 +130,6 @@
 		bankLedgerAccountId,
 		onSuccess,
 		onStale,
-		onSettledInBackground,
 	}: Props = $props();
 
 	/** Le délai anti-rebond de la recherche (D4). */
@@ -190,6 +195,20 @@
 	 * est écrit : la fenêtre ne permet plus que de la fermer) ou non (`unconfirmed`).
 	 */
 	let lossOutcome = $state<Exclude<LossOutcome, { status: 'done' }> | null>(null);
+	/** Story 116-2a — l'issue vient d'un paiement dont le reste demeure dû : aucune phrase n'invite à le solder. */
+	let restKept = $state(false);
+	/**
+	 * Revue P2 de la 116-2a (L1) — un envoi n'a pas abouti, ou son issue est inconnue : la fermeture
+	 * fait relire la liste, même si le message a été effacé depuis par un changement du groupe.
+	 */
+	let reloadDue = false;
+	/** Story 116-2a — les réglages de facturation sont arrivés (lus, ou illisibles). */
+	let settingsRead = $state(false);
+	/**
+	 * Story 116-2a (AC-8) — la réponse à la question du loyer, pour une facture et une différence
+	 * (`restKey`) : elle ne vaut que pour elles, et tombe à tout changement du groupe.
+	 */
+	let rest = $state<{ answer: RestAnswer; key: string } | null>(null);
 	let choice = $state<AccountChoice>(NO_CHOICE);
 	let accountError = $state('');
 	let refusals = $state<string[]>([]);
@@ -235,16 +254,56 @@
 	let feeIncomeAccountId = $state<number | null | undefined>(undefined);
 	const isAdmin = $derived(authState.currentUser?.role === 'Admin');
 	const sense = $derived(decomposition ? gapSense(family, decomposition.gap) : null);
-	/** Story 101-9b — un compte, ou la perte d'une facture client payée en moins. */
-	const treatment = $derived(
+	/** Le genre de bail d'une facture imputée (`rent`, `statement`), ou `null`. */
+	const leaseKindOf = (c: GroupCandidate | undefined) => (c?.kind === 'invoice' ? (c.leaseKind ?? null) : null);
+	/**
+	 * Story 101-9b — un compte, ou la perte d'une facture client payée en moins ; Story 116-2a — pour
+	 * un loyer seul payé en moins, la question ou le reste dû, avec le plafond de la recherche.
+	 */
+	const treatment = $derived<GapTreatment>(
 		decomposition
-			? gapTreatment(family, decomposition.gap, imputed.length, threshold)
-			: ({ kind: 'account' } as const),
+			? gapTreatment(family, decomposition.gap, imputed.length, threshold, {
+					leaseKind: leaseKindOf(imputed[0]),
+					maxDifference,
+				})
+			: { kind: 'account' },
 	);
 	const isLoss = $derived(treatment.kind === 'loss');
+	/** Un loyer seul payé en moins, avant que les réglages soient lus : l'écran ne dit rien, et attend. */
+	const restPending = $derived(
+		!settingsRead &&
+			decomposition !== null &&
+			isUnderpaidRent(family, decomposition.gap, imputed.length, leaseKindOf(imputed[0])),
+	);
+	const restAsked = $derived(treatment.kind === 'ask' && !restPending);
+	const restKey = $derived(`${imputed[0]?.id}|${decomposition?.difference}`);
+	const restAnswer = $derived(restAsked && rest?.key === restKey ? rest.answer : null);
+	/** Le reste demeurera dû : d'office, ou sur réponse. */
+	const keepsRest = $derived(!restPending && (treatment.kind === 'partial' || restAnswer === 'keep'));
+	/**
+	 * Le payé, le dû et le reste, au brut s'ils portent une fraction de centime (D3), avec le
+	 * séparateur de milliers de la ligne : la même phrase s'y lit (revue P1 de la 116-2a, L4).
+	 */
+	const restTexts = $derived(
+		decomposition
+			? {
+					paid: displayUnits(decomposition.transaction),
+					due: displayUnits(decomposition.total),
+					rest: displayUnits(-decomposition.difference),
+				}
+			: null,
+	);
 	const prefill = $derived(
 		decomposition
-			? prefillAccount(family, decomposition.gap, designated, threshold, accounts, bankLedgerAccountId)
+			? prefillAccount(
+					family,
+					decomposition.gap,
+					designated,
+					threshold,
+					accounts,
+					bankLedgerAccountId,
+					imputed.length > 1 && imputed.some((c) => isRent(leaseKindOf(c))),
+				)
 			: null,
 	);
 	/** Ce qui manque pour solder le reste en perte (comptes de pertes ou d'arrondi). */
@@ -259,8 +318,12 @@
 				lossOutcome.status === 'write-off-failed' ||
 				lossOutcome.status === 'amount-changed'),
 	);
+	/**
+	 * Le compte envoyé. Story 116-2a (AC-8) : abandonner le reste d'un loyer prend le compte de
+	 * différences d'arrondi, jamais un compte choisi plus tôt pour une autre composition.
+	 */
 	const differenceAccountId = $derived(
-		effectiveDifferenceAccount(choice, prefill, accounts, bankLedgerAccountId),
+		treatment.kind === 'ask' ? prefill : effectiveDifferenceAccount(choice, prefill, accounts, bankLedgerAccountId),
 	);
 	/** Toutes les causes qui retiennent *Enregistrer* (revue P1 : aucune n'en masque une autre). */
 	const blocks = $derived(
@@ -273,6 +336,8 @@
 			serverWantsAccount,
 			treatment: treatment.kind,
 			lossMissing,
+			restSettingsPending: restPending,
+			restAnswer,
 		}),
 	);
 	/**
@@ -280,14 +345,16 @@
 	 * écart (revue P1, A M-1, E-M1) ; une facture seule n'en a que si son écart est dans le plafond
 	 * ou absorbé par ses frais de rappel (Story 101-9b).
 	 */
-	const enoughInvoices = $derived(isEnoughInvoices(imputed.length, decomposition, maxDifference));
+	const enoughInvoices = $derived(
+		!restPending && isEnoughInvoices(imputed.length, decomposition, maxDifference, treatment.kind),
+	);
 	/** Story 67-1b (AC 7) — les frais encaissés par le groupe, s'il y en a. */
 	const groupFees = $derived(
 		decomposition && enoughInvoices && decomposition.fees > 0n ? decomposition : null,
 	);
 	const tooLarge = $derived(blocks.includes('gap-too-large'));
 	/** Le total imputé, au brut s'il porte une fraction de centime (D3). */
-	const totalText = $derived(decomposition ? formatTotal(decomposition.total) : '');
+	const totalText = $derived(decomposition ? displayUnits(decomposition.total) : '');
 
 	/** Le libellé de l'écart : son sens et son montant, au centime (D2 bis, C-43-26). */
 	const gapText = $derived.by(() => {
@@ -297,7 +364,7 @@
 			return i18nMsg(
 				'reconciliation-group-gap-too-large',
 				'Écart trop grand : { $gap } (au plus { $max })',
-				{ gap: gapSenseLabel(family, decomposition.gap, true), max: maxDifference ?? '' },
+				{ gap: gapSenseLabel(family, decomposition.gap, true), max: displayDue(maxDifference ?? '') },
 			);
 		}
 		return gapSenseLabel(family, decomposition.gap);
@@ -312,8 +379,15 @@
 			enoughInvoices &&
 			(decomposition.gap !== 0n || serverWantsAccount) &&
 			!tooLarge &&
-			!isLoss &&
+			treatment.kind === 'account' &&
 			!blocks.includes('unreadable'),
+	);
+	/** L'arrondi sous le centime se dit s'il va à un compte : pas pour un loyer dont le reste demeure dû. */
+	const showRounding = $derived(
+		decomposition !== null &&
+			enoughInvoices &&
+			decomposition.rounding !== 0n &&
+			(restAsked ? restAnswer === 'drop' : treatment.kind !== 'partial'),
 	);
 	/**
 	 * Story 101-9b (AC17) — la phrase sous le champ : un compte est proposé et l'utilisateur n'a
@@ -339,7 +413,7 @@
 		return i18nMsg(
 			'reconciliation-group-loss-notice',
 			'La facture sera soldée : { $amount } en perte sur débiteur, au compte { $account }.',
-			{ amount: formatUnits(-decomposition.gap), account: accountLabel(designated?.badDebtAccountId) },
+			{ amount: displayUnits(-decomposition.gap), account: accountLabel(designated?.badDebtAccountId) },
 		);
 	});
 
@@ -354,7 +428,7 @@
 					return [
 						i18nMsg(
 							'reconciliation-group-min-two',
-							'Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.',
+							'Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis. Un loyer seul, payé en moins, n’a pas cette limite.',
 						),
 					];
 				case 'loss-missing-bad-debt-account':
@@ -428,6 +502,10 @@
 			invoiceSettings = null;
 			threshold = null;
 			lossOutcome = null;
+			reloadDue = false;
+			restKept = false;
+			settingsRead = false;
+			rest = null;
 			choice = NO_CHOICE;
 			accountError = '';
 			refusals = [];
@@ -452,6 +530,7 @@
 		designated = ctx?.designated ?? null;
 		invoiceSettings = ctx?.settings ?? null;
 		threshold = ctx?.threshold ?? null;
+		settingsRead = true;
 	}
 
 	/** Story 67-1b (D32) — le compte de produit des frais ; illisible : `undefined`. */
@@ -543,6 +622,7 @@
 		accountError = '';
 		errorMsg = '';
 		serverWantsAccount = false;
+		rest = null;
 		if (!locked) lossOutcome = null;
 	}
 
@@ -609,7 +689,7 @@
 	 * `difference_account_required`, les seuls refus du groupe qui portent sur l'écart, donc sur
 	 * les montants (registre, C-e433-12).
 	 */
-	async function rereadImputed(txId: number, mySession: number): Promise<void> {
+	async function rereadImputed(txId: number): Promise<void> {
 		const current = imputed;
 		const reread = await Promise.all(
 			current.map(async (c): Promise<GroupCandidate | null> => {
@@ -623,7 +703,6 @@
 				}
 			}),
 		);
-		if (!session.isCurrent(mySession)) return;
 		const failed: number[] = [];
 		imputed = current.map((c, i) => {
 			const fresh = reread[i];
@@ -644,7 +723,6 @@
 		f: FailedProposal,
 		txId: number,
 		sentAccountId: number | null,
-		mySession: number,
 	): Promise<void> {
 		if (FERMER_SUR.has(f.errorCode)) {
 			closeStale(failedProposalLabel(f.errorCode, f.details));
@@ -671,8 +749,7 @@
 			const max = detailString(f.details, 'maxDifference');
 			if (max !== null) maxDifference = max;
 		}
-		if (stale) await rereadImputed(txId, mySession);
-		if (!session.isCurrent(mySession)) return;
+		if (stale) await rereadImputed(txId);
 		if (accountRequired) {
 			// Revue P2 (L-1) : le serveur veut un compte ; le sélecteur s'affiche, même si l'écart
 			// calculé ici reste nul (relecture impossible). Revue P2 (L-2) : la phrase « Choisissez
@@ -769,7 +846,7 @@
 						i18nMsg(
 							'reconciliation-group-fees-changed',
 							'Frais de rappel réellement encaissés : { $fees }.',
-							{ fees: formatUnits(fees) },
+							{ fees: displayUnits(fees) },
 						)
 					: ''),
 		);
@@ -778,64 +855,71 @@
 	/**
 	 * Story 101-9b (Q-f, Q-m) — la perte : au clic, la fenêtre enchaîne des gestes existants
 	 * (`settleWithLoss`), sans `POST /reconciliation/accept`. Un paiement écrit puis un refus net
-	 * verrouille la fenêtre (seul *Fermer* reste, `onSuccess` à la fermeture) ; une issue non
+	 * verrouille la fenêtre (seul *Fermer* reste, `onStale` à la fermeture) ; une issue non
 	 * confirmée la laisse ouverte, *Enregistrer* actif (le second clic relit la facture).
+	 *
+	 * Story 116-2a (AC-8) — `keepRest` : le même enchaînement **sans la perte** (`settleKeepingRest`),
+	 * pour un loyer dont le reste demeure dû.
 	 */
-	async function submitLoss(): Promise<void> {
+	async function submitPayment(keepRest: boolean): Promise<void> {
 		if (!proposal || !imputed[0]) return;
 		const invoice = imputed[0];
-		const mySession = session.next();
+		session.next();
 		latest.cancel();
 		searching = false;
 		submitting = true;
 		errorMsg = '';
 		accountError = '';
 		refusals = [];
-		lossOutcome = null;
+		restKept = keepRest;
+		const payment = {
+			bankAccountId,
+			bankTransactionId: proposal.bankTransactionId,
+			transaction: proposal.transaction,
+			invoiceId: invoice.id,
+			displayedAmountDue: invoice.amountDueRaw,
+		};
 		try {
-			const out = await settleWithLoss({
-				bankAccountId,
-				bankTransactionId: proposal.bankTransactionId,
-				transaction: proposal.transaction,
-				invoiceId: invoice.id,
-				displayedAmountDue: invoice.amountDueRaw,
-			});
+			const kept = keepRest ? await settleKeepingRest(payment) : null;
+			const out = kept ?? (await settleWithLoss(payment));
 			if (out.status === 'done') {
-				const successText = i18nMsg(
-					'reconciliation-group-success',
-					'Règlement enregistré : { $count } factures réglées par cette transaction.',
-					{ count: 1 },
-				);
+				// Seul `settleKeepingRest` rend un reste : la perte solde la facture.
+				const stillDue = kept?.status === 'done' ? kept.remaining : null;
+				const successText =
+					stillDue !== null
+						? i18nMsg(
+								'reconciliation-rent-partial-success',
+								'Paiement partiel de la facture { $number } enregistré ; il reste { $rest } à payer.',
+								{ number: candidateNumber(invoice), rest: displayDue(stillDue) },
+							)
+						: i18nMsg(
+								'reconciliation-group-success',
+								'Règlement enregistré ; factures réglées par cette transaction : { $count }.',
+								{ count: 1 },
+							);
 				toast.success(successText);
-				if (!session.isCurrent(mySession)) {
-					onSettledInBackground();
-					return;
-				}
 				onSuccess();
 				onOpenChange(false);
 				return;
 			}
-			if (!session.isCurrent(mySession)) {
-				// Fermée pendant l'envoi : quelque chose a pu s'écrire, le parent relit sa liste.
-				onSettledInBackground();
-				return;
-			}
 			lossOutcome = out;
+			reloadDue = true;
 		} finally {
-			if (session.isCurrent(mySession)) submitting = false;
+			submitting = false;
 		}
 	}
 
 	/** La phrase d'une issue de la perte qui ne s'est pas terminée (AC21, AC27). */
-	const lossOutcomeText = $derived.by((): string | null => {
-		const o = lossOutcome;
-		if (o === null) return null;
+	function unconfirmedText(): string {
+		return i18nMsg(
+			'reconciliation-group-unconfirmed',
+			'Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture et vérifiez ses règlements avant toute nouvelle tentative.',
+		);
+	}
+	function outcomeText(o: Exclude<LossOutcome, { status: 'done' }>, restKept: boolean): string {
 		switch (o.status) {
 			case 'unconfirmed':
-				return i18nMsg(
-					'reconciliation-group-unconfirmed',
-					'Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture et vérifiez ses règlements avant toute nouvelle tentative.',
-				);
+				return unconfirmedText();
 			case 'payment-refused':
 				return o.reason;
 			case 'link-already-reconciled':
@@ -844,35 +928,59 @@
 					'Paiement enregistré sur la facture, mais cette transaction a déjà été rapprochée ailleurs : elle serait comptée deux fois. Ne la rattachez pas ; annulez ce règlement depuis la fiche de la facture (« Annuler le règlement »).',
 				);
 			case 'link-failed':
+				if (restKept) {
+					return i18nMsg(
+						'reconciliation-rent-partial-link-failed',
+						'Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : { $reason }. Rattachez-la depuis sa ligne (« Rattacher à une écriture existante »). Le reste de { $rest } demeure dû.',
+						{ reason: reasonWithoutFinalPeriod(o.reason), rest: displayDue(o.remaining) },
+					);
+				}
 				return i18nMsg(
 					'reconciliation-group-loss-link-failed',
 					'Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : { $reason }. Rattachez-la depuis sa ligne (« Rattacher à une écriture existante »), puis soldez le reste de { $amount } depuis la fiche de la facture.',
-					{ reason: reasonWithoutFinalPeriod(o.reason), amount: o.remaining },
+					{ reason: reasonWithoutFinalPeriod(o.reason), amount: displayDue(o.remaining) },
 				);
 			case 'write-off-failed':
 				return i18nMsg(
 					'reconciliation-group-loss-failed',
 					'Paiement enregistré, mais le solde du reste a échoué : { $reason }. La facture reste ouverte de { $amount } ; soldez-la depuis sa fiche (« Solder le reste »).',
-					{ reason: reasonWithoutFinalPeriod(o.reason), amount: o.remaining },
+					{ reason: reasonWithoutFinalPeriod(o.reason), amount: displayDue(o.remaining) },
 				);
 			case 'amount-changed':
 				return amountChangedText(o.remaining, o.amountDue);
 		}
-	});
+	}
+	const lossOutcomeText = $derived(lossOutcome === null ? null : outcomeText(lossOutcome, restKept));
 
 	/**
-	 * La fermeture : si une issue de la perte reste affichée, quelque chose a pu s'écrire — le
-	 * parent relit sa liste (`onSuccess`), appelée à la fermeture et non à l'échec.
+	 * La fermeture : si l'issue d'un paiement reste affichée, le parent relit sa liste — à la
+	 * fermeture et non à l'échec —, **sans compter de succès** (`onStale` ; revue P1 de la 116-2a,
+	 * M1). Sauf après un refus, où rien n'est écrit, la phrase survit en toast d'erreur, qui reste
+	 * jusqu'à ce qu'on le ferme (charte, ME2) : un paiement est enregistré, ou a pu l'être, et la
+	 * liste relue ne le dirait pas.
 	 */
 	function handleOpenChange(v: boolean): void {
-		if (!v && lossOutcome !== null) onSuccess();
+		if (!v && lossOutcome !== null && lossOutcome.status !== 'payment-refused' && lossOutcomeText) {
+			// Une issue de paiement ne vaut que pour une facture seule.
+			toast.error(
+				i18nMsg('reconciliation-group-refusal-invoice', 'Facture { $number } : { $label }', {
+					number: imputed.map(candidateNumber).join(', '),
+					label: lossOutcomeText,
+				}),
+			);
+		}
+		const reload = !v && reloadDue;
 		onOpenChange(v);
+		if (reload) onStale();
 	}
 
 	async function submit(): Promise<void> {
 		if (!proposal || blocks.length > 0 || submitting || !decomposition || locked) return;
-		if (isLoss) {
-			await submitLoss();
+		// Revue P1 de la 116-2a (L2) : l'issue d'un envoi ne reste pas à côté de celle du suivant,
+		// qui peut prendre l'autre chemin (garder refusé, puis abandonner).
+		lossOutcome = null;
+		if (isLoss || keepsRest) {
+			await submitPayment(keepsRest);
 			return;
 		}
 		const txId = proposal.bankTransactionId;
@@ -911,44 +1019,40 @@
 				settled = true;
 				const successText = i18nMsg(
 					'reconciliation-group-success',
-					'Règlement enregistré : { $count } factures réglées par cette transaction.',
+					'Règlement enregistré ; factures réglées par cette transaction : { $count }.',
 					{ count: ids.length },
 				);
-				if (!session.isCurrent(mySession)) {
-					// Fermée pendant l'envoi : le règlement a eu lieu, et le toast le dit (revue P1,
-					// E-L7). Story 48-14 (#1262, D3) : le parent relit sa liste dès que rien ne
-					// retient la relecture — aucune modale ouverte, aucun lot *Accepter* ou *Rejeter* en
-					// cours (`reloadMustWait()`). Un lot ne lance pas de relecture différée à sa fin :
-					// sa propre relecture consomme le règlement abouti avant elle ; sinon, celui-ci
-					// attend la relecture suivante (fermeture d'une modale, autre geste). Une modale
-					// rouverte n'est pas touchée.
-					toast.success(successText);
-					onSettledInBackground();
-					return;
-				}
 				checkCoherence(accepted);
 				toast.success(successText);
 				onSuccess();
 				onOpenChange(false);
 				return;
 			}
-			if (!session.isCurrent(mySession)) return;
 			const f = r.failed.find((x) => x.bankTransactionId === txId) ?? r.failed[0];
-			if (f) await handleRefusal(f, txId, sentAccountId, mySession);
-		} catch (e) {
-			if (!session.isCurrent(mySession)) return;
-			errorMsg = errorMessageOf(e);
-		} finally {
-			if (session.isCurrent(mySession)) {
-				submitting = false;
-				if (searchAborted && !settled && open && !latest.busy()) search(true);
+			if (f) {
+				await handleRefusal(f, txId, sentAccountId);
+			} else {
+				reloadDue = true;
+				errorMsg = unconfirmedText();
 			}
+		} catch (e) {
+			const refusal = netRefusal(e);
+			if (refusal === null) reloadDue = true;
+			errorMsg = refusal === null ? unconfirmedText() : errorMessageOf(e);
+		} finally {
+			submitting = false;
+			// Un refus qui ferme la fenêtre (`closeStale`) a ouvert une session neuve : rien à relancer.
+			if (session.isCurrent(mySession) && searchAborted && !settled && open && !latest.busy()) search(true);
 		}
 	}
 </script>
 
 <Dialog.Root {open} onOpenChange={handleOpenChange}>
+	<!-- La fenêtre attend la réponse : son issue s'y lit toujours (patron de `ReminderSendDialog`). -->
 	<Dialog.Content
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
 		class="max-h-[90vh] overflow-y-auto sm:max-w-4xl"
 		data-testid="group-settlement-modal"
 	>
@@ -1163,7 +1267,7 @@
 				<dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1" aria-live="polite">
 					<dt>{i18nMsg('reconciliation-group-total-transaction', 'Montant du relevé')}</dt>
 					<dd class="text-right" data-testid="group-transaction-amount">
-						{decomposition ? formatUnits(decomposition.transaction) : displayDue(proposal.transaction.amount.replace(/^-/, ''))}
+						{decomposition ? displayUnits(decomposition.transaction) : displayDue(proposal.transaction.amount.replace(/^-/, ''))}
 					</dd>
 					<dt>{i18nMsg('reconciliation-group-total-imputed', 'Total imputé')}</dt>
 					<dd class="text-right" data-testid="group-total-imputed">{totalText}</dd>
@@ -1178,11 +1282,11 @@
 								{i18nMsg(
 									'reconciliation-group-fees-account',
 									'Frais de rappel encaissés : { $fees }, portés au compte { $account }.',
-									{ fees: formatUnits(groupFees.fees), account: accountLabel(feeIncomeAccountId) },
+									{ fees: displayUnits(groupFees.fees), account: accountLabel(feeIncomeAccountId) },
 								)}
 							{:else}
 								{i18nMsg('reconciliation-group-fees', 'Frais de rappel encaissés : { $fees }.', {
-									fees: formatUnits(groupFees.fees),
+									fees: displayUnits(groupFees.fees),
 								})}
 							{/if}
 						</p>
@@ -1191,7 +1295,7 @@
 								<li data-testid="group-fee-invoice">
 									{i18nMsg('reconciliation-group-fee-invoice', '{ $number } : { $fee }', {
 										number: candidateNumber(c),
-										fee: formatUnits(groupFees.feesByInvoice.get(c.id) ?? 0n),
+										fee: displayUnits(groupFees.feesByInvoice.get(c.id) ?? 0n),
 									})}
 								</li>
 							{/each}
@@ -1214,7 +1318,7 @@
 					</dd>
 				</dl>
 
-				{#if decomposition && enoughInvoices && decomposition.rounding !== 0n}
+				{#if showRounding && decomposition}
 					<!-- D2 bis — l'arrondi est une information, avec ou sans écart. -->
 					<p class="mt-2 text-text-muted" data-testid="group-rounding">
 						<!-- Story 71-4 (#1419, D2) : sans compte d'arrondi désigné, la phrase ne dit
@@ -1282,6 +1386,32 @@
 						{/if}
 					</div>
 				{/if}
+
+				<!-- Revue P2 (L5) : la région existe d'avance, sans quoi un lecteur d'écran ne dirait pas ce qui y paraît. -->
+				<div aria-live="polite" data-testid="group-rent-live">
+					{#if restAsked && restTexts}
+						<!-- Story 116-2a (AC-7, AC-8) : la question remplace le sélecteur de compte. -->
+						<div class="mt-3" data-testid="group-rent-question">
+							<RentRestQuestion
+								id="group-rent-rest"
+								{...restTexts}
+								value={restAnswer}
+								onSelect={(answer) => (rest = { answer, key: restKey })}
+								dropAccount={prefill === null ? (accounts.length === 0 ? undefined : null) : accountLabel(prefill)}
+								abandonedCount={imputed[0]?.kind === 'invoice' ? imputed[0].leaseAbandonedCount : null}
+								disabled={submitting || locked}
+							/>
+						</div>
+					{:else if keepsRest && restTexts}
+						<p class="mt-3" data-testid="group-rent-partial">
+							{i18nMsg(
+								'reconciliation-rent-partial',
+								'{ $paid } payé pour { $due } dû ; il restera { $rest } à payer.',
+								{ paid: restTexts.paid, due: restTexts.due, rest: restTexts.rest },
+							)}
+						</p>
+					{/if}
+				</div>
 
 				{#if lossNotice}
 					<!-- Story 101-9b (Q-f) : aucun sélecteur ; la perte se dit, TVA comprise. -->
@@ -1375,7 +1505,11 @@
 			<Button
 				onclick={submit}
 				disabled={submitting || locked || blocks.length > 0}
-				aria-describedby={blockTexts.length > 0 ? 'group-block-hint' : undefined}
+				aria-describedby={blockTexts.length > 0
+					? 'group-block-hint'
+					: blocks.includes('rest-answer-required')
+						? 'group-rent-rest-legend'
+						: undefined}
 				data-testid="group-submit"
 			>
 				{i18nMsg('reconciliation-group-submit', 'Enregistrer')}

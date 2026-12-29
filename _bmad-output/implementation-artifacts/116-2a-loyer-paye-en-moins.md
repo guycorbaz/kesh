@@ -1,6 +1,6 @@
 # Story 116-2a : loyer payé en moins, proposé en paiement partiel
 
-Status: ready-for-dev (validation terminée le 2026-12-26, six passes)
+Status: in-progress (validation terminée le 2026-12-26, six passes ; revue de code terminée le 2026-12-29, quatre passes ; restent l'E2E et le gate complet)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources :
 `epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, la fiche 80-5a, le code relu à cette tête. Née de la
@@ -12,7 +12,7 @@ numéros du fichier d'epic.*
 AC-6 et AC-8 contre elle.
 
 Epic : `_bmad-output/planning-artifacts/epic-116-reglement-loyers.md`. Issue : **#223**. Commits : `refs #223`, aucun
-mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branche : `story/116-2a-loyer-paye-en-moins`.
+mot-clé de fermeture. Release visée : **v0.33.0** (numéro provisoire). Branche : `story/116-2a-loyer-paye-en-moins`.
 **Aucune migration.** Dépend de : 80-5a, 116-1, 116-5, 116-6. Bloque : 116-2b.
 
 ## Ce qui est déjà décidé
@@ -98,19 +98,20 @@ VO3, CO2 (orange pour ce qui reste à traiter seulement), AC7. Écarts des fichi
 
 ## Modules touchés (règle de splitting préventif)
 
-**Quatre** : `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation`.
+**Cinq** : `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation`, et `kesh-reconciliation` (une fonction, depuis la revue P1).
 
 ## Critères d'acceptation
 
 ### Serveur
 
 1. **AC-1 — Une lecture de plus.** `find_underpaid_rents_for_window` : même SQL commun (`unpaid_invoices_in_window_sql`,
-   dont le `LIMIT` devient un **paramètre**, 50 pour les lectures actuelles), condition `lease_kind <=> 'rent'` et reste dû
+   dont le `LIMIT` devient un **paramètre**, 50 pour les lectures actuelles), condition `lease_kind = 'rent'` (au `WHERE`) et reste dû
    **supérieur** au montant payé plus la tolérance de cinq centimes ; crédits seulement, même fenêtre de dates que la
    116-1, même ordre d'imputation. Aucun recouvrement avec la lecture actuelle. Elle ne sert ni une carte de crédit, ni une
    devise étrangère. Une lecture par crédit, sautée si la société n'a aucun loyer ouvert (une vérification par page).
 2. **AC-2 — Une identité est exigée** : référence QR ou numéro complet (116-5), nom ferme (`1.0`), ou nom **douteux**
    (`0.5`), qui met la ligne en attente d'une confirmation. Un début commun de quatre caractères ne suffit pas.
+   Le nom ne suffit pas non plus si la référence QR de Kesh que porte le paiement désigne un autre document (revue P1, M1).
 3. **AC-3 — Un seul plafond, jamais muet.** `UNDERPAID_RENTS_LIMIT = 200` pour cette lecture ; elle en lit un de plus. S'il
    est atteint et qu'aucune facture client à identité ferme n'est proposée, la proposition porte `rentsTruncated: true`
    et la ligne invite à chercher le loyer par *Régler des factures…*, dont la recherche porte sur toutes les factures
@@ -215,7 +216,7 @@ VO3, CO2 (orange pour ce qui reste à traiter seulement), AC7. Écarts des fichi
 | `reconciliation-rent-rest-legend` | { $paid } payé pour { $due } dû. Que faire des { $rest } qui manquent ? | { $paid } bezahlt für { $due } geschuldet. Was soll mit den fehlenden { $rest } geschehen? | { $paid } pagato per { $due } dovuto. Che cosa volete fare dei { $rest } mancanti? | { $paid } paid for { $due } due. What should be done with the missing { $rest }? |
 | `reconciliation-rent-rest-keep` | Garder { $rest } dû | { $rest } geschuldet lassen | Mantenere { $rest } dovuto | Keep { $rest } due |
 | `reconciliation-rent-rest-drop` | Abandonner { $rest } | Auf { $rest } verzichten | Rinunciare a { $rest } | Give up { $rest } |
-| `reconciliation-rent-rest-history` | Loyers de ce bail dont une différence a été abandonnée sur douze mois : { $count }. | Mietzinse dieses Mietvertrags mit erlassener Differenz in zwölf Monaten: { $count }. | Pigioni di questo contratto con una differenza abbandonata in dodici mesi: { $count }. | Rents of this lease with a difference given up over twelve months: { $count }. |
+| `reconciliation-rent-rest-history` | Loyers de ce bail dont une différence a été abandonnée sur douze mois : { $count }. | Mietzinse dieses Mietvertrags, bei denen in zwölf Monaten auf eine Differenz verzichtet wurde: { $count }. | Pigioni di questo contratto con una differenza abbandonata in dodici mesi: { $count }. | Rents of this lease with a difference given up over twelve months: { $count }. |
 | `reconciliation-rent-of` | Loyer du { $start } au { $end }, { $tenant } | Mietzins vom { $start } bis { $end }, { $tenant } | Pigione dal { $start } al { $end }, { $tenant } | Rent from { $start } to { $end }, { $tenant } |
 | `reconciliation-rents-truncated` | Trop de loyers sont ouverts pour les comparer tous à ce paiement. Cherchez le loyer par « Régler des factures… ». | Es sind zu viele Mietzinse offen, um alle mit dieser Zahlung zu vergleichen. Suchen Sie den Mietzins über «Rechnungen begleichen…». | Ci sono troppe pigioni aperte per confrontarle tutte con questo pagamento. Cercate la pigione con «Salda fatture…». | Too many rents are open to compare them all with this payment. Look for the rent with “Settle invoices…”. |
 | `reconciliation-rent-partial-success` | Paiement partiel de la facture { $number } enregistré ; il reste { $rest } à payer. | Teilzahlung der Rechnung { $number } erfasst; es bleiben { $rest } zu zahlen. | Pagamento parziale della fattura { $number } registrato; restano { $rest } da pagare. | Partial payment of invoice { $number } recorded; { $rest } remains to be paid. |
@@ -303,6 +304,22 @@ Deux textes existants gagnent une phrase, devenus faux sans elle pour un loyer :
 | M22 : abandon retenu envoyé malgré un seuil abaissé | `proposal-gap.test.ts`, seuil mis à 0 |
 | M23 : *Abandonner* envoie le compte du sélecteur | `GroupSettlementModal.test.ts`, une facture retirée |
 | M24 : compte d'arrondi rempli d'avance pour un lot de loyers | `group-settlement.test.ts`, `prefillAccount`, deux loyers |
+| M25 : la référence QR d'un autre document ignorée | `reference_qr_d_un_autre_document_aucun_loyer_partiel` |
+| M26 : succès annoncé à la fermeture sur une issue | `GroupSettlementModal.test.ts`, paiement refusé puis Annuler |
+| M29 : message perdu à la fermeture | `GroupSettlementModal.test.ts`, solde refusé après le paiement |
+| M30 : « aucun compte désigné » affirmé sans la liste (fenêtre, panneau) | les deux fichiers, liste des comptes pas encore lue |
+| M31 : l'issue précédente gardée au nouvel envoi | `GroupSettlementModal.test.ts`, garder refusé puis abandonner refusé |
+| M32 : aucune relecture due après une issue effacée | `GroupSettlementModal.test.ts`, issue inconnue puis une facture ajoutée |
+| M38 : Échap ferme pendant l'envoi | `GroupSettlementModal.test.ts`, ni Échap, ni la croix |
+| M39 : un clic au dehors ferme pendant l'envoi | idem |
+| M40 : la croix reste pendant l'envoi | idem |
+| M41 : compte de succès ancien gardé après un paiement non abouti | `ReconciliationProposals.test.ts`, après un lot en partie refusé |
+| M42 : échecs d'un lot effacés par un paiement non abouti | idem |
+| M43 : réponse qui ne dit rien, sans relecture due | `GroupSettlementModal.test.ts`, réponse qui ne dit rien |
+| M44 : envoi groupé sans réponse, dit par la seule erreur du réseau | `GroupSettlementModal.test.ts`, abandonner, sans réponse |
+| M45 : envoi groupé non confirmé, sans relecture due | idem |
+
+M27, M28 et M33 à M37 sont retirées avec la fermeture pendant l'envoi (revue P3).
 
 ## Recette visuelle
 
@@ -314,13 +331,13 @@ facture ordinaire (perte, inchangée).
 
 ## Tâches
 
-- [ ] **T0** — Relire les 80-5a, 116-1, 116-5 et 116-6 livrées ; refaire l'inventaire de l'AC-8 ; relire les états d'échec de
+- [x] **T0** — Relire les 80-5a, 116-1, 116-5 et 116-6 livrées ; refaire l'inventaire de l'AC-8 ; relire les états d'échec de
   `settleWithLoss`, et **tous** les refus que `settle_invoice` et sa route rendent avant d'écrire, TVA de la 0.30.0 comprise, pour compléter
   `PAYMENT_REFUSALS`.
-- [ ] **T1** — Tests rouges ; commit.
-- [ ] **T2** — Dépôt et routes (AC-1 à AC-5, lecture de l'AC-10), guide de l'API ; commit.
-- [ ] **T3** — Écran (AC-6 à AC-10), quatre langues, `sitesTotal` ; commit.
-- [ ] **T4 — Manuel** (`.tex` seulement), aux sites de la liste close ci-dessous. La règle s'écrit une fois, au § « Régler des
+- [x] **T1** — Tests rouges ; commit.
+- [x] **T2** — Dépôt et routes (AC-1 à AC-5, lecture de l'AC-10), guide de l'API ; commit.
+- [x] **T3** — Écran (AC-6 à AC-10), quatre langues, `sitesTotal` ; commit.
+- [x] **T4 — Manuel** (`.tex` seulement), aux sites de la liste close ci-dessous. La règle s'écrit une fois, au § « Régler des
   factures par une transaction » ; les autres sites y renvoient. Règles visibles : un loyer payé
   en moins est proposé si le nom ou le numéro est reconnu, à confirmer si le nom est douteux ; pour un loyer réglé seul, jusqu'au seuil,
   Kesh demande à chaque fois de garder ou d'abandonner la différence, au compte d'arrondi et sans correction de TVA ; au-delà, elle
@@ -375,6 +392,18 @@ montant ni les dates », gagne l'exception du loyer.
   loyer entre dans le lot : il reste visible et modifiable ; le rappel ne compte ni un écart de plusieurs factures, ni les abandons choisis dans le même lot, pas encore
   enregistrés ; l'abandon accepté depuis la ligne n'envoie pas son montant, comme pour toute facture : si un règlement partiel du même
   loyer est annulé entre-temps, l'écart recalculé par le serveur peut être plus grand, dans la limite du plafond.
+  **Ajoutés à la revue P1** : une lecture coupée se tait dès qu'un loyer au nom du payeur est parmi les 200 lus, même si la
+  référence désigne un loyer au-delà ; un loyer que le paiement dépasse de un à cinq centimes n'est pas candidat, et le loyer suivant,
+  plus cher, du même locataire peut alors être proposé en partiel, la ligne montrant sa période et le reste ; un seuil ou un compte changé
+  entre deux lectures fait dire « La facture retenue pour ce paiement a changé », alors que ce sont les réglages ; *Accepter* et
+  *Enregistrer* attendent la lecture des réglages, et *Abandonner* celle des comptes, grisés sans raison dite.
+  **Ajoutés à la revue P2** : un ordre permanent qui répète la référence QR d'un mois déjà payé n'est pas proposé en partiel, même au nom du
+  locataire, et une règle d'affectation peut prendre la ligne ; *Régler des factures…* reste ouvert (sa recherche et son règlement ne lisent ni la référence
+  ni la note) ; au-delà de 200 loyers, un paiement partiel qui porte la référence QR d'une autre facture affiche la lecture coupée et retient la règle :
+  la même référence peut désigner un loyer au-delà du plafond, et rien ne les distingue sans une lecture de plus.
+  **Ajoutés à la revue P3** : une réponse dont le corps s'arrête en route n'a pas de délai, et la fenêtre, qui ne se ferme plus pendant l'envoi, reste
+  bloquée ; il faut recharger la page (dit au manuel). Quitter la page pendant l'envoi : le succès et un
+  refus qui ferme la fenêtre se disent encore, les autres issues non. Pour plusieurs factures, le message non confirmé parle de « la fiche de la facture ».
 - **Sauvegarde, export, audit** : rien ne change ; le règlement partiel garde sa trace d'audit.
 - **Une lecture par crédit, non une par page** : la fenêtre de dates dépend du paiement, et sa condition de TVA n'existe qu'en
   SQL (116-1, AC-2). Une lecture par page demanderait une seconde lecture de l'ancre et de cette condition, à tenir d'accord
@@ -418,6 +447,7 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
   partiel. Un client qui accepte `candidates[0]` compare d'abord `invoiceAmount` au montant reçu.
 - Le rapprochement affiche le locataire et la période d'un loyer. API : `leaseKind`, `leasePeriodStart`, `leasePeriodEnd`,
   `rentsTruncated`, `leaseAbandonedCount`.
+- *Régler des factures…* : pendant l'enregistrement, la fenêtre ne se ferme plus (ni Échap, ni la croix, ni un clic au dehors) ; le résultat s'y lit toujours.
 
 ## Change Log
 
@@ -488,13 +518,109 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
   reclassement. Recyclage déclaré aux passes 3 et 5. Contenu décidé par le Project Lead en cours de boucle, déclaré à son entrée :
   Q12 et le rappel des abandons, après la passe 3, qui ouvrent une boucle neuve ; Q13, après la passe 4. 10 critères, 7 tâches (T0 à T6),
   24 mutations.
+- 2026-12-29 — **T0, prémisses relues au code** (`story/116-1-reglement-anticipe-loyer` à `7c5423c35`). Tiennent : les 80-5a, 116-1,
+  116-5 et 116-6 sont dans la base (`InvoiceChoicePanel`, `row_review`, `dueDate`, `contactId`) ; la requête s'arrête à cinq centimes ;
+  `gapTreatment` rend `loss` au-delà du seuil ; `submitBlocks`, `enoughInvoices` et `gapPanelCase` appliquent le plafond au partiel.
+  **Diffèrent** : (1) `PAYMENT_REFUSALS` **n'existe plus** : la Story 87-7c l'a remplacée par `netRefusal`, pour qui tout refus 4xx
+  structuré est sûr ; les codes que l'état des lieux dit manquants sont donc déjà couverts, TVA comprise, l'inventaire de l'AC-8 est sans objet, et M14 se joue
+  sur `netRefusal`. (2) La release visée est la **v0.33.0**, non la v0.31.0. (3) La requête commune a cinq liaisons communes, la
+  date de paiement comprise (116-1), et `find_group_candidates` reçoit la fenêtre entière. (4) `reference_score = 1.0` couvre aussi
+  la référence de l'original d'une facture émise ailleurs (115-5) : c'est une désignation complète, l'AC-2 la retient. (5) Une
+  écriture groupée se reconnaît à `journal_entry_line_id` non nul. Aucune règle ne change ; aucune migration.
+- 2026-12-29 — **Développement** (T1 à T4, mutations de T5). Restent la recette visuelle, l'E2E, le gate complet et la revue de code.
+- 2026-12-29 — **Revue de code, passe 1 complète** (Opus 5.6, contexte frais, deux moitiés) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 17 LOW
+  (serveur 1 et 6, écran 1 et 11). **Remédiation**, en un lot ; prémisses des deux MEDIUM relues au code, aucune réfutée.
+  *Serveur* : M1, `carries_kesh_qrr` et `designates_rent` ; L1, L4, L5, tests ; L6, filtre au `WHERE`, mêmes résultats ; L2, L3, angles morts.
+  *Écran* : M1, la fermeture sur une issue passe par `onStale`, et la phrase d'un paiement enregistré ou non confirmé survit en toast ; le même faux succès
+  existait quand la fenêtre se ferme **pendant** l'envoi (`onSettledInBackground`), non relevé par la passe, corrigé de même ; L1, L2, L4 à L10 corrigés ;
+  L3, L11, angles morts. **Tests de la 101-9b adaptés** : « solde refusé après le paiement » et « délai dépassé au règlement »
+  attendaient `onSuccess` à la fermeture ; ils attendent une relecture sans succès et le message gardé. Le toast du règlement groupé
+  change de forme dans les quatre langues, pour une ou plusieurs factures.
+- 2026-12-29 — **Revue de code, passe 2 complète** (deux moitiés, contexte frais) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 13 LOW (serveur 1 et 4,
+  écran 2 et 9). **Remédiation**, en un lot, sans code du serveur.
+  *Serveur* : M1, phrase au manuel (R3314) et angle mort, le geste *Régler des factures…* relu au code ; L1, angle mort ; L2, AC-1 ; L3, L4, manuel.
+  *Écran* : M1, M2, **une règle unique** : fenêtre fermée pendant l'envoi, toute issue autre qu'un succès complet laisse un message d'erreur qui reste,
+  nomme les factures et dit ce qui est enregistré ou non, et la liste est relue ; les sorties de l'envoi groupé, celle d'une fermeture pendant la relecture des
+  restes dus comprise, y passent ; un test par sortie. L1, relecture due même si le message a été effacé ; L2, L3, les échecs d'un lot restent, le compte de
+  succès ancien tombe ; L4, séparateur de milliers partout dans la fenêtre, et dans les écarts du dialogue d'annulation, qui partage ces fonctions ; L5, région
+  annoncée ; L6, tableau des mutations ; L7, L8, poste (la seconde moitié de L8 réfutée : `timeout` tue tout son groupe, serveur compris) ; L9, déjà déclaré.
+- 2026-12-29 — **Revue de code, passe 3 ciblée** (contexte frais) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW. M1 naît de la remédiation de la passe 2 :
+  **premier recyclage**, d'où la variante la plus simple, décidée par l'orchestrateur, au lieu du remède rédigé : **la fenêtre ne se ferme plus pendant un
+  envoi** (Échap, croix, clic au dehors, comme `ReminderSendDialog`) et l'issue s'y lit toujours. Retirés : les toasts d'arrière-plan,
+  `onSettledInBackground`, la relecture différée de la **48-14 (#1262)**, qui n'avait pas d'autre objet, deux clés dans quatre langues, leurs tests, deux tests
+  Playwright (un neuf les remplace) et sept mutations. Fermer **après** une issue de paiement non réussie ou non confirmée relit la liste, sans succès.
+  L1, L3, L5 tombent avec ce code ; L2, un envoi groupé sans confirmation le dit et fait relire ; L4, séparateur de milliers pour la perte, les frais et
+  le plafond ; L6, une phrase au manuel (R1242) ; L7, M41 et M42.
+- 2026-12-29 — **Revue de code terminée, quatre passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : passe 1 complète (Opus 5.6) 0/0/2/17 ; passe 2 complète
+  0/0/3/13 ; passe 3 ciblée (Opus) 0/0/1/7 ; passe 4 ciblée (Sonnet) 0/0/0/4. Passe 4 : L1 à L3, texte (manuel R1242, note de version, angle mort de la
+  page quittée) ; L4, angle mort. Aucun reclassement. Un recyclage, à la passe 3, résolu par la variante la plus simple.
+- 2026-12-29 — **Spec E2E de la 116-1 adaptée** : au premier passage du poste, `reconciliation-rent-advance.spec.ts` a rougi. Son paiement de
+  1480 francs, du même locataire, est proposé depuis la 116-2a pour le loyer de 1500 francs payé en moins ; elle n'attendait aucune
+  proposition. Le code est juste, l'assertion change : le loyer est la seule candidate, la facture ordinaire n'y figure pas.
+  Le reste du poste de la 116-2a est vert ; la spec accordée n'a pas encore été rejouée. Ses 33 mutations d'écran sont prouvées, rejugées
+  depuis les journaux par l'orchestrateur : les couleurs du terminal cachaient « FAIL » au script, corrigé depuis.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Opus 5.6.
+
 ### Debug Log References
+
+Contrôles joués sur la station le 2026-12-29, cible cargo propre à la story :
+
+- **Serveur**, tests ciblés : `kesh-db` (`invoice_settlement`, `reconciliation_repository`, `grouped_settlements`) 153 verts ; `kesh-api`
+  (`--lib`, `reconciliation_e2e`, `reconciliation_group_e2e`, `reconciliation_link_e2e`, `vat_transfert_client_e2e`,
+  `textes_coherents`) 1531 verts, 7 ignorés ; `kesh-i18n` 46 verts. `cargo clippy` de ces trois crates, toutes cibles, sans avis ; `cargo fmt --check` vert.
+- **Écran** : `npm run check` sans erreur ; `lint-i18n-ownership` vert ; Vitest complet, 13038 verts et 1 rouge (`fx-account-filter-inventory`,
+  `RentRestPanel` sans exemption), corrigé, puis `reconciliation`, `accounts` et `shared` rejoués : 2330 verts.
+- **Mutations** : M1 à M24 rougissent toutes sur le test attendu (M7 et M15 en deux sites chacune).
+- **Manuels** : les deux PDF français se construisent, sans renvoi indéfini (PDF non commités).
+
+**Après la remédiation de la passe 1**, mêmes conditions : `kesh-reconciliation` 177 verts ; `kesh-db` (mêmes binaires) 153 verts ;
+`kesh-api` (mêmes binaires, sans `textes_coherents`) 1451 verts, 7 ignorés, et `textes_coherents` 85 verts ; `kesh-i18n` 46 verts ; `clippy` des quatre
+crates et `fmt` verts ; `npm run check` sans erreur, `lint-i18n-ownership` et `build` verts ; Vitest complet, 13045 verts et 2 rouges
+(`i18n-libelle-en-dur`, dont le décompte passe à 336 avec `outcomeText`), corrigés, puis `shared` et `reconciliation` rejoués verts.
+Mutations touchées rejouées, et M25 à M31 ajoutées : toutes rouges. Manuel utilisateur construit, sans renvoi indéfini.
+
+**Après la remédiation de la passe 2**, mêmes conditions et mêmes binaires : `kesh-reconciliation` 177 verts ; `kesh-db` 153 ; `kesh-api` 1451 verts,
+7 ignorés ; `textes_coherents` 85 ; `kesh-i18n` 46 ; `clippy` des quatre crates et `fmt` verts ; `npm run check` sans erreur, `lint-i18n-ownership` et
+`build` verts ; Vitest complet, 13062 verts. Mutations de l'écran, M3 à M37, toutes rouges sur le test attendu ; celles du serveur non rejouées, son code
+n'ayant pas changé. `make fr` construit les quatre PDF (non commités), manuel utilisateur sans renvoi indéfini.
+
+**Après la remédiation de la passe 3** (écran, textes) : `textes_coherents` 85 verts ; `kesh-i18n` 46 ; Vitest complet, 13045 verts ; `npm run check` sans
+erreur, `lint-i18n-ownership` et `build` verts ; les 33 mutations de l'écran, M3 à M45, toutes rouges sur le test attendu. Code Rust inchangé, ses tests non rejoués.
+
+**Non joués** : la spec Playwright `reconciliation-rent-partial.spec.ts` et celle de la 116-1, dont le décor a changé, et
+`reconciliation-group.spec.ts`, modifiée à la passe 3 (toutes trois seulement listées), les captures de la recette visuelle, l'E2E complet, le gate complet (`kesh-db` est touché : obligatoire).
 
 ### Completion Notes List
 
+- **Réponse d'un loyer** : garder est le genre `partial`, abandonner le genre `account`. `gapToTreat` est le seul prédicat de la marque et
+  du bouton ; `settleWithLoss` appelle désormais `settleKeepingRest`, puis solde.
+- **Test de la 116-1 modifié** : `accepter_un_loyer_imposable_a_dix_jours_refuse` comparait toutes les propositions ; les loyers suivants du même locataire
+  sont désormais proposés en partiel (AC-1). La comparaison ne garde que les factures du montant payé.
+- **`reglement_partiel_cent_francs_en_moins_puis_rattache`** est dans `kesh-api` (`reconciliation_link_e2e.rs`), non dans `kesh-db` : le
+  rattachement est une route.
+- **`invoice_settlement.rs`** : une liaison inutilisée de la 116-1 retirée.
+- **Manuel, hors de la liste close** : un renvoi dans « Un loyer payé d'avance » (`factures-recurrentes.tex`, R3324). Repères neufs : R3313 à R3324.
+- **Aides Playwright** : le décor d'un loyer, propre à la spec de la 116-1, devient `rentInvoicesViaApi`.
+- **Lecture coupée dans la spec Playwright** : `rentsTruncated` y est posé sur la réponse réelle (201 loyers seraient trop longs) ; le vrai plafond est éprouvé
+  par les tests du serveur.
+
 ### File List
+
+- `crates/kesh-db/src/repositories/reconciliation.rs`, `reconciliation_group_candidates.rs` ; `crates/kesh-db/tests/invoice_settlement.rs`,
+  `reconciliation_repository.rs`
+- `crates/kesh-reconciliation/src/matching.rs`, `lib.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`, `reconciliation_group.rs`, `reconciliation_vat.rs` ; `crates/kesh-api/tests/reconciliation_e2e.rs`,
+  `reconciliation_group_e2e.rs`, `reconciliation_link_e2e.rs`, `vat_transfert_client_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/reconciliation/` : `RentRestQuestion.svelte` et `RentRestPanel.svelte` (neufs), `GroupSettlementModal.svelte`,
+  `ReconciliationProposals.svelte`, `gap-label.ts`, `group-settlement.ts`, `proposal-gap.ts`, `row-review.ts`, `reconciliation.types.ts`, `ModalSuccessStubGroup.test.svelte`, et les tests
+  `GroupSettlementModal`, `ReconciliationProposals`, `group-settlement`, `proposal-gap`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts` ; `frontend/src/routes/(app)/settings/invoicing/+page.svelte`
+- `frontend/tests/e2e/reconciliation-rent-partial.spec.ts` (neuf), `reconciliation-rent-advance.spec.ts`, `reconciliation-group.spec.ts`, `helpers/api-fixtures.ts`
+- `docs/api-external.md` ; `docs/manual/fr/chapitres/administration/conformite-legale-suisse.tex`,
+  `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,facturation,factures-recurrentes,faq-et-depannage-utilisateur}.tex`
