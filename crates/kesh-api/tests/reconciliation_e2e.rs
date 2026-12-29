@@ -14000,7 +14000,10 @@ async fn accepter_un_loyer_imposable_a_dix_jours_refuse(pool: MySqlPool) {
         couples.push((ids[0], inv));
     }
     let app = spawn_app(pool.clone()).await;
-    let proposes = proposed_couples_287(&app, &ctx).await;
+    // Story 116-2a : le même locataire paie moins que ses loyers suivants, aussi proposés,
+    // en partiel. Ce test ne porte que sur le loyer du montant payé.
+    let mut proposes = proposed_couples_287(&app, &ctx).await;
+    proposes.retain(|couple| couples.contains(couple));
     let (acceptes, refuses) = accept_couples_287(&app, &ctx, &couples).await;
     assert_eq!(proposes, acceptes, "proposé = admis");
     for ((nom, _, _, admis), couple) in cas.iter().zip(&couples) {
@@ -14627,18 +14630,18 @@ async fn les_candidates_portent_genre_et_periode(pool: MySqlPool) {
     assert_eq!(
         de(bail),
         [
-            "rent".into(),
-            "2026-05-01".into(),
-            "2026-05-31".into(),
-            0.into()
+            serde_json::json!("rent"),
+            serde_json::json!("2026-05-01"),
+            serde_json::json!("2026-05-31"),
+            serde_json::json!(0)
         ]
     );
     assert_eq!(
         de(decompte),
         [
-            "statement".into(),
-            "2026-05-10".into(),
-            "2026-05-31".into(),
+            serde_json::json!("statement"),
+            serde_json::json!("2026-05-10"),
+            serde_json::json!("2026-05-31"),
             Value::Null
         ]
     );

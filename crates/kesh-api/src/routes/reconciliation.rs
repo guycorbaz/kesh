@@ -32,6 +32,7 @@ use axum::Json;
 use axum::extract::{Extension, FromRequest, Query, Request, State};
 use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
+use kesh_db::entities::LeaseKind;
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_account::BankAccountKind;
 use kesh_db::entities::bank_transaction::{BankTransaction, BankTransactionStatus};
@@ -40,7 +41,7 @@ use kesh_db::errors::{ClaimSide, DbError};
 use kesh_db::repositories::invoice_settlements::{ClaimSubject, GapAccountRole, PaymentAgainstDue};
 use kesh_db::repositories::reconciliation::{
     InvoiceDateAllowance, InvoiceDateRefusal, InvoiceDateWindow, SupplierInvoiceInAccountBatch,
-    UnpaidInvoiceCandidate, invoice_exigibility_date, payment_date,
+    UnderpaidRents, UnpaidInvoiceCandidate, invoice_exigibility_date, payment_date,
 };
 use kesh_db::repositories::supplier_invoices::{self, SupplierSettlementRefusal};
 use kesh_db::repositories::{
@@ -143,6 +144,12 @@ pub struct ReconciliationProposal {
     /// Story 116-6 (#223, AC-4) — le geste que la ligne demande avant d'être
     /// acceptée ([`row_review`]) ; `null` si rien ne fait doute. Champ additif.
     pub review: Option<ProposalReview>,
+    /// Story 116-2a (#223, AC-3) — trop de loyers sont ouverts pour les comparer
+    /// tous à ce paiement (`UNDERPAID_RENTS_LIMIT`), et aucune facture client
+    /// désignée par sa référence ou par un nom ferme n'est proposée : le loyer
+    /// payé en moins peut manquer à la liste. Aucune règle d'affectation n'est
+    /// alors proposée. Champ additif.
+    pub rents_truncated: bool,
 }
 
 /// Story 34-4 (#828, AC-1, AC-2, AC-8) — les trois nombres du signal « déjà
@@ -268,6 +275,16 @@ pub struct ReconciliationCandidate {
     /// clients de même nom ; `None` s'ils manquent, et hors facture client.
     pub client_number: Option<String>,
     pub contact_city: Option<String>,
+    /// Story 116-2a (#223, AC-5) — le genre d'une facture de bail (`rent`,
+    /// `statement`) et la période qu'elle facture ; `None` hors bail. Champs
+    /// additifs, comme le suivant.
+    pub lease_kind: Option<LeaseKind>,
+    pub lease_period_start: Option<chrono::NaiveDate>,
+    pub lease_period_end: Option<chrono::NaiveDate>,
+    /// Story 116-2a (AC-10) — pour un **loyer**, le nombre de loyers du même bail
+    /// dont une différence a été abandonnée sur les douze derniers mois ; `None`
+    /// sinon. Un rappel : il ne bloque rien.
+    pub lease_abandoned_count: Option<i64>,
     // ----- Rule candidate fields (Story 8-5b) -----
     pub rule_id: Option<i64>,
     pub rule_label: Option<String>,
@@ -486,6 +503,9 @@ enum TxDocuments {
     /// paiement dépasse de quelques centimes (Story 29-6, jamais proposées).
     Client {
         candidates: Vec<UnpaidInvoiceCandidate>,
+        /// Story 116-2a — les loyers que le paiement laisse en partie dus :
+        /// proposés si l'identité les désigne ([`designates_rent`]).
+        underpaid_rents: UnderpaidRents,
         slightly_overpaid: Vec<UnpaidInvoiceCandidate>,
     },
     /// Un **débit** : les factures fournisseur candidates, celles qui masquent
@@ -527,6 +547,35 @@ fn client_triples(
             )
         })
         .collect()
+}
+
+/// Story 116-2a (#223, AC-2) — ces sous-scores **désignent**-ils un loyer payé en
+/// moins ? Son montant ne dit rien : il faut la référence QR ou le numéro complet
+/// (`1.0`), ou le nom du payeur, ferme ou douteux. La note de référence `0.5`
+/// (quatre caractères communs en tête) ne suffit pas : deux factures de la même
+/// année les partagent.
+fn designates_rent(s: &MatchScore) -> bool {
+    s.reference_score == 1.0 || s.contact_score > 0.0
+}
+
+/// Story 116-2a (AC-3) — l'identité est-elle **ferme** : référence complète, ou nom
+/// ferme ? Une lecture coupée se tait alors, la facture payée étant reconnue.
+fn firmly_identified(s: &MatchScore) -> bool {
+    s.reference_score == 1.0 || s.contact_score == 1.0
+}
+
+/// Story 116-2a (AC-10) — le `leaseAbandonedCount` d'une candidate, partagé par les
+/// deux routes : celui de son bail pour un loyer, `0` sans abandon ; `None` pour
+/// un décompte de charges et hors bail.
+pub(super) fn lease_abandoned_count(
+    lease_kind: Option<LeaseKind>,
+    lease_id: Option<i64>,
+    by_lease: &HashMap<i64, i64>,
+) -> Option<i64> {
+    match (lease_kind, lease_id) {
+        (Some(LeaseKind::Rent), Some(id)) => Some(by_lease.get(&id).copied().unwrap_or(0)),
+        _ => None,
+    }
 }
 
 /// Les triplets de `propose_matches` pour des factures **fournisseur**
@@ -595,7 +644,11 @@ enum RuleMask {
 /// story, gardé pour ne rien retirer à un client existant ; côté
 /// fournisseur, la facture presque au montant portant un indice, la facture
 /// exacte hors fenêtre portant un indice, la facture exacte dans un lot d'un
-/// **autre** compte portant un indice, et la liste masquante pleine. Ni
+/// **autre** compte portant un indice, et la liste masquante pleine. De même,
+/// côté client, le **loyer payé en moins** (Story 116-2a, AC-3) : ni celui qui
+/// passe devant la règle, ni la lecture coupée (`rentsTruncated`) ne font
+/// refuser une règle — un virement du locataire peut n'avoir rien à voir avec
+/// son loyer, et l'utilisateur l'a choisie. Ni
 /// l'une ni l'autre ne lit les factures **payées** (L1, #671).
 fn rule_mask_for(
     account_batch: Option<&SupplierInvoiceInAccountBatch>,
@@ -1566,6 +1619,17 @@ pub async fn get_proposals(
         }
         None => HashMap::new(),
     };
+    // Story 111-9 (#1033) — une carte de crédit ne propose aucune facture
+    // client (l'acceptation la refuserait, `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) :
+    // liste vide, sans erreur.
+    let carte = ba_check.account_kind == BankAccountKind::CreditCard;
+    // Story 116-2a (AC-1) — une vérification par page : sans loyer ouvert, ou
+    // sans crédit à rapprocher, les crédits ne lisent rien de plus.
+    let search_rents = !carte
+        && transactions
+            .iter()
+            .any(|t| t.currency == "CHF" && t.amount > Decimal::ZERO)
+        && reconciliation_repo::has_open_rent(&state.pool, current_user.company_id).await?;
     for tx in transactions {
         // A6-2 Pass 6 — currency tx-side guard (mono-CHF v0.1, cf. L38).
         // Skip transactions non-CHF. Défense en profondeur : depuis la
@@ -1635,10 +1699,6 @@ pub async fn get_proposals(
         // des deux côtés, en deux écritures (prédicat SQL ici, Rust à
         // l'acceptation) tenues d'accord par le test
         // `proposal_and_acceptance_agree_on_the_zurich_day_of_the_last_reminder`.
-        // Story 111-9 (#1033) — une carte de crédit ne propose aucune facture
-        // client (l'acceptation la refuserait, `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) :
-        // liste vide, sans erreur.
-        let carte = ba_check.account_kind == BankAccountKind::CreditCard;
         let candidates = if carte {
             Vec::new()
         } else {
@@ -1650,6 +1710,23 @@ pub async fn get_proposals(
                 underpayment_tolerance,
             )
             .await?
+        };
+        // Story 116-2a (#223, AC-1) — les loyers que ce paiement laisse en partie
+        // dus, au-delà de la tolérance ci-dessus.
+        let underpaid_rents = if search_rents {
+            reconciliation_repo::find_underpaid_rents_for_window(
+                &state.pool,
+                current_user.company_id,
+                InvoiceDateWindow::for_transaction(&tx),
+                tx.amount,
+                underpayment_tolerance,
+            )
+            .await?
+        } else {
+            UnderpaidRents {
+                rents: Vec::new(),
+                truncated: false,
+            }
         };
         // Story 29-6 (#665, revue de code P1, E1) — les factures que la borne
         // basse vient d'écarter (le paiement les dépasse de 1 à 5 centimes).
@@ -1672,7 +1749,11 @@ pub async fn get_proposals(
             )
             .await?
         };
-        for cand in candidates.iter().chain(&slightly_overpaid) {
+        for cand in candidates
+            .iter()
+            .chain(&underpaid_rents.rents)
+            .chain(&slightly_overpaid)
+        {
             // M1 Pass 1 — guard `contact_id > 0` : l'entité Invoice
             // expose `contact_id: i64` (pas `Option<i64>`) avec sentinel
             // 0 = pas de contact lié. Insérer 0 dans le set provoquerait
@@ -1685,6 +1766,7 @@ pub async fn get_proposals(
             tx,
             TxDocuments::Client {
                 candidates,
+                underpaid_rents,
                 slightly_overpaid,
             },
         ));
@@ -1694,18 +1776,43 @@ pub async fn get_proposals(
     // découpé par tranches de `MAX_IN_CLAUSE_IDS` (Story 30-1b, P5 R1-7 : 500
     // débits peuvent porter plus de 500 contacts).
     let ids_vec: Vec<i64> = distinct_contact_ids.into_iter().collect();
-    let contacts_map = {
+    // Story 116-2a (AC-10) — le rappel des abandons, une lecture pour les baux de
+    // tous les loyers de la page (aucune sans loyer).
+    let lease_ids: Vec<i64> = tx_candidates
+        .iter()
+        .flat_map(|(_, documents)| match documents {
+            TxDocuments::Client {
+                candidates,
+                underpaid_rents,
+                ..
+            } => [candidates.as_slice(), underpaid_rents.rents.as_slice()],
+            TxDocuments::Nothing | TxDocuments::Supplier { .. } => [&[][..], &[][..]],
+        })
+        .flatten()
+        .filter(|c| c.invoice.lease_kind == Some(LeaseKind::Rent))
+        .filter_map(|c| c.invoice.lease_id)
+        .collect();
+    let (contacts_map, abandoned_by_lease) = {
         let mut conn = state
             .pool
             .acquire()
             .await
             .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-        reconciliation_repo::find_contacts_by_ids_chunked(
-            &mut conn,
-            current_user.company_id,
-            &ids_vec,
+        (
+            reconciliation_repo::find_contacts_by_ids_chunked(
+                &mut conn,
+                current_user.company_id,
+                &ids_vec,
+            )
+            .await?,
+            reconciliation_repo::count_abandoned_rents_by_lease(
+                &mut conn,
+                current_user.company_id,
+                &lease_ids,
+                state.horloge.aujourd_hui(),
+            )
+            .await?,
         )
-        .await?
     };
 
     // Pass 3.5 (Story 8-5b §rule-application) — accounts_info pour appliquer
@@ -1794,6 +1901,7 @@ pub async fn get_proposals(
             // partagés avec l'acceptation d'une règle passent par
             // `rule_mask_for`, AC-b17 ; les autres sont propres à la proposition).
             let mut rule_masked = false;
+            let mut rents_truncated = false;
             match documents {
                 TxDocuments::Nothing => {}
                 TxDocuments::Supplier {
@@ -1860,6 +1968,10 @@ pub async fn get_proposals(
                                     contact_id: None,
                                     client_number: None,
                                     contact_city: None,
+                                    lease_kind: None,
+                                    lease_period_start: None,
+                                    lease_period_end: None,
+                                    lease_abandoned_count: None,
                                     rule_id: None,
                                     rule_label: None,
                                     rule_match_type: None,
@@ -1874,13 +1986,28 @@ pub async fn get_proposals(
                     }
                 }
                 TxDocuments::Client {
-                    candidates: candidate_invoices,
+                    candidates: mut candidate_invoices,
+                    underpaid_rents,
                     slightly_overpaid,
                 } => {
-                    let match_proposals = propose_matches(
+                    // Story 116-2a (AC-3) — les deux lectures dans **un seul**
+                    // appel : un même ordre (score, puis imputation) pour un loyer
+                    // payé en moins et un montant exact. Le loyer que rien ne
+                    // désigne en est retiré ensuite (AC-2).
+                    let underpaid_ids: std::collections::HashSet<i64> =
+                        underpaid_rents.rents.iter().map(|c| c.invoice.id).collect();
+                    candidate_invoices.extend(underpaid_rents.rents);
+                    let mut match_proposals = propose_matches(
                         &tx,
                         &client_triples(&candidate_invoices, &contacts_map, tx.amount),
                     );
+                    match_proposals.retain(|mp| {
+                        !underpaid_ids.contains(&mp.document_id) || designates_rent(&mp.score)
+                    });
+                    rents_truncated = underpaid_rents.truncated
+                        && !match_proposals
+                            .iter()
+                            .any(|mp| firmly_identified(&mp.score));
                     // AC #114 : une facture client de score ≥ 0,5 écarte la règle.
                     // Story 29-6 (#665, revue de code P1, E1) — une facture que le
                     // paiement dépasse de 1 à 5 centimes n'est plus candidate ; si
@@ -1894,7 +2021,10 @@ pub async fn get_proposals(
                         &tx,
                         &client_triples(&slightly_overpaid, &contacts_map, tx.amount),
                     );
-                    rule_masked = has_strong_invoice_match(&match_proposals)
+                    // Story 116-2a (AC-3) : une lecture coupée la retient aussi,
+                    // comme la liste masquante pleine d'un débit.
+                    rule_masked = rents_truncated
+                        || has_strong_invoice_match(&match_proposals)
                         || rule_mask_for(None, &[], &overpaid_matches).is_some();
 
                     candidates = match_proposals
@@ -1942,6 +2072,14 @@ pub async fn get_proposals(
                                 contact_id: Some(inv.contact_id),
                                 client_number: contact.and_then(|c| c.client_number.clone()),
                                 contact_city: contact.and_then(|c| c.address_city.clone()),
+                                lease_kind: inv.lease_kind,
+                                lease_period_start: inv.lease_period_start,
+                                lease_period_end: inv.lease_period_end,
+                                lease_abandoned_count: lease_abandoned_count(
+                                    inv.lease_kind,
+                                    inv.lease_id,
+                                    &abandoned_by_lease,
+                                ),
                                 rule_id: None,
                                 rule_label: None,
                                 rule_match_type: None,
@@ -1989,6 +2127,10 @@ pub async fn get_proposals(
                     contact_id: None,
                     client_number: None,
                     contact_city: None,
+                    lease_kind: None,
+                    lease_period_start: None,
+                    lease_period_end: None,
+                    lease_abandoned_count: None,
                     rule_id: Some(rule.id),
                     rule_label: Some(rule.label.clone()),
                     rule_match_type: Some(rule.match_type.as_str().to_string()),
@@ -2038,6 +2180,7 @@ pub async fn get_proposals(
                 candidates,
                 notice,
                 already_booked: already_booked_by_tx.remove(&tx.id),
+                rents_truncated,
             }
         })
         .collect();
@@ -8966,6 +9109,10 @@ mod candidate_order_tests {
             contact_id: None,
             client_number: None,
             contact_city: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
+            lease_abandoned_count: None,
             rule_id: None,
             rule_label: None,
             rule_match_type: None,
@@ -8999,6 +9146,10 @@ mod candidate_order_tests {
             contact_id: None,
             client_number: None,
             contact_city: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
+            lease_abandoned_count: None,
             rule_id: Some(7),
             rule_label: Some("Règle".to_string()),
             rule_match_type: Some("counterparty_contains".to_string()),
@@ -9497,6 +9648,10 @@ mod row_review_tests {
             contact_id: Some(contact),
             client_number: None,
             contact_city: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
+            lease_abandoned_count: None,
             rule_id: None,
             rule_label: None,
             rule_match_type: None,
