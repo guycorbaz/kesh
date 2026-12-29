@@ -32,7 +32,8 @@
 
   Gardes de concurrence (D4, `modal-guards.ts`) : une session neuve à chaque ouverture,
   fermeture, changement de transaction et soumission ; une recherche à la fois (anti-rebond,
-  réponse dépassée ignorée).
+  réponse dépassée ignorée). Pendant un envoi, la fenêtre ne se ferme pas : ni Échap, ni la croix,
+  ni un clic au dehors, ni *Annuler*.
 -->
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
@@ -118,18 +119,6 @@
 		 * paiement refusé, incomplet ou non confirmé) : le parent relit sa liste, sans annoncer de succès.
 		 */
 		onStale: () => void;
-		/**
-		 * Story 48-14 (#1262, D3) — le règlement a abouti alors que la modale avait été fermée
-		 * pendant l'envoi : le parent relit sa liste dès que rien ne retient la relecture — aucune
-		 * modale ouverte, aucun lot *Accepter* ou *Rejeter* en cours (`reloadMustWait()`). Un lot ne
-		 * lance pas de relecture différée à sa fin : sa propre relecture consomme le règlement abouti
-		 * avant elle ; sinon, celui-ci attend la relecture suivante (fermeture d'une modale, autre
-		 * geste). La modale ne regarde pas elle-même si elle a été rouverte, ni si une autre l'est.
-		 *
-		 * Revue P1 de la 116-2a (M1) — `settled` faux : le paiement a été refusé, est resté incomplet
-		 * ou n'est pas confirmé. La relecture est la même, sans succès annoncé.
-		 */
-		onSettledInBackground: (settled: boolean) => void;
 	};
 
 	let {
@@ -141,7 +130,6 @@
 		bankLedgerAccountId,
 		onSuccess,
 		onStale,
-		onSettledInBackground,
 	}: Props = $props();
 
 	/** Le délai anti-rebond de la recherche (D4). */
@@ -376,7 +364,7 @@
 			return i18nMsg(
 				'reconciliation-group-gap-too-large',
 				'Écart trop grand : { $gap } (au plus { $max })',
-				{ gap: gapSenseLabel(family, decomposition.gap, true), max: maxDifference ?? '' },
+				{ gap: gapSenseLabel(family, decomposition.gap, true), max: displayDue(maxDifference ?? '') },
 			);
 		}
 		return gapSenseLabel(family, decomposition.gap);
@@ -425,7 +413,7 @@
 		return i18nMsg(
 			'reconciliation-group-loss-notice',
 			'La facture sera soldée : { $amount } en perte sur débiteur, au compte { $account }.',
-			{ amount: formatUnits(-decomposition.gap), account: accountLabel(designated?.badDebtAccountId) },
+			{ amount: displayUnits(-decomposition.gap), account: accountLabel(designated?.badDebtAccountId) },
 		);
 	});
 
@@ -701,7 +689,7 @@
 	 * `difference_account_required`, les seuls refus du groupe qui portent sur l'écart, donc sur
 	 * les montants (registre, C-e433-12).
 	 */
-	async function rereadImputed(txId: number, mySession: number): Promise<void> {
+	async function rereadImputed(txId: number): Promise<void> {
 		const current = imputed;
 		const reread = await Promise.all(
 			current.map(async (c): Promise<GroupCandidate | null> => {
@@ -715,7 +703,6 @@
 				}
 			}),
 		);
-		if (!session.isCurrent(mySession)) return;
 		const failed: number[] = [];
 		imputed = current.map((c, i) => {
 			const fresh = reread[i];
@@ -736,7 +723,6 @@
 		f: FailedProposal,
 		txId: number,
 		sentAccountId: number | null,
-		mySession: number,
 	): Promise<void> {
 		if (FERMER_SUR.has(f.errorCode)) {
 			closeStale(failedProposalLabel(f.errorCode, f.details));
@@ -763,8 +749,7 @@
 			const max = detailString(f.details, 'maxDifference');
 			if (max !== null) maxDifference = max;
 		}
-		if (stale) await rereadImputed(txId, mySession);
-		if (!session.isCurrent(mySession)) return;
+		if (stale) await rereadImputed(txId);
 		if (accountRequired) {
 			// Revue P2 (L-1) : le serveur veut un compte ; le sélecteur s'affiche, même si l'écart
 			// calculé ici reste nul (relecture impossible). Revue P2 (L-2) : la phrase « Choisissez
@@ -861,7 +846,7 @@
 						i18nMsg(
 							'reconciliation-group-fees-changed',
 							'Frais de rappel réellement encaissés : { $fees }.',
-							{ fees: formatUnits(fees) },
+							{ fees: displayUnits(fees) },
 						)
 					: ''),
 		);
@@ -879,8 +864,7 @@
 	async function submitPayment(keepRest: boolean): Promise<void> {
 		if (!proposal || !imputed[0]) return;
 		const invoice = imputed[0];
-		const sent = [candidateNumber(invoice)];
-		const mySession = session.next();
+		session.next();
 		latest.cancel();
 		searching = false;
 		submitting = true;
@@ -914,25 +898,14 @@
 								{ count: 1 },
 							);
 				toast.success(successText);
-				if (!session.isCurrent(mySession)) {
-					onSettledInBackground(true);
-					return;
-				}
 				onSuccess();
 				onOpenChange(false);
-				return;
-			}
-			if (!session.isCurrent(mySession)) {
-				endInBackground(
-					sent,
-					out.status === 'payment-refused' ? nothingSaved(out.reason) : outcomeText(out, keepRest),
-				);
 				return;
 			}
 			lossOutcome = out;
 			reloadDue = true;
 		} finally {
-			if (session.isCurrent(mySession)) submitting = false;
+			submitting = false;
 		}
 	}
 
@@ -979,46 +952,6 @@
 	}
 	const lossOutcomeText = $derived(lossOutcome === null ? null : outcomeText(lossOutcome, restKept));
 
-	/** « Facture F-12 : … », ou « Factures F-12, F-15 : … » (trois numéros au plus). */
-	function namedText(numbers: string[], label: string): string {
-		if (numbers.length === 1) {
-			return i18nMsg('reconciliation-group-refusal-invoice', 'Facture { $number } : { $label }', {
-				number: numbers[0],
-				label,
-			});
-		}
-		const shown = numbers.slice(0, 3).join(', ') + (numbers.length > 3 ? ', …' : '');
-		return i18nMsg('reconciliation-group-refusal-invoices', 'Factures { $numbers } : { $label }', {
-			numbers: shown,
-			label,
-		});
-	}
-
-	/** Un refus hors de la fenêtre : rien n'est écrit, et pourquoi. */
-	function nothingSaved(reason: string): string {
-		return i18nMsg('reconciliation-group-nothing-saved', 'Rien n’a été enregistré. { $reason }', { reason });
-	}
-
-	/**
-	 * **Règle unique** (revue P2 de la 116-2a, M1 et M2) — la fenêtre a été fermée pendant l'envoi, et
-	 * l'issue n'est pas un succès complet : un message d'erreur, qui reste jusqu'à ce qu'on le ferme,
-	 * nomme les factures et dit ce qui est enregistré ou non ; le parent relit sa liste, sans succès.
-	 */
-	function endInBackground(numbers: string[], label: string): void {
-		toast.error(namedText(numbers, label));
-		onSettledInBackground(false);
-	}
-
-	/** Un refus de la proposition groupée, fenêtre fermée : rien n'est écrit. */
-	function refusedInBackground(f: FailedProposal, numbers: string[], sentAccountId: number | null): void {
-		endInBackground(
-			numbers,
-			nothingSaved(
-				failedProposalLabel(f.errorCode, f.details, { group: true, differenceAccountId: sentAccountId }),
-			),
-		);
-	}
-
 	/**
 	 * La fermeture : si l'issue d'un paiement reste affichée, le parent relit sa liste — à la
 	 * fermeture et non à l'échec —, **sans compter de succès** (`onStale` ; revue P1 de la 116-2a,
@@ -1028,7 +961,13 @@
 	 */
 	function handleOpenChange(v: boolean): void {
 		if (!v && lossOutcome !== null && lossOutcome.status !== 'payment-refused' && lossOutcomeText) {
-			toast.error(namedText(imputed.map(candidateNumber), lossOutcomeText));
+			// Une issue de paiement ne vaut que pour une facture seule.
+			toast.error(
+				i18nMsg('reconciliation-group-refusal-invoice', 'Facture { $number } : { $label }', {
+					number: imputed.map(candidateNumber).join(', '),
+					label: lossOutcomeText,
+				}),
+			);
 		}
 		const reload = !v && reloadDue;
 		onOpenChange(v);
@@ -1046,7 +985,6 @@
 		}
 		const txId = proposal.bankTransactionId;
 		const ids = imputed.map((c) => c.id);
-		const sent = imputed.map(candidateNumber);
 		// Écart nul : aucun compte n'est envoyé, même pour une facture seule dont les frais de
 		// rappel absorbent l'écart (revue de code P2, H1, décision de Guy du 2026-12-13) ; si un
 		// écart réapparaît au serveur, il demande un compte (`serverWantsAccount`).
@@ -1084,18 +1022,6 @@
 					'Règlement enregistré ; factures réglées par cette transaction : { $count }.',
 					{ count: ids.length },
 				);
-				if (!session.isCurrent(mySession)) {
-					// Fermée pendant l'envoi : le règlement a eu lieu, et le toast le dit (revue P1,
-					// E-L7). Story 48-14 (#1262, D3) : le parent relit sa liste dès que rien ne
-					// retient la relecture — aucune modale ouverte, aucun lot *Accepter* ou *Rejeter* en
-					// cours (`reloadMustWait()`). Un lot ne lance pas de relecture différée à sa fin :
-					// sa propre relecture consomme le règlement abouti avant elle ; sinon, celui-ci
-					// attend la relecture suivante (fermeture d'une modale, autre geste). Une modale
-					// rouverte n'est pas touchée.
-					toast.success(successText);
-					onSettledInBackground(true);
-					return;
-				}
 				checkCoherence(accepted);
 				toast.success(successText);
 				onSuccess();
@@ -1103,37 +1029,30 @@
 				return;
 			}
 			const f = r.failed.find((x) => x.bankTransactionId === txId) ?? r.failed[0];
-			if (!session.isCurrent(mySession)) {
-				if (f) refusedInBackground(f, sent, sentAccountId);
-				else endInBackground(sent, unconfirmedText());
-				return;
-			}
 			if (f) {
-				await handleRefusal(f, txId, sentAccountId, mySession);
-				// Fermée pendant la relecture des restes dus, que le refus a déclenchée.
-				if (!FERMER_SUR.has(f.errorCode) && !session.isCurrent(mySession)) {
-					refusedInBackground(f, sent, sentAccountId);
-				}
+				await handleRefusal(f, txId, sentAccountId);
+			} else {
+				reloadDue = true;
+				errorMsg = unconfirmedText();
 			}
 		} catch (e) {
 			const refusal = netRefusal(e);
-			if (!session.isCurrent(mySession)) {
-				endInBackground(sent, refusal === null ? unconfirmedText() : nothingSaved(refusal.reason));
-				return;
-			}
 			if (refusal === null) reloadDue = true;
-			errorMsg = errorMessageOf(e);
+			errorMsg = refusal === null ? unconfirmedText() : errorMessageOf(e);
 		} finally {
-			if (session.isCurrent(mySession)) {
-				submitting = false;
-				if (searchAborted && !settled && open && !latest.busy()) search(true);
-			}
+			submitting = false;
+			// Un refus qui ferme la fenêtre (`closeStale`) a ouvert une session neuve : rien à relancer.
+			if (session.isCurrent(mySession) && searchAborted && !settled && open && !latest.busy()) search(true);
 		}
 	}
 </script>
 
 <Dialog.Root {open} onOpenChange={handleOpenChange}>
+	<!-- La fenêtre attend la réponse : son issue s'y lit toujours (patron de `ReminderSendDialog`). -->
 	<Dialog.Content
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
 		class="max-h-[90vh] overflow-y-auto sm:max-w-4xl"
 		data-testid="group-settlement-modal"
 	>
@@ -1363,11 +1282,11 @@
 								{i18nMsg(
 									'reconciliation-group-fees-account',
 									'Frais de rappel encaissés : { $fees }, portés au compte { $account }.',
-									{ fees: formatUnits(groupFees.fees), account: accountLabel(feeIncomeAccountId) },
+									{ fees: displayUnits(groupFees.fees), account: accountLabel(feeIncomeAccountId) },
 								)}
 							{:else}
 								{i18nMsg('reconciliation-group-fees', 'Frais de rappel encaissés : { $fees }.', {
-									fees: formatUnits(groupFees.fees),
+									fees: displayUnits(groupFees.fees),
 								})}
 							{/if}
 						</p>
@@ -1376,7 +1295,7 @@
 								<li data-testid="group-fee-invoice">
 									{i18nMsg('reconciliation-group-fee-invoice', '{ $number } : { $fee }', {
 										number: candidateNumber(c),
-										fee: formatUnits(groupFees.feesByInvoice.get(c.id) ?? 0n),
+										fee: displayUnits(groupFees.feesByInvoice.get(c.id) ?? 0n),
 									})}
 								</li>
 							{/each}

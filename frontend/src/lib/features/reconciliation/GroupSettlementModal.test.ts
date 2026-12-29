@@ -166,7 +166,6 @@ function monter(p: ReconciliationProposal = proposal(), accounts = ACCOUNTS) {
 		onOpenChange: vi.fn<(v: boolean) => void>(),
 		onSuccess: vi.fn<() => void>(),
 		onStale: vi.fn<() => void>(),
-		onSettledInBackground: vi.fn<() => void>(),
 	};
 	const r = render(GroupSettlementModal, {
 		open: true,
@@ -1235,81 +1234,6 @@ describe('GroupSettlementModal — gardes de concurrence (D4, AC3)', () => {
 		expect(r.getAllByTestId('group-result-row').map((x) => x.getAttribute('data-invoice-id'))).toEqual(['15']);
 	});
 
-	it('fermée pendant l’envoi : rouverte sur une autre transaction, la modale est propre et n’est pas touchée', async () => {
-		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL')]);
-		const { r, cb } = monter(proposal('800.00'));
-		await ajouter(r, 12);
-		await ajouter(r, 15);
-		await waitFor(() => expect(submit(r).disabled).toBe(false));
-		let resolveAccept!: (v: AcceptResponse) => void;
-		mockApi.acceptProposals.mockImplementation(() => new Promise((res) => (resolveAccept = res)));
-		await fireEvent.click(submit(r));
-		await r.rerender({ open: false });
-		await r.rerender({ open: true, proposal: proposal('50.00', 77, 'Autre') });
-		await waitFor(() =>
-			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(77, { q: 'Autre', exclude: [] }),
-		);
-		expect(r.queryAllByTestId('group-imputed-row')).toHaveLength(0);
-		resolveAccept({
-			accepted: [],
-			failed: [{ bankTransactionId: TX, errorCode: 'PERIOD_LOCKED', details: null }],
-		});
-		await new Promise((res) => setTimeout(res, 20));
-		// Le refus d'une session précédente n'agit pas sur la modale rouverte.
-		expect(r.queryByTestId('group-refusal')).toBeNull();
-		expect(cb.onSuccess).not.toHaveBeenCalled();
-	});
-
-	// Story 48-14 (#1262, D3) : la modale ne choisit plus entre relire et ne rien faire ; elle dit au
-	// parent que le règlement a abouti en arrière-plan, et le parent relit dès que rien ne retient
-	// la relecture — aucune modale ouverte, aucun lot *Accepter* ou *Rejeter* en cours
-	// (`reloadMustWait()`) ; un lot ne lance pas de relecture différée à sa fin (avant : `onSuccess`
-	// si la modale restait fermée).
-	it('fermée pendant l’envoi, le règlement passé : le parent est averti, en arrière-plan', async () => {
-		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL')]);
-		const { r, cb } = monter(proposal('800.00'));
-		await ajouter(r, 12);
-		await ajouter(r, 15);
-		await waitFor(() => expect(submit(r).disabled).toBe(false));
-		let resolveAccept!: (v: AcceptResponse) => void;
-		mockApi.acceptProposals.mockImplementation(() => new Promise((res) => (resolveAccept = res)));
-		await fireEvent.click(submit(r));
-		await r.rerender({ open: false });
-		resolveAccept(accepte());
-		await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
-		expect(cb.onSuccess).not.toHaveBeenCalled();
-		// Revue P1 (E-L7) : le règlement passé est dit, même la modale fermée.
-		expect(mockToast.success).toHaveBeenCalledTimes(1);
-	});
-
-	// Story 48-14 (#1262, AC6, T4) : rouverte sur une autre transaction pendant l'envoi, la fenêtre
-	// garde ce qu'on y a fait ; le règlement abouti avertit le parent sans la toucher.
-	it('T4 — rouverte sur une autre transaction, puis succès : onSettledInBackground, la fenêtre intacte', async () => {
-		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL'), inv(31, '50.0000', 'Autre')]);
-		const { r, cb } = monter(proposal('800.00'));
-		await ajouter(r, 12);
-		await ajouter(r, 15);
-		await waitFor(() => expect(submit(r).disabled).toBe(false));
-		let resolveAccept!: (v: AcceptResponse) => void;
-		mockApi.acceptProposals.mockImplementation(() => new Promise((res) => (resolveAccept = res)));
-		await fireEvent.click(submit(r));
-		await r.rerender({ open: false });
-		await r.rerender({ open: true, proposal: proposal('50.00', 77, 'Autre') });
-		await waitFor(() =>
-			expect(mockApi.getGroupCandidates).toHaveBeenLastCalledWith(77, { q: 'Autre', exclude: [] }),
-		);
-		await ajouter(r, 31);
-		await fireEvent.input(r.getByTestId('group-search-input'), { target: { value: 'Tiers' } });
-		resolveAccept(accepte());
-		await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
-		await new Promise((res) => setTimeout(res, 20));
-		expect(cb.onSuccess).not.toHaveBeenCalled();
-		expect(cb.onOpenChange).not.toHaveBeenCalled();
-		expect(mockToast.success).toHaveBeenCalledTimes(1);
-		expect(r.getAllByTestId('group-imputed-row').map((x) => x.getAttribute('data-invoice-id'))).toEqual(['31']);
-		expect((r.getByTestId('group-search-input') as HTMLInputElement).value).toBe('Tiers');
-	});
-
 	// Revue P1 (B-M1) : une recherche avortée par l'envoi ne laisse pas « Recherche… » affiché.
 	it('envoi pendant une recherche : « Recherche… » ne reste pas affiché après un refus', async () => {
 		serve([inv(12, '500.0000'), inv(15, '300.0000', 'Autre SàRL')]);
@@ -1732,6 +1656,18 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			expect(cb.onOpenChange).toHaveBeenCalledWith(false);
 		});
 
+		// Revue P3 de la 116-2a (L4).
+		it('perte et plafond de plus de mille francs : séparateur de milliers', async () => {
+			const { r } = await client('99.60', '1600.0000', { maxDifference: '2000.00' });
+			await waitFor(() => expect(texte(r, 'group-loss-notice')).toContain('1’500.40 en perte'));
+			r.unmount();
+			serve([inv(12, '800.0000'), inv(15, '900.6000')], { maxDifference: '1000.00' });
+			const m = monter(proposal('99.60'));
+			await ajouter(m.r, 12);
+			await ajouter(m.r, 15);
+			await waitFor(() => expect(texte(m.r, 'group-gap')).toContain('1’601.00 (au plus 1’000.00)'));
+		});
+
 		it('compte de pertes non désigné → grisé avec sa phrase ; fraction de centime sans compte d’arrondi → grisé', async () => {
 			const { r } = await client('99.60', '100.0000', {}, { settings: settings(6960, 6940, null, '0.05') });
 			await waitFor(() =>
@@ -1943,143 +1879,142 @@ describe('GroupSettlementModal — un loyer payé en moins (116-2a)', () => {
 		expect(mockToast.error).not.toHaveBeenCalled();
 	});
 
-	it('refusé alors que la fenêtre est fermée pendant l’envoi : la raison en toast, aucun succès compté', async () => {
-		let refuser: (e: unknown) => void = () => {};
-		mockInvoice.settleInvoice.mockReturnValue(new Promise((_, ko) => (refuser = ko)) as never);
-		const { r, cb } = await fenetre('1400.00', [loyer(12, '1500.0000')]);
-		await r.findByTestId('group-rent-partial');
-		await fireEvent.click(submit(r));
-		await waitFor(() => expect(mockInvoice.settleInvoice).toHaveBeenCalledTimes(1));
-		await r.rerender({ open: false });
-		refuser({ status: 400, code: 'PERIOD_LOCKED', message: 'période verrouillée' });
-		await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
-		expect(cb.onSettledInBackground).toHaveBeenCalledWith(false);
-		expect(mockToast.error.mock.calls).toEqual([
-			['Facture F-12 : Rien n’a été enregistré. période verrouillée'],
-		]);
-		expect(mockToast.success).not.toHaveBeenCalled();
-		expect(cb.onSuccess).not.toHaveBeenCalled();
-	});
+	// Revue P3, M1 — la fenêtre ne se ferme pas pendant un envoi, et toute issue s'y lit ensuite ;
+	// une sortie par cas, et la fenêtre se rend (*Annuler* ou *Fermer* actif, croix revenue).
+	describe('pendant l’envoi', () => {
+		const NON_CONFIRME = 'Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture';
+		const fenetreDom = () => document.querySelector('[data-testid="group-settlement-modal"]');
+		const croix = () => fenetreDom()?.querySelector('[data-slot="dialog-close"]') ?? null;
+		const pause = () => new Promise((res) => setTimeout(res, 40));
 
-	// Revue P2, M1 et M2 — la règle unique, une sortie par cas : fenêtre fermée pendant l'envoi, toute
-	// issue autre qu'un succès complet laisse une erreur qui nomme la facture et dit ce qui est
-	// enregistré ; la liste se relit, sans succès compté.
-	describe('fermée pendant l’envoi, sans succès complet', () => {
-		const NON_CONFIRME =
-			'Facture F-12 : Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture et vérifiez ses règlements avant toute nouvelle tentative.';
+		async function appuiDehors() {
+			// bits-ui n'écoute qu'un instant après l'ouverture, et diffère la fermeture.
+			await pause();
+			const fond = document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement;
+			await fireEvent.pointerDown(fond, { clientX: 500, clientY: 500, button: 0 });
+			await pause();
+		}
+		const echap = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
 
-		function verifier(cb: ReturnType<typeof monter>['cb'], message: string): void {
-			expect(mockToast.error.mock.calls).toEqual([[expect.stringContaining(message)]]);
-			expect(cb.onSettledInBackground.mock.calls).toEqual([[false]]);
+		/** Une promesse que le test tient. */
+		function retenue<T>() {
+			let repondre: (v: T) => void = () => {};
+			let echouer: (e: unknown) => void = () => {};
+			const p = new Promise<T>((ok, ko) => ((repondre = ok), (echouer = ko)));
+			return { p, repondre: (v: unknown) => repondre(v as T), echouer: (e: unknown) => echouer(e) };
+		}
+
+		async function envoyer(chemin: 'garder' | 'abandonner') {
+			const envoi = retenue<never>();
+			if (chemin === 'garder') mockInvoice.settleInvoice.mockReturnValue(envoi.p);
+			else mockApi.acceptProposals.mockReturnValue(envoi.p);
+			const { r, cb } = await fenetre(chemin === 'garder' ? '1400.00' : '1499.97', [loyer(12, '1500.0000')]);
+			if (chemin === 'garder') await r.findByTestId('group-rent-partial');
+			else {
+				await r.findByTestId('rent-rest-question');
+				await fireEvent.click(radio(r, 'drop'));
+			}
+			await fireEvent.click(submit(r));
+			const appel = chemin === 'garder' ? mockInvoice.settleInvoice : mockApi.acceptProposals;
+			await waitFor(() => expect(appel).toHaveBeenCalledTimes(1));
+			return { r, cb, ...envoi };
+		}
+
+		const annuler = (r: R) => r.getByTestId('group-cancel') as HTMLButtonElement;
+
+		/** L'issue se lit dans la fenêtre, qui se rend ; rien n'est annoncé au parent. */
+		async function lue(r: R, cb: ReturnType<typeof monter>['cb'], testid: string, message: string) {
+			await waitFor(() => expect(texte(r, testid)).toContain(message));
+			await waitFor(() => expect(annuler(r).disabled).toBe(false));
+			expect(croix()).not.toBeNull();
+			expect(cb.onOpenChange).not.toHaveBeenCalled();
 			expect(cb.onSuccess).not.toHaveBeenCalled();
-			expect(cb.onStale).not.toHaveBeenCalled();
 			expect(mockToast.success).not.toHaveBeenCalled();
 		}
 
-		/** Le paiement gardé partiel, dont le rattachement répond après la fermeture. */
-		it.each([
-			[
-				'rattachement refusé',
-				{ status: 409, code: 'X', message: 'plus rattachable.' },
-				'Facture F-12 : Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : plus rattachable.',
-			],
-			[
-				'déjà rapprochée ailleurs',
-				{ status: 404, code: 'RECONCILIATION_TRANSACTION_NOT_PENDING', message: 'x' },
-				'Facture F-12 : Paiement enregistré sur la facture, mais cette transaction a déjà été rapprochée ailleurs',
-			],
-			['rattachement sans réponse', { status: 0, code: 'TIMEOUT', message: 'délai' }, NON_CONFIRME],
-		])('garder, %s', async (_nom, erreur, message) => {
-			let echouer: (e: unknown) => void = () => {};
-			mockApi.linkTransaction.mockReturnValue(new Promise((_, ko) => (echouer = ko)) as never);
-			const { r, cb } = await fenetre('1400.00', [loyer(12, '1500.0000')]);
-			await r.findByTestId('group-rent-partial');
-			await fireEvent.click(submit(r));
-			await waitFor(() => expect(mockApi.linkTransaction).toHaveBeenCalledTimes(1));
-			await r.rerender({ open: false });
-			echouer(erreur);
-			await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
-			verifier(cb, message);
-		});
-
-		/** *Abandonner* : l'envoi groupé, dont la réponse vient après la fermeture. */
-		async function abandonnerPuisFermer() {
-			let repondre: (v: AcceptResponse) => void = () => {};
-			let echouer: (e: unknown) => void = () => {};
-			mockApi.acceptProposals.mockReturnValue(
-				new Promise((ok, ko) => {
-					repondre = ok;
-					echouer = ko;
-				}),
-			);
-			const { r, cb } = await fenetre('1499.97', [loyer(12, '1500.0000')]);
-			await r.findByTestId('rent-rest-question');
-			await fireEvent.click(radio(r, 'drop'));
-			await fireEvent.click(submit(r));
-			await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
-			return { r, cb, repondre, echouer };
+		/** Puis fermée : la liste se relit ou non, jamais de succès. */
+		async function fermer(r: R, cb: ReturnType<typeof monter>['cb'], relectures: number) {
+			await fireEvent.click(annuler(r));
+			expect(cb.onOpenChange.mock.calls).toEqual([[false]]);
+			expect(cb.onStale).toHaveBeenCalledTimes(relectures);
+			expect(cb.onSuccess).not.toHaveBeenCalled();
 		}
 
-		it.each(['RECONCILIATION_ALREADY_RECONCILED', 'RECONCILIATION_INVOICE_NOT_ELIGIBLE'])(
-			'abandonner, refusé (%s)',
-			async (errorCode) => {
-				const { r, cb, repondre } = await abandonnerPuisFermer();
-				await r.rerender({ open: false });
-				repondre({ accepted: [], failed: [{ bankTransactionId: TX, errorCode, details: null }] } as never);
-				await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
-				verifier(cb, 'Facture F-12 : Rien n’a été enregistré. ');
-			},
-		);
+		it.each(['garder', 'abandonner'] as const)('%s : ni Échap, ni la croix, ni un clic au dehors ne ferment', async (chemin) => {
+			const { r, cb } = await envoyer(chemin);
+			await waitFor(() => expect(croix()).toBeNull());
+			expect(annuler(r).disabled).toBe(true);
+			await echap();
+			await appuiDehors();
+			expect(fenetreDom()?.getAttribute('data-state')).toBe('open');
+			expect(cb.onOpenChange).not.toHaveBeenCalled();
+		});
 
-		it('abandonner, refusé, fermée pendant la relecture des restes dus', async () => {
-			const { r, cb, repondre } = await abandonnerPuisFermer();
-			let relire: (v: never) => void = () => {};
-			mockApi.getGroupCandidates.mockReturnValue(new Promise((ok) => (relire = ok)) as never);
+		it.each(['Échap', 'dehors'])('sans envoi, %s ferme', async (geste) => {
+			const { cb } = await fenetre('1400.00', [loyer(12, '1500.0000')]);
+			if (geste === 'Échap') await echap();
+			else await appuiDehors();
+			await waitFor(() => expect(cb.onOpenChange).toHaveBeenCalledWith(false));
+		});
+
+		it.each([
+			['paiement refusé', { status: 400, code: 'PERIOD_LOCKED', message: 'période verrouillée' }, 'période verrouillée'],
+			['paiement sans réponse', { status: 0, code: 'TIMEOUT', message: 'délai' }, NON_CONFIRME],
+			['exception', new Error('réponse illisible'), NON_CONFIRME],
+		])('garder, %s : lu dans la fenêtre, liste relue à la fermeture', async (_nom, erreur, message) => {
+			const { r, cb, echouer } = await envoyer('garder');
+			echouer(erreur);
+			await lue(r, cb, 'group-loss-outcome', message);
+			await fermer(r, cb, 1);
+		});
+
+		it.each([
+			['requête refusée', { status: 409, code: 'RECONCILIATION_ACCOUNT_LOCKED', message: 'compte occupé' }, 'compte occupé', 0],
+			['sans réponse', { status: 0, code: 'TIMEOUT', message: 'délai' }, NON_CONFIRME, 1],
+			['erreur du serveur', { status: 500, code: 'INTERNAL_ERROR', message: 'x' }, NON_CONFIRME, 1],
+			['exception', new Error('réponse illisible'), NON_CONFIRME, 1],
+		])('abandonner, %s : lu dans la fenêtre', async (_nom, erreur, message, relectures) => {
+			const { r, cb, echouer } = await envoyer('abandonner');
+			echouer(erreur);
+			await lue(r, cb, 'group-error', message);
+			await fermer(r, cb, relectures);
+		});
+
+		it('abandonner, réponse qui ne dit rien de la transaction : non confirmé, liste relue à la fermeture', async () => {
+			const { r, cb, repondre } = await envoyer('abandonner');
+			repondre({ accepted: [], failed: [] });
+			await lue(r, cb, 'group-error', NON_CONFIRME);
+			await fermer(r, cb, 1);
+		});
+
+		it('abandonner, refusé : la fenêtre tient pendant la relecture des restes dus, puis se rend', async () => {
+			const { r, cb, repondre } = await envoyer('abandonner');
+			const relecture = retenue<never>();
+			mockApi.getGroupCandidates.mockReturnValue(relecture.p);
 			const avant = mockApi.getGroupCandidates.mock.calls.length;
 			repondre({
 				accepted: [],
 				failed: [{ bankTransactionId: TX, errorCode: 'RECONCILIATION_GROUP_DIFFERENCE_TOO_LARGE', details: null }],
-			} as never);
+			});
 			await waitFor(() => expect(mockApi.getGroupCandidates.mock.calls.length).toBeGreaterThan(avant));
-			await r.rerender({ open: false });
-			relire({ candidates: [] } as never);
-			await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
-			verifier(cb, 'Facture F-12 : Rien n’a été enregistré. ');
+			expect(annuler(r).disabled).toBe(true);
+			await echap();
+			expect(cb.onOpenChange).not.toHaveBeenCalled();
+			relecture.echouer(new Error('réseau coupé'));
+			await waitFor(() => expect(r.queryByTestId('group-refusal')).not.toBeNull());
+			await waitFor(() => expect(annuler(r).disabled).toBe(false));
 		});
 
-		it.each([
-			['requête refusée', { status: 409, code: 'RECONCILIATION_ACCOUNT_LOCKED', message: 'compte occupé' }, 'Facture F-12 : Rien n’a été enregistré. compte occupé'],
-			['sans réponse', { status: 0, code: 'TIMEOUT', message: 'délai' }, NON_CONFIRME],
-			['erreur du serveur', { status: 500, code: 'INTERNAL_ERROR', message: 'x' }, NON_CONFIRME],
-		])('abandonner, %s', async (_nom, erreur, message) => {
-			const { r, cb, echouer } = await abandonnerPuisFermer();
-			await r.rerender({ open: false });
-			echouer(erreur);
-			await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
-			verifier(cb, message);
-		});
-
-		it('abandonner, réponse qui ne dit rien de la transaction', async () => {
-			const { r, cb, repondre } = await abandonnerPuisFermer();
-			await r.rerender({ open: false });
-			repondre({ accepted: [], failed: [] });
-			await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
-			verifier(cb, NON_CONFIRME);
-		});
-
-		it('quatre factures : trois numéros nommés, puis des points', async () => {
-			let echouer: (e: unknown) => void = () => {};
-			mockApi.acceptProposals.mockReturnValue(new Promise((_, ko) => (echouer = ko)) as never);
-			const { r, cb } = await fenetre(
-				'400.00',
-				[12, 13, 14, 15].map((id) => inv(id, '100.0000')),
-			);
-			await waitFor(() => expect(submit(r).disabled).toBe(false));
-			await fireEvent.click(submit(r));
-			await r.rerender({ open: false });
-			echouer({ status: 500, code: 'INTERNAL_ERROR', message: 'x' });
-			await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
-			verifier(cb, 'Factures F-12, F-13, F-14, … : Kesh ne peut pas confirmer');
+		it('refus qui ferme la fenêtre : un toast, une relecture, aucun succès', async () => {
+			const { cb, repondre } = await envoyer('abandonner');
+			repondre({
+				accepted: [],
+				failed: [{ bankTransactionId: TX, errorCode: 'RECONCILIATION_ALREADY_RECONCILED', details: null }],
+			});
+			await waitFor(() => expect(cb.onStale).toHaveBeenCalledTimes(1));
+			expect(cb.onOpenChange.mock.calls).toEqual([[false]]);
+			expect(mockToast.error).toHaveBeenCalledTimes(1);
+			expect(cb.onSuccess).not.toHaveBeenCalled();
 		});
 	});
 
