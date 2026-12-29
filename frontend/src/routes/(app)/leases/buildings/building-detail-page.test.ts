@@ -145,6 +145,20 @@ describe('lecture de la fiche (AC-4)', () => {
 		expect(r.getByTestId('unit-row-1').textContent).toContain('Avec cave');
 	});
 
+	it('pendant le chargement : le retour seul ; puis un seul titre (80-3, AC 5)', async () => {
+		let repondre: (b: BuildingDetail) => void = () => {};
+		api.getBuilding.mockImplementation(() => new Promise((res) => (repondre = res)));
+		const r = render(Page);
+		await r.findByTestId('building-loading');
+		expect(r.getByTestId('building-back')).toBeTruthy();
+		expect(r.container.querySelector('h1')).toBeNull();
+		repondre(immeuble([]));
+		await r.findByTestId('building-title');
+		expect(r.container.querySelectorAll('h1').length).toBe(1);
+		expect(r.getAllByTestId('building-back').length).toBe(1);
+		expect(r.getByTestId('building-title').contains(r.getByTestId('building-edit'))).toBe(true);
+	});
+
 	it('identifiant illisible : « Immeuble introuvable », sans appel ; inconnu : de même', async () => {
 		pageState.params = { id: 'abc' };
 		const r = render(Page);
@@ -162,6 +176,9 @@ describe('lecture de la fiche (AC-4)', () => {
 		api.getBuilding.mockRejectedValueOnce(new Error('panne'));
 		const r = render(Page);
 		await r.findByTestId('building-load-error');
+		// Le retour reste offert, sans titre (80-3, AC 5).
+		expect(r.getByTestId('building-back').getAttribute('href')).toBe('/leases/buildings');
+		expect(r.container.querySelector('h1')).toBeNull();
 		api.getBuilding.mockResolvedValue(immeuble([]));
 		await fireEvent.click(r.getByTestId('building-retry'));
 		await r.findByTestId('building-title');
