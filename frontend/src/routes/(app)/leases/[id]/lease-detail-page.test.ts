@@ -5,6 +5,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
+import { STATUS_TONE_CLASSES } from '$lib/components/ui/status-badge/tones';
+import { leaseStateTone } from '$lib/features/leases/lease-status-tone';
 import type { LeaseResponse } from '$lib/features/leases/leases.types';
 
 // La bulle de `bits-ui` est montée pour de bon ; jsdom n'a pas de `ResizeObserver` (patron d'`icon-link.test.ts`).
@@ -20,7 +22,7 @@ vi.stubGlobal(
 vi.mock('$app/state', () => ({ page: { params: { id: '1' }, url: new URL('http://localhost/leases/1') } }));
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(async () => {}),
-	beforeNavigate: () => {},
+	beforeNavigate: (fn: (n: unknown) => void) => nav.before.push(fn),
 	afterNavigate: () => {}
 }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
@@ -28,6 +30,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
 	i18nLocale: () => 'fr-CH'
 }));
+const nav = vi.hoisted(() => ({ before: [] as Array<(n: unknown) => void> }));
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('$lib/shared/utils/notify', () => ({
 	notifyError: (...a: unknown[]) => notify.error(...a),
@@ -64,6 +67,7 @@ vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
 }));
 
 import Page from './+page.svelte';
+import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 function lease(over: Partial<LeaseResponse> = {}): LeaseResponse {
 	return {
@@ -108,6 +112,9 @@ function lease(over: Partial<LeaseResponse> = {}): LeaseResponse {
 beforeEach(() => {
 	for (const m of Object.values(api)) m.mockReset();
 	notify.success.mockReset();
+	notify.error.mockReset();
+	nav.before.length = 0;
+	resetUnsavedChangesForTests();
 	api.getLease.mockResolvedValue(lease());
 	api.archiveLease.mockResolvedValue(lease({ active: false, state: 'archived', version: 3 }));
 });
@@ -129,7 +136,7 @@ describe('fiche d’un bail à la charte (80-1d)', () => {
 		expect(api.archiveLease).toHaveBeenCalledWith(1, 2);
 		expect(r.queryByRole('dialog')).toBeNull();
 		await r.findByTestId('lease-reactivate');
-		expect(notify.success).toHaveBeenCalledWith('Fiche de bail archivée.');
+		expect(notify.success).toHaveBeenCalledWith('Bail de Dupont — Tilleuls, Studio archivé.');
 	});
 
 	it('un archivage refusé va à l’avis de la fiche (AC 15, 17)', async () => {
@@ -205,5 +212,121 @@ describe('immeuble, objet et chevauchement (80-4c-bis, AC-2, AC-5)', () => {
 		await fireEvent.click(await r.findByTestId('lease-archive'));
 		expect((await r.findByTestId('lease-banner')).textContent).toContain('a peut-être été enregistrée');
 		expect(api.getLease).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('retour et état (80-3, #2236)', () => {
+	const pastille = (r: { getByTestId: (id: string) => HTMLElement }) => r.getByTestId('lease-state');
+
+	it('« Retour aux baux » au-dessus du titre, vers /leases ; un seul <h1>', async () => {
+		const r = render(Page);
+		await r.findByTestId('lease-form');
+		const retour = r.getByTestId('lease-back');
+		expect(retour.getAttribute('href')).toBe('/leases');
+		expect(retour.textContent?.trim()).toBe('Retour aux baux');
+		const h1 = r.container.querySelectorAll('h1');
+		expect(h1.length).toBe(1);
+		expect(retour.compareDocumentPosition(h1[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	});
+
+	it('offert pendant le chargement et après une lecture en échec, sans titre', async () => {
+		let echouer: (e: unknown) => void = () => {};
+		api.getLease.mockImplementation(() => new Promise((_, rej) => (echouer = rej)));
+		const r = render(Page);
+		await r.findByTestId('leases-loading');
+		expect(r.getByTestId('lease-back').getAttribute('href')).toBe('/leases');
+		expect(r.queryByTestId('lease-reactivate')).toBeNull();
+		echouer(new Error('panne'));
+		await waitFor(() => expect(r.queryByTestId('leases-loading')).toBeNull());
+		expect(r.getByTestId('lease-back').getAttribute('href')).toBe('/leases');
+		expect(r.container.querySelector('h1')).toBeNull();
+		// Sans bail lu, aucun geste : *Réactiver* n'aurait aucun effet.
+		expect(r.queryByTestId('lease-reactivate')).toBeNull();
+		expect(r.queryByTestId('lease-archive')).toBeNull();
+	});
+
+	it('un bail inexistant dès la première lecture : « Fiche introuvable », ni avis ni toast', async () => {
+		api.getLease.mockRejectedValueOnce({ code: 'NOT_FOUND', message: 'introuvable', status: 404 });
+		const r = render(Page);
+		await r.findByTestId('lease-notfound');
+		expect(r.queryByTestId('lease-load-error')).toBeNull();
+		expect(notify.error).not.toHaveBeenCalled();
+	});
+
+	it('lecture en échec : un avis et *Réessayer*, qui relit la fiche ; aucun toast', async () => {
+		api.getLease.mockRejectedValueOnce(new Error('panne'));
+		const r = render(Page);
+		expect((await r.findByTestId('lease-load-error')).textContent).toContain('Réessayer');
+		expect(notify.error).not.toHaveBeenCalled();
+		await fireEvent.click(r.getByTestId('lease-load-retry'));
+		await r.findByTestId('lease-form');
+		expect(api.getLease).toHaveBeenCalledTimes(2);
+		expect(r.queryByTestId('lease-load-error')).toBeNull();
+	});
+
+	it('une relecture en échec garde la fiche affichée, et le dit par un toast', async () => {
+		const r = render(Page);
+		await r.findByTestId('lease-form');
+		api.archiveLease.mockRejectedValueOnce({ code: 'TIMEOUT', message: 'délai', status: 0 });
+		api.getLease.mockRejectedValueOnce(new Error('panne'));
+		await fireEvent.click(r.getByTestId('lease-archive'));
+		await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1));
+		expect(r.getByTestId('lease-form')).toBeTruthy();
+		expect(r.queryByTestId('lease-load-error')).toBeNull();
+	});
+
+	it('une fiche modifiée retient le départ vers la liste ; intacte, non', async () => {
+		const r = render(Page);
+		await r.findByTestId('lease-form');
+		const partir = () => {
+			const n = { type: 'link', to: { url: new URL('http://localhost/leases') }, cancel: vi.fn() };
+			for (const fn of [...nav.before]) fn(n);
+			return n.cancel;
+		};
+		expect(partir()).not.toHaveBeenCalled();
+		await fireEvent.input(r.container.querySelector('#lease-f-remark') as HTMLElement, { target: { value: 'x' } });
+		expect(partir()).toHaveBeenCalled();
+	});
+
+	it.each([
+		['upcoming', 'À venir'],
+		['current', 'En cours'],
+		['ended', 'Terminé'],
+		['archived', 'Archivé']
+	] as const)('pastille de l’état « %s » : libellé et ton de la liste', async (state, libelle) => {
+		api.getLease.mockResolvedValue(lease({ state, active: state !== 'archived' }));
+		const r = render(Page);
+		await r.findByTestId('lease-form');
+		expect(pastille(r).textContent?.trim()).toBe(libelle);
+		expect(pastille(r).getAttribute('data-state')).toBe(state);
+		expect(pastille(r).className).toContain(STATUS_TONE_CLASSES[leaseStateTone(state)]);
+	});
+
+	it('elle suit *Archiver*, *Réactiver* et l’enregistrement, sans relecture ; les toasts nomment le bail', async () => {
+		api.reactivateLease.mockResolvedValue(lease({ state: 'upcoming', version: 4 }));
+		api.updateLease.mockResolvedValue(lease({ state: 'ended', version: 5 }));
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('lease-archive'));
+		await waitFor(() => expect(pastille(r).getAttribute('data-state')).toBe('archived'));
+		await fireEvent.click(r.getByTestId('lease-reactivate'));
+		await waitFor(() => expect(pastille(r).getAttribute('data-state')).toBe('upcoming'));
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() => expect(pastille(r).getAttribute('data-state')).toBe('ended'));
+		expect(api.getLease).toHaveBeenCalledTimes(1);
+		expect(notify.success.mock.calls.map((c) => c[0])).toEqual([
+			'Bail de Dupont — Tilleuls, Studio archivé.',
+			'Bail de Dupont — Tilleuls, Studio réactivé.',
+			'Bail de Dupont — Tilleuls, Studio enregistré.'
+		]);
+	});
+
+	it('traverser le loyer ne modifie pas la fiche : *Archiver* reste actif (AC 8)', async () => {
+		const r = render(Page);
+		await r.findByTestId('lease-form');
+		const loyer = r.container.querySelector('#lease-f-rent-0-rentAmount') as HTMLInputElement;
+		loyer.focus();
+		await fireEvent.blur(loyer);
+		expect(loyer.value).toBe('1’000.00');
+		expect((r.getByTestId('lease-archive') as HTMLButtonElement).disabled).toBe(false);
 	});
 });

@@ -155,6 +155,16 @@
 	<title>{i18nMsg('leases-page-title', 'Baux')} — Kesh</title>
 </svelte:head>
 
+<!-- Le même bouton à l'en-tête et dans la liste vide (Story 80-3, charte TA5). -->
+{#snippet newLease(testid: string)}
+	<Button href="/leases/new" data-testid={testid}>
+		<Plus class="h-4 w-4" aria-hidden="true" />
+		{i18nMsg('leases-new-button', 'Nouveau bail')}
+	</Button>
+{/snippet}
+
+{#snippet newLeaseInEmptyList()}{@render newLease('leases-empty-new')}{/snippet}
+
 <PageHeader
 	title={i18nMsg('leases-page-title', 'Baux')}
 	description={i18nMsg(
@@ -163,12 +173,7 @@
 	)}
 >
 	{#snippet actions()}
-		{#if canWrite}
-			<Button href="/leases/new" data-testid="leases-new-button">
-				<Plus class="h-4 w-4" aria-hidden="true" />
-				{i18nMsg('leases-new-button', 'Nouveau bail')}
-			</Button>
-		{/if}
+		{#if canWrite}{@render newLease('leases-new-button')}{/if}
 	{/snippet}
 </PageHeader>
 
@@ -263,13 +268,13 @@
 		{i18nMsg('leases-empty-filtered', 'Aucun bail pour ces filtres.')}
 	</EmptyState>
 {:else if items.length === 0}
-	<EmptyState data-testid="leases-empty">
+	<EmptyState data-testid="leases-empty" action={canWrite ? newLeaseInEmptyList : undefined}>
 		{i18nMsg('leases-empty', 'Aucun bail.')}
 		{#if canWrite}
 			<span data-testid="leases-empty-hint">
 				{i18nMsg(
 					'leases-empty-hint',
-					'Inscrivez d’abord l’immeuble et l’objet, puis créez le bail avec le bouton « Nouveau bail ».'
+					'Inscrivez d’abord l’immeuble et l’objet, puis créez le bail.'
 				)}
 				<a href="/leases/buildings" class={LINK_CLASS} data-testid="leases-empty-buildings">
 					{i18nMsg('leases-buildings-open', 'Ouvrir les immeubles')}

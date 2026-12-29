@@ -2094,7 +2094,9 @@ const ATTENDU = {
 	// Réunion des quatorze stories de l'Epic 120 : 6687 + 47 = **6734**, relevé par la garde ; les appels du code montent d'autant.
 	// Story 120-1 : + 1 = **6735** — le texte explicatif sous l'avis d'une facture désignée par la référence QR.
 	// Réunion des loyers (Epics 80 et 116) et de la 0.32.0 : les deux côtés gardés ; 7116 + (6735 − 6687) = **7164**, relevé par la garde.
-	sitesTotal: 7164,
+	// Story 80-3 (#2236) : **7164 → 7165** — le retour de la fiche d'un bail (clé existante `leases-notfound-back`), relevé par la garde.
+	// Story 80-3, revue passe 1 (L2) : **7165 → 7166** — *Réessayer* sur la fiche d'un bail illisible (clé existante `leases-list-retry`).
+	sitesTotal: 7166,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

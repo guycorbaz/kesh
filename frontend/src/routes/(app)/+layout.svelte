@@ -52,7 +52,8 @@
 	function handleKeydown(e: KeyboardEvent) {
 		if ((e.ctrlKey || e.metaKey) && e.key === 's') {
 			e.preventDefault();
-			window.dispatchEvent(new CustomEvent('kesh:save'));
+			// Story 80-3 : la touche maintenue n'enregistre qu'une fois ; le navigateur reste retenu.
+			if (!e.repeat) window.dispatchEvent(new CustomEvent('kesh:save'));
 		}
 		// Ctrl+N : nouvelle écriture (Expert mode uniquement, onboarding complété)
 		if ((e.ctrlKey || e.metaKey) && e.key === 'n' && modeState.value === 'expert' && onboardingState.loaded && onboardingState.stepCompleted >= 3) {

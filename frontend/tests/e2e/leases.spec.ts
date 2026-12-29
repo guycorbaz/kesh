@@ -31,6 +31,9 @@ import { afficherLoyersEtBaux, ouvrirLesBaux } from './helpers/menu';
  *
  * Story 80-4c-bis — un bail porte un objet d'un immeuble, choisi dans deux listes. Tout test qui remplit
  * `/leases/new` crée son objet lui-même : sans objet disponible, l'écran n'a pas de formulaire.
+ *
+ * Story 80-3 — le premier test part du bouton de la liste vide, crée le bail par Ctrl+S et revient à la
+ * liste par le lien de retour de la fiche ; les montants prennent la forme « 1’500.00 » à la sortie du champ.
  */
 
 test.beforeAll(async ({ browser }) => {
@@ -121,7 +124,7 @@ async function pickAccount(page: Page, number: string): Promise<void> {
 const apiError = (code: string, message: string, details: Record<string, unknown> = {}) =>
 	JSON.stringify({ error: { code, message, details } });
 
-test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la relire, la modifier, l’archiver et la réactiver', async ({
+test('liste vide, puis créer une fiche par son bouton et Ctrl+S (deux lignes, échéance, garantie), la relire, la modifier, l’archiver et la réactiver', async ({
 	page,
 }) => {
 	await loginAdmin(page);
@@ -137,8 +140,9 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await expect(page).toHaveURL(/\/leases$/);
 		await expect(page.getByTestId('leases-empty')).toBeVisible();
 
-		// 2. Nouvelle fiche ; société sans inscription : le champ du code TVA est masqué (80-1c).
-		await page.getByTestId('leases-new-button').click();
+		// 2. Nouvelle fiche, par le bouton de la liste vide (80-3) ; société sans inscription : le champ du
+		// code TVA est masqué (80-1c).
+		await page.getByTestId('leases-empty').getByTestId('leases-empty-new').click();
 		await expect(page).toHaveURL(/\/leases\/new$/);
 		await expect(page.locator('#lease-f-rent-0-rentAmount')).toBeVisible();
 		await expect(page.locator('#lease-f-vat-code')).toHaveCount(0);
@@ -146,10 +150,11 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await pickUnit(page, unit);
 		// Dates à la forme suisse (80-1d, `DateInput`) : relues et réécrites à la sortie du champ.
 		await page.locator('#lease-f-startDate').fill('1.1.2026');
-		await page.locator('#lease-f-rent-0-rentAmount').fill('1500.00');
+		await page.locator('#lease-f-rent-0-rentAmount').fill('1500');
 		await expect(page.locator('#lease-f-startDate')).toHaveValue('01.01.2026');
 		await expect(page.locator('#lease-f-rent-0-validFrom')).toHaveValue('01.01.2026');
 		await page.getByTestId('lease-rent-add').click();
+		await expect(page.locator('#lease-f-rent-0-rentAmount')).toHaveValue('1’500.00');
 		await page.locator('#lease-f-rent-1-validFrom').fill('01.07.2026');
 		await page.locator('#lease-f-rent-1-rentAmount').fill('1550.00');
 		await page.locator('#lease-f-rent-1-chargesRegime').selectOption('statement');
@@ -159,10 +164,24 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await page.locator('#lease-f-depositHeld').check();
 		await page.locator('#lease-f-depositAmount').fill('4500.00');
 		await page.locator('#lease-f-depositBank').fill('Banque cantonale');
-		await page.getByTestId('lease-save').click();
+		// Ctrl+S depuis un champ, touche maintenue comprise (80-3) : un seul bail.
+		let posts = 0;
+		page.on('request', (req) => {
+			if (req.method() === 'POST' && /\/api\/v1\/leases$/.test(req.url())) posts += 1;
+		});
+		await page.keyboard.down('Control');
+		await page.keyboard.down('s');
+		await page.keyboard.down('s'); // `repeat` : la touche n'a pas été relâchée
+		await page.keyboard.up('s');
+		await page.keyboard.up('Control');
 
 		// 3. La fiche s'ouvre ; relue par l'API.
 		await expect(page).toHaveURL(/\/leases\/\d+$/);
+		// Le toast nomme le bail (80-3) : des noms saisis, non un libellé traduit.
+		await expect(page.locator('[data-sonner-toast]').filter({ hasText: name })).toContainText('Appartement 3 pièces');
+		expect(posts).toBe(1);
+		await expect(page.locator('#lease-f-depositAmount')).toHaveValue('4’500.00');
+		await expect(page.getByTestId('lease-state')).toHaveAttribute('data-state', /^(current|upcoming)$/);
 		const id = Number(page.url().split('/').pop());
 		const got = await (await ctx.get(`/api/v1/leases/${id}`)).json();
 		expect(got.unit.id).toBe(unit.id);
@@ -191,9 +210,13 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page.getByTestId('lease-save')).toHaveCount(0);
 		await expect(page.locator('#lease-f-remark')).toBeDisabled();
+		await expect(page.getByTestId('lease-state')).toHaveAttribute('data-state', 'archived');
 
-		// 6. Liste : l'archivé n'y est qu'avec la case ; réactiver sans confirmation.
-		await ouvrirLesBaux(page);
+		// 6. Liste, par le lien de retour de la fiche (80-3) : l'archivé n'y est qu'avec la case ; réactiver
+		// sans confirmation. La liste vide offre le bouton, même si tous les baux sont archivés.
+		await page.getByTestId('lease-back').click();
+		await expect(page).toHaveURL(/\/leases$/);
+		await expect(page.getByTestId('leases-empty-new')).toBeVisible();
 		await expect(page.getByTestId(`lease-row-${id}`)).toHaveCount(0);
 		await page.getByTestId('leases-include-archived').check();
 		await expect(page.getByTestId(`lease-state-${id}`)).toHaveAttribute('data-state', 'archived');
@@ -372,6 +395,58 @@ test('garde de sortie (80-1d) : une fiche modifiée retient Annuler ; Rester gar
 		await page.getByTestId('lease-cancel').click();
 		await expect(page).toHaveURL(/\/leases$/);
 		await expect(confirmation).toHaveCount(0);
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
+test('montants, retour et Ctrl+S sur une fiche (80-3) : traverser un montant ne modifie rien ; modifiée, le retour la retient ; Ctrl+S sous la fenêtre n’envoie rien, puis enregistre', async ({
+	page,
+}) => {
+	await loginAdmin(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const contactId = await createContactWithAddressViaApi(page, `Locataire raccourci ${uniq()}`);
+		const account = await revenueAccount(ctx, 'Loyers raccourci');
+		const { id } = await leaseViaApi(ctx, { contactId, unitLabel: 'Studio', rentAccountId: account.id });
+		let puts = 0;
+		page.on('request', (req) => {
+			if (req.method() === 'PUT' && new RegExp(`/api/v1/leases/${id}$`).test(req.url())) puts += 1;
+		});
+		await page.goto(`/leases/${id}`);
+		const loyer = page.locator('#lease-f-rent-0-rentAmount');
+		await expect(loyer).toHaveValue('1’000.00');
+		await loyer.focus();
+		await page.keyboard.press('Tab');
+		await expect(page.getByTestId('lease-archive')).toBeEnabled();
+
+		// « 1.250 » reste tel quel ; « 1250.5 » se réécrit.
+		await loyer.fill('1.250');
+		await loyer.blur();
+		await expect(loyer).toHaveValue('1.250');
+		await loyer.fill('1250.5');
+		await loyer.blur();
+		await expect(loyer).toHaveValue('1’250.50');
+
+		// Le retour est retenu ; sous la fenêtre, Ctrl+S n'envoie rien.
+		await page.getByTestId('lease-back').click();
+		await expect(page.getByTestId('unsaved-changes-dialog')).toBeVisible();
+		await page.keyboard.press('Control+s');
+		await page.waitForTimeout(500);
+		expect(puts).toBe(0);
+		await page.getByTestId('unsaved-changes-stay').click();
+		await expect(page.getByTestId('unsaved-changes-dialog')).toHaveCount(0);
+		await expect(page).toHaveURL(new RegExp(`/leases/${id}$`));
+
+		await loyer.focus();
+		await page.keyboard.press('Control+s');
+		await expect
+			.poll(async () => (await (await ctx.get(`/api/v1/leases/${id}`)).json()).amounts[0].rentAmount)
+			.toBe('1250.50');
+		expect(puts).toBe(1);
+		await expect(page.getByTestId('lease-archive')).toBeEnabled();
+		await page.getByTestId('lease-back').click();
+		await expect(page).toHaveURL(/\/leases$/);
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -749,6 +824,8 @@ test('Consultation : liste et fiche en lecture seule, /leases/new renvoie à la 
 	await expect(page.getByTestId('lease-save')).toHaveCount(0);
 	await expect(page.getByTestId('lease-archive')).toHaveCount(0);
 	await expect(page.getByTestId('lease-reactivate')).toHaveCount(0);
+	await page.getByTestId('lease-back').click();
+	await expect(page).toHaveURL(/\/leases$/);
 
 	await page.goto('/leases/new');
 	await expect(page).toHaveURL(/\/leases$/);

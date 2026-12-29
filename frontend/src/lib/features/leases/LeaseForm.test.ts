@@ -62,6 +62,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import LeaseForm from './LeaseForm.svelte';
+import { notifySuccess } from '$lib/shared/utils/notify';
 import { authState } from '$lib/app/stores/auth.svelte';
 import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
 
@@ -714,5 +715,219 @@ describe('LeaseForm — personnes du bail (116-3)', () => {
 		expect(champ(r, 'party-2-contact').closest('fieldset')?.disabled).toBe(true);
 		expect(r.queryByTestId('lease-party-add')).toBeNull();
 		expect(r.container.querySelectorAll('[data-testid^="lease-party-remove-"]')).toHaveLength(0);
+	});
+});
+
+describe('LeaseForm — les montants (80-3, #2237)', () => {
+	const REFUS: Record<string, RegExp> = {
+		'1.250': /Montant ambigu/,
+		abc: /Saisissez un montant en francs/,
+		'-5': /supérieur à zéro/
+	};
+	it.each(['rent-0-rentAmount', 'depositAmount'])('%s : à droite, réécrit à la sortie, laissé tel quel si la saisie n’est pas claire', async (cle) => {
+		const r = await monter({ lease: lease({ depositHeld: true }) });
+		const el = champ(r, cle);
+		expect(el.classList.contains('text-right')).toBe(true);
+		for (const [saisie, attendu] of [['1250', '1’250.00'], ['1250.5', '1’250.50'], [' 1250 ', '1’250.00']]) {
+			await taperPuisSortir(el, saisie);
+			expect(el.value).toBe(attendu);
+		}
+		for (const saisie of ['1.250', 'abc', '-5', '12.3456', '']) {
+			await taperPuisSortir(el, saisie);
+			expect(el.value).toBe(saisie);
+		}
+	});
+
+	it.each(Object.keys(REFUS))('%s : le message d’aujourd’hui à l’envoi, saisie intacte', async (saisie) => {
+		const r = await monter({ lease: lease() });
+		await taperPuisSortir(champ(r, 'rent-0-rentAmount'), saisie);
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() => expect(r.getByTestId('lease-error-rent-0-rentAmount').textContent).toMatch(REFUS[saisie]));
+		expect(champ(r, 'rent-0-rentAmount').value).toBe(saisie);
+		expect(api.updateLease).not.toHaveBeenCalled();
+	});
+
+	it('le corps envoyé est le même pour « 1’250.00 » et « 1250.00 »', async () => {
+		const corps: unknown[] = [];
+		for (const saisie of ['1’250.00', '1250.00']) {
+			const r = await monter({ lease: lease({ depositHeld: true, depositAmount: '3000.00' }) });
+			await taper(champ(r, 'rent-0-rentAmount'), saisie);
+			await fireEvent.click(r.getByTestId('lease-save'));
+			await waitFor(() => expect(r.onSaved).toHaveBeenCalled());
+			corps.push(api.updateLease.mock.calls.at(-1)?.[1]);
+			cleanup();
+		}
+		expect(corps[0]).toEqual(corps[1]);
+		expect(corps[0]).toMatchObject({ depositAmount: '3000.00', amounts: [{ rentAmount: '1250.00' }] });
+	});
+
+	it('ouvrir, traverser les deux montants, partir : rien n’est retenu (AC 8)', async () => {
+		const r = await monter({ lease: lease({ depositHeld: true, depositAmount: '3000.0000' }) });
+		for (const cle of ['rent-0-rentAmount', 'depositAmount']) {
+			champ(r, cle).focus();
+			await fireEvent.blur(champ(r, cle));
+		}
+		expect([champ(r, 'rent-0-rentAmount').value, champ(r, 'depositAmount').value]).toEqual(['1’000.00', '3’000.00']);
+		expect(naviguer()).not.toHaveBeenCalled();
+	});
+});
+
+describe('LeaseForm — avis du code TVA et toasts (80-3, #2242, #2243)', () => {
+	it('l’avis est un `Notice` de ton « attention », au même texte', async () => {
+		const r = await monter({ lease: lease({ vatCodeId: 7, vatCodeIssue: 'inactive' }) });
+		const avis = r.getByTestId('lease-vat-code-issue');
+		expect(avis.getAttribute('data-tone')).toBe('attention');
+		expect(avis.getAttribute('role')).toBe('status');
+		expect(avis.textContent).toContain('est désactivé');
+	});
+
+	it('l’enregistrement et la création nomment le locataire et l’objet rendus par le serveur', async () => {
+		vi.mocked(notifySuccess).mockClear();
+		const r = await monter({ lease: lease() });
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith('Bail de Dupont — Tilleuls, Studio enregistré.'));
+		cleanup();
+		const s = await creationPrete();
+		api.createLease.mockResolvedValue(lease({ contact: { id: 4, name: 'Dupont-Neuf' } }));
+		await fireEvent.click(s.getByTestId('lease-save'));
+		await waitFor(() => expect(notifySuccess).toHaveBeenLastCalledWith('Bail de Dupont-Neuf — Tilleuls, Studio créé.'));
+	});
+});
+
+describe('LeaseForm — Ctrl+S (80-3, #2238)', () => {
+	/** Ce que la coque émet sur Ctrl+S (`routes/(app)/+layout.svelte`). */
+	const ctrlS = () => window.dispatchEvent(new CustomEvent('kesh:save'));
+	/** Une réponse que le test tient. */
+	function enAttente() {
+		let finir: (v: LeaseResponse) => void = () => {};
+		let refuser: (e: unknown) => void = () => {};
+		const promesse = new Promise<LeaseResponse>((res, rej) => ((finir = res), (refuser = rej)));
+		return { promesse, finir: (v: LeaseResponse) => finir(v), refuser: (e: unknown) => refuser(e) };
+	}
+
+	it('fiche : un envoi, avec la saisie du champ encore actif ; deux pressions, un seul appel', async () => {
+		const attente = enAttente();
+		api.updateLease.mockReturnValue(attente.promesse);
+		const r = await monter({ lease: lease() });
+		const loyer = champ(r, 'rent-0-rentAmount');
+		loyer.focus();
+		await taper(loyer, '1250');
+		ctrlS();
+		ctrlS();
+		await waitFor(() => expect(api.updateLease).toHaveBeenCalledTimes(1));
+		expect(api.updateLease.mock.calls[0][1]).toMatchObject({ amounts: [{ rentAmount: '1250.00' }] });
+		attente.finir(lease());
+		await waitFor(() => expect(r.onSaved).toHaveBeenCalledTimes(1));
+		expect(api.updateLease).toHaveBeenCalledTimes(1);
+	});
+
+	it('création : un seul bail, même pressé de nouveau avant le départ vers la fiche', async () => {
+		const r = await creationPrete();
+		ctrlS();
+		await waitFor(() => expect(r.onSaved).toHaveBeenCalledTimes(1));
+		ctrlS();
+		await new Promise((f) => setTimeout(f));
+		expect(api.createLease).toHaveBeenCalledTimes(1);
+	});
+
+	it('mêmes contrôles et mêmes messages que le bouton ; le focus va au champ fautif', async () => {
+		const r = await monter({ lease: lease() });
+		await taper(champ(r, 'rent-0-rentAmount'), '1.250');
+		champ(r, 'remark').focus();
+		ctrlS();
+		await waitFor(() => expect(r.getByTestId('lease-error-rent-0-rentAmount').textContent).toMatch(/Montant ambigu/));
+		expect(document.activeElement).toBe(champ(r, 'rent-0-rentAmount'));
+		expect(api.updateLease).not.toHaveBeenCalled();
+	});
+
+	it('lecture seule (Consultation, bail archivé) : aucun appel, rien n’est écrit', async () => {
+		const r = await monter({ lease: lease(), readonly: true });
+		// Arrêté au raccourci même, avant la perte du focus : l'envoi a sa propre garde, qui masquerait la sienne.
+		const envoi = vi.spyOn(HTMLFormElement.prototype, 'requestSubmit');
+		ctrlS();
+		await new Promise((f) => setTimeout(f));
+		expect(envoi).not.toHaveBeenCalled();
+		envoi.mockRestore();
+		expect(api.updateLease).not.toHaveBeenCalled();
+		expect(r.onSaved).not.toHaveBeenCalled();
+	});
+
+	it.each(['dialog', 'alertdialog'])('sous une fenêtre ouverte (%s) : aucun appel, le champ garde son focus et son texte', async (role) => {
+		const r = await monter({ lease: lease() });
+		const compte = champ(r, 'rentAccountId');
+		compte.focus();
+		await taper(compte, 'texte en cours');
+		const fenetre = document.createElement('div');
+		fenetre.setAttribute('role', role);
+		document.body.append(fenetre);
+		try {
+			ctrlS();
+			await new Promise((f) => setTimeout(f));
+			expect(api.updateLease).not.toHaveBeenCalled();
+			expect(document.activeElement).toBe(compte);
+			expect(compte.value).toBe('texte en cours');
+		} finally {
+			fenetre.remove();
+		}
+		// Sonde positive : fenêtre fermée, le même geste envoie.
+		ctrlS();
+		await waitFor(() => expect(api.updateLease).toHaveBeenCalledTimes(1));
+	});
+
+	it('pendant un envoi : le champ où l’on tape garde son focus et son texte', async () => {
+		const attente = enAttente();
+		api.updateLease.mockReturnValue(attente.promesse);
+		const r = await monter({ lease: lease() });
+		ctrlS();
+		await waitFor(() => expect(api.updateLease).toHaveBeenCalledTimes(1));
+		const compte = champ(r, 'rentAccountId');
+		compte.focus();
+		await taper(compte, 'texte en cours');
+		ctrlS();
+		expect(document.activeElement).toBe(compte);
+		expect(compte.value).toBe('texte en cours');
+		expect(api.updateLease).toHaveBeenCalledTimes(1);
+		attente.finir(lease());
+		await waitFor(() => expect(r.onSaved).toHaveBeenCalled());
+	});
+
+	it('refus général : le focus revient au champ quitté ; refus d’un champ : il va à ce champ', async () => {
+		const r = await monter({ lease: lease() });
+		const remarque = champ(r, 'remark');
+		api.updateLease.mockRejectedValueOnce(new Error('panne'));
+		remarque.focus();
+		ctrlS();
+		await waitFor(() => expect(r.onFailure).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(document.activeElement).toBe(remarque));
+
+		api.updateLease.mockRejectedValueOnce({ code: 'LEASE_END_BEFORE_START', message: 'La fin précède.', status: 400 });
+		ctrlS();
+		await waitFor(() => expect(document.activeElement).toBe(champ(r, 'endDate')));
+		expect(r.onFailure).toHaveBeenCalledTimes(1);
+	});
+
+	it('refus général après que l’on a repris la saisie ailleurs : le focus n’est pas volé', async () => {
+		const attente = enAttente();
+		api.updateLease.mockReturnValue(attente.promesse);
+		const r = await monter({ lease: lease() });
+		champ(r, 'remark').focus();
+		ctrlS();
+		await waitFor(() => expect(api.updateLease).toHaveBeenCalledTimes(1));
+		champ(r, 'dueTerms').focus();
+		attente.refuser(new Error('panne'));
+		await waitFor(() => expect(r.onFailure).toHaveBeenCalledTimes(1));
+		await new Promise((f) => setTimeout(f));
+		expect(document.activeElement).toBe(champ(r, 'dueTerms'));
+	});
+
+	it('après avoir quitté la fiche, plus rien n’est envoyé', async () => {
+		const retrait = vi.spyOn(window, 'removeEventListener');
+		const r = await monter({ lease: lease() });
+		r.unmount();
+		expect(retrait.mock.calls.some(([nom]) => nom === 'kesh:save')).toBe(true);
+		retrait.mockRestore();
+		ctrlS();
+		await new Promise((f) => setTimeout(f));
+		expect(api.updateLease).not.toHaveBeenCalled();
 	});
 });

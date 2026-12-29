@@ -636,11 +636,20 @@ describe('formValuesFromLease', () => {
 	};
 	it('trie l’historique par date et met les nombres en chaînes', () => {
 		const v = formValuesFromLease(lease);
-		expect(v.amounts.map((r) => r.rentAmount)).toEqual(['1000.00', '1100.00']);
+		expect(v.amounts.map((r) => r.rentAmount)).toEqual(['1’000.00', '1’100.00']);
 		expect(v.noticeMonths).toBe('3');
 		expect(v.contactId).toBe(4);
 		expect(v.vatCodeId).toBe(7);
 		expect([v.buildingId, v.unitId, v.billingMonths]).toEqual([2, 6, 1]);
+	});
+	it('80-3, D4 : loyer et garantie sous la forme du champ ; le corps envoyé reste celui de l’API', () => {
+		const v = formValuesFromLease({ ...lease, depositHeld: true, depositAmount: '4500.00' });
+		expect(v.depositAmount).toBe('4’500.00');
+		expect(validateLeaseForm(v)).toEqual({});
+		const b = buildLeaseUpdateBody(v, 2);
+		expect(b.amounts.map((a) => a.rentAmount)).toEqual(['1000.00', '1100.00']);
+		expect(b.depositAmount).toBe('4500.00');
+		expect(formValuesFromLease(lease).depositAmount).toBe('');
 	});
 	it('116-3 : personnes et aide-mémoire, de la fiche lue au corps envoyé', () => {
 		const v = formValuesFromLease(lease);

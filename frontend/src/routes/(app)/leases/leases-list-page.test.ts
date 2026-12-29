@@ -332,3 +332,32 @@ describe('filtres par immeuble et par objet (80-4c-bis, AC-7)', () => {
 		expect(s.queryByTestId('leases-empty-buildings')).toBeNull();
 	});
 });
+
+describe('le bouton de la liste vide (80-3, #2239)', () => {
+	it('même libellé et même adresse que l’en-tête ; l’aide ne nomme plus le bouton', async () => {
+		listMock.mockResolvedValue(page([], 0));
+		const r = render(Page);
+		const vide = await r.findByTestId('leases-empty');
+		const bouton = r.getByTestId('leases-empty-new');
+		const entete = r.getByTestId('leases-new-button');
+		expect(vide.contains(bouton)).toBe(true);
+		expect(vide.contains(entete)).toBe(false);
+		expect(bouton.getAttribute('href')).toBe('/leases/new');
+		expect(bouton.getAttribute('href')).toBe(entete.getAttribute('href'));
+		expect(bouton.textContent?.trim()).toBe('Nouveau bail');
+		expect(bouton.textContent?.trim()).toBe(entete.textContent?.trim());
+		expect(r.getByTestId('leases-empty-hint').textContent).not.toMatch(/bouton|Nouveau bail/);
+	});
+
+	it.each([
+		['sous filtre', 'Comptable', '?buildingId=2', 'leases-empty-filtered'],
+		['en Consultation', 'Consultation', '', 'leases-empty']
+	])('%s : pas de bouton', async (_cas, role, recherche, bloc) => {
+		auth.currentUser.role = role;
+		pageState.url = new URL(`http://localhost/leases${recherche}`);
+		listMock.mockResolvedValue(page([], 0));
+		const r = render(Page);
+		const vide = await r.findByTestId(bloc);
+		expect(vide.querySelector('a[href="/leases/new"], button')).toBeNull();
+	});
+});

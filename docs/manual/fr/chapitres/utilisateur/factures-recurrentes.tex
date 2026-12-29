@@ -170,6 +170,7 @@ Pour un bail ancien, saisissez la date d'entrée réelle avec le loyer actuel. V
     \item L'historique compte 120 lignes au plus. % R533
     \item Saisissez toujours le loyer d'un mois, même si le bail se facture par trimestre, par semestre ou par année. La colonne \emph{Loyer mensuel en vigueur} de la liste montre aussi le loyer d'un mois. % R2019
     \item Le loyer est supérieur à zéro et vaut au plus 1\,000\,000\,000, avec deux décimales au plus. % R534
+    \item Quand vous quittez le champ, Kesh écrit le montant sous la forme «~1'250.00~». Un montant ambigu, illisible, négatif ou à plus de deux décimales reste tel que vous l'avez tapé, et Kesh le refuse à l'enregistrement. % R3370
     \item Les \emph{Charges} sont \emph{Comprises dans le loyer}, ou \emph{Au décompte, sans acompte}~: le locataire les paie alors à part, sur votre décompte, que Kesh n'établit pas encore. Sans choix, elles sont comprises. Ce régime ne change pas le montant des factures de loyer. % R2005
     \item Un changement de régime s'inscrit par une ligne datée, comme un changement de loyer. % R2006
     \item Une ligne ajoutée reprend le régime de charges de la ligne la plus récente. % R2104
@@ -343,7 +344,7 @@ La fiche garde des informations à titre de rappel~: l'échéance, le préavis, 
     \item Kesh ne calcule ni l'adaptation du loyer ni les délais de résiliation. % R555
     \item Le \emph{Préavis (mois)} est un nombre entier, de 0 à 24~: un autre texte («~3 mois~», «~2,5~») est refusé sous le champ, jamais effacé. Le \emph{Taux de référence (\%)} va de 0 à 20, avec deux décimales au plus. % R556
     \item Les champs de la garantie n'apparaissent que si la case est cochée. Si vous la décochez, Kesh les vide. % R557
-    \item Le montant de la garantie va de 0 à 1\,000\,000\,000, avec deux décimales au plus. Un montant négatif est refusé~; zéro est admis. % R558
+    \item Le montant de la garantie va de 0 à 1\,000\,000\,000, avec deux décimales au plus. Un montant négatif est refusé~; zéro est admis. Kesh le met en forme comme un loyer (\S\ref{sec:bail-loyer}). % R558
     \item Kesh n'écrit aucune écriture pour la garantie. Le Code des obligations demande au bailleur de la déposer sur un compte bancaire au nom du locataire (art.~257e CO). Elle reste donc hors des livres du bailleur. % R559
     \item Pour une adaptation du loyer, saisissez une ligne datée du jour d'effet dans l'historique. Kesh ne produit pas la formule officielle (art.~269d CO) et ne suit pas l'indice (art.~269b CO). % R560
     \item Saisir une date de fin dans Kesh ne vaut pas congé. Un congé se donne par écrit (art.~266l CO). Un bail de durée fixe prend fin à son terme, sans congé (art.~266 CO). La résiliation se fait hors de Kesh. % R561
@@ -394,11 +395,11 @@ Tout se modifie dans une fiche active, sauf le locataire et l'objet. Un changeme
     \item Sans bail pour les filtres choisis, la liste dit «~Aucun bail pour ces filtres.~» Un bail archivé n'y paraît que si la case est cochée. % R2108
     \item La liste se trie par locataire, par immeuble, puis par objet. Elle n'a ni recherche ni tri au clic. % R568
     \item La liste montre 50 baux par page. Les boutons \emph{Précédent} et \emph{Suivant} changent de page. Ils sont éteints à la première et à la dernière page. % R569
-    \item Les filtres, la page et la case \emph{Afficher les baux archivés} restent dans l'adresse de la liste~: le \emph{Retour} du navigateur, depuis une fiche, ramène la vue quittée, et un signet la garde. \emph{Annuler}, sur la fiche, ramène à la première page de la liste, sans filtre et baux archivés masqués. % R1970
+    \item Les filtres, la page et la case \emph{Afficher les baux archivés} restent dans l'adresse de la liste~: le \emph{Retour} du navigateur, depuis une fiche, ramène la vue quittée, et un signet la garde. Sur la fiche, le lien \emph{Retour aux baux}, au-dessus du titre, et \emph{Annuler} ramènent à la première page de la liste, sans filtre et baux archivés masqués. % R1970
     \item Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1971
     \item Le nom du locataire est un lien : il s'ouvre au clavier avec Tab, puis Entrée. % R570
-    \item Le bouton \emph{Nouveau bail} est à droite du titre. Une liste vide explique par où commencer, et mène à vos immeubles. % R571
-    \item Un bail a quatre états : à venir, en cours, terminé, archivé. L'état archivé prime. % R572
+    \item Le bouton \emph{Nouveau bail} est à droite du titre. Une liste vide explique par où commencer, et mène à vos immeubles. Hors filtre, elle offre le même bouton à qui peut créer un bail, aussi quand tous vos baux sont archivés. % R571
+    \item Un bail a quatre états : à venir, en cours, terminé, archivé. L'état archivé prime. La liste le montre sur la ligne du bail, et la fiche à côté de son titre. % R572
     \item Un clic sur \emph{Archiver} archive la fiche aussitôt, sans confirmation~: \emph{Réactiver} le défait, sauf si l'objet a été reloué ou archivé entre-temps. La réactivation ne demande pas de confirmation non plus. % R573
     \item Tant que la fiche porte des modifications non enregistrées, \emph{Archiver} est désactivé, avec la bulle «~Enregistrez ou annulez vos modifications avant d'archiver.~» % R1972
     \item Si vous quittez une fiche modifiée sans l'enregistrer (\emph{Annuler}, un lien, le menu, le \emph{Retour} du navigateur), Kesh demande~: \emph{Rester sur la page} ou \emph{Quitter sans enregistrer}. Une fiche ouverte sans rien changer, ou remise à ses valeurs, ne retient rien. Une date tapée et pas encore lue, ou une date illisible, ne compte pas comme une modification. Une déconnexion n'est jamais retenue~: la saisie est perdue. % R1973

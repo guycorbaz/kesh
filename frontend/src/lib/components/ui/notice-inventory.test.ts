@@ -69,7 +69,7 @@ const EMPLOIS: Record<string, number> = {
 	// Story 80-1d (#2219, charte TA7, ME4) : l'erreur de chargement de la liste des baux, et le refus
 	// général de la fiche (création et modification), qui remplace le bandeau écrit à la main.
 	'routes/(app)/leases/+page.svelte': 2,
-	'routes/(app)/leases/[id]/+page.svelte': 1,
+	'routes/(app)/leases/[id]/+page.svelte': 2,
 	// Story 80-5c : l'état du mois illisible, un geste refusé, un PDF refusé.
 	'routes/(app)/leases/invoices/+page.svelte': 3,
 	'routes/(app)/leases/new/+page.svelte': 1,
@@ -80,7 +80,8 @@ const EMPLOIS: Record<string, number> = {
 	'lib/features/buildings/FormAlert.svelte': 1,
 	'lib/features/buildings/DeleteDialog.svelte': 1,
 	// Story 80-4c-bis : la lecture des objets en échec, au formulaire du bail et aux filtres de la liste.
-	'lib/features/leases/LeaseForm.svelte': 1,
+	// Story 80-3 (#2242) : l'avis du code TVA du bail (ton `attention`).
+	'lib/features/leases/LeaseForm.svelte': 2,
 	// Story 120-3 (#2138) : les comptes de la contrepartie n'ont pas pu être lus.
 	'lib/features/invoices/SettleInvoiceDialog.svelte': 1,
 };
