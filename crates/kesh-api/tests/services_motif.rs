@@ -2791,7 +2791,14 @@ const EXCEPTIONS_V1: &[(&str, &str)] = &[
     // production), non l'accesseur `pool` d'une poignée.
     (
         "main.rs",
-        "let pool = match kesh_db::pool::avec_remise_a_zero_de_session(MySqlPoolOptions::new())",
+        "kesh_db::pool::avec_remise_a_zero_de_session(MySqlPoolOptions::new())",
+    ),
+    // sqlx 0.9 (#1385) — le même faux rouge : le chemin du module
+    // `kesh_db::pool` (les options de connexion lues de `DATABASE_URL`), non
+    // l'accesseur `pool` d'une poignée.
+    (
+        "main.rs",
+        "let options = kesh_db::pool::options_de_connexion(&config.database_url)?;",
     ),
     // Story 82-3a, revue de code P1 (M-2) — le même faux rouge : le chemin du
     // module `kesh_db::pool` (la transaction `READ COMMITTED` du lot des codes
