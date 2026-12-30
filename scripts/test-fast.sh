@@ -32,7 +32,7 @@ if [ -z "${KESH_MEMGUARD_ACTIVE:-}" ] && [ -z "${KESH_NO_MEMGUARD:-}" ]; then
   exec scripts/mem-guard.sh "$0" "$@"
 fi
 
-: "${DATABASE_URL:=mysql://kesh:kesh_dev@127.0.0.1:3306/kesh}"
+: "${DATABASE_URL:=mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci}"
 export DATABASE_URL
 
 PROFILE="default"

@@ -45,10 +45,12 @@ Juste après un `restart`, le conteneur est « en marche » alors que `/docker-e
 **2. Le seed de la base partagée, lui, se rejoue à la main.** Les 154 tests `kesh-db::repositories::*` travaillent sur la base `kesh` et attendent 1 société, 1 admin, 1 exercice ouvert et ≥ 2 comptes. Après un redémarrage :
 
 ```sh
-export DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh'
+export DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci'
 sqlx migrate run --source crates/kesh-db/migrations
 docker exec -i kesh-mariadb-dev mariadb -uroot -pkesh_dev_root kesh < scripts/seed-dev-db.sql
 ```
+
+**La collation dans l'URL (#1385).** Kesh pose lui-même `utf8mb4_unicode_ci` sur ses connexions (`kesh_db::pool::options_de_connexion`) ; `#[sqlx::test]`, qui ouvre ses propres pools, ne le fait pas et prendrait celle du serveur. Sans `?collation=utf8mb4_unicode_ci`, les tests comparent et trient autrement que la production, ou rougissent sur « Illegal mix of collations ». La CI, `gate-ci.sh` et `test-fast.sh` la portent ; une `DATABASE_URL` posée à la main, ou dans un `.env`, doit la porter aussi.
 
 Passer par `sqlx migrate run` et non par une boucle de `mariadb <` sur les fichiers : c'est ce qui remplit `_sqlx_migrations`, sans quoi un `cargo run -p kesh-api` sur cette base tenterait de tout ré-appliquer et refuserait de démarrer.
 
@@ -185,7 +187,7 @@ Lancer la suite :
 ```bash
 # DB MariaDB de dev démarrée (docker compose -f docker-compose.dev.yml up -d mariadb, depuis le dépôt principal)
 # Utilisateur `kesh`, pas `root` : le test ne doit pas pouvoir dépendre d'un droit que la production n'a pas.
-DATABASE_URL="mysql://kesh:kesh_dev@127.0.0.1:3306/kesh" cargo test -p kesh-api --tests
+DATABASE_URL="mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci" cargo test -p kesh-api --tests
 ```
 
 ## Pattern Playwright : `seedTestState` via endpoint gated

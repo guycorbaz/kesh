@@ -113,7 +113,7 @@ ENV_CI=(
   "CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$RACINE/target}"
   "CARGO_TERM_COLOR=always"
   "RUST_BACKTRACE=1"
-  "DATABASE_URL=mysql://kesh:kesh_dev@127.0.0.1:3306/$BASE"
+  "DATABASE_URL=mysql://kesh:kesh_dev@127.0.0.1:3306/${BASE}?collation=utf8mb4_unicode_ci"
 )
 
 echo "▶ cargo test, comme la CI"
