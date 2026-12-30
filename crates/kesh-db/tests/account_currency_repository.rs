@@ -1492,13 +1492,12 @@ async fn les_check_du_schema_refusent_en_sql_brut(pool: MySqlPool) {
             "chk_accounts_currency_not_base",
         ),
     ] {
-        let err = sqlx::query(sqlx::AssertSqlSafe(sql))
-            .bind(c)
-            .bind(g)
-            .bind(g)
-            .execute(&pool)
-            .await
-            .unwrap_err();
+        // sqlx 0.9 refuse une valeur de trop : une par `?`, la société d'abord.
+        let mut requete = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(c);
+        for _ in 1..sql.matches('?').count() {
+            requete = requete.bind(g);
+        }
+        let err = requete.execute(&pool).await.unwrap_err();
         assert!(
             err.to_string().contains(contrainte),
             "{contrainte} attendue : {err}"
