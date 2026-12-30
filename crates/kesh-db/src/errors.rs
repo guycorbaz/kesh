@@ -74,6 +74,11 @@ pub enum FxAccountReason {
     Missing,
     /// Identifiant posé alors que la société reste mono-devise.
     Unexpected,
+    /// Comptes propres donnés à la **création** d'un compte sans devise, dans
+    /// une société multi-devises (#1281). Même code d'API que
+    /// [`Self::Unexpected`] (`unexpected`) : seul le message diffère, celui du
+    /// mode mono-devise y serait faux.
+    UnexpectedOnCreate,
     /// Compte introuvable ou d'une autre société (non distingués, anti-IDOR).
     Unknown,
     /// Compte archivé.
@@ -96,7 +101,7 @@ impl FxAccountReason {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Missing => "missing",
-            Self::Unexpected => "unexpected",
+            Self::Unexpected | Self::UnexpectedOnCreate => "unexpected",
             Self::Unknown => "unknown",
             Self::Archived => "archived",
             Self::NotPostable => "notPostable",
@@ -108,6 +113,8 @@ impl FxAccountReason {
 
     /// La liste close, dans l'ordre où les gardes d'un compte sont jugées
     /// (après `missing` et `unexpected`, qui portent sur la forme du corps).
+    /// [`Self::UnexpectedOnCreate`] n'y figure pas : elle partage le code
+    /// `unexpected`.
     pub const ALL: [Self; 8] = [
         Self::Missing,
         Self::Unexpected,
@@ -2123,6 +2130,15 @@ pub enum DbError {
         currencies: Vec<String>,
     },
 
+    /// La partie en devise d'une ligne est fausse (#1294) : bornes, signe, CHF
+    /// arrondi à zéro ou différent de `round(montant × cours, 2)`. Refus de
+    /// `kesh_core::accounting::fx::check_foreign_line`, rejugé par le dépôt ;
+    /// les routes le rendent avant lui. Mappé vers HTTP **400**, code et
+    /// `details` de l'erreur portée (`FX_VALUE_OUT_OF_RANGE`,
+    /// `FX_LINE_ROUNDS_TO_ZERO`, `FX_AMOUNT_MISMATCH`).
+    #[error("Ligne en devise refusée : {0}")]
+    FxLine(kesh_core::errors::CoreError),
+
     /// Une ligne **sans** partie en devise vise un compte en devise (Story
     /// 37-3a, AC-4 rang 3, AC-5). Mappé vers HTTP **400**
     /// `ACCOUNT_REQUIRES_CURRENCY`, `details: { line }` (rang 1-based).
@@ -3964,6 +3980,7 @@ impl DbError {
             Self::MirrorAccountInvalid { .. } => "MIRROR_ACCOUNT_INVALID",
             Self::AccountIsMirror { .. } => "ACCOUNT_IS_MIRROR",
             Self::FxMultipleCurrencies { .. } => "FX_MULTIPLE_CURRENCIES",
+            Self::FxLine(core) => core.error_code(),
             Self::AccountRequiresCurrency { .. } => "ACCOUNT_REQUIRES_CURRENCY",
             Self::FxAccountInChf { .. } => "FX_ACCOUNT_IN_CHF",
             Self::FxCurrencyMismatch { .. } => "FX_CURRENCY_MISMATCH",

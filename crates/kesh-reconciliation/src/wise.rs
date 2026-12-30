@@ -40,7 +40,8 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::provider_review::{
-    BASE_CURRENCY, EntryKind, Placement, Proposal, ProviderKind, ProviderSpec,
+    BASE_CURRENCY, ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, Placement, Proposal, ProviderKind,
+    ProviderSpec, label_keeping_tail,
 };
 
 /// Valeur de `bank_accounts.provider` d'un compte Wise.
@@ -275,19 +276,26 @@ pub fn conversion_match(a: &BankTransaction, b: &BankTransaction) -> bool {
 }
 
 /// Libellé d'une écriture Wise : « Frais Wise <devise> · <identifiant> » pour
-/// des frais, « Wise <compte> · <type> · <identifiant> » sinon.
+/// des frais, « Wise <compte> · <type> · <identifiant> » sinon, suivi de la
+/// contrepartie si elle est connue. Trop long, il perd d'abord la fin de la
+/// contrepartie, puis celle de « <compte> · <type> », jamais l'identifiant
+/// ([`label_keeping_tail`], #1661).
 pub fn entry_label(kind: EntryKind, account: &str, t: &BankTransaction) -> String {
     match kind {
         EntryKind::Fee => format!("Frais Wise {} · {}", t.currency, wise_id(t)),
         _ => {
-            let mut label = format!("Wise {account} · {} · {}", prefix(t), wise_id(t));
+            let mut label = label_keeping_tail(
+                &format!("Wise {account} · {}", prefix(t)),
+                &format!(" · {}", wise_id(t)),
+                ENTRY_DESCRIPTION_MAX_CHARS,
+            );
             if let Some(name) = t.counterparty_name.as_deref().map(str::trim)
                 && !name.is_empty()
             {
                 label.push_str(" · ");
                 label.push_str(name);
             }
-            label
+            label.chars().take(ENTRY_DESCRIPTION_MAX_CHARS).collect()
         }
     }
 }
@@ -726,6 +734,37 @@ mod tests {
         let mut vide2 = b.clone();
         vide2.transaction_id = Some("  ".into());
         assert!(!conversion_match(&vide, &vide2));
+    }
+
+    /// #1661 — au plafond (compte de 120 caractères, identifiant de 64), le
+    /// libellé garde l'identifiant entier, que la reconnaissance relit ; un
+    /// libellé qui tient, et celui dont seule la contrepartie dépasse, sont ceux
+    /// d'avant.
+    #[test]
+    fn libelle_au_plafond_garde_l_identifiant() {
+        use crate::provider_review::ENTRY_DESCRIPTION_MAX_CHARS;
+        let compte = "c".repeat(120);
+        let id = format!("TRANSFER-{}", "7".repeat(55));
+        let long = named(tx(1, 1, &id, "-5.00", "CHF"), "Fournisseur");
+        let mut long = long;
+        long.provider_type = Some("T".repeat(64));
+        let label = entry_label(EntryKind::Rule, &compte, &long);
+        assert!(label.chars().count() <= ENTRY_DESCRIPTION_MAX_CHARS);
+        assert!(label.contains(&format!("… · {id}")), "{label}");
+        assert_eq!(wise_ids_in(&label), [id]);
+
+        let court = named(
+            tx(1, 1, "TRANSFER-70000001", "-5.00", "CHF"),
+            &"n".repeat(100),
+        );
+        let avant: String = format!(
+            "Wise {compte} · TRANSFER · TRANSFER-70000001 · {}",
+            "n".repeat(100)
+        )
+        .chars()
+        .take(ENTRY_DESCRIPTION_MAX_CHARS)
+        .collect();
+        assert_eq!(entry_label(EntryKind::Rule, &compte, &court), avant);
     }
 
     #[test]

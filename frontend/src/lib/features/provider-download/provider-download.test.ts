@@ -99,6 +99,7 @@ describe('startRefusal', () => {
 	it('409 sans identifiant lisible : le message du serveur', () => {
 		expect(startRefusal(apiError('PROVIDER_DOWNLOAD_RUNNING', 409, { jobId: 'x' }))).toEqual({
 			message: 'message du serveur PROVIDER_DOWNLOAD_RUNNING',
+			code: 'PROVIDER_DOWNLOAD_RUNNING',
 		});
 	});
 	it('période refusée, par motif', () => {
@@ -135,6 +136,7 @@ describe('startRefusal', () => {
 		);
 		expect(startRefusal(apiError('PROVIDER_ACCOUNT_NOT_FOUND', 404))).toEqual({
 			message: 'message du serveur PROVIDER_ACCOUNT_NOT_FOUND',
+			code: 'PROVIDER_ACCOUNT_NOT_FOUND',
 		});
 	});
 });

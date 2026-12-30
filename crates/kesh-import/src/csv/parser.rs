@@ -50,6 +50,7 @@
 //!    `period_from = min(booking_dates)` et
 //!    `period_to = max(booking_dates)` (Pass 1 H2).
 
+use crate::csv::by_name::LineCounter;
 use crate::csv::encoding::{decode_bytes, detect_encoding};
 use crate::csv::profile::{CsvProfile, DebitSign};
 use crate::error::{CsvError, CsvLineError, CsvLineErrorCode, MAX_CSV_LINE_ERRORS};
@@ -215,6 +216,8 @@ fn parse_csv_collect_inner(
         .has_headers(profile.header_row_count > 0)
         .flexible(true) // tolère lignes de longueur variable, on gère l'erreur RowTooShort manuellement
         .from_reader(decoded.as_bytes());
+    // Numéros de ligne du fichier, lignes vides comprises (#1611).
+    let mut lines = LineCounter::new(decoded.as_bytes());
 
     // 5. Dernière ligne ignorée, pour la garde de surcomptage (Story 26-1,
     //    AC5). Avec `header_row_count == 1`, c'est l'enregistrement
@@ -248,7 +251,7 @@ fn parse_csv_collect_inner(
     //     premier enregistrement de données : sur un fichier dont la seule
     //     transaction est avalée, `EmptyFile` répondrait sinon avant elle.
     if let Some(ref rec) = last_skipped {
-        guard_header_skips_data(rec, profile)?;
+        guard_header_skips_data(rec, lines.line_of(rec.position()), profile)?;
     }
 
     // 6. Lire 1er record de données pour early-reject indices OOB
@@ -292,27 +295,19 @@ fn parse_csv_collect_inner(
     // 7. Itérer sur tous les records (1er + suite)
     let mut acc = RowAccumulator::default();
 
-    let first_line = first_record.position().map(|p| p.line()).unwrap_or(0) as usize;
+    let first_line = lines.line_of(first_record.position());
     acc.push(parse_row(&first_record, first_line, profile));
 
     for result in iter {
         match result {
             Ok(record) => {
-                let line = record.position().map(|p| p.line()).unwrap_or(0) as usize;
+                let line = lines.line_of(record.position());
                 acc.push(parse_row(&record, line, profile));
             }
             Err(e) => {
-                // Pass 1 review G1 H2 : extraire la position depuis l'erreur
-                // csv (champ quoted mal formé, NUL byte, etc.) plutôt que
-                // hardcoder line=0. Le crate csv 1.3 expose `position()`
-                // sur `csv::Error` via la trait `IntoInnerError` indirect ;
-                // en pratique le `kind` `Utf8` ou `UnequalLengths` peut
-                // contenir une `Position`. Fallback line=0 si non dispo.
-                let line = match e.kind() {
-                    csv::ErrorKind::Utf8 { pos: Some(p), .. } => p.line() as usize,
-                    csv::ErrorKind::UnequalLengths { pos: Some(p), .. } => p.line() as usize,
-                    _ => 0,
-                };
+                // Pass 1 review G1 H2 : la ligne vient de la position que
+                // porte l'erreur ; sans position, de la dernière ligne lue.
+                let line = lines.line_of(e.position());
                 acc.push_general(CsvLineError::new(
                     line,
                     CsvLineErrorCode::RowTooShort,
@@ -454,13 +449,13 @@ fn parse_csv_collect_inner(
 /// [`CsvError::HeaderSkipsData`]).
 fn guard_header_skips_data(
     record: &csv::StringRecord,
+    line: usize,
     profile: &CsvProfile,
 ) -> Result<(), CsvError> {
     let Some(cell) = record.get(profile.column_mapping.date) else {
         return Ok(());
     };
     if NaiveDate::parse_from_str(cell.trim(), &profile.date_format).is_ok() {
-        let line = record.position().map(|p| p.line()).unwrap_or(0) as usize;
         return Err(CsvError::HeaderSkipsData { line });
     }
     Ok(())
@@ -1762,19 +1757,58 @@ mod tests {
     }
 
     /// AC14-4 : `header_row_count = 8` → la ligne de titres arrive en
-    /// données ; son erreur est rapportée à la **ligne 9** (la ligne vide
-    /// qui la précède : le lecteur pose la position avant de l'avaler),
-    /// non à sa ligne physique 10.
+    /// données ; son erreur est rapportée à sa ligne du fichier, **10**, et
+    /// non à la ligne vide qui la précède (#1611).
     #[test]
-    fn ubs_fixture_header_8_reports_title_row_at_blank_line() {
+    fn ubs_fixture_header_8_reports_title_row_at_its_line() {
         match parse_csv_collect(UBS_FIXTURE, &ubs_profile(DebitSign::Negative, 8)) {
             ParseCsvOutcome::PartialFailure { valid, errors, .. } => {
                 assert_eq!(valid.transactions.len(), 11);
                 assert_eq!(errors.len(), 1);
                 assert_eq!(errors[0].code, CsvLineErrorCode::InvalidDate);
-                assert_eq!(errors[0].line, 9);
+                assert_eq!(errors[0].line, 10);
             }
             other => panic!("expected PartialFailure, got {other:?}"),
+        }
+    }
+
+    /// #1611 — la ligne citée est celle du fichier, lignes vides comprises,
+    /// fins de ligne Unix et Windows, avec 0, 1 ou 3 lignes sautées : première
+    /// donnée, donnée suivante, et transaction avalée par le saut.
+    #[test]
+    fn a_cited_line_is_the_one_of_the_file() {
+        for eol in ["\n", "\r\n"] {
+            for (titles, count) in [
+                (&[][..], 0),
+                (&["date;debit;credit"][..], 1),
+                (&["k1;;", "", "k2;;", "date;debit;credit"][..], 3),
+            ] {
+                let mut profile = split_profile(DebitSign::Negative);
+                profile.header_row_count = count;
+                let mut rows = titles.to_vec();
+                rows.extend(["", "X;-1.00;", "2026-01-02;-1.00;", "", "", "Y;-1.00;"]);
+                match parse_csv_collect(rows.join(eol).as_bytes(), &profile) {
+                    ParseCsvOutcome::PartialFailure { errors, .. } => {
+                        let lines: Vec<usize> = errors.iter().map(|e| e.line).collect();
+                        let n = titles.len();
+                        assert_eq!(lines, [n + 2, n + 6], "{eol:?} {count}");
+                    }
+                    other => panic!("expected PartialFailure, got {other:?}"),
+                }
+            }
+            for (titles, count, line) in [("", 1, 3), ("date;debit;credit", 2, 4)] {
+                let mut profile = split_profile(DebitSign::Negative);
+                profile.header_row_count = count;
+                let mut rows = vec![titles, "", "", "2026-01-01;-1.00;", "2026-01-02;-1.00;"];
+                if titles.is_empty() {
+                    rows.remove(0);
+                }
+                assert_eq!(
+                    parse_csv_collect(rows.join(eol).as_bytes(), &profile),
+                    ParseCsvOutcome::HardFailure(CsvError::HeaderSkipsData { line }),
+                    "{eol:?} {count}"
+                );
+            }
         }
     }
 

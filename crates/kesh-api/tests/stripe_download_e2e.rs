@@ -636,6 +636,43 @@ async fn telechargement_ventile_par_devise_puis_relance_sans_doublon(pool: MySql
     assert_eq!(ctx.transactions().await, avant);
 }
 
+/// #1473 — la trace d'audit ne liste que les cent premiers versements manuels
+/// et en donne le total ; le compte rendu les rend tous.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_trace_borne_les_versements_manuels(pool: MySqlPool) {
+    let (url, sim) = simuler().await;
+    let ctx = monter(&pool, &url, 1).await;
+    {
+        let mut payouts = sim.payouts.lock().unwrap();
+        let modele = payouts
+            .iter()
+            .find(|p| p["id"] == "po_TEST0005")
+            .unwrap()
+            .clone();
+        payouts.extend((0..120).map(|i| {
+            let mut p = modele.clone();
+            p["id"] = json!(format!("po_TESTM{i:03}"));
+            p
+        }));
+    }
+    let v = ctx.telecharger().await;
+    assert_eq!(v["state"], "done", "{v}");
+    // Les 120, plus celui de la fixture.
+    let rendus = v["result"]["manualPayouts"].as_array().unwrap();
+    assert_eq!(rendus.len(), 121);
+
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'stripe_download.created'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(details["manual_payouts"], json!(rendus[..100]));
+    assert_eq!(details["manual_payouts_total"], 121);
+    assert_eq!(details["payouts"], v["result"]["payouts"]);
+    assert_eq!(details["payouts_total"], 3);
+}
+
 /// AC-3 — le CSV de 40-7a puis le téléchargement des mêmes versements : rien
 /// d'inséré ; dans l'autre sens, le CSV n'ajoute que `po_TEST0004`, absent de
 /// l'API (une ligne et son versement, en USD).

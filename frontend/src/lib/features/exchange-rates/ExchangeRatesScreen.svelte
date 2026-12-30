@@ -12,8 +12,7 @@
     ↑ (`RateCell`). Exercice clos et rôle Consultation : lecture seule — mais
     « Récupérer les cours manquants » reste offert sur un exercice clos.
   - Choix des deux genres (`PUT /rate-kinds`), avec le dialogue U4 quand un
-    exercice suivant existe ; dialogue U3 sous la condition
-    `canManageSeveralCompanies` (fausse aujourd'hui : ↑ direct).
+    exercice suivant existe.
   - « Récupérer les cours manquants » et « Revérifier les cours publiés » : un
     `POST /fetch` par colonne, l'un après l'autre ; un échec s'affiche sur les cases
     de sa colonne sans arrêter les suivantes ; puis relecture.
@@ -49,10 +48,8 @@
 		emptyRow,
 		fetchability,
 		fetchRequestOf,
-		formatRate,
 		gridColumns,
 		isLinkedToMonth,
-		mentionOf,
 		monthLabel,
 		monthLongLabel,
 		multiCurrencyFiscalYears,
@@ -61,9 +58,8 @@
 		type Column,
 	} from './exchange-rates-grid';
 	import { fetchFailureText, notFetchableText, statusText } from './exchange-rates-labels';
-	import { CAN_MANAGE_SEVERAL_COMPANIES, canEditRates } from './exchange-rates-access';
+	import { canEditRates } from './exchange-rates-access';
 	import RateCell from './RateCell.svelte';
-	import CorrectionDialog from './CorrectionDialog.svelte';
 	import type {
 		Cell,
 		FetchStatusResponse,
@@ -75,15 +71,12 @@
 	interface Props {
 		/** Date à couvrir par l'exercice affiché (lien du bandeau des corrections). */
 		initialDate?: string | null;
-		/** Condition unique du dialogue U3 (AC-6, A23) — `false` aujourd'hui. */
-		canManageSeveralCompanies?: boolean;
 	}
 
-	let { initialDate = null, canManageSeveralCompanies = CAN_MANAGE_SEVERAL_COMPANIES }: Props = $props();
+	let { initialDate = null }: Props = $props();
 
 	let loading = $state(true);
 	let multiCurrency = $state(false);
-	let companyName = $state('');
 	let fiscalYears = $state<FiscalYearResponse[]>([]);
 	let selectedId = $state<number | null>(null);
 	let grid = $state<FiscalYearRatesResponse | null>(null);
@@ -107,10 +100,6 @@
 	let kindsDialogOpen = $state(false);
 	let pendingClosing = $state<RateKind | null>(null);
 	let applyToNext = $state(true);
-
-	// Dialogue U3 (↑ d'une correction).
-	let correctionOpen = $state(false);
-	let pendingCorrection = $state<{ currency: string; cell: Cell } | null>(null);
 
 	const locale = $derived(i18nLocale());
 	const today = todayInZurich();
@@ -186,7 +175,6 @@
 		try {
 			const company = await fetchCompanyCurrent();
 			multiCurrency = company.company.multiCurrencyEnabled;
-			companyName = company.company.name;
 			if (!multiCurrency) return;
 			fiscalYears = await listFiscalYears();
 			selectedId = defaultFiscalYear(fiscalYears, today, initialDate)?.id ?? null;
@@ -258,28 +246,6 @@
 		} catch (e) {
 			await handleWriteError(e);
 		}
-	}
-
-	/** Le ↑ : direct, sauf le ↑ d'une correction quand le dialogue U3 est offert. */
-	async function arrow(currency: string, cell: Cell) {
-		if (canManageSeveralCompanies && mentionOf(cell).kind === 'afc-corrected') {
-			pendingCorrection = { currency, cell };
-			correctionOpen = true;
-			return;
-		}
-		await saveReset(currency, cell);
-	}
-
-	async function confirmCorrection() {
-		const p = pendingCorrection;
-		pendingCorrection = null;
-		correctionOpen = false;
-		if (p) await saveReset(p.currency, p.cell);
-	}
-
-	function cancelCorrection() {
-		pendingCorrection = null;
-		correctionOpen = false;
 	}
 
 	async function runFetch(mode: 'missing' | 'recheck') {
@@ -669,6 +635,7 @@
 											<RateCell
 												{cell}
 												currency={row.currency}
+												column={unitLabel(c.kind, c.rateDate, locale)}
 												testKey={testKey(row.currency, c)}
 												{editable}
 												linkedTo={linkedLabel(c)}
@@ -676,7 +643,6 @@
 												fetchError={columnErrors[c.key] ?? null}
 												onPut={(rate) => savePut(row.currency, cell, rate)}
 												onReset={() => saveReset(row.currency, cell)}
-												onArrow={() => arrow(row.currency, cell)}
 												onInvalid={(text) => (message = { kind: 'error', text })}
 											/>
 										</td>
@@ -747,16 +713,3 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
-
-{#if canManageSeveralCompanies && pendingCorrection}
-	{@const m = mentionOf(pendingCorrection.cell)}
-	<CorrectionDialog
-		bind:open={correctionOpen}
-		{companyName}
-		retained={formatRate(pendingCorrection.cell.effectiveRate)}
-		corrected={formatRate(m.published)}
-		correctedOn={m.correctedAt ? formatSwissDate(m.correctedAt) : ''}
-		onConfirm={() => void confirmCorrection()}
-		onCancel={cancelCorrection}
-	/>
-{/if}

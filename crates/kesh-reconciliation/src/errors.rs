@@ -57,7 +57,7 @@ pub enum ReconciliationError {
     /// HTTP 409 `RECONCILIATION_FISCAL_YEAR_CLOSED`.
     ///
     /// **Distinct de `Database(DbError::FiscalYearClosed)`** : ce
-    /// variant est émis depuis la closure `with_account_lock` du flow
+    /// variant est émis depuis la closure `with_account_lock_past_commit` du flow
     /// manual quand le pré-flight `find_open_covering_date` retourne
     /// `None`. Si la race step 6 → step 7 frappe et `create_in_tx`
     /// retourne `DbError::FiscalYearClosed`, c'est le variant
@@ -69,7 +69,7 @@ pub enum ReconciliationError {
     /// Story 8-5a-base F1'''' Pass 6 Opus — wrapper typé pour
     /// `kesh_db::errors::DbError`. **Sans ce variant, les helpers
     /// `kesh-db` (qui retournent `Result<_, DbError>`) ne peuvent pas
-    /// être appelés via `?` dans la closure `with_account_lock` car
+    /// être appelés via `?` dans la closure `with_account_lock_past_commit` car
     /// `DbError` n'est pas convertible en `sqlx::Error`** (`DbError`
     /// est un enum distinct, pas `From<DbError> for sqlx::Error`).
     ///

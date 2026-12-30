@@ -6,7 +6,7 @@
  * Les refus qui demandent une conduite propre à l'écran ont leur message
  * (quatre locales) : `FX_CURRENCY_MISMATCH` et `FX_ACCOUNT_IN_CHF` (le compte a
  * changé depuis le chargement : recharger la page), `MULTI_CURRENCY_DISABLED`
- * (exercice mono-devise), `FX_RATE_NOT_AFC` (avec ou sans cours attendu),
+ * (exercice mono-devise, ou société mono-devise sans `fiscalYearId`), `FX_RATE_NOT_AFC` (avec ou sans cours attendu),
  * `RATE_UNAVAILABLE`. Les autres rendent le message du serveur, déjà traduit.
  * Le message est affiché **sur la ligne fautive** quand le refus porte
  * `details.line` ; la ligne n'est pas répétée dans le message.
@@ -55,6 +55,13 @@ export function fxRefusalMessage(code: string, details: RefusalDetails, serverMe
 				'Le compte de cette ligne est tenu en CHF : il ne porte plus de devise. Rechargez la page.'
 			);
 		case 'MULTI_CURRENCY_DISABLED':
+			// Sans exercice dans les détails, c'est la société qui est mono-devise (#1320).
+			if (details?.fiscalYearId === undefined || details.fiscalYearId === null) {
+				return i18nMsg(
+					'error-fx-screen-multi-currency-company',
+					'La comptabilité multi-devises n’est pas activée. Un administrateur l’active dans Paramètres.'
+				);
+			}
 			return i18nMsg(
 				'error-fx-screen-multi-currency-disabled',
 				'Cet exercice est mono-devise (il a été clos avant l’activation du multi-devises) : aucun compte en devise n’y est utilisable.'

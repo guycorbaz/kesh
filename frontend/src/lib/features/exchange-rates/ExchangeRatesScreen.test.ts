@@ -1,6 +1,6 @@
 // Story 37-2 (AC-6) — écran Cours de change : mentions et ↑ par cas, valeur égale →
 // reset (jamais PUT), version et valeur affichée envoyées, 409, genres et dialogue
-// U4, condition U3 à false et à true, Consultation, exercice clos, JPY par unité,
+// U4, Consultation, exercice clos, JPY par unité,
 // « Récupérer » qui poursuit après un échec avec un seul POST par colonne, en-têtes
 // des exercices (1er janvier, 1er juillet, 1er avril, 15.03, six et dix-huit mois)
 // et liaisons des colonnes.
@@ -46,15 +46,13 @@ function company(multiCurrencyEnabled = true) {
 
 async function monter(
 	grid: FiscalYearRatesResponse,
-	opts: { fiscalYears?: FiscalYearResponse[]; canManageSeveralCompanies?: boolean } = {},
+	opts: { fiscalYears?: FiscalYearResponse[] } = {},
 ) {
 	settings.fetchCompanyCurrent.mockResolvedValue(company());
 	fys.listFiscalYears.mockResolvedValue(opts.fiscalYears ?? [fy()]);
 	api.getYearGrid.mockResolvedValue(grid);
 	api.getFetchStatus.mockResolvedValue(STATUS_NONE);
-	const r = render(ExchangeRatesScreen, {
-		canManageSeveralCompanies: opts.canManageSeveralCompanies ?? false,
-	});
+	const r = render(ExchangeRatesScreen);
 	await screen.findByTestId('exchange-rates-table');
 	return r;
 }
@@ -110,7 +108,13 @@ describe('ExchangeRatesScreen — mentions et ↑ (U1, A2, A30)', () => {
 		expect(arrow('USD-month-2024-07-01')).toBeNull();
 
 		const corrige = mention('USD-month-2024-08-01');
-		expect(corrige.textContent).toBe('AFC corrigé : 0.8850 (le 03.12.2024)');
+		expect(corrige.textContent).toBe('AFC corrigé : 0.8850');
+		// #1286 : la mention tient sur une ligne, la date sur la suivante.
+		expect(corrige.className).toContain('whitespace-nowrap');
+		expect(screen.getByTestId('exchange-rates-corrected-on-USD-month-2024-08-01').textContent).toBe(
+			'corrigé le 03.12.2024',
+		);
+		expect(screen.queryByTestId('exchange-rates-corrected-on-USD-month-2024-07-01')).toBeNull();
 		expect(corrige.className).toContain('text-error');
 		expect(arrow('USD-month-2024-08-01')?.getAttribute('aria-label')).toBe('Reprendre la valeur corrigée');
 
@@ -136,6 +140,15 @@ describe('ExchangeRatesScreen — mentions et ↑ (U1, A2, A30)', () => {
 
 		expect(mention('USD-month-2025-03-01').textContent).toBe('AFC : non publié');
 		expect(arrow('USD-month-2025-03-01')).toBeNull();
+	});
+
+	it('#1316 : chaque champ de la ligne USD a un nom distinct', async () => {
+		await monter(gridVarie());
+		const noms = Array.from(
+			screen.getByTestId('exchange-rates-row-USD').querySelectorAll('input[data-testid^="exchange-rates-input-"]'),
+		).map((i) => i.getAttribute('aria-label'));
+		expect(noms.length).toBeGreaterThan(12);
+		expect(new Set(noms).size).toBe(noms.length);
 	});
 
 	it('libellés « cours mensuel AFC » / « cours journalier », jamais « cours moyen »', async () => {
@@ -170,7 +183,7 @@ describe('ExchangeRatesScreen — écritures', () => {
 		auth.currentUser = { role: 'Admin' };
 	});
 
-	it('↑ d’une correction (condition U3 à false) : reset direct, version et valeur affichée', async () => {
+	it('↑ d’une correction : reset direct, sans dialogue, version et valeur affichée', async () => {
 		await monter(gridVarie());
 		api.resetRate.mockResolvedValue({});
 		await fireEvent.click(arrow('USD-month-2024-08-01')!);
@@ -183,7 +196,7 @@ describe('ExchangeRatesScreen — écritures', () => {
 				publishedRate: '0.8850000000',
 			}),
 		);
-		expect(screen.queryByTestId('exchange-rates-correction-dialog')).toBeNull();
+		expect(screen.queryByRole('dialog')).toBeNull();
 		await waitFor(() => expect(api.getYearGrid).toHaveBeenCalledTimes(2));
 	});
 
@@ -306,49 +319,6 @@ describe('ExchangeRatesScreen — écritures', () => {
 		lente(ancienne);
 		await new Promise((r) => setTimeout(r, 0));
 		expect(screen.getByTestId('exchange-rates-input-USD-month-2024-10-01')).toBeTruthy();
-	});
-});
-
-describe('ExchangeRatesScreen — dialogue U3 (condition unique)', () => {
-	beforeEach(() => {
-		vi.resetAllMocks();
-		auth.currentUser = { role: 'Admin' };
-	});
-
-	it('condition à true : ↑ d’une correction ouvre le dialogue, « Corriger » envoie reset', async () => {
-		await monter(gridVarie(), { canManageSeveralCompanies: true });
-		api.resetRate.mockResolvedValue({});
-		await fireEvent.click(arrow('USD-month-2024-08-01')!);
-		const dialogue = await screen.findByTestId('exchange-rates-correction-dialog');
-		// Revue de code P2 (37-2-CR-P2-4) : le groupe de choix porte une légende.
-		expect(dialogue.querySelector('fieldset > legend')?.textContent?.trim()).toBeTruthy();
-		expect(api.resetRate).not.toHaveBeenCalled();
-		await fireEvent.click(screen.getByTestId('exchange-rates-correction-confirm'));
-		await waitFor(() =>
-			expect(api.resetRate).toHaveBeenCalledWith({
-				currency: 'USD',
-				kind: 'month',
-				rateDate: '2024-08-01',
-				version: 4,
-				publishedRate: '0.8850000000',
-			}),
-		);
-	});
-
-	it('condition à true : « Annuler » n’envoie rien', async () => {
-		await monter(gridVarie(), { canManageSeveralCompanies: true });
-		await fireEvent.click(arrow('USD-month-2024-08-01')!);
-		await fireEvent.click(await screen.findByTestId('exchange-rates-correction-cancel'));
-		await waitFor(() => expect(screen.queryByTestId('exchange-rates-correction-dialog')).toBeNull());
-		expect(api.resetRate).not.toHaveBeenCalled();
-	});
-
-	it('condition à true : le ↑ d’un cours saisi n’ouvre pas le dialogue', async () => {
-		await monter(gridVarie(), { canManageSeveralCompanies: true });
-		api.resetRate.mockResolvedValue({});
-		await fireEvent.click(arrow('USD-month-2024-10-01')!);
-		await waitFor(() => expect(api.resetRate).toHaveBeenCalledTimes(1));
-		expect(screen.queryByTestId('exchange-rates-correction-dialog')).toBeNull();
 	});
 });
 

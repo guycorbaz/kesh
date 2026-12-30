@@ -38,7 +38,7 @@ use crate::paypal::PAYPAL_FEE_SUFFIX;
 use crate::provider_review::{
     ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, Placement, Proposal, ProviderKind, ProviderSpec,
     REVIEW_CONVERSION_UNPAIRED, Review, ReviewFinding, ReviewProposal, TransactionSummary,
-    no_extra_kind,
+    label_keeping_tail, no_extra_kind,
 };
 
 /// Valeur de `bank_accounts.provider` d'un compte Stripe.
@@ -80,8 +80,8 @@ pub const REVIEW_PAYOUT_NOT_NEGATIVE: &str = "payout_not_negative";
 /// À examiner : aucun compte de versement réglé, ou un compte de versement
 /// inutilisable (`details: { payoutId, reason }`, `reason` ∈
 /// [`PAYOUT_ACCOUNT_NOT_SET`], [`PAYOUT_ACCOUNT_NOT_CONFIGURED`], ou un motif
-/// de la règle des destinations — `not_found`, `archived`, `closed`, `stripe`,
-/// `paypal`, `currency`, que la route lit de
+/// de la règle des destinations — `not_found`, `archived`, `closed`,
+/// `credit_card`, `stripe`, `paypal`, `currency`, que la route lit de
 /// `kesh_db::repositories::bank_accounts::PayoutDestination::refusal`).
 pub const REVIEW_PAYOUT_ACCOUNT_MISSING: &str = "payout_account_missing";
 /// Motif d'un `payout_account_missing` : le compte Stripe n'a pas de compte de
@@ -241,19 +241,10 @@ fn no_conversion(_: &BankTransaction, _: &BankTransaction) -> bool {
 /// (la description) cède, remplacé par `…`. Sans ce repère, ou si la fin seule
 /// dépasse, le libellé est coupé à `max`.
 pub fn bounded_label(label: &str, max: usize) -> String {
-    let total = label.chars().count();
-    if total <= max {
-        return label.to_string();
+    match label.rfind(") - ") {
+        Some(pos) => label_keeping_tail(&label[..pos], &label[pos..], max),
+        None => label.chars().take(max).collect(),
     }
-    if let Some(pos) = label.rfind(") - ") {
-        let tail = &label[pos..];
-        let tail_chars = tail.chars().count();
-        if tail_chars < max {
-            let head: String = label.chars().take(max - 1 - tail_chars).collect();
-            return format!("{head}…{tail}");
-        }
-    }
-    label.chars().take(max).collect()
 }
 
 /// Libellé d'une écriture Stripe (frais, versement) — amendement du 21.11 de la
@@ -409,7 +400,7 @@ pub enum StripeReviewProposal {
 }
 
 /// Le compte de versement d'un compte bancaire Stripe, **utilisable** :
-/// réglé, non archivé, ouvert, ni Stripe ni PayPal, lié à un compte du plan de
+/// réglé, non archivé, ouvert, ni carte, ni Stripe, ni PayPal, lié à un compte du plan de
 /// la devise du solde (la règle du réglage, rejugée par la route).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayoutDestination {

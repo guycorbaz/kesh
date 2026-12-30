@@ -101,6 +101,22 @@ describe('RuleFormModal — sélecteur projet par défaut (Story 19-5)', () => {
 	});
 });
 
+describe('RuleFormModal — devise du compte (#1485)', () => {
+	it('un compte en devise porte sa devise dans la liste ; un compte en CHF, rien', () => {
+		const chf = makeAccounts()[0];
+		const { getByTestId } = render(RuleFormModal, {
+			rule: null,
+			accounts: [chf, { ...chf, id: 11, number: '6511', name: 'Télécom', currency: 'USD' }],
+			onSuccess: () => {},
+			onCancel: () => {},
+		});
+		const labels = Array.from(getByTestId('rule-form-counterparty').querySelectorAll('option')).map((o) =>
+			o.textContent?.trim(),
+		);
+		expect(labels).toEqual(['—', '6510 — Télécom', '6511 — Télécom (USD)']);
+	});
+});
+
 describe('RuleFormModal — refus du serveur lisible (Story 15-5b, AC14)', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();

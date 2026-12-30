@@ -55,9 +55,11 @@
 		open: boolean;
 		onClose: () => void;
 		onSuccess: (result: CancelReconciliationResponse) => void;
+		/** #1624 — la ligne vient d'un paiement par carte Wise, qui peut réunir plusieurs lignes. */
+		wiseCard?: boolean;
 	};
 
-	let { bankTransactionId, open, onClose, onSuccess }: Props = $props();
+	let { bankTransactionId, open, onClose, onSuccess, wiseCard = false }: Props = $props();
 
 	let view = $state<ReconciliationTransactionResponse | null>(null);
 	let loading = $state(false);
@@ -358,6 +360,16 @@
 								at={gapAt}
 								testId="reconciliation-cancel-group-gap-account-link"
 							/>{:else}<span data-testid="reconciliation-cancel-group-gap-account-link">{gapAccountLabel}</span>{/if}{gapParts.after}{:else}{groupGapText.replaceAll(MARKER, gapAccountLabel)}{/if}</p>
+			{/if}
+			{#if wiseCard && view.cancellable && !view.unlinkOnly}
+				<!-- #1624 — le serveur libère les lignes du paiement rapprochées de la même écriture ;
+				     la vue ne dit pas s'il y en a : la phrase est conditionnelle. -->
+				<p class="text-sm" data-testid="reconciliation-cancel-wise-card">
+					{i18nMsg(
+						'reconciliation-cancel-confirm-wise-card',
+						"Si d'autres lignes de ce paiement par carte Wise (autres soldes, frais) sont rapprochées de la même écriture, elles redeviendront elles aussi à rapprocher.",
+					)}
+				</p>
 			{/if}
 			{#if vatText}
 				<p class="text-sm text-text-muted" data-testid="reconciliation-cancel-vat">{vatText}</p>

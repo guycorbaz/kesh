@@ -41,7 +41,7 @@ use kesh_db::repositories::{
 
 use crate::AppState;
 use crate::dates_recues::borner;
-use crate::errors::AppError;
+use crate::errors::{AppError, FxChfConflict};
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
@@ -1153,7 +1153,9 @@ fn parse_decimal(line: usize, champ: &str, s: &str) -> Result<Decimal, AppError>
 /// - ligne en devise : `amount` requis ; un `debit`, `credit` ou `chf` négatif
 ///   → `EntryNegativeAmount` avant tout calcul ; un seul de `debit`/`credit`
 ///   fourni vaut l'autre à 0 ; `chf` et `debit`/`credit` fournis doivent
-///   s'égaler (`FX_AMOUNT_MISMATCH`) ; sans `rate`, le cours se déduit du CHF
+///   s'égaler (`FX_AMOUNT_MISMATCH`) ; `debit` et `credit` tous deux nuls (ou
+///   l'un nul et l'autre absent) avec `side` valent des colonnes absentes, le
+///   CHF est calculé (#1311) ; sans `rate`, le cours se déduit du CHF
 ///   de référence (`rate_from_chf`, marqueur `rate_derived`) — ni cours ni CHF
 ///   → 400 ; sans `debit`/`credit`, `side` est requis et reçoit le CHF (fourni,
 ///   ou `round(montant × cours, 2)`) ; avec, `side` doit désigner la seule
@@ -1224,6 +1226,17 @@ pub(crate) fn parse_line_amounts(
     {
         return Err(map_core_error(CoreError::EntryNegativeAmount));
     }
+    // Des colonnes à 0 avec un `side` ne portent aucun CHF : elles valent des
+    // colonnes absentes (#1311). Sans `side`, rien ne dirait où poser le CHF :
+    // la ligne garde son refus.
+    let (debit, credit) = if side.is_some()
+        && debit.unwrap_or_default().is_zero()
+        && credit.unwrap_or_default().is_zero()
+    {
+        (None, None)
+    } else {
+        (debit, credit)
+    };
     let fournis = debit.is_some() || credit.is_some();
     // Somme vérifiée : deux montants proches de la borne de `Decimal` ne
     // doivent pas faire paniquer le handler (revue de code P2).
@@ -1235,11 +1248,12 @@ pub(crate) fn parse_line_amounts(
     if let (Some(c), true) = (chf, fournis)
         && c != somme
     {
-        return Err(AppError::FxLine(CoreError::FxAmountMismatch {
+        return Err(AppError::FxChfConflict {
             line,
+            cause: FxChfConflict::DebitCredit,
             expected: c,
             provided: somme,
-        }));
+        });
     }
     let (rate, rate_derived) = match rate {
         Some(r) => (r, false),
@@ -1247,15 +1261,16 @@ pub(crate) fn parse_line_amounts(
             let c = chf_ref.ok_or_else(|| {
                 AppError::Validation(format!("ligne {line}: cours ou montant CHF requis"))
             })?;
-            let r = rate_from_chf(&amount, &c).map_err(|e| {
-                AppError::FxLine(match e {
-                    RateFromChfError::OutOfRange => CoreError::FxValueOutOfRange { line },
-                    RateFromChfError::Mismatch { expected } => CoreError::FxAmountMismatch {
-                        line,
-                        expected,
-                        provided: c,
-                    },
-                })
+            let r = rate_from_chf(&amount, &c).map_err(|e| match e {
+                RateFromChfError::OutOfRange => {
+                    AppError::FxLine(CoreError::FxValueOutOfRange { line })
+                }
+                RateFromChfError::Mismatch { expected } => AppError::FxChfConflict {
+                    line,
+                    cause: FxChfConflict::NoExactRate,
+                    expected,
+                    provided: c,
+                },
             })?;
             (r, true)
         }
@@ -1927,9 +1942,10 @@ pub async fn create_conversion(
     use axum::response::IntoResponse;
     let result: Result<ConversionResponse, AppError> = async {
         if req.entries.len() != 2 {
-            return Err(AppError::Validation(
-                "une conversion porte exactement deux écritures (entries)".into(),
-            ));
+            return Err(AppError::Validation(crate::errors::t(
+                "error-conversion-two-entries",
+                "Une conversion porte exactement deux écritures (entries).",
+            )));
         }
         let company = get_company_for(&current_user, &state.pool).await?;
         let mut news: Vec<NewJournalEntry> = Vec::with_capacity(2);

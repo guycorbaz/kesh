@@ -875,6 +875,17 @@ pub const TXID_COLUMN_MAX_CHARS: usize = 255;
 /// `kesh_reconciliation::stripe`) — une seule définition.
 pub const FEE_SUFFIX: &str = kesh_reconciliation::paypal::PAYPAL_FEE_SUFFIX;
 
+/// Nombre d'éléments d'une liste détaillés à la trace d'audit d'un import ou
+/// d'un téléchargement (#1473).
+pub const AUDIT_LIST_MAX: usize = 100;
+
+/// Les éléments de `items` à détailler à la trace d'audit : les
+/// [`AUDIT_LIST_MAX`] premiers. L'appelant écrit le total à côté ; la réponse,
+/// elle, les rend tous.
+pub fn audit_list<T>(items: &[T]) -> &[T] {
+    &items[..items.len().min(AUDIT_LIST_MAX)]
+}
+
 /// Coupe `s` à `max` caractères.
 pub fn truncate_chars(s: &str, max: usize) -> String {
     s.chars().take(max).collect()

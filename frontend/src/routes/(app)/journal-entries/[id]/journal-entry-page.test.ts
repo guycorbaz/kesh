@@ -25,6 +25,7 @@ vi.mock('$app/environment', () => ({ browser: true }));
 const nav = vi.hoisted(() => ({ after: [] as Array<(n: { type: string }) => void> }));
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(),
+	beforeNavigate: vi.fn(),
 	afterNavigate: (fn: (n: { type: string }) => void) => nav.after.push(fn)
 }));
 // Revue P1 de la 29-1b (B-1, E-3) — `page` réactif : changer `pageState.params.id`

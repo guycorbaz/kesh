@@ -81,12 +81,18 @@
 		PROVIDER_NAMES,
 		feeAccountCandidates,
 		isProvider,
-		payoutAccountCandidates,
 		providerAccountLabels,
 		providerPayload,
 		providerSummaryLine,
 		type ConfigurableProvider,
 	} from '$lib/features/bank-accounts/provider';
+	import {
+		effectiveId,
+		emptyProviderLabels,
+		payoutChoice,
+		type PickedId,
+		type ProviderLabels,
+	} from '$lib/features/bank-accounts/provider-form';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { todayLocal } from '$lib/features/open-items/open-items';
 	import {
@@ -217,9 +223,18 @@
 	// exclut l'autre), qui porte en plus son compte bancaire de versement ;
 	// Story 39-11d (AC-1) — le compte Wise, de même forme que PayPal.
 	let formProvider = $state<ConfigurableProvider | null>(null);
-	let formProviderAccount = $state('');
-	let formFeeAccountId = $state<number | null>(null);
-	let formPayoutBankAccountId = $state<number | null>(null);
+	/**
+	 * Story 121-3 (#1535, #1540, #1543, #1544) — un seul modèle (`provider-form.ts`) : un
+	 * libellé par prestataire, et pour le compte de frais et le compte de versement, ce que le compte
+	 * modifié porte (`formStored`) et ce que l'utilisateur a choisi. Les valeurs affichées et envoyées
+	 * en sont déduites.
+	 */
+	let formProviderLabels = $state<ProviderLabels>(emptyProviderLabels());
+	let formFeePick = $state<PickedId>(null);
+	let formPayoutPick = $state<PickedId>(null);
+	/** Le compte modifié, tel qu'à l'ouverture ou à la dernière relecture d'un conflit ; `null` à la création. */
+	let formStored = $state<BankAccountEditSource | null>(null);
+	let formProviderAccount = $derived(formProvider === null ? '' : formProviderLabels[formProvider]);
 	// En édition : le prestataire du compte à l'ouverture (décocher envoie `paypal: null`, `wise: null` ou `stripe: null`).
 	let formWasProvider = $state<ConfigurableProvider | null>(null);
 	let isProviderForm = $derived(!isCard && formProvider !== null);
@@ -231,85 +246,38 @@
 	});
 	let feeCandidates = $derived(feeAccountCandidates(accounts, formLedgerCurrency));
 	let providerLabels = $derived(formProvider ? providerAccountLabels(bankAccounts, formProvider) : []);
-	// Story 40-7d (AC-1) — comptes de versement d'un compte Stripe : même devise que le compte du
-	// plan choisi, sans prestataire ou Wise, jamais le compte édité.
-	let payoutCandidates = $derived(
-		payoutAccountCandidates(
-			payoutSource,
+	/** Revue P3 de 40-7d (P3-1) — en modification, le compte du plan est-il encore celui du compte enregistré ? */
+	let atStoredLedger = $derived(formStored !== null && formStored.journalAccountId === formJournalAccountId);
+	/**
+	 * Le compte de frais : écarté seulement si sa devise n'est plus admise par celle du compte du plan
+	 * choisi (revue P1 de la 38-11d, L7), ni parce qu'il est archivé ou non imputable (revue P2, L3 : le
+	 * serveur le juge et le refuse sous son code), ni tant que les comptes ne sont pas chargés.
+	 */
+	let formFeeAccountId = $derived(
+		effectiveId(formFeePick, formStored?.feeAccountId ?? null, atStoredLedger, (id) => {
+			const fee = accounts.find((a) => a.id === id);
+			const currency = fee ? accountCurrency(fee) : null;
+			return currency === null || currency === formLedgerCurrency;
+		}),
+	);
+	/**
+	 * Story 40-7d (AC-1) — le compte de versement d'un compte Stripe et sa liste : même devise que le
+	 * compte du plan choisi, sans prestataire ou Wise, jamais le compte édité ; règles et
+	 * destinations hors liste : `payoutChoice`.
+	 */
+	let payout = $derived(
+		payoutChoice({
+			picked: formPayoutPick,
+			stored: formStored?.payoutBankAccountId ?? null,
+			atStoredLedger,
+			bankAccounts: payoutSource,
 			accounts,
-			formLedgerCurrency,
-			mode.kind === 'edit-full' ? mode.id : null,
-			payoutKeepId(),
-		),
+			ledgerCurrency: formLedgerCurrency,
+			selfId: mode.kind === 'edit-full' ? mode.id : null,
+		}),
 	);
-	/**
-	 * Story 40-9 (revue P4 de la 40-7d, L1) — la destination réglée n'est dans aucun des comptes
-	 * lus (`payoutSource`) : le sélecteur la nomme « introuvable » au lieu de rester vide. Une
-	 * destination lue mais écartée par le filtre (autre devise, devenue Stripe ou PayPal) n'est
-	 * pas « introuvable » : limite tracée à part.
-	 */
-	let payoutMissing = $derived(
-		formPayoutBankAccountId !== null && !payoutSource.some((b) => b.id === formPayoutBankAccountId),
-	);
-	/**
-	 * Revue P2 de 40-7d (P2-1) — la destination choisie reste offerte, archivée ou close, tant que le
-	 * compte du plan est celui de l'ouverture : le serveur ne la rejuge pas alors (`payout_is_unchanged`)
-	 * et la refuse (`STRIPE_PAYOUT_ACCOUNT_INVALID`) dès que le compte du plan change.
-	 */
-	function payoutKeepId(): number | null {
-		return ledgerUnchanged() ? formPayoutBankAccountId : null;
-	}
-
-	/** Revue P3 de 40-7d (P3-1) — en modification, le compte du plan est-il encore celui de l'ouverture ? */
-	function ledgerUnchanged(): boolean {
-		if (mode.kind !== 'edit-full') return false;
-		const id = mode.id;
-		const original = bankAccounts.find((b) => b.id === id);
-		return original !== undefined && original.journalAccountId === formJournalAccountId;
-	}
-	// Le compte de frais se vide seulement si sa devise n'est plus admise par celle du compte du
-	// plan choisi (revue P1, L7 : le vider à tout changement effaçait en silence un compte choisi
-	// avant le compte du plan ; revue P2, L3 : ni un compte archivé ou non imputable, que le
-	// serveur juge et refuse sous son code). Il reste affiché tant que les comptes ne sont pas
-	// chargés.
-	$effect(() => {
-		const ledger = formLedgerCurrency;
-		untrack(() => {
-			if (accounts.length === 0 || formFeeAccountId === null) return;
-			const fee = accounts.find((a) => a.id === formFeeAccountId);
-			if (!fee) return;
-			const c = accountCurrency(fee);
-			if (c !== null && c !== ledger) formFeeAccountId = null;
-		});
-	});
-	// Story 40-7d (AC-1) — le compte de versement se vide seulement quand l'utilisateur change le
-	// compte du plan, et seulement si la destination, connue, n'est plus admise : autre devise
-	// (même devise que le solde), ou destination archivée ou close (le serveur la rejuge alors,
-	// revue P2, P2-1). Tant que le compte du plan est celui de l'ouverture, rien ne se vide : la
-	// destination archivée ou close reste choisie, marquée (revue P1, M1), et un simple renommage
-	// la renvoie telle quelle (revue P3, P3-1). Une destination absente de la liste lue (lecture
-	// en échec) n'est jamais vidée : on ne retire pas ce qu'on ne voit pas. Rien ne se vide non
-	// plus tant que les comptes du plan ne sont pas chargés.
-	$effect(() => {
-		const ledger = formLedgerCurrency;
-		// Le compte du plan lui-même est suivi : un changement à même devise retire une destination
-		// archivée ou close (revue P2, P2-1).
-		void formJournalAccountId;
-		untrack(() => {
-			if (accounts.length === 0 || formPayoutBankAccountId === null || ledgerUnchanged()) return;
-			const id = formPayoutBankAccountId;
-			if (!payoutSource.some((b) => b.id === id)) return;
-			const kept = payoutAccountCandidates(
-				payoutSource,
-				accounts,
-				ledger,
-				mode.kind === 'edit-full' ? mode.id : null,
-				// Le compte du plan a changé : aucune destination archivée ou close n'est gardée.
-				null,
-			);
-			if (!kept.some((b) => b.id === id)) formPayoutBankAccountId = null;
-		});
-	});
+	/** Le compte de versement est propre à Stripe : aucun hors d'un compte Stripe. */
+	let formPayoutBankAccountId = $derived(isStripeForm ? payout.value : null);
 	// Un compte du plan en devise n'admet pas de solde d'ouverture par cet écran.
 	let ledgerIsForeign = $derived(formLedgerCurrency !== null);
 	// Passe de textes de la 0.17.6 (#1040) — le solde d'ouverture porte-t-il sur une
@@ -586,9 +554,10 @@
 		openingError = null;
 		formAmountRefusal = null;
 		formProvider = null;
-		formProviderAccount = '';
-		formFeeAccountId = null;
-		formPayoutBankAccountId = null;
+		formProviderLabels = emptyProviderLabels();
+		formFeePick = null;
+		formPayoutPick = null;
+		formStored = null;
 		formWasProvider = null;
 	}
 
@@ -728,19 +697,17 @@
 	/**
 	 * Story 38-11d (AC-1) — cocher ou décocher « Compte PayPal » ; Story 40-7d, de
 	 * même « Compte Stripe », et Story 39-11d « Compte Wise » (chacune exclut les autres). Cochée : le QR-IBAN et
-	 * « principal » tombent (refusés par le serveur), et le compte de versement,
-	 * propre à Stripe, se vide en passant à PayPal. Décochée : un compte du plan en
-	 * devise, que seul un compte de prestataire admet, est retiré.
+	 * « principal » tombent (refusés par le serveur). Décochée : un compte du plan en
+	 * devise, que seul un compte de prestataire admet, est retiré. Le libellé et le compte
+	 * de versement ne passent pas d'un prestataire à l'autre : chacun garde les siens.
 	 */
 	function setFormProvider(provider: ConfigurableProvider, checked: boolean) {
 		if (checked) {
 			formProvider = provider;
 			formQrIban = '';
 			formIsPrimary = false;
-			if (provider !== 'stripe') formPayoutBankAccountId = null;
 		} else if (formProvider === provider) {
 			formProvider = null;
-			formPayoutBankAccountId = null;
 			const ledger = accounts.find((a) => a.id === formJournalAccountId);
 			if (ledger && isForeignCurrencyAccount(ledger)) formJournalAccountId = null;
 		}
@@ -797,7 +764,7 @@
 	/** Story 40-7d — la charge du prestataire du formulaire (`{ paypal }`, `{ wise }` ou `{ stripe }`), `null` hors prestataire. */
 	function formProviderPayload() {
 		return isProviderForm && formProvider !== null
-			? providerPayload(formProvider, formProviderAccount, formFeeAccountId, isStripeForm ? formPayoutBankAccountId : null)
+			? providerPayload(formProvider, formProviderAccount, formFeeAccountId, formPayoutBankAccountId)
 			: null;
 	}
 
@@ -821,6 +788,8 @@
 		const src = bankAccountEditSourceOf(ba);
 		// Story 34-11a2 (#972, points hérités E5/B7) — une carte s'édite sans
 		// IBAN : le payload d'une carte n'en porte pas (`submitUpdateFull`).
+		formStored = src;
+		formProviderLabels = emptyProviderLabels();
 		// Story 73-1a (#984, L-6) — les onze champs se posent par `adoptStoredField`, seul site d'affectation.
 		for (const field of BANK_ACCOUNT_CONFLICT_FIELDS) adoptStoredField(field, src);
 		formVersion = ba.version;
@@ -863,16 +832,19 @@
 				formCardLast4 = src.cardLast4 ?? '';
 				break;
 			case 'provider':
+				// Le prestataire a changé ailleurs : le libellé affiché suit (celui relu le remplace au cas suivant).
+				if (src.provider !== null) formProviderLabels[src.provider] = formProviderAccount;
 				formProvider = src.provider;
 				break;
 			case 'providerAccount':
-				formProviderAccount = src.providerAccount ?? '';
+				if (src.provider !== null) formProviderLabels[src.provider] = src.providerAccount ?? '';
 				break;
+			// Aucun choix : la valeur est celle du compte enregistré (`formStored`).
 			case 'feeAccountId':
-				formFeeAccountId = src.feeAccountId;
+				formFeePick = null;
 				break;
 			case 'payoutBankAccountId':
-				formPayoutBankAccountId = src.payoutBankAccountId;
+				formPayoutPick = null;
 				break;
 			case 'iban':
 				formIban = src.iban ?? '';
@@ -1216,6 +1188,10 @@
 		formBase = stored;
 		formVersion = fresh.version;
 		formWasProvider = storedSource.provider;
+		// Un choix en conflit reste celui que la saisie montrait, non la valeur relue.
+		if (conflict.changed.includes('feeAccountId')) formFeePick = { id: formFeeAccountId };
+		if (conflict.changed.includes('payoutBankAccountId')) formPayoutPick = { id: formPayoutBankAccountId };
+		formStored = storedSource;
 		for (const field of conflict.merged) adoptStoredField(field, storedSource);
 		editConflict = {
 			notice: conflictNotice(conflict, conflictDisplayValues(storedSource)),
@@ -1534,7 +1510,12 @@
 			     long ; `validateProviderFields` le refuse avec un message. -->
 			<Input
 				id="{prefix}-{formProvider}-account"
-				bind:value={formProviderAccount}
+				bind:value={
+					() => formProviderAccount,
+					(v) => {
+						if (formProvider !== null) formProviderLabels[formProvider] = v;
+					}
+				}
 				list="{prefix}-{formProvider}-labels"
 				placeholder={formProvider === 'stripe' ? 'Stripe boutique' : formProvider === 'wise' ? 'Wise Pro' : 'PayPal www'}
 				data-testid="{prefix}-{formProvider}-account"
@@ -1568,7 +1549,7 @@
 			</label>
 			<select
 				id="{prefix}-fee-account"
-				bind:value={formFeeAccountId}
+				bind:value={() => formFeeAccountId, (id) => (formFeePick = { id })}
 				class="w-full rounded border border-border px-3 py-2 text-sm"
 				data-testid="{prefix}-fee-account"
 			>
@@ -1592,19 +1573,35 @@
 				</label>
 				<select
 					id="{prefix}-payout-account"
-					bind:value={formPayoutBankAccountId}
+					bind:value={() => formPayoutBankAccountId, (id) => (formPayoutPick = { id })}
 					class="w-full rounded border border-border px-3 py-2 text-sm"
 					data-testid="{prefix}-payout-account"
 				>
 					<option value={null}>{i18nMsg('bank-accounts-labels-not-configured', 'Non configuré')}</option>
-					{#if payoutMissing}
-						<!-- Story 40-9 (revue P4 de la 40-7d, L1) — destination réglée absente des comptes
-						     lus (par exemple lecture des comptes archivés et clos en échec, ou identifiant d'une autre société) : nommée, gardée telle quelle. -->
-						<option value={formPayoutBankAccountId} data-testid="{prefix}-payout-missing"
-							>{i18nMsg('bank-accounts-labels-payout-missing', 'Destination actuelle (introuvable)')}</option
-						>
-					{/if}
-					{#each payoutCandidates as b (b.id)}
+					<!-- Story 40-9 (revue P4 de la 40-7d, L1), Story 121-3 (#1543, #1544) — les destinations hors de
+					     la liste : absentes des comptes lus (« introuvable ») ou lues et écartées (nommées,
+					     « non admise »). L'enregistrée reste offerte après un autre choix ; un choix devenu
+					     inadmissible reste affiché. -->
+					{#each payout.outside as d (d.id)}
+						{#if d.kind === 'missing'}
+							<option value={d.id} data-testid="{prefix}-payout-missing"
+								>{i18nMsg('bank-accounts-labels-payout-missing', 'Destination actuelle (introuvable)')}</option
+							>
+						{:else if d.stored}
+							<option value={d.id} data-testid="{prefix}-payout-refused"
+								>{i18nMsg('bank-accounts-labels-payout-refused', '{ $name } (destination actuelle, non admise)', {
+									name: bankAccountName(d.account),
+								})}</option
+							>
+						{:else}
+							<option value={d.id} data-testid="{prefix}-payout-pick-refused"
+								>{i18nMsg('bank-accounts-labels-payout-pick-refused', '{ $name } (non admise)', {
+									name: bankAccountName(d.account),
+								})}</option
+							>
+						{/if}
+					{/each}
+					{#each payout.candidates as b (b.id)}
 						<option value={b.id}
 							>{bankAccountName(b)}{#if b.archived}
 								({i18nMsg('bank-accounts-labels-archived-badge', 'Archivé')}){:else if b.closedOn !== null}

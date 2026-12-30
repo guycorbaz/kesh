@@ -344,6 +344,28 @@ export function adoptCompanyRate(f: LineForeign, company: CompanyRate): LineFore
 	};
 }
 
+/** « Reprendre le cours attendu » d'un refus `FX_RATE_NOT_AFC` : la ligne passe au cours AFC du mois. */
+export function takeExpectedAfcRate(f: LineForeign, expected: string, entryDate: string): LineForeign {
+	return {
+		...f,
+		rate: new Big(expected).toFixed(),
+		afcRate: expected,
+		afcMonth: monthOf(entryDate),
+		touched: true,
+		forceManual: false,
+		rateProposed: false,
+		chfEntry: null,
+		chfError: null,
+	};
+}
+
+/** Le cours attendu d'un refus `FX_RATE_NOT_AFC` ; `null` : la société a fixé son propre cours. */
+export function expectedRateOf(details: Record<string, unknown> | undefined): string | null {
+	const expected = details?.expectedRate;
+	if (typeof expected === 'number') return String(expected);
+	return typeof expected === 'string' && expected !== '' ? expected : null;
+}
+
 /**
  * Indicateur du cours d'une ligne : la provenance du cours de la société quand
  * la ligne le porte (« AFC », « cours saisi », « cours saisi (ecb) ») ; sinon

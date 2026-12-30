@@ -197,6 +197,9 @@ const CODES_CONVERTIS = [
 	'FX_ACCOUNT_IN_CHF',
 	'FX_CURRENCY_MISMATCH',
 	'FX_RATE_NOT_AFC',
+	'FX_LINE_ROUNDS_TO_ZERO',
+	'FX_VALUE_OUT_OF_RANGE',
+	'FX_AMOUNT_MISMATCH',
 ];
 
 describe('paypal-labels — codes convertis des refus d’écriture', () => {

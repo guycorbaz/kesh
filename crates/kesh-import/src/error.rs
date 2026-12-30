@@ -56,7 +56,7 @@ pub const MAX_CSV_LINE_ERROR_VALUE_CHARS: usize = 100;
 
 /// Tronque une valeur fautive à [`MAX_CSV_LINE_ERROR_VALUE_CHARS`] caractères
 /// (suffixe `…`), pour les erreurs de ligne des lecteurs par noms (PayPal,
-/// Wise).
+/// Wise, Stripe).
 pub(crate) fn truncate_line_error_value(v: &str) -> String {
     if v.chars().count() <= MAX_CSV_LINE_ERROR_VALUE_CHARS {
         v.to_string()
@@ -311,13 +311,8 @@ pub struct CsvLineError {
     /// Numéro de ligne absolu dans le fichier (1-based, incluant header
     /// et lignes embarquées dans des champs quoted multi-lignes).
     ///
-    /// C'est la ligne **où commence la lecture** de l'enregistrement (le
-    /// lecteur `csv` pose la position avant de lire) : un enregistrement
-    /// **précédé d'une ou de plusieurs lignes vides** est rapporté au
-    /// numéro de la **première** de ces lignes vides, le lecteur ne les
-    /// avalant qu'en lisant l'enregistrement suivant. Tout autre
-    /// enregistrement porte son numéro physique, celui d'un éditeur
-    /// (Story 26-1, AC4 — fixé par test, non corrigé).
+    /// C'est la ligne où commence l'enregistrement, lignes vides comprises :
+    /// le numéro que montre un éditeur de texte (#1611).
     pub line: usize,
     /// Code d'erreur stable (clé i18n via `i18n_key()`).
     pub code: CsvLineErrorCode,

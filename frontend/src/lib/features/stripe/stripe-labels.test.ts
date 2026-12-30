@@ -17,6 +17,7 @@ import {
 	STRIPE_LINKED_OBJECT_COLUMNS,
 	STRIPE_TO_REVIEW_CODES,
 	stripeFailedLabel,
+	stripeCategoryLabel,
 	stripeGapDetails,
 	stripeGapLabel,
 	stripeImportErrorLines,
@@ -45,6 +46,15 @@ const tx = {
 	transactionId: 'txn_TEST0001',
 	counterpartyEmail: null,
 };
+
+describe('stripeCategoryLabel (#1537)', () => {
+	it('catégorie courante traduite, inconnue en code brut, absente vide', () => {
+		expect(stripeCategoryLabel('payout_reversal')).toBe('stripe-category-payout-reversal|Retour de versement');
+		expect(stripeCategoryLabel('refund')).toBe('stripe-category-refund|Remboursement');
+		expect(stripeCategoryLabel('neuve')).toBe('neuve');
+		expect(stripeCategoryLabel(null)).toBe('');
+	});
+});
 
 describe('stripe-labels — import', () => {
 	it('source_id absent : la marche à suivre dans Stripe, sans liste de colonnes', () => {
@@ -175,8 +185,13 @@ describe('stripe-labels — écarts et motifs', () => {
 		expect(stripeToReviewLabel({ code: 'already_posted', details: { journalEntryId: 7 } })).toMatch(
 			/^provider-review-already-posted\|/,
 		);
-		expect(stripeToReviewLabel({ code: 'other_category', details: { category: 'dispute' } })).toContain('(dispute)');
+		expect(stripeToReviewLabel({ code: 'other_category', details: { category: 'dispute' } })).toContain('Litige');
+		// Catégorie que l'écran ne connaît pas : son code.
+		expect(stripeToReviewLabel({ code: 'other_category', details: { category: 'neuve' } })).toContain('(neuve)');
 		expect(stripeToReviewLabel({ code: 'refund' })).toMatch(/^stripe-review-refund\|/);
+		// « En devise » ne se dit que d'un solde en devise étrangère (#1537).
+		expect(stripeToReviewLabel({ code: 'refund', transaction: tx })).not.toContain('en devise');
+		expect(stripeToReviewLabel({ code: 'refund', transaction: { ...tx, currency: 'EUR' } })).toContain('(en devise)');
 	});
 
 	it('chaque code d’écart et de motif a un libellé (aucun ne retombe sur le code brut)', () => {

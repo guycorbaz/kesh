@@ -106,7 +106,8 @@ function fileOf(details: Details): string {
  * (`WISE_CSV_INVALID`) se dit par sa cause, le fichier nommé ; un relevé exporté
  * sans les frais séparés (`WISE_CSV_FEES_NOT_SEPARATED`), par la consigne de
  * l'exporter de nouveau, option cochée ; deux fichiers d'une même devise, par
- * leurs noms ; un relevé déjà importé, par le nom sous lequel il l'a été
+ * leurs noms ; un relevé déjà importé, par le nom sous lequel il l'a été — le
+ * premier trouvé, ce que la phrase dit : l'envoi peut en compter d'autres
  * (`details.existingFilename` — le serveur ne garde pas le zip d'un import
  * passé, il ne peut donc pas le nommer). Tout autre refus : le message du
  * serveur.
@@ -157,7 +158,7 @@ export function wiseImportErrorLines(err: unknown): string[] {
 			return [
 				i18nMsg(
 					'wise-import-error-duplicate-file',
-					'Un relevé de cet envoi a déjà été importé, sous le nom « { $filename } » : rien n’a été importé.',
+					'Au moins un relevé de cet envoi a déjà été importé, le premier trouvé sous le nom « { $filename } » : rien n’a été importé.',
 					{ filename: isolateName(filename) },
 				),
 			];

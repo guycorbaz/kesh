@@ -66,6 +66,9 @@ vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 vi.mock('svelte-sonner', () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.fn() } }));
 
 import Layout from './+layout.svelte';
+import { beforeNavigate } from '$app/navigation';
+import Hote from './UnsavedGuardHost.test.svelte';
+import { resetUnsavedChangesForTests } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 const children = createRawSnippet(() => ({ render: () => '<p>contenu</p>' }));
 
@@ -145,6 +148,32 @@ describe('coque (app) — rôle, menu utilisateur et barre latérale traduits (#
 		expect(menu).toContain('⟦layout-logout⟧');
 		expect(menu).toContain('⟦layout-mode-label {"mode":');
 		expect(menu).not.toContain('Se déconnecter');
+	});
+});
+
+describe('coque (app) — *Quitter sans enregistrer* vers la même route (relecture de la Story 121-5, M1)', () => {
+	it('la page est remontée : la saisie ne survit pas', async () => {
+		document.body.innerHTML = '';
+		resetUnsavedChangesForTests();
+		const before: Array<(n: unknown) => void> = [];
+		vi.mocked(beforeNavigate).mockImplementation((fn) => void before.push(fn as (n: unknown) => void));
+		let montages = 0;
+		const saisie = createRawSnippet(() => ({
+			render: () => '<input data-testid="saisie" />',
+			setup: () => {
+				montages += 1;
+			},
+		}));
+		const { getByTestId, findByTestId } = render(Layout, { props: { children: saisie } });
+		(getByTestId('saisie') as HTMLInputElement).value = 'tapé';
+		// Un hôte à l'écran, posé par un composant minimal.
+		render(Hote);
+		const route = { id: '/(app)/journal-entries' };
+		const n = { type: 'link', from: { route }, to: { route, url: new URL('/journal-entries', location.origin) }, cancel: vi.fn() };
+		for (const fn of before) fn(n);
+		await fireEvent.click(await findByTestId('unsaved-changes-leave'));
+		await waitFor(() => expect(montages).toBe(2));
+		expect((getByTestId('saisie') as HTMLInputElement).value).toBe('');
 	});
 });
 

@@ -332,9 +332,8 @@ pub async fn create_batch(
         //     d'un prestataire (PayPal) ne paie pas de facture fournisseur (AC-3,
         //     limite (a)), IBAN ou non — refusé dès la création, après « clos »
         //     et avant l'IBAN (la vraie raison d'abord), au lieu d'un lot généré
-        //     que la confirmation refuserait (`pay_in_tx`). Pas de
-        //     revérification sous verrou : un compte devenu PayPal après la
-        //     création du lot est refusé à la confirmation par `pay_in_tx`.
+        //     que la confirmation refuserait (`pay_in_tx`). Relu
+        //     sous verrou après l'`INSERT` (#1476).
         #[allow(clippy::type_complexity)]
         let bank: Option<(
             Option<i64>,
@@ -471,6 +470,15 @@ pub async fn create_batch(
             }
             r => r?,
         }
+        // #1476 — même verrou, sans attente : un compte devenu compte de
+        // prestataire depuis l'étape (0) ne reçoit pas le lot. Dans l'autre
+        // sens, le `PUT` qui le convertit attend le lot, puis le compte.
+        super::bank_accounts::recheck_not_provider_locked_in_tx(
+            &mut tx,
+            company_id,
+            bank_account_id,
+        )
+        .await?;
 
         let msg_id = format!("KESH-{batch_id:012}");
         let payment_info_id = format!("PMT-{batch_id:012}");

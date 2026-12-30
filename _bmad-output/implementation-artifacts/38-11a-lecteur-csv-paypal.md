@@ -29,7 +29,8 @@ transaction, afin que l'import (38-11b) n'ait plus qu'à ranger ces lignes dans 
    `parse_csv`, `lib.rs:47-55`). Décodage : `detect_encoding(bytes)` rend `(encodage, bom_len)` ; `decode_bytes`
    (`crates/kesh-import/src/csv/encoding.rs:48`, `:107`) reçoit **`&bytes[bom_len..]`** (il ne retire pas le BOM :
    le CSV PayPal en porte un, ne pas le retrancher laisserait `\u{FEFF}` dans le nom de la première colonne,
-   `Date`, et ferait refuser tout fichier réel) ; UTF-8 et ISO-8859-1 admis, comme au CSV bancaire. Une erreur de
+   `Date`, et ferait refuser tout fichier réel *(annoté le 2026-12-28, #1470 : inexact, le crate `csv` retire
+   lui-même un BOM UTF-8 en tête)*) ; UTF-8 et ISO-8859-1 admis, comme au CSV bancaire. Une erreur de
    détection ou de décodage devient `PaypalCsvError::Encoding(CsvError)` (le type existe, `error.rs`, sans I/O).
    Lecture par le crate `csv` déjà en dépendance : `ReaderBuilder::new().has_headers(false)`, virgule, guillemets
    doubles (une cellule `Subject` ou `Note` peut contenir un saut de ligne entre guillemets), `flexible(false)` :

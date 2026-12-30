@@ -19,6 +19,8 @@
 //!
 //! Aucun I/O, aucune dépendance interne.
 
+use crate::error::MAX_CSV_LINE_ERRORS;
+
 /// Refus d'un en-tête lu par noms.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeaderByNameError {
@@ -39,45 +41,103 @@ pub(crate) struct RawRecords {
     /// de même largeur que l'en-tête ; 1 = l'en-tête.
     pub records: Vec<(usize, csv::StringRecord)>,
     /// Les lignes de largeur différente de l'en-tête ou illisibles
-    /// `(numéro de ligne, valeur à citer)`, dans l'ordre du fichier.
+    /// `(numéro de ligne, valeur à citer)`, dans l'ordre du fichier : les
+    /// [`MAX_CSV_LINE_ERRORS`] premières, les seules qu'un refus puisse citer.
     pub malformed: Vec<(usize, String)>,
+}
+
+impl RawRecords {
+    /// Garde une ligne écartée, jusqu'au plafond.
+    fn push_malformed(&mut self, line: usize, value: String) {
+        if self.malformed.len() < MAX_CSV_LINE_ERRORS {
+            self.malformed.push((line, value));
+        }
+    }
 }
 
 /// Découpe un texte CSV (virgule, guillemets doubles) en en-tête et
 /// enregistrements : lignes entièrement vides sautées, numéro de ligne celui
-/// du fichier (⚠️ un enregistrement qui suit une ligne vide au milieu du
-/// fichier reçoit le numéro de cette ligne vide : le crate `csv` date un
-/// enregistrement avant de sauter les lignes vides qui le précèdent).
-/// `flexible(true)` : la largeur se contrôle ici, ce qui permet de sauter une
-/// ligne vide (fin de fichier) avant de la compter fausse.
+/// du fichier. `flexible(true)` : la largeur se contrôle ici, ce qui permet de
+/// sauter une ligne vide (fin de fichier) avant de la compter fausse.
 pub(crate) fn read_records(text: &str) -> RawRecords {
+    read_records_bytes(text.as_bytes())
+}
+
+/// [`read_records`] sur des octets. Un enregistrement que le crate `csv` ne
+/// sait pas rendre (octets hors UTF-8 : impossible depuis un texte décodé) est
+/// écarté avec les lignes de mauvaise largeur, et la lecture continue.
+fn read_records_bytes(bytes: &[u8]) -> RawRecords {
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
-        .from_reader(text.as_bytes());
+        .from_reader(bytes);
+    let mut lines = LineCounter::new(bytes);
     let mut raw = RawRecords::default();
     for result in reader.records() {
         match result {
             Ok(record) => {
+                let line = lines.line_of(record.position());
                 if record.iter().all(|c| c.trim().is_empty()) {
                     continue;
                 }
-                let line = record.position().map_or(0, |p| p.line() as usize);
                 match &raw.header {
                     None => raw.header = Some(record),
                     Some(h) if record.len() != h.len() => {
-                        raw.malformed.push((line, record.len().to_string()));
+                        raw.push_malformed(line, record.len().to_string());
                     }
                     Some(_) => raw.records.push((line, record)),
                 }
             }
             Err(e) => {
-                let line = e.position().map_or(0, |p| p.line() as usize);
-                raw.malformed.push((line, e.to_string()));
+                let line = lines.line_of(e.position());
+                raw.push_malformed(line, e.to_string());
             }
         }
     }
     raw
+}
+
+/// Numéro de ligne d'un enregistrement dans le fichier (#1611).
+///
+/// `Position::line` ne le donne pas : le crate `csv` pose la position d'un
+/// enregistrement **avant** de sauter les fins de ligne qui le précèdent
+/// (lignes vides, `\n` d'un `\r\n`). On part de son octet, on saute ces fins de
+/// ligne, et l'on compte les `\n` jusque-là, en un seul passage sur le fichier.
+pub(crate) struct LineCounter<'a> {
+    bytes: &'a [u8],
+    /// Octet jusqu'où les `\n` sont comptés.
+    at: usize,
+    /// Ligne de cet octet (1 = la première).
+    line: usize,
+}
+
+impl<'a> LineCounter<'a> {
+    /// Un compteur en tête de `bytes`, les octets donnés au lecteur `csv`.
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            bytes,
+            at: 0,
+            line: 1,
+        }
+    }
+
+    /// La ligne où commence l'enregistrement posé en `position` ; les
+    /// positions se demandent dans l'ordre du fichier.
+    pub(crate) fn line_of(&mut self, position: Option<&csv::Position>) -> usize {
+        let from = position.map_or(self.at, |p| p.byte() as usize);
+        let from = from.clamp(self.at, self.bytes.len());
+        let breaks = self.bytes[from..]
+            .iter()
+            .take_while(|b| matches!(b, b'\r' | b'\n'))
+            .count();
+        let start = from + breaks;
+        self.line += self.bytes[self.at..start]
+            .iter()
+            .filter(|b| **b == b'\n')
+            .count();
+        self.at = start;
+        self.line
+    }
 }
 
 /// Forme comparable d'un nom de colonne : `trim`, puis minuscules.
@@ -189,6 +249,30 @@ mod tests {
         assert_eq!(raw.records[1].0, 4);
         assert!(raw.malformed.is_empty());
         assert!(read_records("").header.is_none());
+    }
+
+    /// #1470 — la branche `Err` du crate `csv` : l'enregistrement illisible est
+    /// écarté à sa ligne, la lecture continue.
+    #[test]
+    fn an_unreadable_record_is_malformed_at_its_line_and_reading_goes_on() {
+        let raw = read_records_bytes(b"a,b\r\n\r\n\xFF,2\r\n3,4\r\n");
+        assert_eq!(raw.malformed.len(), 1);
+        assert_eq!(raw.malformed[0].0, 3);
+        assert!(raw.malformed[0].1.contains("UTF-8"), "{:?}", raw.malformed);
+        let lines: Vec<usize> = raw.records.iter().map(|(l, _)| *l).collect();
+        assert_eq!(lines, [4]);
+    }
+
+    /// #1612 — les lignes de mauvaise largeur gardées sont plafonnées à la
+    /// lecture ; la lecture, elle, va au bout.
+    #[test]
+    fn malformed_lines_are_capped_while_reading() {
+        let text = format!("a,b\n{}1,2\n", "x\n".repeat(150));
+        let raw = read_records(&text);
+        let lines: Vec<usize> = raw.malformed.iter().map(|(l, _)| *l).collect();
+        assert_eq!(lines, (2..102).collect::<Vec<_>>());
+        assert_eq!(raw.records.len(), 1);
+        assert_eq!(raw.records[0].0, 152);
     }
 
     fn rec(cells: &[&str]) -> csv::StringRecord {

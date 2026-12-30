@@ -970,12 +970,13 @@ async fn check_provider_guards_in_tx(
 
 /// Garde 4-bis — Story 40-7b (AC-2) : le compte de versement d'un compte
 /// Stripe désigne un compte bancaire **de la société**, non archivé ni clos,
-/// **sans prestataire Stripe ni PayPal** (un compte Wise ou une banque
+/// **ni carte de crédit**, sans prestataire Stripe ni PayPal (un compte Wise ou une banque
 /// ordinaire sont des destinations ; un compte Stripe ou PayPal n'en est
 /// jamais une), dont le compte du plan est **dans la devise** du solde Stripe
 /// (`currency`). Un compte qui se désignerait lui-même est un compte Stripe :
 /// refusé comme tel. `400 STRIPE_PAYOUT_ACCOUNT_INVALID`, `reason` ∈
-/// `not_found`, `archived`, `closed`, `stripe`, `paypal`, `currency`. Lecture
+/// `not_found`, `archived`, `closed`, `credit_card`, `stripe`, `paypal`,
+/// `currency`. Lecture
 /// verrouillante partagée (`payout_destination_locked`) : même contrat que les
 /// autres gardes (aucune lecture ordinaire avant l'écriture d'ouverture).
 async fn check_payout_destination_in_tx(
@@ -1030,10 +1031,19 @@ fn payout_is_unchanged(
 /// les réglages, **changer de prestataire**, changer le libellé ou le compte du
 /// plan d'un compte de prestataire qui porte déjà une transaction → `409
 /// PROVIDER_ACCOUNT_IN_USE` ; changer le compte de frais, **ou le compte de
-/// versement** (il n'agit que sur les écritures à venir), reste admis.
+/// versement** (il n'agit que sur les écritures à venir), reste admis, comme
+/// écrire **le même libellé** autrement (casse, accents : la collation de
+/// l'unicité, #1475).
 /// `before` est l'état d'avant (le `PUT` le lit sous le `FOR UPDATE` de la
 /// ligne, le pré-vol sur le pool) ; le décompte est une lecture verrouillante.
-/// Sans objet pour un compte qui n'était pas d'un prestataire servi.
+///
+/// #1476 — un compte **ordinaire** qui reçoit des réglages de prestataire : refusé
+/// sous le même code dès qu'il porte une transaction (importée ou saisie) ou un
+/// lot de paiement, dans tout statut ([`AppError::OrdinaryAccountInUse`]). Un
+/// compte qui reste ordinaire n'est pas compté. La course est fermée des deux
+/// côtés : le `PUT` compte sous le `FOR UPDATE` de la ligne, et la création d'un
+/// relevé (`create_import_or_roll_back`) ou d'un lot (`create_batch`) relit
+/// `provider` sous son verrou de clé étrangère.
 async fn refuse_provider_change_in_use(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -1042,6 +1052,15 @@ async fn refuse_provider_change_in_use(
     journal_account_id: Option<i64>,
 ) -> Result<(), AppError> {
     let Some(previous) = before.provider_settings.settings() else {
+        if provider.is_some()
+            && (bank_accounts::count_transactions_locked(conn, company_id, before.id).await? > 0
+                || bank_accounts::count_payment_batches_locked(conn, company_id, before.id).await?
+                    > 0)
+        {
+            return Err(AppError::OrdinaryAccountInUse {
+                bank_account_id: before.id,
+            });
+        }
         return Ok(());
     };
     let changes = match provider {
@@ -1049,8 +1068,13 @@ async fn refuse_provider_change_in_use(
         // Libellé comparé rogné : le pré-vol le reçoit avant la normalisation.
         Some(next) => {
             next.provider != previous.provider
-                || next.account.trim() != previous.account
                 || journal_account_id != before.journal_account_id
+                || !bank_accounts::same_provider_account(
+                    conn,
+                    next.account.trim(),
+                    &previous.account,
+                )
+                .await?
         }
     };
     if changes && bank_accounts::count_transactions_locked(conn, company_id, before.id).await? > 0 {
@@ -1927,7 +1951,7 @@ pub async fn update_bank_account(
     let provider = resulting_provider(&current, &body.paypal, &body.wise, &body.stripe)?;
 
     // Story 38-11b (AC-2, AC-3) — pré-vol de la garde 5 (compte PayPal qui
-    // porte des transactions), avant tout autre refus : un `PUT` qui retire les
+    // porte des transactions ; compte ordinaire employé, #1476), avant tout autre refus : un `PUT` qui retire les
     // réglages d'un compte mouvementé rend `PROVIDER_ACCOUNT_IN_USE`, non le
     // refus de son IBAN absent ni `ACCOUNT_IN_FOREIGN_CURRENCY`. Rejugée sous
     // le verrou de la ligne.

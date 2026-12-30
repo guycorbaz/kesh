@@ -156,6 +156,12 @@ describe('refus propres aux devises', () => {
 		expect(fxRefusalMessage('FX_CURRENCY_MISMATCH', {}, 'srv')).toContain('Rechargez la page');
 		expect(fxRefusalMessage('FX_ACCOUNT_IN_CHF', { line: 2 }, 'srv')).toContain('Rechargez la page');
 		expect(fxRefusalMessage('MULTI_CURRENCY_DISABLED', { fiscalYearId: 3 }, 'srv')).toContain('mono-devise');
+		// #1320 : sans exercice, c'est la société qui n'est pas en multi-devises.
+		for (const details of [{}, undefined]) {
+			const message = fxRefusalMessage('MULTI_CURRENCY_DISABLED', details, 'srv');
+			expect(message).toContain('n’est pas activée');
+			expect(message).not.toContain('exercice');
+		}
 		expect(fxRefusalMessage('FX_RATE_NOT_AFC', { expectedRate: '0.8846' }, 'srv')).toContain('0.8846');
 		expect(fxRefusalMessage('FX_RATE_NOT_AFC', { expectedRate: null }, 'srv')).toContain('propre cours');
 		expect(fxRefusalMessage('RATE_UNAVAILABLE', { currency: 'USD', month: '2026-03-01' }, 'srv')).toContain('03.2026');

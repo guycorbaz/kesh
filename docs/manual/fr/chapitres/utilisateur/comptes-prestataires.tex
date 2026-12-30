@@ -33,14 +33,15 @@ Répétez ces étapes pour chaque devise~:
     \item Si Kesh n'a pas pu lire les comptes bancaires, les trois pages paraissent. Ouverte par son adresse sans compte non archivé, une page le dit et mène à \emph{Comptes bancaires}. Avec plusieurs comptes, la page s'ouvre de préférence sur un compte ouvert. % R004
     \item Le libellé tient sur une ligne et compte 1 à 120 caractères, sans caractère invisible~; le refus nomme le caractère et sa place. La casse et les accents ne distinguent pas deux libellés. Le champ propose ceux que vous avez déjà saisis. % R005
     \item Chez un prestataire, un libellé n'a qu'un compte bancaire non archivé par devise. % R006
-    \item Un compte bancaire sert à un seul prestataire~: cocher une case décoche les deux autres. % R007
+    \item Un compte bancaire sert à un seul prestataire~: cocher une case décoche les deux autres. Un libellé saisi reste avec sa case. % R007
     \item Le compte lié est obligatoire. Un compte en devise demande la comptabilité multi-devises (\S\ref{sec:multi-devises}). Sa devise se règle au plan comptable (\S\ref{sec:devise-compte}). % R008
     \item Le compte de frais est un compte de charge, actif et postable. Il est en CHF ou dans la devise du solde. Un même compte en CHF peut servir à tous vos prestataires. % R009
     \item Le compte de frais est facultatif. Sans lui, Kesh n'écrit aucun frais (\S\ref{sec:prestataire-revue}). % R010
     \item L'IBAN est facultatif. Un tel compte n'a pas de QR-IBAN et n'est jamais le compte principal. % R011
     \item Le solde d'ouverture se saisit ici pour un compte lié en CHF. En devise, passez-le par une écriture (\S\ref{sec:ecritures-devise}). % R012
     \item La liste des comptes bancaires montre une ligne comme «~PayPal · PayPal boutique · EUR~». % R013
-    \item Dès la première transaction, le prestataire, le libellé et le compte lié ne changent plus. Avant, ils se changent par \emph{Modifier}. % R014
+    \item Un compte bancaire ordinaire qui a déjà une transaction ou un lot de paiement, même annulé, ne peut pas devenir un compte de prestataire. Créez un nouveau compte bancaire. % R1476
+    \item Dès la première transaction, le prestataire, le libellé et le compte lié ne changent plus. Avant, ils se changent par \emph{Modifier}. Les majuscules et les accents du libellé se corrigent toujours. % R014
     \item Gardez le compte lié d'un solde, même si vous supprimez tous ses relevés. Sur un autre compte, Kesh ne reconnaîtrait plus les écritures déjà passées. Il proposerait de nouveau leurs transactions. % R2290
     \item Le compte de frais et le compte de versement restent modifiables. % R015
     \item Avant de traiter une conversion entre deux devises étrangères, réglez le compte de conversion (\S\ref{sec:multi-devises-comptes}). % R016
@@ -54,7 +55,7 @@ Répétez ces étapes pour chaque devise~:
     \item Ils manquent à l'import bancaire, à la saisie d'un relevé et à la réconciliation bancaire. Tout passe par la page du prestataire. Une conversion ou un frais ne s'écrit ainsi pas deux fois. % R018
     \item Ils manquent aussi au règlement d'une facture client, au paiement d'une facture fournisseur et aux lots de paiement. % R019
     \item Une facture client ou fournisseur payée par un prestataire se règle en deux temps (\S\ref{sec:prestataire-une-fois}). % R020
-    \item Un compte déjà rapproché à la réconciliation bancaire, puis déclaré compte de prestataire, garde ses rapprochements. % R021
+    \item Un compte déclaré compte de prestataire avec une version antérieure de Kesh, après avoir servi à la réconciliation bancaire, garde ses rapprochements. % R021
 \end{itemize}
 
 %%── 2 ──
@@ -102,7 +103,7 @@ Pour une ligne \emph{À examiner} qui n'a pas encore d'écriture~:
     \item Kesh traite les propositions dans l'ordre des dates, par lots de 500 au plus. % R025
     \item Un refus ne bloque pas les autres propositions. Le compte rendu désigne chaque refus (date, montant, nom, identifiant) et en donne la raison. % R026
     \item L'écriture va au journal \emph{Banque}, à la date de la transaction. % R027
-    \item Les comptes rendus de l'import et de l'acceptation s'effacent quand vous changez de compte ou d'exercice. % R028
+    \item Les comptes rendus de l'import et de l'acceptation s'effacent quand vous changez de compte ou d'exercice, et quand vous lancez une nouvelle opération. % R028
     \item Le lien \emph{Écriture manuelle} d'une ligne ouvre la liste des écritures. % R029
     \item La fenêtre de rattachement montre les écritures du compte du solde, dans la devise de la transaction (\S\ref{sec:rattacher-reglement}). % R030
     \item Une vente et son paiement de part et d'autre du 1\textsuperscript{er} janvier paraissent en écarts dans les deux exercices. Les livres sont justes~: ne passez pas d'autre écriture. % R031
@@ -302,7 +303,7 @@ Le geste se fait dans le détail du relevé importé, non sur la page du prestat
     \item Vente rattachée~: rien d'autre n'est rapproché de l'écriture de la boutique. L'annulation la contre-passe donc. Repassez ensuite la vente. % R075
     \item Conversion en une écriture~: annuler un côté ne retire que son lien. Annuler le second contre-passe l'écriture. % R076
     \item Conversion en deux écritures~: annulez chacune des deux transactions. Entre les deux, le compte de conversion n'est pas soldé. % R077
-    \item Paiement par carte converti de Wise~: annuler une ligne libère toutes les lignes du paiement (\S\ref{sec:wise-carte}). % R078
+    \item Paiement par carte converti de Wise~: annuler une ligne libère aussi les autres lignes du paiement rapprochées de la même écriture (\S\ref{sec:wise-carte}). La fenêtre le rappelle. % R078
 \end{itemize}
 
 %%── 5 ──
@@ -382,6 +383,7 @@ Kesh peut lire les transactions chez PayPal, sans passer par un fichier. Un admi
     PayPal refuse les identifiants ou le droit de lecture & Kesh n'a pas accès aux données & demandez à l'administrateur de les corriger \\ % R104
     PayPal ne répond pas après six essais & le service est indisponible ou limite les demandes & relancez plus tard \\ % R105
     la réponse du prestataire est illisible, ou les transactions d'un versement Stripe n'en font pas le montant & Kesh importerait faux & relancez plus tard. Le message donne, s'il y a lieu, la période en cause \\ % R106
+    un identifiant PayPal revient dans la période avec un autre montant, d'autres frais ou une autre devise & Kesh ne sait pas quelle ligne garder. Il n'importe rien de la période & importez le fichier CSV de la période (\S\ref{sec:paypal-importer}), qui garde la première ligne de chaque devise. Contrôlez ensuite cette transaction \\ % R1480
     une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez le compte (\S\ref{sec:prestataire-declarer}) \\ % R107
 \end{keshrefus}
 }
@@ -505,10 +507,10 @@ Le compte du plan d'un solde Stripe est un \textbf{compte de transit}. Vos vente
 \noindent\textbf{Le compte de versement}
 
 \begin{itemize}
-    \item C'est le compte où Stripe verse le solde~: une banque ou un compte Wise, dans la devise du solde. Ce n'est jamais un compte Stripe ou PayPal. % R143
+    \item C'est le compte où Stripe verse le solde~: une banque ou un compte Wise, dans la devise du solde. Ce n'est jamais une carte de crédit, ni un compte Stripe ou PayPal. % R143
     \item Sans lui, les versements vont \emph{À examiner}. % R144
     \item Kesh le contrôle à chaque revue et à chaque acceptation. S'il est archivé, clos ou passé à une autre devise, le versement va \emph{À examiner}. % R145
-    \item Dans \emph{Modifier}, un compte de versement archivé ou clos reste affiché et marqué. Il se vide si vous changez le compte lié. % R146
+    \item Dans \emph{Modifier}, un compte de versement archivé ou clos reste affiché et marqué. Un compte de versement qui n'est plus admis, ou que Kesh ne trouve plus, reste proposé lui aussi. Si vous changez le compte lié, un compte de versement qui ne convient plus se vide~; remettez le compte lié d'avant, il revient. Si le compte de versement que vous venez de choisir n'est plus admis, il reste affiché et marqué~; choisissez-en un autre. % R146
 \end{itemize}
 
 %%── 9 ──

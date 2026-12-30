@@ -326,6 +326,37 @@ test('4 — CHF saisi au lieu du cours ; USD → EUR ; une seule devise au séle
 	expect(entry.lines[0].foreign).toMatchObject({ currency: 'EUR', amount: '100', rate: '0.93' });
 });
 
+test('4 bis — #1317 : quitter une écriture en cours par le lien Conversion demande confirmation', async ({ page }) => {
+	await login(page);
+	await openNewEntry(page, '2026-03-17', 'Saisie à garder');
+	await pickAccount(page, 0, '1025');
+	const montant = page.getByTestId('journal-entry-line-fx-debit-0');
+	await montant.fill('100');
+	// #1316 : le champ du cours nomme sa ligne et son compte.
+	await expect(page.getByRole('textbox', { name: /^Cours, ligne 1 \(1025 / })).toBeVisible();
+	await page.getByTestId('journal-entry-conversion-link').click();
+	await expect(page.getByTestId('unsaved-changes-dialog')).toBeVisible();
+	await capture(page, '05b-quitter-sans-enregistrer');
+	await page.getByTestId('unsaved-changes-stay').click();
+	await expect(montant).toHaveValue('100');
+	await page.getByTestId('journal-entry-conversion-link').click();
+	await page.getByTestId('unsaved-changes-leave').click();
+	await expect(page).toHaveURL(/\/journal-entries\/conversion$/);
+
+	// Même route : le menu *Écritures* rend la liste, Ctrl+N un formulaire vierge.
+	const libelle = page.locator('#entry-description');
+	await openNewEntry(page, '2026-03-17', 'Saisie à perdre');
+	await page.getByTestId('nav-link-journal-entries').dispatchEvent('click');
+	await page.getByTestId('unsaved-changes-leave').click();
+	await expect(libelle).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /Nouvelle écriture/ })).toBeVisible();
+	await openNewEntry(page, '2026-03-17', 'Saisie à perdre');
+	await page.keyboard.press('Control+n');
+	await page.getByTestId('unsaved-changes-leave').click();
+	await expect(libelle).toHaveValue('');
+	await expect(page).toHaveURL((url) => !url.searchParams.has('new'));
+});
+
 test('5 — achat USD avec TVA 8,1 % par l’assistant, centime soldé par le bouton d’écart', async ({ page }) => {
 	await login(page);
 	// Story 82-1b (AC-9) : l'Assistant TVA appelle la route de 82-1a, qui exige le réglage TVA de

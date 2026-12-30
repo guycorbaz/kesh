@@ -988,7 +988,7 @@ pub struct ReconciliationCancellation {
 ///    ([`super::bank_accounts::recheck_open_locked_in_tx`], Story 29-4b, #651),
 ///    **dernière acquisition de verrou** : un partagé sur la ligne du compte,
 ///    qui attend une clôture en cours. La route l'exécute sous le verrou nommé
-///    du compte (`with_account_lock`, `GET_LOCK`) : cette attente se fait
+///    du compte (`with_account_lock_past_commit`, `GET_LOCK`) : cette attente se fait
 ///    **en gardant** `GET_LOCK`, si bien que les autres gestes de
 ///    réconciliation du même compte échouent pendant ce temps en
 ///    `ReconciliationAccountLocked` au bout du délai du verrou nommé ;
@@ -1345,7 +1345,7 @@ pub async fn cancel_in_tx(
     //     Une clôture commitée depuis la naissance de la vue (garde de la 28-4)
     //     est vue ici ; une clôture qui attend encore voit, à son tour, la
     //     transaction redevenue `pending`. ⚠️ La route exécute ce geste sous le
-    //     verrou nommé du compte (`with_account_lock`) : pendant qu'une clôture
+    //     verrou nommé du compte (`with_account_lock_past_commit`) : pendant qu'une clôture
     //     en file attend derrière un écrivain long, cette revérification attend
     //     **en gardant** `GET_LOCK`, et les autres gestes de réconciliation du
     //     compte échouent en `ReconciliationAccountLocked` au bout du délai.

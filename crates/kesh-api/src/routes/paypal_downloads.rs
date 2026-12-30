@@ -235,7 +235,7 @@ impl Run {
             serde_json::json!({ "from": self.from, "to": self.to }),
         );
         audit_details.insert("windows".into(), serde_json::json!(window_count));
-        audit_details.insert("skipped".into(), serde_json::json!(ventilation.skipped));
+        audit_details.insert("skipped".into(), ventilation.skipped.audit_details());
         let request = ImportRequest {
             provider: PROVIDER_PAYPAL,
             account: &self.account,

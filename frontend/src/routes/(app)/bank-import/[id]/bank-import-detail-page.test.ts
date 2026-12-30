@@ -411,6 +411,36 @@ describe('page détail d’import — le statut des transactions (Story 94-1, #1
 	});
 });
 
+describe('page détail d’import — annuler le rapprochement d’un paiement par carte Wise (#1624)', () => {
+	it.each([
+		['CARD-5', true],
+		['FEE-CARD-5', true],
+		['TRANSFER-5', false],
+		[null, false],
+	])('ligne %s : les autres lignes du paiement sont annoncées, %s', async (transactionId, annonce) => {
+		role.value = 'Comptable';
+		const base = detail();
+		getMock.mockResolvedValue({
+			...base,
+			transactions: [{ ...base.transactions[0], transactionId, status: 'reconciled', matchedEntryId: 9 }],
+		});
+		getTxMock.mockResolvedValue({
+			id: 1,
+			status: 'reconciled',
+			kind: 'entry',
+			matchedEntryId: 9,
+			cancellable: true,
+			unlinkOnly: false,
+			reversalDate: '2026-03-02',
+			reversalFiscalYearName: '2026',
+		});
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('detail-tx-cancel-reconciliation'));
+		await r.findByTestId('reconciliation-cancel-confirm-text');
+		expect(r.queryByTestId('reconciliation-cancel-wise-card') !== null).toBe(annonce);
+	});
+});
+
 // Story 87-6c (AC-4, AC-8, AC-11) — la notice du dé-rapprochement : les avertissements du différé remis
 // restent affichés jusqu'au geste suivant ; un groupe liste ses pièces sous l'avertissement.
 describe('page détail d’import — l’avertissement du dé-rapprochement (Story 87-6c)', () => {

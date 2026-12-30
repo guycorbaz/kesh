@@ -96,6 +96,32 @@ describe('ProviderDownloadDialog', () => {
 		await waitFor(() => expect(getMock).toHaveBeenCalledWith('paypal', 4));
 	});
 
+	it.each([
+		['BANK_ACCOUNT_CLOSED', true],
+		['PROVIDER_ACCOUNT_NOT_FOUND', true],
+		['PROVIDER_PERIOD_INVALID', false],
+	])('refus %s au lancement : lien « Comptes bancaires » %s (#1545)', async (code, lien) => {
+		startMock.mockRejectedValue({ code, message: 'refus', status: 409 });
+		monter();
+		await waitFor(() => expect(q('provider-download-start')).not.toBeNull());
+		await fireEvent.click(q('provider-download-start') as HTMLElement);
+		await waitFor(() => expect(q('provider-download-refusal')).not.toBeNull());
+		expect(q('provider-download-accounts-link')?.getAttribute('href') ?? null).toBe(lien ? '/bank-accounts' : null);
+	});
+
+	it.each([
+		['PROVIDER_CURRENCY_ACCOUNT_MISSING', true],
+		['PROVIDER_UNAVAILABLE', false],
+	])('tâche en échec sous %s : lien « Comptes bancaires » %s (#1545)', async (code, lien) => {
+		startMock.mockResolvedValue({ jobId: 4 });
+		getMock.mockResolvedValue({ ...running(1, 3), state: 'failed', error: { code, message: 'échec', details: { currencies: ['USD'] } } });
+		monter();
+		await waitFor(() => expect(q('provider-download-start')).not.toBeNull());
+		await fireEvent.click(q('provider-download-start') as HTMLElement);
+		await waitFor(() => expect(q('provider-download-failed')).not.toBeNull());
+		expect(q('provider-download-accounts-link')?.textContent?.trim() ?? null).toBe(lien ? 'Comptes bancaires' : null);
+	});
+
 	it('mention « bac à sable »', async () => {
 		monter({ sandbox: true });
 		await waitFor(() => expect(q('provider-download-sandbox')?.textContent).toContain('bac à sable'));

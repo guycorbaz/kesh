@@ -10,8 +10,8 @@ use kesh_db::entities::BankTransaction;
 use rust_decimal::Decimal;
 
 use crate::provider_review::{
-    EntryKind, Placement, ProviderKind, ProviderSpec, REVIEW_CONVERSION_UNPAIRED, no_extra_kind,
-    one_key_kind,
+    ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, Placement, ProviderKind, ProviderSpec,
+    REVIEW_CONVERSION_UNPAIRED, label_keeping_tail, no_extra_kind, one_key_kind,
 };
 
 /// Valeur de `bank_accounts.provider` d'un compte PayPal.
@@ -193,14 +193,19 @@ fn paypal_id(t: &BankTransaction) -> &str {
 }
 
 /// Libellé d'une écriture PayPal (AC-8) : « Frais PayPal <devise> · TXN
-/// <id> » pour des frais, « PayPal <compte> · <type> · TXN <id> » sinon.
+/// <id> » pour des frais, « PayPal <compte> · <type> · TXN <id> » sinon. Trop
+/// long, il perd la fin de « <compte> · <type> », jamais l'identifiant
+/// ([`label_keeping_tail`], #1570).
 pub fn entry_label(kind: EntryKind, account: &str, t: &BankTransaction) -> String {
     match kind {
         EntryKind::Fee => format!("Frais PayPal {} · TXN {}", t.currency, paypal_id(t)),
-        _ => format!(
-            "PayPal {account} · {} · TXN {}",
-            t.provider_type.as_deref().unwrap_or("").trim(),
-            paypal_id(t)
+        _ => label_keeping_tail(
+            &format!(
+                "PayPal {account} · {}",
+                t.provider_type.as_deref().unwrap_or("").trim()
+            ),
+            &format!(" · TXN {}", paypal_id(t)),
+            ENTRY_DESCRIPTION_MAX_CHARS,
         ),
     }
 }
@@ -406,6 +411,30 @@ mod tests {
         a.end_to_end_id = None;
         b.end_to_end_id = None;
         assert!(!conversion_match(&a, &b));
+    }
+
+    /// #1570 — au plafond (compte de 120 caractères, type de 64), le libellé
+    /// garde l'identifiant entier, que la reconnaissance relit ; à 200
+    /// caractères tout juste, il est celui d'avant.
+    #[test]
+    fn libelle_au_plafond_garde_l_identifiant() {
+        use crate::provider_review::ENTRY_DESCRIPTION_MAX_CHARS;
+        let id = "0TEST00000000157000";
+        let long = tx("-5.00", &"T".repeat(64), id);
+        let label = entry_label(EntryKind::Rule, &"c".repeat(120), &long);
+        assert_eq!(label.chars().count(), ENTRY_DESCRIPTION_MAX_CHARS);
+        assert!(label.ends_with(&format!("… · TXN {id}")), "{label}");
+        assert_eq!(txn_ids_in(&label), [id]);
+
+        // « PayPal » + espace (7), « · » entouré (3), « · TXN » (7), id (19).
+        let juste = tx("-5.00", &"T".repeat(44), id);
+        let compte = "c".repeat(120);
+        let label = entry_label(EntryKind::Rule, &compte, &juste);
+        assert_eq!(label.chars().count(), ENTRY_DESCRIPTION_MAX_CHARS);
+        assert_eq!(
+            label,
+            format!("PayPal {compte} · {} · TXN {id}", "T".repeat(44))
+        );
     }
 
     #[test]

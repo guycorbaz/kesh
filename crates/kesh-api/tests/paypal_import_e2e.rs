@@ -547,6 +547,51 @@ async fn import_ventile_par_devise_puis_doublons(pool: MySqlPool) {
     assert_eq!(ctx.ecrit().await, (4, 18, 6));
 }
 
+/// #1473 — la trace d'audit d'un import n'enfle pas avec le fichier : la liste
+/// des lignes non terminées y est bornée (nombre et longueur des textes), leur
+/// total donné. La réponse, elle, les rend toutes.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_trace_borne_les_lignes_non_terminees(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.trois_soldes().await;
+    let chevauchant = String::from_utf8(fichier_chevauchant()).unwrap();
+    let modele = chevauchant.lines().last().unwrap().to_string();
+    let mut fichier = chevauchant;
+    let type_long = "T".repeat(5000);
+    for i in 0..250 {
+        let ligne = modele
+            .replace("0TEST0000000000GR", &format!("0TESTATTENTE{i:03}"))
+            .replace("\"Completed\"", "\"Pending\"")
+            .replace("\"Website Payment\"", &format!("\"{type_long}\""));
+        fichier.push_str(&ligne);
+        fichier.push_str("\r\n");
+    }
+    let (s, b) = ctx.importer(fichier.as_bytes()).await;
+    assert_eq!(s, 201, "{b}");
+    // Les 250, plus les deux de la fixture (`Pending`, `Denied`).
+    let rendues = b["skipped"]["notCompleted"].as_array().unwrap();
+    assert_eq!(rendues.len(), 252);
+    assert_eq!(rendues[251]["type"], type_long);
+
+    let details: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'paypal_import.created'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let skipped = &details["skipped"];
+    assert_eq!(skipped["notCompletedTotal"], 252);
+    assert_eq!(
+        (&skipped["memo"], &skipped["neutralPairs"]),
+        (&json!(1), &json!(1))
+    );
+    let tracees = skipped["notCompleted"].as_array().unwrap();
+    assert_eq!(tracees.len(), 100);
+    assert_eq!(tracees[0], rendues[0]);
+    assert_eq!(tracees[99]["transactionId"], rendues[99]["transactionId"]);
+    assert_eq!(tracees[99]["type"].as_str().unwrap().chars().count(), 64);
+}
+
 /// AC-4 — une devise sans compte refuse tout l'import en la nommant ; deux
 /// comptes pour une devise (la course de l'AC-2) et un compte clos aussi.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -849,6 +894,76 @@ async fn verrous_de_plusieurs_comptes(pool: MySqlPool) {
     assert_eq!(libre, Some(1), "le verrou 10, pris avant, est rendu");
 }
 
+/// `with_account_locks_past_commit` — celui qui attend le verrou voit ce que la
+/// closure a écrit ; `Ok(None)` et une erreur annulent ; les verrous sont rendus
+/// sur les trois chemins.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn verrous_rendus_apres_le_commit(pool: MySqlPool) {
+    use kesh_reconciliation::ReconciliationError;
+    use kesh_reconciliation::mutex::with_account_locks_past_commit;
+    sqlx::query("CREATE TABLE temoin (n INT PRIMARY KEY) ENGINE=InnoDB")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let base: String = sqlx::query_scalar("SELECT DATABASE()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let nom = format!("reconcile:{base}:1:10");
+    let mut conn = pool.acquire().await.unwrap();
+    for (n, issue) in [(1, "ecrit"), (2, "rien"), (3, "erreur")] {
+        let mut attente = None;
+        let r = with_account_locks_past_commit(&mut conn, 1, &[20, 10], 1, async |tx| {
+            sqlx::query("INSERT INTO temoin (n) VALUES (?)")
+                .bind(n)
+                .execute(&mut **tx)
+                .await
+                .map_err(ReconciliationError::Database)?;
+            let (p, nom) = (pool.clone(), nom.clone());
+            let autre = tokio::spawn(async move {
+                let mut c = p.acquire().await.unwrap();
+                let _: Option<i32> = sqlx::query_scalar("SELECT GET_LOCK(?, 5)")
+                    .bind(&nom)
+                    .fetch_one(&mut *c)
+                    .await
+                    .unwrap();
+                let vues: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM temoin WHERE n = ?")
+                    .bind(n)
+                    .fetch_one(&mut *c)
+                    .await
+                    .unwrap();
+                let _: Option<i32> = sqlx::query_scalar("SELECT RELEASE_LOCK(?)")
+                    .bind(&nom)
+                    .fetch_one(&mut *c)
+                    .await
+                    .unwrap();
+                vues
+            });
+            assert!(
+                attendre_une_requete_en_cours(&pool, &["GET_LOCK"], || autre.is_finished()).await,
+                "le verrou devait faire attendre"
+            );
+            attente = Some(autre);
+            match issue {
+                "ecrit" => Ok(Some(n)),
+                "rien" => Ok(None),
+                _ => Err(ReconciliationError::Database(sqlx::Error::RowNotFound)),
+            }
+        })
+        .await;
+        match issue {
+            "ecrit" => assert_eq!(r.unwrap(), Some(1)),
+            "rien" => assert_eq!(r.unwrap(), None),
+            _ => assert!(matches!(r, Err(ReconciliationError::Database(_))), "{r:?}"),
+        }
+        assert_eq!(
+            attente.unwrap().await.unwrap(),
+            i64::from(issue == "ecrit"),
+            "{issue}"
+        );
+    }
+}
+
 // ============================================================
 // AC-2, AC-3 — les réglages d'un compte PayPal
 // ============================================================
@@ -1102,6 +1217,28 @@ async fn modifier_un_solde_paypal(pool: MySqlPool) {
     .unwrap();
     assert_eq!(trace["after"]["fee_account_id"], ctx.frais_eur);
     assert_eq!(trace["before"]["fee_account_id"], Value::Null);
+
+    // #1475 — le même libellé, écrit autrement (la collation de l'unicité), se
+    // corrige sur un compte mouvementé.
+    let (s, r) = ctx
+        .put(&chemin, json!({ "bankName": "PayPal EUR", "journalAccountId": ctx.eur,
+            "paypal": { "account": "paypal WWW", "feeAccountId": ctx.frais_eur }, "version": version(&r) }))
+        .await;
+    assert_eq!(s, 200, "même libellé, autre casse : {r}");
+    assert_eq!(r["paypal"]["account"], "paypal WWW");
+    // #1475 — un champ mal orthographié est refusé, sans rien retirer.
+    let (s, refus) = ctx
+        .put(&chemin, json!({ "bankName": "PayPal EUR", "journalAccountId": ctx.eur,
+            "paypal": { "account": "paypal WWW", "feeAccountid": ctx.frais_eur }, "version": version(&r) }))
+        .await;
+    assert_eq!((s, code(&refus)), (400, "VALIDATION_ERROR"), "{refus}");
+    let frais: Option<i64> =
+        sqlx::query_scalar("SELECT fee_account_id FROM bank_accounts WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(frais, Some(ctx.frais_eur), "le compte de frais reste");
 }
 
 /// Story 120-8 (#1474) — le `PATCH` du lien comptable **rejuge** le compte sous
@@ -1270,6 +1407,28 @@ async fn la_devise_du_compte_du_plan_d_un_solde_paypal_ne_change_pas(pool: MySql
         .await
         .unwrap();
     assert_eq!(devise.as_deref(), Some("EUR"));
+    // Dans l'autre sens aussi (#1476) : CHF → EUR.
+    let solde_chf = ctx.solde(ctx.chf, None).await["id"].as_i64().unwrap();
+    let (s, b) = modifier(ctx.chf, json!("EUR")).await;
+    assert_eq!(
+        (s, code(&b)),
+        (409, "ACCOUNT_CURRENCY_PROVIDER_LINKED"),
+        "{b}"
+    );
+    assert_eq!(b["error"]["details"]["bankAccountId"], solde_chf);
+    // Un solde PayPal archivé compte encore (#1476).
+    sqlx::query("UPDATE bank_accounts SET archived = TRUE WHERE id = ?")
+        .bind(solde)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, b) = modifier(ctx.eur, Value::Null).await;
+    assert_eq!(
+        (s, code(&b)),
+        (409, "ACCOUNT_CURRENCY_PROVIDER_LINKED"),
+        "{b}"
+    );
+    assert_eq!(b["error"]["details"]["bankAccountId"], solde);
     // Témoin : le compte EUR sans solde PayPal change de devise.
     let (s, b) = modifier(ctx.eur2, Value::Null).await;
     assert_eq!(s, 200, "{b}");

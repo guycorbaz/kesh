@@ -45,7 +45,7 @@
 	import type { VatAssistantResult } from './vat-assistant';
 	import AccountingTooltip from '$lib/shared/components/AccountingTooltip.svelte';
 	// Story 37-3b (AC-2) — lignes en devise.
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import Big from 'big.js';
 	import { goto } from '$app/navigation';
@@ -63,6 +63,7 @@
 		commitChfEntry,
 		applyLookup,
 		companyRateHint,
+		expectedRateOf,
 		foreignLineProblem,
 		formIndexOfServerLine,
 		lineCurrencies,
@@ -71,6 +72,7 @@
 		planDifferenceLine,
 		rateIndicator,
 		syncDerivedChf,
+		takeExpectedAfcRate,
 		type CompanyRate,
 		type LineForeign
 	} from './fx-lines';
@@ -117,6 +119,7 @@
 	import { methodeTdfn } from '$lib/features/vat-settings/tdfn-method';
 	import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
 	import { freezeCauseLabel } from './edit-permission-messages';
+	import { guardUnsavedChanges, leaveDecision, unsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 
 	interface Props {
 		accounts: AccountResponse[];
@@ -286,6 +289,68 @@
 	);
 	/* svelte-ignore state_referenced_locally */
 	let version = $state(initialEntry?.version ?? 0);
+	/** Ce que l'utilisateur a saisi, sans les valeurs que Kesh calcule ou lit de lui-même. */
+	function formValues(): string {
+		return JSON.stringify([
+			entryDate,
+			journal,
+			description,
+			// Une ligne vide n'est pas une saisie.
+			lines
+				.filter((l) => l.accountId !== null || l.projectId !== null || l.debit !== '' || l.credit !== '')
+				.map((l) => [
+					l.accountId,
+					l.projectId,
+					l.foreign
+						? [l.foreign.side, l.foreign.amount, l.foreign.rate, l.foreign.chfError && l.foreign.chfEntry]
+						: [l.debit, l.credit],
+					l.vat?.codeId ?? null,
+					l.vat?.baseAmount ?? null,
+					l.vat?.activityId ?? null
+				])
+		]);
+	}
+	/* svelte-ignore state_referenced_locally */
+	const loadedForm = formValues();
+	// Story 121-5 (#1317) — quitter la page (lien « Conversion », menu, *Retour*) avec une saisie
+	// en cours demande confirmation. Une écriture enregistrée (J3) ne retient plus rien.
+	guardUnsavedChanges({
+		isDirty: () => phase !== 'J3' && (assistantHasInput || formValues() !== loadedForm),
+		unknownOutcome: () => {
+			if (isEdit) {
+				return requestSent || editOutcomeUnknown
+					? i18nMsg(
+							'journal-entries-unknown-outcome-update',
+							'La modification a peut-être été enregistrée : rechargez l’écriture avant de la modifier encore.'
+						)
+					: null;
+			}
+			return requestSent || phase === 'J6'
+				? i18nMsg(
+						'journal-entries-unknown-outcome',
+						'L’enregistrement a peut-être abouti. Vérifiez dans le journal si l’écriture existe avant de la saisir de nouveau.'
+					)
+				: null;
+		}
+	});
+	/** L'Assistant TVA porte une saisie. */
+	let assistantHasInput = $state(false);
+	/** Une requête d'enregistrement est partie, sa réponse n'est pas là. */
+	let requestSent = $state(false);
+	/** Modification : la dernière réponse s'est perdue. */
+	let editOutcomeUnknown = $state(false);
+	let destroyed = false;
+	onDestroy(() => {
+		destroyed = true;
+	});
+
+	/** Après l'attente d'un cours : vrai si l'utilisateur a quitté le formulaire, rien ne doit plus partir. */
+	async function leftWhileWaiting(): Promise<boolean> {
+		if (destroyed) return true;
+		if (unsavedChanges.pending === null) return false;
+		return (await leaveDecision()) || destroyed;
+	}
+
 	// Colonne projet affichée si des projets actifs existent — sans projet
 	// défini, le formulaire reste identique à avant (zéro friction). En
 	// édition, une ligne peut porter un tag historique alors que tous les
@@ -884,6 +949,25 @@
 	let rateUnavailable = $state<{ currency: string; month: string } | null>(null);
 	/** Refus FX sans ligne (exercice mono-devise, deux devises…), affiché au pied. */
 	let formRefusal = $state<string | null>(null);
+	/**
+	 * Story 121-5 (#1314) — l'envoi abandonné parce que la réponse attendue (cours,
+	 * code TVA) a rendu l'écriture incomplète ou déséquilibrée. Effacé dès que
+	 * l'écriture peut repartir.
+	 */
+	let changedWhileWaiting = $state<string | null>(null);
+	$effect(() => {
+		if (canSubmit) changedWhileWaiting = null;
+	});
+
+	/** Dit que rien n'est parti, au pied du formulaire et par un toast, #1314. */
+	function reportChangedWhileWaiting() {
+		formRefusal = null;
+		changedWhileWaiting = i18nMsg(
+			'journal-entries-changed-while-waiting',
+			'Écriture non enregistrée : un cours ou un code TVA lu entre-temps a changé les lignes. Vérifiez-les, puis validez de nouveau.'
+		);
+		toast.error(changedWhileWaiting);
+	}
 
 	function clearLineRefusal(index: number) {
 		if (index in lineRefusals) {
@@ -903,20 +987,9 @@
 		const f = lines[index].foreign;
 		const expected = rateNotAfc[index];
 		if (!f || !expected) return;
-		const month = monthOf(entryDate);
 		lines[index] = syncDerivedChf({
 			...lines[index],
-			foreign: {
-				...f,
-				rate: new Big(expected).toFixed(),
-				afcRate: expected,
-				afcMonth: month,
-				touched: true,
-				forceManual: false,
-				rateProposed: false,
-				chfEntry: null,
-				chfError: null
-			}
+			foreign: takeExpectedAfcRate(f, expected, entryDate)
 		});
 		clearLineRefusal(index);
 	}
@@ -939,6 +1012,12 @@
 		const month = monthOf(missing.month);
 		track(cache.refresh(missing.currency, month), missing.currency, month);
 		await Promise.all([...inflight]);
+		// *Valider* cliqué pendant l'attente : cet envoi-là continue, rien à dire ici.
+		if (submitting || (await leftWhileWaiting()) || submitting) return;
+		if (!canSubmit) {
+			reportChangedWhileWaiting();
+			return;
+		}
 		await handleSubmit();
 	}
 
@@ -1086,6 +1165,15 @@
 	/** Story 107-2 : intitulés de colonne, réemployés par le nom accessible des champs en devise. */
 	const colDebitLabel = $derived(i18nMsg('journal-entry-form-col-debit', 'Débit'));
 	const colCreditLabel = $derived(i18nMsg('journal-entry-form-col-credit', 'Crédit'));
+	/** Story 121-5 (#1316) : « Cours, ligne 2 (compte) », un nom distinct pour chaque champ d'une ligne. */
+	function lineFieldLabel(field: string, i: number): string {
+		const a = accounts.find((x) => x.id === lines[i].accountId);
+		return i18nMsg('journal-entries-line-field-label', '{ $field }, ligne { $line } ({ $account })', {
+			field,
+			line: i + 1,
+			account: a ? `${a.number} ${a.name}` : ''
+		});
+	}
 	/** Story 107-2 : `id` du message de montant refusé de la ligne `i`, désigné par `aria-describedby`. */
 	function amountProblemId(i: number): string {
 		return `journal-entry-line-amount-problem-${i}`;
@@ -1147,9 +1235,15 @@
 			if (!isEdit) phase = 'J2a';
 			submitting = true;
 			await Promise.all([...inflight]);
+			const left = await leftWhileWaiting();
 			submitting = false;
+			if (left) {
+				if (!isEdit) phase = 'J1';
+				return;
+			}
 			if (!canSubmit) {
 				if (!isEdit) phase = 'J1';
+				reportChangedWhileWaiting();
 				return;
 			}
 		}
@@ -1251,6 +1345,8 @@
 		sentIndexes: number[],
 		confirm: boolean
 	) {
+		requestSent = true;
+		editOutcomeUnknown = false;
 		try {
 			let saved: JournalEntryResponse | undefined;
 			if (isEdit && initialEntry) {
@@ -1279,6 +1375,7 @@
 			// pour un échec ; le formulaire reste actif (le second envoi rend
 			// `OPTIMISTIC_LOCK_CONFLICT`).
 			if (isEdit && isSettlementOutcomeUnknown(err)) {
+				editOutcomeUnknown = true;
 				toast.error(
 					i18nMsg(
 						'journal-entries-unknown-outcome-update',
@@ -1343,16 +1440,7 @@
 					if (index !== null) {
 						lineRefusals = { ...lineRefusals, [index]: message };
 						if (code === 'FX_RATE_NOT_AFC') {
-							const expected = err.details?.expectedRate;
-							rateNotAfc = {
-								...rateNotAfc,
-								[index]:
-									typeof expected === 'string' && expected !== ''
-										? expected
-										: typeof expected === 'number'
-											? String(expected)
-											: null
-							};
+							rateNotAfc = { ...rateNotAfc, [index]: expectedRateOf(err.details) };
 						}
 					} else {
 						formRefusal = message;
@@ -1406,6 +1494,7 @@
 			}
 		} finally {
 			submitting = false;
+			requestSent = false;
 		}
 	}
 
@@ -1417,6 +1506,8 @@
 			// Story 78-3 (#1787, D4) : cette garde précède le `blur()`, qui jetterait le
 			// brouillon d'un champ de compte resté actif.
 			if (pendingAssistant !== null) return;
+			// De même sous le dialogue « modifications non enregistrées ».
+			if (unsavedChanges.pending !== null) return;
 			// Story 35-7, revue P1 (E1, #1000) : le raccourci soumet sans quitter le
 			// champ. Rendre le focus fait passer un brouillon de compte par le `blur`
 			// d'`AccountAutocomplete`, qui le jette : le champ montre le compte qui part.
@@ -1543,6 +1634,7 @@
 			lookupRate={(currency, date) => cache.get(currency, date)}
 			vatCodes={selectCodes}
 			vatStatus={vat.statusState === 'ok' ? vat.status : null}
+			bind:hasInput={assistantHasInput}
 		/>
 	{/if}
 
@@ -1838,6 +1930,7 @@
 										inputmode="decimal"
 										class="w-32 tabular-nums text-right"
 										data-testid="journal-entry-line-fx-rate-{i}"
+										aria-label={lineFieldLabel(i18nMsg('journal-entries-fx-rate', 'Cours'), i)}
 										value={f.rate}
 										disabled={amountsFrozen}
 										oninput={(e) => setForeignRate(i, (e.currentTarget as HTMLInputElement).value)}
@@ -1854,7 +1947,7 @@
 										inputmode="decimal"
 										class="w-32 tabular-nums text-right"
 										data-testid="journal-entry-line-fx-chf-{i}"
-										aria-label={i18nMsg('journal-entries-fx-chf-label', 'Montant CHF')}
+										aria-label={lineFieldLabel(i18nMsg('journal-entries-fx-chf-label', 'Montant CHF'), i)}
 										value={chfFieldValue(i)}
 										disabled={amountsFrozen}
 										oninput={(e) => setForeignChf(i, (e.currentTarget as HTMLInputElement).value)}
@@ -1868,7 +1961,7 @@
 										type="button"
 										class="rounded border border-border px-2 text-xs hover:bg-muted"
 										data-testid="journal-entry-line-fx-adopt-{i}"
-										aria-label={i18nMsg('journal-entries-fx-adopt', 'Reprendre le cours de la société')}
+										aria-label={lineFieldLabel(i18nMsg('journal-entries-fx-adopt', 'Reprendre le cours de la société'), i)}
 										title={i18nMsg('journal-entries-fx-adopt', 'Reprendre le cours de la société')}
 										onclick={() => adoptRate(i, hint.company)}
 									>
@@ -2084,8 +2177,10 @@
 			)}
 		</p>
 	{/if}
-	{#if formRefusal}
-		<p class="text-sm text-destructive" data-testid="journal-entry-form-refusal">{formRefusal}</p>
+	{#if changedWhileWaiting ?? formRefusal}
+		<p class="text-sm text-destructive" role="alert" data-testid="journal-entry-form-refusal">
+			{changedWhileWaiting ?? formRefusal}
+		</p>
 	{/if}
 	{#if rateUnavailable}
 		<div class="flex flex-wrap gap-2 text-sm" data-testid="journal-entry-rate-unavailable">

@@ -175,7 +175,8 @@ nommant les colonnes qui manquent, et un relevé dont le solde courant ne se sui
   entre worktrees (artefact d'une autre branche pris pour frais). Rejoué sur `kesh-targets/kesh-wt39`.
 - Deux sondes négatives survivaient (signe d'un crédit, tri sur l'horodatage lu) : deux tests ajoutés, elles rougissent.
 - Le crate `csv` date un enregistrement qui suit une ligne vide **au milieu** du fichier du numéro de cette ligne vide
-  (limite documentée à `read_records`, partagée avec PayPal ; sans effet sur une ligne vide finale) : à tracer en issue.
+  (limite documentée à `read_records`, partagée avec PayPal ; sans effet sur une ligne vide finale) : à tracer en issue. *(Annoté le 2026-12-28 : limite levée, #1611, story
+  `121-1`.)*
 - Gate complet sur la cible propre : 163 échecs, **tous** « failed to apply migrations » (`No more room in record file`) :
   le tmpfs de `kesh-mariadb-dev2` est plein (8,0 Go, 171 bases `_sqlx_test_*` laissées). Le nettoyage a été refusé par le
   classificateur d'autorisations ; aucun conteneur ni base touché.

@@ -60,6 +60,7 @@ test.describe('Factures clients selon le rôle (101-2)', () => {
 	test('Comptable : tous les gestes ; Consultation : aucun geste refusé, adresses renvoyées à la liste', async ({
 		page,
 	}) => {
+		test.slow(); // trois connexions et six captures : près de 30 s sur un poste chargé
 		const consultation = await createUser(page, 'Consultation');
 		const comptable = await createUser(page, 'Comptable');
 		await login(page);

@@ -6,7 +6,9 @@
 
 use chrono::NaiveDate;
 use kesh_import::paypal::{REQUIRED_COLUMNS, parse_paypal_csv};
-use kesh_import::{BalanceImpact, DateOrder, PaypalCsvError, PaypalLineErrorCode};
+use kesh_import::{
+    BalanceImpact, DateOrder, MAX_CSV_LINE_ERRORS, PaypalCsvError, PaypalLineErrorCode,
+};
 use rust_decimal_macros::dec;
 
 const FIXTURE: &[u8] = include_bytes!("fixtures/paypal-balance-affecting-fictif.csv");
@@ -417,4 +419,94 @@ fn extreme_amount_is_refused_without_panicking() {
     };
     assert!(errors.iter().all(|e| e.line == 4));
     assert_eq!(errors[0].code, PaypalLineErrorCode::Amount);
+}
+
+/// Un fichier aux seules requises, une ligne par date, fins de ligne `eol`.
+fn with_dates(dates: &[&str], eol: &str) -> String {
+    let mut text = REQUIRED_COLUMNS.join(",");
+    for (i, d) in dates.iter().enumerate() {
+        text.push_str(eol);
+        if !d.is_empty() {
+            text.push_str(&format!(
+                "{d},Nom,Website Payment,Completed,EUR,10.00,-0.50,9.50,,,0TEST{i},,Credit"
+            ));
+        }
+    }
+    text
+}
+
+fn lines_of(text: &str) -> Vec<(usize, PaypalLineErrorCode)> {
+    match parse_paypal_csv(text.as_bytes()) {
+        Err(PaypalCsvError::Lines(l)) => l.iter().map(|e| (e.line, e.code)).collect(),
+        other => panic!("Lines attendu, obtenu {other:?}"),
+    }
+}
+
+/// #1470 — une date à barre oblique absente du calendrier dans les deux ordres
+/// (`02/31`) est une erreur de date sur sa ligne ; elle ne dit rien de l'ordre
+/// du fichier.
+#[test]
+fn a_date_in_no_calendar_is_a_line_error_not_an_order_conflict() {
+    let date_error = |line| vec![(line, PaypalLineErrorCode::Date)];
+    // Le reste du fichier dit « jour en tête ».
+    assert_eq!(
+        lines_of(&with_dates(&["15/01/2020", "02/31/2020"], "\n")),
+        date_error(3)
+    );
+    // Rien d'autre ne dit l'ordre : la ligne fautive est seule nommée.
+    for impossible in ["02/31/2020", "31/02/2020", "13/13/2020", "00/10/2020"] {
+        assert_eq!(
+            lines_of(&with_dates(&["03/01/2020", impossible], "\n")),
+            date_error(3),
+            "{impossible}"
+        );
+    }
+    // Deux dates impossibles, une dans chaque ordre : deux erreurs de date.
+    assert_eq!(
+        lines_of(&with_dates(&["02/31/2020", "31/02/2020"], "\n")),
+        vec![
+            (2, PaypalLineErrorCode::Date),
+            (3, PaypalLineErrorCode::Date)
+        ]
+    );
+}
+
+/// #1611 — la ligne citée est celle du fichier, après une ligne vide et avec
+/// des fins de ligne Windows.
+#[test]
+fn a_cited_line_is_the_one_of_the_file() {
+    for eol in ["\n", "\r\n"] {
+        let text = with_dates(&["15/01/2020", "", "", "x"], eol);
+        assert_eq!(
+            lines_of(&text),
+            vec![(5, PaypalLineErrorCode::Date)],
+            "{eol:?}"
+        );
+        // De même pour une ligne de mauvaise largeur, et pour une ligne lue.
+        let text = format!("{}{eol}{eol}a,b", with_dates(&["15/01/2020"], eol));
+        assert_eq!(
+            lines_of(&text),
+            vec![(4, PaypalLineErrorCode::FieldCount)],
+            "{eol:?}"
+        );
+        let out = parse_paypal_csv(with_dates(&["15/01/2020", "", "16/01/2020"], eol).as_bytes())
+            .unwrap();
+        let lines: Vec<usize> = out.rows.iter().map(|r| r.line).collect();
+        assert_eq!(lines, [2, 4], "{eol:?}");
+    }
+}
+
+/// #1612 — au-delà du plafond, les erreurs rendues sont celles des premières
+/// lignes du fichier, quel que soit leur genre.
+#[test]
+fn beyond_the_cap_the_first_lines_are_reported() {
+    let mut text = with_dates(&["15/01/2020", "x", "x"], "\n");
+    for _ in 0..MAX_CSV_LINE_ERRORS + 10 {
+        text.push_str("\na,b");
+    }
+    let got = lines_of(&text);
+    let lines: Vec<usize> = got.iter().map(|(l, _)| *l).collect();
+    assert_eq!(lines, (3..3 + MAX_CSV_LINE_ERRORS).collect::<Vec<_>>());
+    assert_eq!(got[0].1, PaypalLineErrorCode::Date);
+    assert_eq!(got[2].1, PaypalLineErrorCode::FieldCount);
 }

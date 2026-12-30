@@ -155,7 +155,7 @@ export function feeAccountCandidates(
 }
 
 /** La devise d'un compte bancaire, lue à son compte du plan lié (`null` = CHF ou aucun). */
-function ledgerCurrencyOf(
+export function ledgerCurrencyOf(
 	journalAccountId: number | null,
 	accounts: readonly AccountResponse[],
 ): string | null {

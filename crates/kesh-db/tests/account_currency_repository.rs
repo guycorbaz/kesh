@@ -356,7 +356,7 @@ async fn creation_avec_comptes_propres(pool: MySqlPool) {
         })
     );
 
-    // Sans devise : `unexpected`.
+    // Sans devise : `unexpected`, au message du compte sans devise (#1281).
     let mut chf = new.clone();
     chf.number = "1021".into();
     chf.currency = None;
@@ -365,7 +365,11 @@ async fn creation_avec_comptes_propres(pool: MySqlPool) {
         .unwrap_err();
     assert_eq!(
         fx_refus(err),
-        (FxAccountField::Gain, FxAccountReason::Unexpected, None)
+        (
+            FxAccountField::Gain,
+            FxAccountReason::UnexpectedOnCreate,
+            None
+        )
     );
 
     // Un compte de bilan en compte de pertes : `accountType`, sur la perte.

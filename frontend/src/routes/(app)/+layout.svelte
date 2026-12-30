@@ -27,6 +27,7 @@
 	import { installReturnScroll } from '$lib/shared/navigation/return-scroll.svelte';
 	// Story 56-3 (AC-9, D12) — le dialogue des modifications non enregistrées, monté une fois.
 	import UnsavedChangesDialog from '$lib/shared/navigation/UnsavedChangesDialog.svelte';
+	import { unsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import {
 		entreeCourante,
 		readOpenChoice,
@@ -54,7 +55,9 @@
 			e.preventDefault();
 			window.dispatchEvent(new CustomEvent('kesh:save'));
 		}
-		// Ctrl+N : nouvelle écriture (Expert mode uniquement, onboarding complété)
+		// Ctrl+N : la page des écritures (Expert mode uniquement, onboarding complété). Sur cette page,
+		// c'est elle qui ouvre la saisie, dans les deux modes.
+		if (page.url.pathname === '/journal-entries') return;
 		if ((e.ctrlKey || e.metaKey) && e.key === 'n' && modeState.value === 'expert' && onboardingState.loaded && onboardingState.stepCompleted >= 3) {
 			e.preventDefault();
 			import('$app/navigation').then(({ goto }) => goto('/journal-entries'));
@@ -489,7 +492,10 @@
 
 		<!-- Zone contenu fluide -->
 		<main class="flex-1 overflow-auto" style="padding: var(--kesh-padding);">
-			{@render children()}
+			<!-- Clé changée par *Quitter sans enregistrer* vers la même route : la page repart à neuf. -->
+			{#key unsavedChanges.remounts}
+				{@render children()}
+			{/key}
 		</main>
 		<UnsavedChangesDialog />
 	</div>

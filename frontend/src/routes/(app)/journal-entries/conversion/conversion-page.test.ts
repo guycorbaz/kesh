@@ -68,6 +68,25 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
+describe('conversion — société ou exercices illisibles (#1324)', () => {
+	for (const [name, mock] of [
+		['la société', companyMock],
+		['les exercices', fiscalYearsMock]
+	] as const) {
+		it(`${name} en échec : l'erreur remplace l'assistant ; Réessayer relit et l'affiche`, async () => {
+			fetchAccountsMock.mockResolvedValue([COMPTE]);
+			mock.mockRejectedValueOnce(new Error('réseau'));
+			const { findByTestId, queryByTestId, getByRole } = render(Page);
+			const erreur = await findByTestId('conversion-load-error');
+			expect(erreur.getAttribute('role')).toBe('alert');
+			expect(queryByTestId('conversion-assistant')).toBeNull();
+			await fireEvent.click(getByRole('button', { name: 'Réessayer' }));
+			await findByTestId('conversion-assistant');
+			expect(queryByTestId('conversion-load-error')).toBeNull();
+		});
+	}
+});
+
 describe('conversion — liste des comptes en échec (Story 89-8)', () => {
 	it('échec : champs en lecture seule ; Réessayer ne relit que les comptes ; un second échec laisse le motif ; un succès rouvre', async () => {
 		fetchAccountsMock.mockRejectedValue(new Error('réseau'));

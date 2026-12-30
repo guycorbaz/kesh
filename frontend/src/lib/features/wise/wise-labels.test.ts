@@ -124,7 +124,7 @@ describe('wiseImportErrorLines (Story 39-11d)', () => {
 			wiseImportErrorLines(
 				refus('BANK_IMPORT_DUPLICATE_FILE', { existingImportId: 12, existingFilename: 'statement_1_CHF.csv' }),
 			),
-		).toEqual(['Un relevé de cet envoi a déjà été importé, sous le nom « statement_1_CHF.csv » : rien n’a été importé.']);
+		).toEqual(['Au moins un relevé de cet envoi a déjà été importé, le premier trouvé sous le nom « statement_1_CHF.csv » : rien n’a été importé.']);
 		expect(wiseImportErrorLines(refus('BANK_IMPORT_DUPLICATE_FILE', { existingImportId: 12 }, 'déjà importé'))).toEqual([
 			'déjà importé',
 		]);

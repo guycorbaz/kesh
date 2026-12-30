@@ -69,10 +69,27 @@ pub const BASE_CURRENCY: &str = "CHF";
 
 /// Borne du libellé d'une écriture passée à l'acceptation, en caractères
 /// (celle des écritures de la réconciliation, `accept_one_rule`). Le moteur
-/// (`kesh-api`, `routes::provider_accept`) y coupe tout libellé ; un
-/// prestataire peut borner le sien avant, pour choisir ce qui cède (Stripe,
-/// [`crate::stripe::bounded_label`]).
+/// (`kesh-api`, `routes::provider_accept`) y coupe tout libellé ; chaque
+/// prestataire borne le sien avant, pour que l'identifiant ne soit jamais coupé
+/// ([`label_keeping_tail`], [`crate::stripe::bounded_label`]).
 pub const ENTRY_DESCRIPTION_MAX_CHARS: usize = 200;
+
+/// `head` suivi de `tail`, borné à `max` caractères en gardant `tail` **entier**
+/// (#1570, #1661) : `head` cède, sa coupe marquée par `…`. Un identifiant coupé
+/// se lirait comme celui d'une **autre** transaction, et l'écriture ne nommerait
+/// plus la sienne : une seconde écriture deviendrait possible. Un libellé qui
+/// tient n'est pas touché ; un `tail` qui ne tient pas à lui seul est coupé net.
+pub fn label_keeping_tail(head: &str, tail: &str, max: usize) -> String {
+    let tail_chars = tail.chars().count();
+    if head.chars().count() + tail_chars <= max {
+        return format!("{head}{tail}");
+    }
+    if tail_chars < max {
+        let kept: String = head.chars().take(max - 1 - tail_chars).collect();
+        return format!("{kept}…{tail}");
+    }
+    head.chars().chain(tail.chars()).take(max).collect()
+}
 
 /// Écart : encaissement sans écriture de vente de même identifiant.
 pub const GAP_RECEIPT_WITHOUT_SALE: &str = "receipt_without_sale";

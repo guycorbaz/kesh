@@ -568,7 +568,8 @@ impl McpTool for KeshBalance {
          mouvements et soldes par compte, par tranches (limit, offset), avec les totaux du \
          rapport entier. Si la réponse est trop grosse, réduisez limit. Un compte en devise \
          (devise, code ISO 4217) porte aussi ses colonnes dans sa devise (champs suffixés \
-         « devise », null sur un compte en CHF) ; les totaux restent en CHF. ",
+         « devise », null sur un compte en devise principale) ; les totaux restent en devise \
+         principale. ",
             regles_groupes!(),
             "Avec detailLevel, limit vaut 20 par défaut et 37 au plus (le schéma annonce 42 et 23, bornes à plat, et \
              porte 37 en dependentSchemas) ; groupes porte l'écho des choix retenus et, dans groupes.lignes, \
@@ -697,10 +698,10 @@ impl McpTool for KeshBilan {
         concat!(
             "Lit le bilan d'un exercice (fiscalYearId, requis ; kesh_exercices) à la fin d'une \
          période facultative : actifs, passifs, fonds propres et leurs totaux, comptes à \
-         solde non nul (en CHF ou dans leur devise). Un compte en devise porte sa devise \
-         (code ISO 4217) et son solde dans cette devise (soldeDevise), null sur un compte en \
-         CHF ; les totaux restent en CHF. Non paginé : au-delà d'environ 60 comptes à solde \
-         non nul, la réponse est refusée. Le solde de sens inverse d'un compte à miroir paraît \
+         solde non nul (en devise principale ou dans leur devise). Un compte en devise porte \
+         sa devise (code ISO 4217) et son solde dans cette devise (soldeDevise), null sur un \
+         compte en devise principale ; les totaux restent en devise principale. Non \
+         paginé : au-delà d'environ 60 comptes à solde non nul, la réponse est refusée. Le solde de sens inverse d'un compte à miroir paraît \
          sous son compte miroir ; kesh_balance donne les soldes réels. totalFondsPropres est \
          le total des seuls comptes de fonds propres, comme les sous-totaux des groupes de \
          fonds propres (groupes.fondsPropres) ; le total des fonds propres du bilan est \
@@ -779,8 +780,9 @@ impl McpTool for KeshCompteDeResultat {
             "Lit le compte de résultat d'un exercice (fiscalYearId, requis ; kesh_exercices) sur \
          une période facultative : produits, charges, leurs totaux et le résultat. Un \
          compte en devise porte sa devise (code ISO 4217) et son solde dans cette devise \
-         (soldeDevise), null sur un compte en CHF ; les totaux restent en CHF. Non paginé : \
-         au-delà d'environ 60 comptes à solde non nul, la réponse est refusée ; choisissez \
+         (soldeDevise), null sur un compte en devise principale ; les totaux restent en devise \
+         principale. Non paginé : au-delà d'environ 60 comptes à solde non nul, la réponse est \
+         refusée ; choisissez \
          une période plus courte. Le solde de sens inverse d'un compte à miroir paraît sous \
          son compte miroir ; kesh_balance donne les soldes réels. ",
             description_groupes!("produits, charges")
@@ -978,6 +980,21 @@ mod tests {
             r(r#"{"fiscalYearId":7,"detailLevel":"all"}"#),
             "Outil kesh_bilan : fiscalYearId=7, detailLevel=all"
         );
+    }
+
+    /// #1302 — les outils de rapport parlent de la devise principale de la
+    /// société, sans la nommer.
+    #[test]
+    fn descriptions_sans_devise_en_dur() {
+        for d in [
+            KeshBalance.description(),
+            KeshBilan.description(),
+            KeshCompteDeResultat.description(),
+            crate::mcp::outils::grand_livre::KeshGrandLivre.description(),
+        ] {
+            assert!(!d.contains("CHF"), "{d}");
+            assert!(d.contains("devise principale"), "{d}");
+        }
     }
 
     /// AC-5 — les deux descriptions énoncent le seuil mesuré et les

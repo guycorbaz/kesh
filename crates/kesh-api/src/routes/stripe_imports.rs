@@ -59,7 +59,7 @@ use crate::middleware::auth::CurrentUser;
 use crate::routes::provider_imports::{
     self, CurrencyReport, DETAILS_MAX_CHARS, FEE_SUFFIX, ImportRequest, ImportSource,
     NAME_MAX_CHARS, PROVIDER_TYPE_MAX_CHARS, ProviderGroup, ProviderLine, TXID_COLUMN_MAX_CHARS,
-    import_lines, load_balances, truncate_chars,
+    audit_list, import_lines, load_balances, truncate_chars,
 };
 
 /// Longueur maximale d'un identifiant (transaction de solde, versement) admis
@@ -401,7 +401,8 @@ pub async fn create(
     audit_details.insert("provider".into(), serde_json::json!(PROVIDER_STRIPE));
     audit_details.insert("provider_account".into(), serde_json::json!(form.account));
     audit_details.insert("filename".into(), serde_json::json!(form.filename));
-    audit_details.insert("payouts".into(), serde_json::json!(payouts));
+    audit_details.insert("payouts".into(), serde_json::json!(audit_list(&payouts)));
+    audit_details.insert("payouts_total".into(), serde_json::json!(payouts.len()));
     let request = ImportRequest {
         provider: PROVIDER_STRIPE,
         account: &form.account,

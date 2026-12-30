@@ -14,7 +14,7 @@
 //! Stripe en CHF et un compte Wise **en EUR** (compte du plan en EUR). Le compte
 //! de prestataire est d'abord un compte ordinaire, mouvementé par les routes
 //! (règlement depuis la fiche, rapprochement manuel), puis **converti par SQL**
-//! — c'est précisément l'état que #1476 laisse atteindre par un `PUT`. Les
+//! — c'est précisément l'état qu'un `PUT` laissait atteindre avant #1476. Les
 //! transactions sont posées par la fonction du dépôt que la route d'import
 //! appelle. Chaque refus a son **témoin** (le même appel sur le compte ordinaire
 //! passe), et « rien d'écrit » se mesure par une empreinte relevée avant et
@@ -350,8 +350,8 @@ impl Ctx {
         id
     }
 
-    /// Convertit `bank` en compte de `prestataire` **par SQL** — l'état que
-    /// #1476 laisse atteindre par un `PUT` sur un compte déjà mouvementé.
+    /// Convertit `bank` en compte de `prestataire` **par SQL** — l'état
+    /// qu'un `PUT` laissait atteindre sur un compte mouvementé avant #1476.
     /// `chk_bank_accounts_provider` exige un compte non principal, de type
     /// `bank` : ceux du montage le sont.
     async fn devenir_prestataire(&self, bank: i64, prestataire: &str) {

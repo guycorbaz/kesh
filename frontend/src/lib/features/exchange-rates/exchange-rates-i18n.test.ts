@@ -34,7 +34,7 @@ const DOSSIERS = [
  * Le nombre exact de clés `exchange-rates-` (borne anti-test-muet). Recompté :
  * `grep -c '^exchange-rates-' crates/kesh-i18n/locales/fr-CH/messages.ftl`.
  */
-const NOMBRE_DE_CLES = 81;
+const NOMBRE_DE_CLES = 77;
 
 describe('écran des cours de change — textes (AC-8)', () => {
 	const fr = catalogueDe(RACINE_FTL, 'fr-CH');

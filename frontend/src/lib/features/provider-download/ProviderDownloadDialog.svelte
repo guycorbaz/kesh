@@ -36,6 +36,8 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { formatSwissDate, formatSwissDateTime } from '$lib/features/reports/reports.api';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
+	import { bankAccountsLinkLabel } from '$lib/features/provider/provider-labels';
+	import { importErrorConcernsAccounts } from '$lib/features/provider/provider-review';
 	import {
 		getProviderDownload,
 		startProviderDownload,
@@ -98,7 +100,7 @@
 	let from = $state('');
 	let to = $state('');
 	let starting = $state(false);
-	let refusal = $state<string | null>(null);
+	let refusal = $state<{ message: string; code: string | null } | null>(null);
 	let steps = $state<{ done: number; total: number | null }>({ done: 0, total: null });
 	let pausedSeconds = $state<number | null>(null);
 	let result = $state<R | null>(null);
@@ -168,7 +170,7 @@
 			if ('resumeJobId' in outcome) {
 				resumed = resumedNotice(outcome.running, requested, todayInZurich());
 				track(outcome.resumeJobId);
-			} else refusal = outcome.message;
+			} else refusal = outcome;
 		} finally {
 			// Seul le dernier lancement remet le bouton actif : un `POST` antérieur
 			// (fermé puis rouvert, puis relancé) ne le réactive pas pendant le `POST`
@@ -239,6 +241,15 @@
 	let lastRefreshed = $derived(result?.lastRefreshed ?? null);
 </script>
 
+<!-- Lot 1C (#1545) — le même lien, sur les mêmes refus, qu'à l'import du fichier. -->
+{#snippet accountsLink(code: string | null)}
+	{#if importErrorConcernsAccounts(code)}
+		<a href="/bank-accounts" class="text-primary underline" data-testid="provider-download-accounts-link">
+			{bankAccountsLinkLabel()}
+		</a>
+	{/if}
+{/snippet}
+
 <Dialog.Root {open} {onOpenChange}>
 	<Dialog.Content class="max-h-[85vh] overflow-y-auto sm:max-w-2xl" data-testid="provider-download-dialog">
 		<Dialog.Header>
@@ -303,7 +314,10 @@
 				</div>
 			</div>
 			{#if refusal}
-				<p class="text-sm text-red-600" role="alert" data-testid="provider-download-refusal">{refusal}</p>
+				<div class="text-sm" role="alert">
+					<p class="text-red-600" data-testid="provider-download-refusal">{refusal.message}</p>
+					{@render accountsLink(refusal.code)}
+				</div>
 			{/if}
 		{:else if phase === 'running'}
 			<div data-testid="provider-download-running">
@@ -350,6 +364,7 @@
 				{#each failureLines(failure, lineLabel) as line, i (i)}
 					<p data-testid="provider-download-failed-line">{line}</p>
 				{/each}
+				{@render accountsLink(failure.code)}
 			</div>
 		{:else if phase === 'lost'}
 			<p class="rounded border border-red-200 bg-red-50 p-3 text-sm" role="alert" data-testid="provider-download-lost">

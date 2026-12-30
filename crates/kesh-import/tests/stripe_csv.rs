@@ -404,19 +404,29 @@ fn several_line_errors_come_out_sorted_by_line() {
     );
 }
 
+/// #1611 — la ligne citée est celle du fichier, après une ligne vide et avec
+/// des fins de ligne Windows.
 #[test]
-fn line_after_a_blank_line_takes_the_blank_line_number() {
-    // Limite du crate `csv`, partagée avec PayPal et Wise : un enregistrement
-    // qui suit une ligne vide au milieu du fichier porte le numéro de cette
-    // ligne vide (ici 3, alors que sa ligne dans le fichier est la 4).
-    let text = format!(
-        "{HEADER}\n{}\n\n{}\n",
-        line_with(8, "96.80"),
-        line_with(8, "96.81")
-    );
+fn a_cited_line_is_the_one_of_the_file() {
+    for eol in ["\n", "\r\n"] {
+        let text = [HEADER, &line_with(8, "96.80"), "", &line_with(8, "96.81")].join(eol);
+        let l = lines_err(&text);
+        assert_eq!(
+            (l[0].line, l[0].code),
+            (4, StripeLineErrorCode::NetMismatch),
+            "{eol:?}"
+        );
+    }
+}
+
+/// #1612 — au-delà du plafond, les erreurs rendues sont celles des premières
+/// lignes du fichier, quel que soit leur genre.
+#[test]
+fn beyond_the_cap_the_first_lines_are_reported() {
+    let mut text = format!("{HEADER}\n{}\n", line_with(8, "96.81"));
+    text.push_str(&"a,b\n".repeat(MAX_CSV_LINE_ERRORS + 10));
     let l = lines_err(&text);
-    assert_eq!(
-        (l[0].line, l[0].code),
-        (3, StripeLineErrorCode::NetMismatch)
-    );
+    let lines: Vec<usize> = l.iter().map(|e| e.line).collect();
+    assert_eq!(lines, (2..2 + MAX_CSV_LINE_ERRORS).collect::<Vec<_>>());
+    assert_eq!(l[0].code, StripeLineErrorCode::NetMismatch);
 }

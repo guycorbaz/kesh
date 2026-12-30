@@ -19,10 +19,7 @@ export function mentionText(m: Mention): string {
 		case 'afc-ok':
 			return i18nMsg('exchange-rates-mention-afc-ok', 'AFC ✓');
 		case 'afc-corrected':
-			return i18nMsg('exchange-rates-mention-afc-corrected', 'AFC corrigé : { $rate } (le { $date })', {
-				rate,
-				date: m.correctedAt ? formatSwissDate(m.correctedAt) : '',
-			});
+			return i18nMsg('exchange-rates-mention-afc-corrected', 'AFC corrigé : { $rate }', { rate });
 		case 'afc-unverified':
 			return i18nMsg('exchange-rates-mention-afc-unverified', 'AFC (valeur publiée non relue)');
 		case 'saisi-differs':
@@ -34,6 +31,13 @@ export function mentionText(m: Mention): string {
 		case 'none':
 			return i18nMsg('exchange-rates-mention-unpublished', 'AFC : non publié') + suffix;
 	}
+}
+
+/** La date d'une correction de l'AFC, sur sa propre ligne sous la mention (#1286), ou `null`. */
+export function correctedOnText(m: Mention): string | null {
+	return m.kind === 'afc-corrected' && m.correctedAt
+		? i18nMsg('exchange-rates-corrected-on', 'corrigé le { $date }', { date: formatSwissDate(m.correctedAt) })
+		: null;
 }
 
 /** Le libellé accessible du ↑. */

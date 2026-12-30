@@ -6,10 +6,11 @@
 //!   propositions d'appariement transaction bancaire ↔ facture avec
 //!   un score de confiance pondéré (montant 0.50 + référence 0.40 +
 //!   contact 0.10).
-//! - [`mutex`] : helper `with_account_lock` utilisant un advisory
-//!   lock MariaDB `GET_LOCK('reconcile:{base}:{company}:{account}', timeout)`
-//!   pour serializer les flows accept/reject sur le même compte
-//!   bancaire.
+//! - [`mutex`] : verrous nommés MariaDB
+//!   `GET_LOCK('reconcile:{base}:{company}:{account}', timeout)`, qui mettent
+//!   en série les gestes sur un même compte bancaire. Un geste de rapprochement
+//!   prend `with_account_lock_past_commit`, qui rend le verrou après le commit ;
+//!   `with_account_lock` le rend avant.
 //! - [`manual`] : (Story 8-5a-base FR45) helper public
 //!   `build_journal_entry_for_counterparty` pure (zéro I/O) qui
 //!   construit une `NewJournalEntry` à 2 lignes équilibrées sign-aware
@@ -51,7 +52,7 @@ pub mod wise;
 pub use errors::ReconciliationError;
 pub use manual::build_journal_entry_for_counterparty;
 pub use matching::{MatchProposal, MatchScore, MatchableDocument, propose_matches, reference_lue};
-pub use mutex::{with_account_lock, with_account_locks};
+pub use mutex::{with_account_lock, with_account_lock_past_commit, with_account_locks};
 pub use rules::{first_matching_rule, rule_matches};
 pub use split::{SplitDetail, SplitImbalance, build_split_journal_entry, validate_split_balance};
 pub use vat_liability::{VatLiabilityProposal, propose_vat_liabilities};
