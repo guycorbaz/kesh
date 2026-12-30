@@ -31,7 +31,7 @@ Pour corriger un compte, cliquez sur \emph{Modifier} dans sa ligne. Pour changer
     \item Le lien est facultatif. Sans lui, la liste affiche «~Solde non disponible~», et aucun règlement ne s'écrit sur ce compte. % R004
     \item La liste propose les comptes d'actif et de passif en service, en francs, où l'on peut écrire. Si vous tenez plusieurs comptes courants, donnez à chacun son propre compte du plan. % R005
     \item \emph{Délier} retire le lien. Lier ou délier ne passe aucune écriture. % R006
-    \item Les cases \emph{Compte PayPal}, \emph{Compte Wise} et \emph{Compte Stripe} créent un compte de prestataire, avec ses propres règles (\S\ref{sec:comptes-prestataires}). Un compte qui a déjà une transaction ou un lot de paiement ne peut plus le devenir. % R007
+    \item Les cases \emph{Compte PayPal}, \emph{Compte Wise} et \emph{Compte Stripe} créent un compte de prestataire, avec ses propres règles. Un compte bancaire déjà employé ne peut pas toujours le devenir (\S\ref{sec:prestataire-declarer}). % R007
     \item Un compte ajouté à l'assistant de démarrage se modifie ici. % R008
     \item Si la réponse du serveur se perd à la création, Kesh relit la liste et vous avertit~: le compte a peut-être été créé. Votre saisie reste à l'écran. Vérifiez la liste avant de recommencer, ou rechargez la page si Kesh n'a pas pu la relire. Kesh n'interdit pas deux comptes au même IBAN~: un second clic peut en créer un second.
 \end{itemize}
@@ -368,9 +368,9 @@ Pour défaire la clôture, cliquez sur \emph{Afficher les comptes clos}, puis su
 
 \begin{keshrefus}
     de clore le compte principal & la QR-facture le porte & désignez d'abord un autre compte principal \\ % R100
-    de clore un compte qui a des transactions non rapprochées & elles resteraient sans suite & rapprochez-les, ou supprimez le relevé si aucune n'est rapprochée (\S\ref{sec:supprimer-import}) \\ % R101
-    de clore un compte qui a une transaction rejetée & elle compte comme non rapprochée & ouvrez le détail de son relevé et cliquez sur \emph{Annuler le rejet}. Passez-la ensuite en écriture manuelle, ou rattachez-la (\S\ref{sec:rattacher-reglement}). Vous pouvez aussi supprimer son relevé, si aucune transaction n'y est rapprochée (\S\ref{sec:supprimer-import}) \\ % R102
-    de clore un compte qui a un lot de paiement ni confirmé ni annulé & la banque peut encore l'exécuter & confirmez-le, ou annulez-le. Un lot téléchargé se traite avec un administrateur (\S\ref{sec:lot-telecharge}) \\ % R103
+    de clore un compte qui a des transactions non rapprochées & elles resteraient sans suite & suivez la \S\ref{sec:quel-geste}, ou supprimez le relevé si aucune n'est rapprochée (\S\ref{sec:supprimer-import}) \\ % R101
+    de clore un compte qui a une transaction rejetée & elle compte comme non rapprochée & ouvrez le détail de son relevé et cliquez sur \emph{Annuler le rejet}. Puis suivez «~Quel geste pour quel paiement~» (\S\ref{sec:quel-geste}). Une transaction en double, ou déjà comptée, reste rejetée~: supprimez son relevé, si aucune transaction n'y est rapprochée (\S\ref{sec:supprimer-import}). Sinon, demandez à votre comptable \\ % R102
+    de clore un compte qui a un lot de paiement ni confirmé ni annulé & la banque peut encore l'exécuter & suivez la \S\ref{sec:quel-geste}, tableau C, pour savoir s'il se confirme ou s'annule \\ % R103
 \end{keshrefus}
 
 %%── 12 ──

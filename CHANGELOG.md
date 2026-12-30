@@ -10,6 +10,102 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
+## [0.33.0] — 2026-12-30
+
+**Des conseils sûrs au rapprochement bancaire, des corrections, et des manuels réécrits en langage clair.** **Aucune migration.** Le deuxième chiffre monte parce que l'API refuse des appels acceptés jusqu'ici (⚠️ ci-dessous). Pour installer, remplacer l'image suffit, sauf derrière un proxy (⚠️ suivant). Lisez aussi les points à contrôler ci-dessous. Retour possible à la 0.32.0 en remettant l'image précédente.
+
+⚠️ **Si un proxy sert Kesh, déclarez-le.** Un proxy est un programme placé devant Kesh, qui lui donne son adresse en `https` : Nginx, Caddy ou le proxy inversé d'un NAS. La limite des essais de mot de passe est renforcée. Sans proxy déclaré, elle est commune à tous vos utilisateurs, et un blocage de tous devient plus probable qu'avant.
+
+1. Ajoutez à votre fichier Compose, sous `environment` du service `kesh-api`, la ligne `KESH_TRUSTED_PROXIES: ${KESH_TRUSTED_PROXIES:-}`. Ne remplacez pas votre fichier : vous perdriez vos réglages. Sans cette ligne, la variable posée dans `.env` reste sans effet.
+2. Mettez Kesh à jour.
+3. Suivez « Déclarer le proxy » au manuel d'administration, contrôle compris. N'y posez pas une adresse au hasard : dans le doute, laissez la variable vide.
+
+⚠️ **Après la mise à jour, contrôlez vos factures encore ouvertes, avant le prochain lot de paiement.** Des messages de la réconciliation conseillaient parfois une écriture manuelle, ou le rejet de la ligne, pour le paiement d'une facture. La facture restait due et pouvait être payée une seconde fois. Si vous avez suivi un tel conseil, corrigez avec le tableau « Quel geste pour quel paiement » du manuel utilisateur. Pour une ligne rejetée à tort, ouvrez d'abord le détail de son relevé et cliquez sur *Annuler le rejet* (#2348, #2349, #2350).
+
+⚠️ **Compte de versement Stripe** : si c'est une carte de crédit, choisissez un autre compte dans *Comptes bancaires*. Sinon, les versements restent dans *À examiner*.
+
+⚠️ **Pour les intégrateurs de l'API : quatre changements**, sous `/api/v1`. Le détail est dans `docs/api-external.md`.
+
+- **Compte déjà employé** : `PUT /bank-accounts/{id}` rend `409 PROVIDER_ACCOUNT_IN_USE` pour faire un compte PayPal, Stripe ou Wise d'un compte bancaire ordinaire qui porte une transaction ou un lot de paiement, même annulé (#1476).
+- **Champ inconnu** : dans les objets `paypal`, `wise` et `stripe` d'un compte bancaire, il est refusé (`400 VALIDATION_ERROR`) au lieu d'être ignoré (#1475).
+- **Compte de versement Stripe** : une carte de crédit est refusée, `400 STRIPE_PAYOUT_ACCOUNT_INVALID`, `reason: "credit_card"` (#1542). Un réglage déjà posé se renvoie tel quel sans refus.
+- **Ligne d'écriture en devise** avec `side` et des colonnes `debit` et `credit` à 0 : avec un cours ou un montant en francs, elle est acceptée, et Kesh calcule le montant CHF. Sans l'un ni l'autre, elle rend `VALIDATION_ERROR` au lieu de `FX_VALUE_OUT_OF_RANGE` (#1311).
+
+Sans rupture, à prévoir dans un client :
+
+- `429 RATE_LIMITED` est possible à `PUT /auth/password`, et à `POST /auth/login` quand plusieurs connexions arrivent ensemble depuis la même adresse. Attendez la durée de l'en-tête `Retry-After`.
+- L'acceptation d'une revue PayPal, Wise ou Stripe peut rendre `409 OPTIMISTIC_LOCK_CONFLICT`, sans rien écrire : relisez la revue, puis renvoyez. Dans `failed[]`, `FX_LINE_ROUNDS_TO_ZERO` remplace `DATABASE_ERROR` pour un montant qui s'arrondit à zéro.
+- `originalFilename` d'une pièce du dépôt de TVA peut différer du nom envoyé : Kesh y ajoute l'extension qui manque.
+- Journal d'audit : la trace d'un import ou d'un téléchargement PayPal ou Stripe cite cent lignes ou versements au plus. Les totaux sont dans `notCompletedTotal`, `payouts_total` et `manual_payouts_total` (#1473).
+
+### Ajouté
+
+- **Déclarer votre proxy** (#173) : la variable `KESH_TRUSTED_PROXIES`, facultative, nomme le proxy qui sert Kesh. Kesh compte alors les essais de mot de passe par adresse d'utilisateur, et non plus pour tous ensemble. Une valeur fausse empêche le démarrage, avec un message qui dit quoi corriger.
+- **« Quel geste pour quel paiement »**, au manuel utilisateur : un tableau dit quoi faire de chaque ligne du relevé que vous ne pouvez pas accepter telle quelle.
+
+### Modifié
+
+- **Manuel utilisateur et manuel d'administration : tous les chapitres sont réécrits en langage clair**, et la TVA a son propre chapitre. Au guide de l'API, les parties 8 à 10, dont les codes d'erreur, le sont aussi (#1507). Dans les PDF, les tableaux et les codes longs ne sortent plus de la page.
+- **Écritures** : quitter une écriture en cours de saisie demande confirmation (#1317). Après votre accord, le menu *Écritures* ramène à la liste, et Ctrl+N ouvre un formulaire vierge.
+- **Assistant Conversion** : il propose quoi faire quand un cours est refusé (#1312), et n'est plus ouvert au rôle Consultation (#1318).
+- **Dépôt d'un décompte de TVA** : une pièce jointe porte l'extension de son vrai type, dans la liste et au téléchargement.
+- **Lot de paiement** : avant la confirmation, Kesh rappelle de regarder comment la banque a débité le lot.
+- **Compte bancaire** : un compte qui a déjà servi ne peut plus devenir un compte PayPal, Stripe ou Wise. Le message invite à en créer un nouveau (#1476).
+- **Règles d'affectation** : à la saisie d'une règle, le choix du compte montre sa devise (#1485).
+- **Serveur MCP** : les descriptions des rapports disent « devise principale » au lieu de « CHF » (#1302).
+
+### Corrigé
+
+**Rapprochement**
+
+- Les messages qui conseillaient à tort une écriture manuelle, un rejet ou l'annulation d'un lot disent maintenant ce qui se passe, et renvoient au manuel (#2348, #2349, #2350).
+- Accepter une proposition PayPal, Wise ou Stripe pendant qu'un autre utilisateur traite l'autre côté du même virement ne passe plus une seconde écriture. L'ordre inverse non plus (#1851).
+- Annuler le rapprochement d'un paiement par carte Wise : la fenêtre prévient que ses autres lignes peuvent redevenir à rapprocher (#1624).
+
+**PayPal, Wise et Stripe**
+
+- Le compte de versement est relu pendant l'acceptation d'un versement Stripe : s'il vient de changer, aucune écriture ne part vers l'ancien (#1541).
+- Une vente ou une conversion devenue ambiguë depuis la revue n'est plus acceptée : relisez la revue (#1477).
+- Le libellé d'une écriture garde toujours l'identifiant de la transaction, même très long (#1570, #1661, #1614).
+- Import d'un fichier CSV, d'une banque ou d'un prestataire : le message cite la bonne ligne, même après des lignes vides (#1611). Pour un prestataire, les erreurs montrées sont celles du début du fichier (#1612).
+- Import PayPal : une date impossible est signalée sur sa ligne (#1470).
+- Import Wise : si plusieurs relevés ont déjà été importés, le message dit qu'il nomme le premier trouvé (#1627).
+- Les majuscules et les accents du nom d'un compte de prestataire se corrigent même s'il a des transactions (#1475).
+- Comptes bancaires : changer de prestataire ne recopie plus le libellé (#1535). Le compte de versement et le compte de frais reviennent quand vous remettez le compte lié d'avant (#1540). Un compte de versement qui n'est plus admis est affiché comme tel (#1543, #1544).
+- Page Stripe : les catégories sont traduites (#1537).
+- Téléchargement PayPal ou Stripe : il efface l'ancien compte rendu (#1546), et un refus dû à un compte bancaire mène à *Comptes bancaires* (#1545).
+
+**Écritures et comptes en devise**
+
+- Une écriture ou une conversion que Kesh n'enregistre pas, parce qu'un cours a changé entre-temps, le dit (#1314).
+- Un montant CHF refusé dit pourquoi : cours contraire, aucun cours possible, ou montant contraire au débit ou au crédit (#1290, #1293).
+- Soldes de départ : le refus d'une ligne s'efface quand vous la corrigez (#1315).
+- Accepter une transaction trop petite pour faire un centime en francs : le refus le dit, au lieu d'une erreur de base de données (#1294).
+- Créer un compte sans devise avec des comptes de change propres : le message demande de donner une devise au compte (#1281).
+- Une société sans multi-devises qui ouvre la conversion lit la vraie raison du refus (#1320), et le refus d'une conversion incomplète est traduit (#1323).
+- Réactiver un compte pendant qu'une écriture se passe ne rend plus une erreur interne (#1280).
+- Cours de change : la mention d'un cours corrigé par l'AFC et sa date tiennent chacune sur une ligne (#1286). Les champs « Cours » et « CHF » ont un nom distinct pour les lecteurs d'écran (#1316).
+
+**Partout**
+
+- *Quitter sans enregistrer* vers la page où l'on est déjà oublie vraiment la saisie.
+
+### Sécurité
+
+- **La limite des essais de mot de passe est renforcée.** La mise à jour est recommandée à tous.
+- **Réseau IPv6** : les postes d'un même réseau local partagent leurs essais de mot de passe.
+
+### Limites
+
+- Kesh ne recherche pas les factures laissées ouvertes par un ancien conseil : le contrôle est à faire à la main.
+- Un compte converti chez un prestataire avant cette version reste tel quel.
+- Si votre proxy ne transmet pas l'adresse de ses clients, la limite des essais reste commune à tous. Le manuel d'administration dit comment le vérifier.
+- Une banque qui débite un lot **confirmé** en une seule ligne : Kesh ne sait pas encore rattacher ce débit ; le manuel dit quoi faire.
+
+**Historique complet** : https://github.com/guycorbaz/kesh/compare/v0.32.0...v0.33.0
+
+---
+
 ## [0.32.0] — 2026-12-29
 
 **La TVA selon deux nouveaux régimes, des pièces jointes aux écritures, les factures émises par un autre outil, et de nombreuses corrections.**

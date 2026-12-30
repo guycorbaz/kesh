@@ -101,6 +101,9 @@ async fn spawn_app(pool: MySqlPool, mailer: MockMailer, documents: PathBuf) -> T
 
     let state = AppState {
         pool,
+        rate_limiter_password_change: Arc::new(kesh_api::middleware::rate_limit::RateLimiter::new(
+            &config,
+        )),
         config: Arc::new(config),
         rate_limiter: Arc::new(rate_limiter),
         rate_limiter_recovery: Arc::new(kesh_api::build_recovery_rate_limiter()),

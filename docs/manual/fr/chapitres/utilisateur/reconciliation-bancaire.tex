@@ -1,473 +1,787 @@
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Réconciliation bancaire}\label{sec:reconciliation}
+\keshdebuttroisparties
 
-La réconciliation consiste à passer en comptabilité les transactions bancaires, importées ou saisies à la main. Kesh \textbf{crée} l'écriture, soit en réglant une facture --- une facture \textbf{client} pour un crédit, une facture \textbf{fournisseur} pour un débit (\S\ref{sec:matching-fournisseur}) ---, soit en imputant la transaction à un compte de contrepartie --- par une écriture manuelle, par une règle d'affectation ou en l'éclatant sur plusieurs comptes ---, sauf dans un cas~: une transaction \textbf{déjà comptabilisée} --- règlement enregistré depuis la fiche d'une facture, client ou fournisseur, écriture saisie au journal --- se \textbf{rattache} à cette écriture déjà passée, sans aucune écriture nouvelle (\S\ref{sec:rattacher-reglement}).
+La réconciliation passe en comptabilité les transactions d'un compte bancaire. Kesh passe l'écriture, ou rattache la transaction à une écriture déjà passée. Pour chaque ligne que vous ne pouvez pas accepter, un tableau donne le geste (\S\ref{sec:quel-geste}).
 
-\subsection{Les propositions de réconciliation}
+\subsection{La page Réconciliation}
 
-\keshscreenshot{reconciliation-auto.png}{Propositions de réconciliation~: une ligne par transaction en attente, avec la candidate proposée, son score et la case à cocher.}  % TODO capture: ecran reconciliation auto (propositions)
+\keshconcept
 
-\subsubsection{Algorithme de matching}\label{sec:algorithme-matching}
+La page liste les transactions en attente d'un compte, avec au plus une proposition par ligne. Les transactions viennent d'un relevé importé ou d'une saisie.
 
-À l'ouverture de la page de réconciliation, Kesh cherche, pour chaque transaction bancaire en attente \textbf{créditrice}, en CHF, les factures \textbf{client} qui pourraient lui correspondre (sauf sur une carte de crédit, qui ne règle aucune facture client~: \S\ref{sec:ou-compte-propose}) --- et pour chaque transaction \textbf{débitrice}, les factures \textbf{fournisseur} (paragraphe «~Un débit~» ci-dessous). Un crédit ne règle jamais une facture fournisseur, un débit jamais une facture client. Une facture est \textbf{candidate} si elle est validée et pas encore payée, si le paiement --- la \textbf{date de valeur} de la transaction, à défaut sa date de comptabilisation --- tombe \textbf{au plus 30 jours après la plus tardive de ces dates}~: la date de la facture, son échéance, son dernier rappel (le jour de son envoi à Zurich, depuis la version~0.18.0~; un rappel annulé ne compte pas)~; et \textbf{au plus un jour avant la date de la facture}~; et si \textbf{ce qui reste à payer} --- son \textbf{reste dû} : le montant total, moins l'avoir éventuel, moins les règlements déjà enregistrés --- \textbf{n'est pas inférieur au montant} de la transaction et ne le dépasse pas de plus de 5 centimes. Une facture est aussi candidate quand la transaction égale \textbf{exactement} son reste dû plus ses \textbf{frais de rappel non encaissés} (au centime, sans la tolérance de 5 centimes ni celle du demi-centime au-dessous)~: le montant du dernier rappel~; un montant entre les deux n'est pas proposé et se règle depuis la fiche de la facture (\S\ref{sec:frais-de-rappel}). Un paiement qui dépasserait le reste dû, hors ce cas, serait un trop-perçu, refusé~; un paiement un peu inférieur est proposé, mais sa ligne porte la marque «~Écart à traiter~»~: on traite l'écart, puis la facture est soldée (\S\ref{sec:lignes-ecart})~; un règlement partiel voulu se fait depuis la fiche de la facture (\S\ref{sec:reglement-client}). Seul l'écart d'arrondi au centime d'un reste à plus de deux décimales --- un demi-centime au plus --- est admis au-dessous~: il passe sur le compte de différences d'arrondi. Un virement qui \textbf{solde} une facture déjà réglée en partie est donc reconnu : la proposition porte sur le reste, pas sur le montant d'origine. Un paiement reçu \textbf{avant l'échéance} est proposé lui aussi, même plus de 30 jours après la facture (des conditions à 60 jours, par exemple), et un paiement reçu dans les 30 jours qui suivent l'échéance, ou le dernier rappel, l'est également. Un paiement reçu \textbf{plus de 30 jours après l'échéance} (ou après la date de la facture, si elle n'a pas d'échéance) et \textbf{sans rappel depuis 30 jours} n'est en revanche \textbf{pas proposé}~: enregistrez alors le règlement depuis la fiche de la facture (\S\ref{sec:reglement-client}), \textbf{puis rattachez la transaction à ce règlement} (\emph{Rattacher à une écriture existante}, \S\ref{sec:rattacher-reglement})~: elle passe rapprochée, sans écriture. De même, un client qui a payé \textbf{quelques centimes de trop} n'est pas proposé --- ni une règle d'affectation à la place de sa facture, quand la référence du paiement ou le nom du client la désigne~: la ligne reste «~Aucune correspondance~», ou, si le paiement porte sa \textbf{référence QR}, le dit (\S\ref{sec:facture-designee-qr}). Enregistrez le règlement du reste dû depuis la fiche de la facture, puis \textbf{rattachez la transaction à ce règlement} (\S\ref{sec:rattacher-reglement})~: elle passe rapprochée, sans écriture, et l'écart de quelques centimes, affiché avant la confirmation, reste au compte de la banque --- traitez l'écart (remboursement au client, ou écriture manuelle). Sur une carte de crédit, ce geste n'existe pas : la règle d'affectation n'est jamais écartée pour cette raison, et elle s'accepte. Sur une carte de crédit, une facture client dont le montant est exact ne passe pas non plus devant la règle d'affectation~: la règle devient la proposition.
+\keshmiseenoeuvre
 
-\paragraph{Une facture datée de plus d'un jour après le paiement n'est pas proposée.}\label{sec:facture-posterieure} Un paiement ne peut pas précéder la facture qu'il règle de \textbf{plus d'un jour}. Depuis la version~0.13.3, la proposition applique la même règle que l'acceptation, sur la même date --- la \textbf{date de valeur} de la transaction, à défaut sa date de comptabilisation~: une facture datée de \textbf{plus d'un jour après} le paiement n'est donc plus proposée, et une facture proposée n'est plus refusée parce qu'elle serait postérieure au paiement. Ce refus ne se voit plus que si la facture a été \textbf{redatée} entre l'affichage des propositions et leur acceptation~: la ligne apparaît alors dans les \emph{Échecs partiels} avec le motif «~Le paiement est daté de plus d'un jour avant la facture~». De même, si un \textbf{rappel est annulé} entre l'affichage des propositions et leur acceptation, la date qui fait courir les 30 jours peut reculer, et la facture être refusée pour un paiement trop tardif~: la ligne apparaît dans les \emph{Échecs partiels}, avec le motif générique de la facture non éligible. Le règlement saisi depuis la fiche de la facture, ou depuis la page des échéances, refuse lui aussi un règlement daté avant la facture~: l'écran n'accepte aucune date antérieure à la date de la facture, et son calendrier n'en propose aucune. Il n'a en revanche aucune limite de 30 jours~: c'est par lui qu'on enregistre un paiement que la réconciliation ne propose pas (reçu plus de 30 jours après l'échéance et le dernier rappel) --- en rattachant ensuite la transaction à ce règlement (\S\ref{sec:rattacher-reglement}). Vérifiez la date de la facture~: si le paiement est réellement antérieur --- un acompte, par exemple ---, il ne règle pas cette facture.
+\begin{keshetapes}
+    \item Ouvrez \emph{Réconciliation} et choisissez le compte.
+    \item Lisez la proposition de chaque ligne.
+    \item Cochez les lignes justes, puis cliquez sur \emph{Accepter}.
+    \item Pour les autres lignes, suivez le tableau (\S\ref{sec:quel-geste}).
+\end{keshetapes}
 
-\paragraph{Un débit~: les factures fournisseur.}\label{sec:matching-fournisseur} Depuis la version~0.14.0, une transaction \textbf{débitrice} en CHF reçoit les factures \textbf{fournisseur validées} et non payées (\S\ref{sec:factures-fournisseurs}) qui pourraient lui correspondre --- c'est le processus pour qui saisit après coup les factures des paiements de son relevé~: \textbf{saisir, puis valider} la facture, puis laisser la réconciliation la régler. Un \textbf{brouillon} n'est jamais proposé (\S\ref{sec:brouillon-fournisseur}). Une facture fournisseur est \textbf{candidate} si elle est validée et non payée, si son \textbf{total} (TTC) est \textbf{exactement} égal au montant du débit --- le paiement d'une facture fournisseur est toujours du total, sans paiement partiel ni tolérance~; un total à plus de deux décimales n'est jamais proposé, ce qui depuis la version~0.17.0 ne se produit plus que pour une facture enregistrée avant (\S\ref{sec:facture-fournisseur-sous-centime}) ---, si elle n'est \textbf{pas engagée dans un lot de paiement en cours} (\S\ref{sec:paiements-fournisseurs}), et si le paiement tombe \textbf{au plus 7 jours avant la date de la facture} (un achat payé en ligne, facturé à l'expédition) et \textbf{au plus un an après la plus tardive de sa date et de son échéance} --- sa date seule, si elle n'a pas d'échéance. La date à laquelle la facture a été \textbf{saisie} ne compte pas~: une facture saisie des mois après le paiement est proposée. Elle est notée comme une facture client, à une différence près~: la \textbf{référence} du paiement compte si elle est \textbf{égale} à la référence de paiement de la facture (la référence QR ou SCOR qu'elle porte) ou au numéro du fournisseur --- le numéro interne n'y entre jamais, il ne figure sur aucun relevé~; espaces ignorés, majuscules ou minuscules indifférentes ---, en entier et sur six caractères au moins~; un numéro court («~1~», «~Loyer~») ou une référence qui n'en contient qu'une partie ne compte pas. À score égal, la facture échue la première passe en tête (\S\ref{sec:imputation-score-egal}).
+\keshscreenshot{reconciliation-auto.png}{Propositions de réconciliation~: une ligne par transaction en attente, avec la proposition, son score et la case à cocher.}
 
-\textbf{Un lot de paiement en cours sur ce compte.} Si une facture fournisseur validée du montant \textbf{exact} du débit figure dans un lot de paiement \textbf{en cours} (fichier généré, non confirmé) sur le compte bancaire de la transaction, la ligne ne propose \textbf{rien} --- ni facture, ni règle --- et dit pourquoi, en nommant la facture, par son numéro interne, et le lot~: ce débit est peut-être le paiement de ce lot, et accepter une autre facture du même montant (la mensualité suivante, typiquement) réglerait deux fois la même dépense. Si le débit est bien le paiement du lot, \textbf{annulez le lot} --- un administrateur l'annule en déclarant que son débit figure sur votre relevé, si son fichier a été téléchargé (\S\ref{sec:lot-telecharge})~: la facture sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle (\S\ref{sec:ecriture-manuelle}). Si vous \textbf{confirmez} plutôt le lot, la confirmation enregistre un paiement par facture~: un lot d'\textbf{une} facture produit un paiement égal au débit, qui se rattache ensuite à lui (\S\ref{sec:rattacher-reglement})~; un lot de \textbf{plusieurs} factures débité par la banque en une seule ligne ne s'y rattache pas --- aucun paiement n'égale la somme --- et la transaction resterait en attente (issue \#1236~; voir l'encadré «~Dépense déjà réglée~» ci-dessous). Un lot \textbf{oublié} --- fichier généré que vous n'avez jamais déposé à la banque --- retient ainsi, tant qu'il reste en cours, tout débit de ce montant sur ce compte, sans limite de date~: annulez-le s'il n'a pas été téléchargé~; sinon, un administrateur libère ses factures ou l'annule (\S\ref{sec:paiements-fournisseurs}, \S\ref{sec:lot-telecharge}).
-
-\paragraph{Le paiement d'un décompte de TVA.}\label{sec:matching-tva} Le paiement d'un décompte de TVA \textbf{déposé} (\S\ref{sec:depot-tva}) passe par la réconciliation ordinaire~: Kesh le \textbf{propose}, il ne le rapproche jamais d'office. Un décompte est proposé quand son \textbf{montant} a été confirmé (\S\ref{sec:decompte-tva-payer}) et que son paiement n'est pas encore rapproché~; la \textbf{référence RF} est facultative (un remboursement n'en porte pas)~; un brouillon ou un décompte sans montant confirmé (ou à montant nul) n'est jamais proposé. Il n'a pas besoin d'être \textbf{comptabilisé}~: un décompte déposé que vous n'avez pas encore comptabilisé est proposé lui aussi, et la ligne vous en avertit --- «~Ce décompte n'est pas encore comptabilisé~: le compte de décompte ne se soldera qu'après sa comptabilisation.~» ---, avec le lien \emph{Comptabiliser le décompte}~; le panneau \emph{Paiement} du décompte porte un avertissement semblable (\S\ref{sec:decompte-tva-payer}), avec le lien \emph{Comptabiliser} (\S\ref{sec:decompte-tva-comptabiliser}). L'avertissement ne paraît que si le décompte peut être comptabilisé~: une version \textbf{déposée}, ni rouverte ni remplacée, de la méthode effective. Un décompte rouvert, remplacé par un rectificatif, ou tenu selon la méthode des taux de la dette fiscale nette ou des taux forfaitaires reste proposé, sans avertissement. Le \textbf{sens} est une certitude~: un montant à payer à l'AFC n'est proposé que contre un \textbf{débit}, un montant à recevoir que contre un \textbf{crédit}. La proposition se note sur deux critères~: la \textbf{référence RF} confirmée retrouvée dans la référence, l'identifiant ou le texte de la transaction (60\,\%), et le \textbf{montant} égal au montant confirmé (40\,\%). La ligne porte la pastille \emph{TVA}, dit «~Paiement du décompte TVA \emph{période}~» (ou «~Remboursement du décompte TVA \emph{période}~»), la période étant un lien vers le décompte, puis le montant confirmé et la référence RF. Sans référence retrouvée, la proposition au \textbf{montant seul} (score~0,40) le dit en toutes lettres~: «~\ldots{}aucune référence RF correspondante n'a été trouvée~» quand une référence a été confirmée, «~Proposé d'après le montant~: aucune référence RF n'a été confirmée.~» quand le décompte n'en porte pas --- toujours le cas d'un remboursement~; avec la référence mais un autre montant (un paiement partiel, ou un montant arrondi), la ligne \textbf{signale l'écart} dans son sens --- «~Le montant de la transaction dépasse de \ldots~» ou «~est inférieur de \ldots~» --- sans rien bloquer. \emph{Accepter} passe l'écriture \textbf{banque $\leftrightarrow$ compte de décompte TVA}, au montant de la transaction, datée de la date de valeur, et marque le décompte \emph{Payé} (\emph{Reçu} pour un remboursement)~; un écart reste au compte de décompte, où il se voit, et le bilan sous le compteur le rappelle («~Décompte TVA \emph{période}~: paiement rapproché.~»). Comptabilisez le décompte (\S\ref{sec:decompte-tva-comptabiliser}) pour que ce compte se solde. Un décompte ne se paie qu'une fois~: un second paiement est refusé, avec le motif dans les \emph{Échecs partiels}. Le rapprochement s'annule comme les autres (\S\ref{sec:annuler-rapprochement}). Un \textbf{acompte} de TVA non payé (\S\ref{sec:acomptes-tva}) est proposé de la même façon, contre un \textbf{débit} seulement : la ligne dit «~Paiement de l'acompte TVA \emph{année n°~numéro --- échéance date}~», la référence étant un lien vers l'acompte dans l'écran des acomptes ; un écart se dit par rapport au montant de l'acompte, \emph{Accepter} passe la même écriture banque $\leftrightarrow$ compte de décompte et marque l'acompte \emph{Payé}, et un acompte disparu ou déjà payé est refusé, avec son motif, dans les \emph{Échecs partiels}.
-
-Une facture candidate reçoit un score, somme de trois critères (le paiement d'un décompte de TVA se note sur les deux du paragraphe précédent) :
-
-\begin{itemize}
-    \item \textbf{Montant} (50\,\%) : le montant de la transaction égale exactement le reste dû \textbf{arrondi au centime} --- ou exactement le reste dû plus les frais de rappel non encaissés. Il n'y a pas de score intermédiaire : un écart d'un centime donne zéro sur ce critère.
-    \item \textbf{Référence} (40\,\%) : la référence de la transaction est la \textbf{référence QR} de la facture, ou la référence de l'original d'une facture émise ailleurs (score plein, ci-dessous)~; à défaut de référence QR, pour une facture de Kesh, elle contient le numéro de la facture, ou l'inverse (score plein) ; ou les deux commencent par les mêmes quatre caractères au moins (demi-score). Le numéro d'une facture émise ailleurs suit une règle plus stricte, ci-dessous.
-    \item \textbf{Contact} (10\,\%) : le nom de la contrepartie contient celui du client de la facture, ou l'inverse.
-\end{itemize}
-
-\paragraph{La référence QR désigne sa facture.}\label{sec:reference-qr-rapprochement} Quand le compte bancaire principal a un QR-IBAN, le bulletin de la facture porte une \textbf{référence QR} de 27 chiffres (\S\ref{sec:facturation}), que le client paie en scannant le bulletin et que la banque reporte sur le relevé. Kesh la relit au rapprochement~:
-\begin{itemize}
-    \item La référence QR d'une facture désigne \textbf{cette facture}, et elle seule~: elle lui donne le score plein de la référence, et ne donne rien, par la référence, à aucune autre facture --- pas même à une facture dont le numéro figure par hasard dans ses chiffres. Seule exception~: une facture émise ailleurs, enregistrée avec cette même référence.
-    \item La comparaison au numéro de la facture (le numéro contenu dans la référence, ou un début commun de quatre caractères) ne vaut que pour une référence qui \textbf{n'est pas} une référence QR, et pour une facture de Kesh.
-    \item Kesh lit la référence \textbf{sans ses espaces}~: le bulletin l'imprime par groupes de cinq chiffres, la banque la reporte souvent d'un seul tenant.
-    \item La référence reste reconnue si le compte principal n'a plus de QR-IBAN aujourd'hui. Le bulletin d'un \textbf{rappel} porte la référence de sa facture~: un paiement par ce bulletin désigne la facture de même.
-    \item Une référence QR d'un autre créancier ou d'une autre pièce qu'une facture ne désigne aucune facture \textbf{de Kesh}. Si elle vient d'un \textbf{autre logiciel de facturation}, elle ne désigne que la facture enregistrée \textbf{avec cette référence} (point suivant)~; pour toute autre, le montant et le contact comptent toujours. La référence identifie la facture par la société et son numéro interne~: celle d'une facture émise par \textbf{une autre installation de Kesh} peut donc désigner ici la facture de même numéro. La proposition reste à vérifier avant de l'accepter~; n'importez dans une installation que les relevés de ses propres comptes. % R1600
-    \item \textbf{Facture émise ailleurs}, enregistrée à l'écran (\S\ref{sec:facture-emise-ailleurs}) ou par l'API~: la référence de paiement de l'original lui donne le score plein, si le paiement la cite en entier, dans sa référence, dans ses identifiants ou dans le \textbf{motif libre} écrit par le client (à défaut, le libellé de la banque). Kesh ignore les espaces, les majuscules et les accents~; une référence de moins de six lettres ou chiffres ne compte pas. À défaut, son numéro compte s'il a six lettres ou chiffres au moins et figure comme \textbf{mot entier}~: «~Facture 2026-118~» désigne la facture 2026-118, «~2026-1180~» non, ni «~2026-118-2~» ou «~AV-2026-118~»~: un tiret, une barre ou un trait bas continue le mot, un point ou une virgule aussi devant un chiffre. Certains outils ajoutent au numéro le nom du client ou du produit~: les factures «~RE-2026118~» et «~RE-2026118-Exemple-Chaise~» se reconnaissent l'une par le numéro de l'autre, avec un score moindre~; si les deux existent, celle dont le numéro complet est cité passe devant. Un numéro fait seulement de chiffres peut se retrouver par hasard dans une date, un code, un montant sans centimes ou un identifiant de la banque. Vérifiez la proposition, surtout si l'autre outil met la même référence sur plusieurs factures. % R1928
-    \item La référence ne fait que \textbf{classer} les factures déjà candidates par leur montant et leurs dates~: une facture désignée dont le reste dû ne répond pas aux critères de montant (un reste dû égal au paiement ou le dépassant d'au plus 5 centimes, ou qui, avec ses frais de rappel non encaissés, égale exactement le paiement, comme au début de cette section), ou qui est hors de la fenêtre de dates, n'est toujours pas proposée. Le geste dépend alors de ce que le paiement est~: \S\ref{sec:facture-designee-qr}.
-    \item Rien n'est rapproché sans votre acceptation. Un paiement qui porte la référence QR d'une facture \textbf{déjà payée} peut rester proposé sur une autre facture du même montant, par le seul montant~: vérifiez la proposition.
-\end{itemize}
-
-Une facture fournisseur suit une autre règle de référence, plus stricte, qui n'emploie jamais le numéro interne (\S\ref{sec:matching-fournisseur}).
-
-Une candidate dont le score vaut zéro n'est pas proposée.
-
-\paragraph{À score égal, la facture échue la première.}\label{sec:imputation-score-egal} Quand plusieurs factures obtiennent le même score --- typiquement deux factures du même client et du même montant, sans référence dans le paiement ---, Kesh applique la règle d'imputation de la loi (art.~87~CO), dans la mesure où il la connaît~: d'abord une facture \textbf{échue}, et parmi elles celle \textbf{échue la première}~; une facture sans échéance --- ou dont l'échéance précède la date --- est tenue pour échue dès sa date (pour une facture datée du lendemain du paiement, que Kesh admet aussi, cette date est celle de son échéance, et elle n'est donc pas encore échue). À échéance égale, la plus ancienne. Si aucune n'est échue, Kesh propose celle dont l'échéance --- à défaut, la date --- est la plus proche~; la loi désigne alors la dette la moins garantie, que Kesh ne connaît pas.
-
-Cette règle ne départage que des scores égaux. Un paiement qui porte la \textbf{référence} ou le \textbf{numéro} d'une facture \textbf{et son montant exact} la désigne, et elle passe devant toute facture qu'il ne désigne pas aussi~; le montant pesant plus que la référence, une autre facture au montant exact \textbf{peut} en revanche passer devant une facture désignée dont le montant diffère, fût-ce d'un centime, et y passe toujours si elle est du même client. Kesh ne connaît pas les poursuites et ne répartit pas un paiement entre deux factures échues le même jour~: pour imputer autrement, enregistrez le règlement depuis la fiche de la facture voulue (\S\ref{sec:reglement-client}), puis rattachez la transaction à ce règlement (\S\ref{sec:rattacher-reglement}). Entre deux clients que rien ne distingue, cet ordre n'est qu'un choix par défaut~: vérifiez la proposition.
-
-Quand aucune facture n'est candidate, la réconciliation propose à la place la \textbf{règle d'affectation} qui correspond à la transaction, s'il y en a une (\S\ref{sec:regles-affectation})~; elle s'affiche avec un score de 100\,\% --- un score conventionnel, qui n'est pas comparé à celui des factures. Elle n'est \textbf{pas} proposée quand une facture que le paiement dépasse de 5 centimes au plus --- qui n'est pas candidate, \S\ref{sec:algorithme-matching} --- est désignée par la référence du paiement ou le nom de son client~: c'est vraisemblablement ce client qui a payé, et accepter la règle porterait son paiement en produit, la facture restant due. Pour un \textbf{débit}, de même, la règle n'est pas proposée quand une facture fournisseur \textbf{validée} et non payée d'un total égal au débit à 5 centimes près --- candidate ou non~: hors de la fenêtre de dates, ou dans le lot de paiement d'un autre compte --- est désignée par la référence du paiement ou le nom de son fournisseur, ni quand une facture du montant exact est dans un lot en cours sur ce compte (paragraphe précédent)~; et, par prudence, ni quand 200 factures validées et non payées, ou davantage, sont à 5 centimes près. Un brouillon ne masque jamais la règle. Une facture fournisseur \textbf{non candidate} qui ne porte ni la référence du paiement ni le nom de la contrepartie ne masque pas la règle. Pour un \textbf{crédit}, elle n'est jamais proposée quand la \textbf{référence QR} du paiement désigne une de vos factures (paragraphe suivant). Rien n'est jamais passé en comptabilité sans votre acceptation : il n'y a ni seuil de confiance réglable, ni acceptation automatique.
-
-\paragraph{Un paiement qui porte la référence QR d'une de vos factures.}\label{sec:facture-designee-qr} Aucune règle d'affectation ne s'applique à ce crédit, \textbf{quels que soient} le montant, la date et l'état de la facture~: ouverte, payée, annulée ou en brouillon. Une facture émise ailleurs est reconnue de même par la référence QR de son original. Si une \textbf{autre} facture est candidate, elle reste proposée~: vérifiez-la. Sinon, la ligne porte, au lieu de «~Aucune correspondance~», un avis qui nomme la facture, dit son état et l'ouvre par un lien. Dessous, un court texte en donne la raison~: ce paiement concerne peut-être cette facture, et une règle d'affectation l'enregistrerait sans tenir compte de la facture. Comparez son montant et sa date avec ceux du paiement. La règle s'applique comme d'habitude à un débit, sur une carte de crédit, et à un paiement \textbf{sans référence QR}, ou dont la référence QR ne désigne aucune facture de la société. % R2270
-
-Contrôlez d'abord que \textbf{ce virement même} n'est pas déjà saisi dans Kesh~; choisissez ensuite selon ce que le paiement est~: % R2271
-\begin{itemize}
-    \item \textbf{Ce virement est déjà saisi dans Kesh} (un règlement ou une écriture faits pour lui)~: \emph{Rattacher à une écriture existante} (\S\ref{sec:rattacher-reglement}). S'il n'y est pas proposé, annulez ce règlement depuis la fiche (\S\ref{sec:annuler-reglement}), ou contre-passez cette écriture (\S\ref{sec:contre-passation}), puis suivez la ligne qui convient. Un règlement en espèces, ou déjà rapproché d'une autre transaction, est un autre paiement~: ne l'annulez pas.
-    \item \textbf{Cette facture, en partie ou en retard}~: \emph{Enregistrer un règlement} sur sa fiche, par \emph{Virement bancaire} sur le compte qui a reçu l'argent, à la date du paiement (\S\ref{sec:reglement-client})~; puis \emph{Rattacher à une écriture existante}.
-    \item \textbf{Cette facture, à un petit écart près}~: \emph{Régler des factures\ldots} (conditions~: \S\ref{sec:reglement-groupe}).
-    \item \textbf{Cette facture, payée nettement en trop, ou avant sa date}~: \emph{Écriture manuelle} de tout le paiement vers le compte \textbf{2030 «~Acomptes de clients~»} (à créer s'il manque, \S\ref{sec:reglement-groupe})~; puis \emph{Enregistrer un règlement} sur la fiche, par \emph{Espèces ou autre compte} et ce compte 2030, à la date du paiement, ou à celle de la facture si elle est postérieure. Saisissez le montant reçu, au plus ce que le client doit encore, frais de rappel compris~; Kesh ne compare pas au montant reçu. Le surplus éventuel reste au 2030~: vous le devez au client.
-    \item \textbf{Plusieurs factures d'un seul virement}~: \emph{Régler des factures\ldots}
-    \item \textbf{Une autre facture, avec une ancienne référence} (un ordre permanent, par exemple)~: suivez pour cette autre facture la ligne qui convient, et faites corriger la référence par le client.
-    \item \textbf{Une facture pas encore émise}~: \emph{Écriture manuelle} vers le 2030~; réglez la facture par ce compte une fois validée.
-    \item \textbf{Une somme que vous ne facturez pas}~: \emph{Écriture manuelle} vers le compte de produit qui convient.
-    \item \textbf{Un double paiement, ou une facture annulée}~: \emph{Écriture manuelle} vers le 2030, jusqu'au remboursement ou à l'imputation sur une autre facture.
-    \item \textbf{Une facture au reste soldé sans paiement}~: \emph{Annuler le solde} sur la fiche (\S\ref{sec:annuler-reglement}), puis suivez la ligne qui convient.
-    \item \textbf{Une facture en brouillon}~: validez-la, rechargez la page, puis suivez la ligne qui convient.
-\end{itemize}
-
-Selon les contre-prestations reçues, un paiement mis d'abord au 2030 déclare sa TVA à la date du \textbf{règlement} de la facture (\S\ref{sec:reglement-recu}). % R2272
-
-\begin{keshwarning}[title=\faExclamationTriangle\ Dépense déjà réglée par un autre chemin]
-La réconciliation ne \textbf{propose} pas le débit d'une dépense \textbf{déjà réglée par un autre
-chemin}~--- paiement enregistré depuis la fiche de la facture fournisseur, confirmation d'un lot de
-paiement, écriture saisie au journal, ou facture payée puis annulée dont le paiement est resté au
-grand livre~---, même quand il porte la référence de la facture payée~: celle-ci n'est plus
-à payer, et n'est donc pas proposée. Pour ce débit, la réconciliation peut alors proposer la
-\textbf{règle} d'affectation, ou une \textbf{autre facture du même montant} (la mensualité
-suivante, typiquement). Depuis la version~0.17.6, la page le \textbf{signale}~: quand le
-paiement figure, au montant exact, sur le compte du grand livre de la banque sans être rapproché,
-un avertissement s'affiche sous la ligne, et \emph{Accepter}, \emph{Écriture manuelle} et
-\emph{Éclater} demandent confirmation --- \emph{Rejeter} aussi, depuis la version~0.17.7
-(paragraphe «~Une transaction qui semble déjà comptabilisée~», \S\ref{sec:deja-comptabilisee}). N'acceptez \textbf{rien} de ce qu'elle
-propose pour ce débit~: ni la règle, ni l'autre facture~; n'utilisez pas non plus \emph{Écriture
-manuelle} ni \emph{Éclater}, qui passeraient une seconde écriture. Dans chacun de ces cas, la
-dépense ou le paiement seraient comptés deux fois.
-
-\textbf{Rattachez-le} plutôt à l'écriture déjà passée~: \emph{Rattacher à une écriture
-existante} sur sa ligne (\S\ref{sec:rattacher-reglement}). Un paiement saisi depuis la fiche, un
-lot d'\textbf{une} facture confirmé, une écriture saisie au journal, ou le paiement resté au grand
-livre d'une facture annulée y figurent, au montant exact, sur le compte du grand livre de la banque.
-La transaction passe rapprochée, sans seconde écriture, et cesse d'empêcher la clôture du compte
-bancaire (\S\ref{sec:clore-compte-bancaire}) et de figurer parmi les transactions à rapprocher de
-la préparation de clôture (\S\ref{sec:preparer-cloture}). Un paiement d'un exercice
-\textbf{clôturé} se rattache aussi~; le dialogue dit alors que ce rattachement ne pourra pas être
-annulé tant que l'exercice reste clos --- sauf pour un côté d'un virement rapproché des deux côtés~:
-tant que l'autre côté reste rapproché, son seul lien se retire, même dans un exercice clos~; le
-dernier côté, lui, ne s'annule pas tant que l'exercice reste clos (\S\ref{sec:annuler-rapprochement}).
-
-Le \textbf{second côté d'un virement} entre deux de vos comptes bancaires se rattache lui aussi,
-depuis la version~0.17.6, à l'écriture du virement déjà rapprochée de l'autre côté
-(\S\ref{sec:rattacher-reglement}, «~Un virement entre deux de vos comptes~»). Restent sans écriture
-à laquelle se rattacher, et donc à \textbf{rejeter} plutôt qu'à imputer (\emph{Rejeter},
-ci-dessous) --- rejetée, la transaction empêche toujours la clôture du compte bancaire~: un lot de
-\textbf{plusieurs} factures que la banque débite en une seule ligne (issue \#1236)~; un paiement passé
-sur un \textbf{ancien} compte du grand livre de la banque, ou sur un \textbf{autre} compte
-bancaire relié à un autre compte du grand livre (issue \#827)~; un paiement des seuls frais de rappel
-d'une facture déjà payée ou soldée, qui ne s'encaissent plus dans Kesh (\S\ref{sec:frais-de-rappel}).
-Ces cas ne sont pas signalés sur leur ligne.
-\end{keshwarning}
-
-\subsubsection{Accepter ou rejeter les propositions}
-
-\emph{Mensuel} → \emph{Réconciliation}, puis choisir le compte bancaire. La page liste les transactions \textbf{en attente} de ce compte --- les 100 plus récentes d'abord ---, une par ligne, avec leur date, leur montant, leur contrepartie, et \textbf{une} candidate, sous la colonne \emph{Proposition}~:
+\keshregles
 
 \begin{itemize}
-    \item la candidate affichée est la \textbf{première} que propose Kesh~: pour un crédit, la facture client la mieux notée s'il y en a une --- à score égal, celle qu'impute la règle de la loi (\S\ref{sec:imputation-score-egal}) ---, avec son numéro et le \textbf{montant qui reste à payer}, au centime --- si la facture est déjà réglée en partie, ce montant est suivi du total d'origine, par exemple «~600.00, reste dû sur 1'000.00~»~;
-    \item pour un débit, la facture fournisseur la mieux notée, avec le badge \emph{Facture fournisseur}, le nom du fournisseur, ses deux numéros (\emph{FF-2026-001 (ABC-123)}, un seul s'il n'y en a qu'un~; à défaut, «~\#~» suivi de son identifiant) et son total~;
-    \item une ligne de débit dont le montant est celui d'une facture fournisseur d'un \textbf{lot de paiement en cours sur ce compte} ne propose rien et dit pourquoi, en nommant la facture et le lot (\S\ref{sec:matching-fournisseur})~; \emph{Accepter} ne la traite pas~;
-    \item une \textbf{règle} n'est affichée, avec le badge \emph{Règle} et la mention «~libellé → compte~», que s'il n'y a \textbf{aucune} facture candidate, ni facture désignée que le paiement dépasse de quelques centimes --- même une facture de score faible passe devant elle~: une facture candidate est rapprochée du paiement par sa référence, le nom de son client ou son montant exact, et accepter une règle à sa place porterait ce paiement en produit, la facture restant due (\S\ref{sec:faq-aucun-match}). La page le rappelle au-dessus de la liste~;
-    \item sans candidate, la ligne indique «~Aucune correspondance~» et porte une case, comme les autres~; \emph{Accepter} ne la traite pas --- tant qu'une telle ligne est cochée, il reste grisé et la page le dit~; elle se rejette, ou s'impute par \emph{Écriture manuelle} ou \emph{Éclater}~; toute ligne en CHF de montant non nul, crédit ou débit, se rattache aussi à une écriture déjà passée --- règlement saisi depuis une fiche, écriture saisie au journal (\emph{Rattacher à une écriture existante}, \S\ref{sec:rattacher-reglement}).
+    \item La réconciliation écrit, ou rattache à une écriture déjà passée sans rien écrire. % R3500
+    \item Rien n'est rapproché ni créé sans votre accord. Il n'y a ni seuil de confiance à régler, ni acceptation automatique. % R3546
+    \item La page montre les 100 transactions en attente les plus récentes. \emph{Afficher aussi les plus anciennes} porte la liste à 500 et vide la sélection. % R3501, R3502
+    \item Au-delà de 500, les plus anciennes paraissent quand les premières sont traitées.
+    \item Seuls l'\emph{Administrateur} et le \emph{Comptable} ouvrent cette page. La \emph{Consultation} ne la voit pas au menu~; l'adresse la mène à \emph{Relevés bancaires}. % R3503
+    \item Un compte archivé ou un compte de prestataire (\S\ref{sec:comptes-paypal}) ne s'ouvre pas ici. % R3504
+    \item Sur un compte bancaire clos, Kesh refuse d'accepter, de rejeter et d'écrire. Rouvrez d'abord le compte (\S\ref{sec:clore-compte-bancaire}). % R3505
+    \item Deux personnes ne traitent pas le même compte à la fois. Kesh dit qu'il est «~en cours de réconciliation par un autre utilisateur~»~; réessayez. % R3506
+    \item Si la page n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R3507, R1746
+    \item Une ligne porte une seule proposition. \emph{Accepter} accepte ce que l'écran montre. % R3508
+    \item Une entrée d'argent ne règle que des factures clients, une sortie que des factures fournisseurs. La transaction est en CHF et de montant non nul. % R3509
+    \item Une carte de crédit ne règle aucune facture client (\S\ref{sec:ou-compte-propose}). % R3510
 \end{itemize}
 
-Si la page n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1746
+\subsection{Les factures clients proposées}\label{sec:algorithme-matching}
 
-S'il reste des transactions en attente plus anciennes, un avis le dit sous la liste, et le bouton \emph{Afficher aussi les plus anciennes} l'étend à 500~; le rechargement vide la sélection. Au-delà de 500, un avis le dit encore, sans bouton~: les plus anciennes apparaissent à mesure que les premières sont acceptées, passées par une écriture manuelle, éclatées ou rattachées à une écriture existante.
+\keshconcept
 
-Cochez les transactions à traiter, puis cliquez sur l'un des deux boutons placés au-dessus de la liste~:
+Pour une entrée d'argent, Kesh propose la facture client qui ressemble le plus au paiement. La date du paiement est la date de valeur, à défaut la date de comptabilisation.
+
+\keshmiseenoeuvre
+
+Vérifiez la facture proposée, puis cochez la ligne et cliquez sur \emph{Accepter}.
+
+\keshregles
 
 \begin{itemize}
-    \item \emph{Accepter (N)} --- N est le nombre de lignes cochées --- accepte, pour chaque ligne, \textbf{la candidate affichée}~; il reste grisé tant qu'une ligne cochée porte «~Écart à traiter~» sans avoir été traitée (\S\ref{sec:lignes-ecart}). Pour une facture, l'écriture de règlement est créée (Débit banque / Crédit débiteurs)~; quand le paiement est celui du reste dû plus les frais de rappel non encaissés, l'écriture porte en plus une ligne de crédit au \textbf{compte de produit des frais de rappel} (\S\ref{sec:frais-de-rappel}), et la proposition échoue, avec son libellé, si aucun compte de ce genre n'est désigné, ou si le montant n'est ni le reste dû ni le reste dû plus les frais (règlement depuis la fiche de la facture). Si la transaction solde une facture dont le reste porte plus de deux décimales, l'écart d'arrondi passe en troisième ligne, comme pour un règlement manuel (\S\ref{sec:reglement-client}) ; sans compte de différences d'arrondi, la ligne apparaît dans les \emph{Échecs partiels} avec le message «~aucun compte de différences d'arrondi utilisable n'est désigné~» --- un administrateur doit en désigner un dans \emph{Administration} → \emph{Facturation}. Ce refus, comme celui d'un compte d'arrondi désigné qui serait le compte débiteurs, ne se lève que dans cette page, que seul l'\emph{Administrateur} ouvre~: un \emph{Comptable} le lui demande. % R1209
-    La proposition échoue aussi, avec son libellé, si le compte bancaire est lié au \textbf{compte débiteurs} de la facture (reliez-le à son propre compte de banque) ou si le compte de différences d'arrondi désigné \textbf{est} le compte débiteurs (un administrateur doit en désigner un autre dans \emph{Administration} → \emph{Facturation})~: l'écriture serait nulle. Pour une \textbf{facture fournisseur}, Kesh passe le paiement de la fiche, par virement depuis le compte de l'import~: l'écriture Débit créanciers / Crédit banque du total, datée de la \textbf{date de paiement} de la transaction (sa date de valeur, à défaut sa date de comptabilisation), dans l'exercice ouvert qui la couvre~; la facture passe \emph{payée} à cette date et est lettrée avec son achat (\S\ref{sec:regler-facture-fournisseur}). La proposition échoue, avec son libellé, si le compte bancaire est lié au \textbf{compte créanciers} de la facture, si une \textbf{autre} facture du même montant est entre-temps entrée dans un lot de paiement en cours sur ce compte, ou si la facture a été payée ou mise dans un lot entre-temps. Pour une règle, l'écriture est passée entre la banque et le compte de contrepartie de la règle~; depuis la version~0.14.0, l'acceptation d'une règle est \textbf{refusée} quand une facture la défend --- une facture fournisseur candidate, une facture fournisseur du même montant dans un lot en cours sur ce compte, ou une facture client que le paiement dépasse de quelques centimes et que la référence ou le nom du client désigne~: la page avait été chargée avant la saisie de la facture, par exemple. Rechargez la page~; pour imputer délibérément la transaction malgré cette facture, utilisez \emph{Écriture manuelle} --- jamais, toutefois, pour le débit d'une dépense déjà réglée (encadré ci-dessus).
-    \item \emph{Rejeter} écarte \textbf{la transaction} de la réconciliation --- qu'elle ait une proposition ou non --- \textbf{sans la passer en comptabilité}~: elle est marquée comme revue et \textbf{quitte la liste} de la réconciliation. Depuis la version~0.17.7, si la sélection contient une transaction signalée «~déjà comptabilisée~», \emph{Rejeter} demande d'abord confirmation (\emph{Rejeter quand même}, paragraphe «~Une transaction qui semble déjà comptabilisée~» ci-dessous)~; sinon, le rejet part aussitôt. La transaction reste dans le \textbf{détail de son import} (\emph{Quotidien} → \emph{Importer des relevés}, liste \emph{Imports précédents}, puis le nom du fichier, ou «~Saisie manuelle~»), avec le statut «~À rapprocher~» (une transaction rapprochée affiche «~Rapprochée~») et la mention «~Rejetée le~\dots~»~; elle compte comme non rapprochée et empêche la clôture de son compte bancaire (\S\ref{sec:clore-compte-bancaire}). Le bouton \emph{Annuler le rejet} de sa ligne la rend de nouveau \textbf{proposable}~: elle revient dans la liste de la réconciliation --- parmi les plus anciennes s'il le faut, que le bouton \emph{Afficher aussi les plus anciennes} fait paraître jusqu'à la 500\textsuperscript{e} transaction en attente (voir plus haut) ; au-delà, elle ne reparaît qu'à mesure que les premières sont traitées ---, où elle peut de nouveau être acceptée, passée par une écriture manuelle, éclatée ou rattachée à un règlement déjà enregistré ou à une écriture existante (\S\ref{sec:rattacher-reglement})~; le geste ne passe aucune écriture et s'inscrit au journal d'audit (\emph{Rejet de réconciliation annulé}). Le Comptable et l'Administrateur voient le bouton~; le rôle Consultation voit la mention seule. La page \emph{Réconciliation} le rappelle sous la liste.
+    \item La facture est validée, non payée et comptabilisée. % R3511
+    \item Le paiement tombe au plus 30 jours après la date, l'échéance ou le dernier rappel non annulé, la plus tardive des trois. Il tombe au plus tôt un jour avant la facture. % R3512
+    \item Kesh propose une facture quand le paiement égale son reste dû. Il la propose aussi quand le paiement est inférieur de 5 centimes au plus, si la référence ou le nom désigne la facture. Un paiement supérieur au reste dû n'est pas proposé, sauf le cas suivant. % R3513
+    \item Une facture est aussi proposée quand le paiement égale exactement son reste dû plus ses frais de rappel non encaissés. Un montant entre les deux ne l'est pas. % R3514
+    \item Un paiement un peu inférieur porte la marque «~\emph{Écart à traiter}~» (\S\ref{sec:lignes-ecart}).
 \end{itemize}
 
-Pour imputer une transaction autrement qu'à la candidate affichée, utilisez les boutons de sa ligne~: \emph{Écriture manuelle} ou \emph{Éclater} (ci-dessous) --- ou, pour une transaction déjà comptabilisée par un autre chemin, \emph{Rattacher à une écriture existante} (\S\ref{sec:rattacher-reglement}). Pendant l'enregistrement, ces fenêtres ne se ferment pas~: attendez la réponse. Le reste du temps, Échap ou un clic à côté les ferme et la saisie est perdue~; dans un champ de compte, Échap suit la même règle que dans le panneau «~Traiter l'écart~» ci-dessous.
+\textbf{Une facture datée après le paiement.}\label{sec:facture-posterieure} Une facture datée de plus d'un jour après le paiement n'est pas proposée. Elle n'est refusée à l'acceptation que si elle a été redatée entre-temps. % R3517
 
-\paragraph{Une ligne à écart.}\label{sec:lignes-ecart} Une ligne dont le montant diffère de la facture proposée, une fois imputés les frais de rappel non encaissés, porte la marque «~\emph{Écart à traiter}~» (une icône et ce texte) et dit, sous la facture, le montant payé, le montant dû et l'écart («~99.97 payé pour 100.00 dû (écart de 0.03).~»). Un paiement égal au reste dû plus les frais de rappel \textbf{entiers} n'est pas marqué. Les lignes sans marque se cochent et s'acceptent ensemble, comme les autres. % R1234
-\textbf{Traiter l'écart.} Le bouton «~\emph{Traiter l'écart}~» de la ligne ouvre un panneau sous elle --- un seul à la fois ---, qui montre la facture, le payé, le dû, l'écart et ce qui sera fait, selon la règle du traitement proposé de \emph{Régler des factures\ldots} (\S\ref{sec:reglement-groupe})~: jusqu'au seuil de la société, le compte de différences d'arrondi~; pour un client qui a payé moins au-delà du seuil, la perte sur débiteur, sans sélecteur~; pour un fournisseur payé plus au-delà du seuil, les frais bancaires~; dans les autres cas (client qui a payé plus, fournisseur payé moins), aucun compte proposé. Vous gardez le compte proposé ou en choisissez un autre. \emph{Confirmer} retire la marque~: la ligne dit «~Écart de 0.03 au compte \ldots~» ou «~Écart de 0.04 en perte sur débiteur.~» et porte un bouton \emph{Modifier}. \emph{Annuler} ou Échap referme le panneau sans rien retenir~; Échap ferme d'abord la liste ouverte du choix du compte~; si un texte est en cours de frappe, même sans liste, le premier Échap ne ferme pas le panneau~; un second le ferme. \emph{Modifier} rouvre le panneau sur le traitement retenu~: tant qu'il est ouvert, la ligne garde son traitement, et \emph{Accepter} part avec lui~; \emph{Confirmer} le remplace, \emph{Annuler} ou Échap le garde. Rien n'est enregistré avant \emph{Accepter}. Si Kesh ne peut pas lire les réglages de facturation, il ne propose aucun compte ni la perte~: choisissez le compte vous-même, ou rechargez la page. % R1237
-\textbf{À \emph{Accepter}}, la facture d'une ligne traitée est \textbf{soldée}~: l'écart va au compte confirmé (la même écriture que \emph{Régler des factures\ldots} pour une facture seule), ou, pour la perte, le paiement s'enregistre, puis le reste est soldé en perte sur débiteur à la date du paiement, TVA corrigée (\S\ref{sec:reglement-groupe}). Si ce solde échoue, ou si Kesh ne peut pas confirmer ce qui a été enregistré, la ligne --- rapprochée --- a quitté la liste, et les \emph{Échecs partiels} le disent avec un lien vers la fiche de la facture, d'où l'on solde le reste («~Solder le reste~»)~; ce message reste affiché jusqu'à l'acceptation suivante. Avant de solder, Kesh relit le reste dû de la facture~: s'il n'est plus l'écart que vous avez confirmé (un règlement annulé entre-temps, par exemple), rien n'est passé en perte, et les \emph{Échecs partiels} disent «~le reste dû de la facture a changé~», avec les deux montants et le lien vers sa fiche. Une ligne traitée et signalée «~déjà comptabilisée~» passe encore par sa confirmation. % R1238
-\textbf{Une ligne marquée et cochée empêche d'accepter}~: \emph{Accepter} est grisé, et une phrase dit combien de lignes cochées sont en cause. Traitez la ligne («~Traiter l'écart~», puis \emph{Confirmer}) ou décochez-la, et le bouton s'active~; une ligne que Kesh ne traite pas ici (ci-dessous) se décoche, se règle par \emph{Régler des factures\ldots} ou se rejette. \emph{Rejeter} n'est pas concerné. Kesh ne décoche aucune ligne pour lever le blocage, mais la liste se relit après chaque geste (écriture manuelle, éclatement, règlement groupé, acceptation) et la sélection se vide~: recochez. Ce blocage est une règle de l'écran~: un appel de l'API peut toujours accepter un paiement inférieur comme règlement partiel, la facture restant ouverte pour le reste. % R1239
-Le traitement n'est retenu que dans la page~: la recharger fait revenir la marque. Il survit à l'acceptation des autres lignes si la proposition de la ligne n'a pas changé (même facture, même reste dû, mêmes frais)~; sinon la marque revient. Un écart qui dépasse l'écart admis de la société ne se traite pas ici~: le panneau dit «~Écart trop grand~: il dépasse l'écart admis de la société.~» et \emph{Confirmer} reste grisé~; la facture se règle alors depuis sa fiche. Seuls le Comptable et l'Administrateur ouvrent la réconciliation~: le rôle Consultation ne voit pas l'entrée du menu, et l'adresse de la page le mène à la liste des imports. % R1240
-Une ligne dont un montant est illisible, ou dont le paiement couvre le reste dû et une partie seulement des frais de rappel, est marquée elle aussi~: son panneau dit que Kesh ne la traite pas ici, et \emph{Confirmer} reste grisé~; la facture se règle par \emph{Régler des factures\ldots}, ou la ligne se rejette. Pour une facture dont le reste a une fraction de centime, l'écart montré peut différer d'un centime de celui que porte l'écriture, qui est juste (cas rare). % R1241
+\subsection{Les factures fournisseurs proposées}\label{sec:matching-fournisseur}
 
-\paragraph{Une transaction qui semble déjà comptabilisée.}\label{sec:deja-comptabilisee} Depuis la version~0.17.6, la page \textbf{signale} une transaction en attente qui ressemble à un mouvement déjà aux livres, par un avertissement placé \textbf{sous sa ligne}. Il prend trois formes, dont les deux premières peuvent se suivre, et la première précéder la troisième~:
+\keshconcept
+
+Pour une sortie d'argent, Kesh propose une facture fournisseur validée dont le total égale le débit. Vous pouvez la saisir et la valider après le paiement, puis la laisser régler ici.
+
+\keshmiseenoeuvre
+
+Saisissez et validez la facture, rechargez la page, puis acceptez la proposition.
+
+\keshregles
+
 \begin{itemize}
-    \item «~\emph{Cette transaction semble déjà comptabilisée}~»~: le dialogue \emph{Rattacher à une écriture existante} lui proposerait au moins une écriture --- une écriture \textbf{non rapprochée} dont le mouvement sur le compte du grand livre de la banque égale le montant de la transaction, ou, pour un crédit, le règlement par virement sur ce compte d'une facture client, au montant ou d'au plus 5~centimes de moins (\S\ref{sec:rattacher-reglement}). L'avertissement dit combien. Rattachez-la plutôt que de passer une écriture~: le mouvement serait compté deux fois~;
-    \item «~\emph{Cette transaction est probablement l'autre côté d'un virement entre vos comptes}~»~: l'écriture que le dialogue proposerait est celle d'un virement, \textbf{déjà rapprochée} d'une transaction \textbf{de sens contraire} d'un \textbf{autre} de vos comptes bancaires --- le débit du compte courant vers l'épargne, par exemple, une fois rapproché de l'écriture du virement, signale le crédit du relevé de l'épargne. Rattachez-la \textbf{à cette écriture} (\emph{Rattacher à une écriture existante})~: le virement n'a qu'une écriture, rapprochée de ses deux côtés~; une seconde écriture le compterait deux fois. Quand le dialogue propose \textbf{plusieurs} écritures de virement, et rien d'autre, l'avertissement le dit au pluriel («~N \emph{écritures de virement sont déjà rapprochées}~…~»)~: rattachez la transaction à \textbf{celle de son virement}. Quand le dialogue propose aussi d'autres écritures, l'avertissement compte à part les deux sortes~: la première forme pour les écritures \textbf{non rapprochées} («~une écriture~», ou leur nombre), puis «~\emph{s'y ajoute l'écriture d'un virement}~» (ou «~\emph{s'y ajoutent} N \emph{écritures de virement}~»), déjà rapprochée(s) d'un autre de vos comptes~: si la transaction est l'autre côté de ce virement, c'est à cette écriture qu'il faut la rattacher. \keshAttention\ Deux comptes bancaires qui \textbf{partagent} le même compte du grand livre sont indiscernables pour ce signal~: un débit sans rapport, du même montant, sur le compte qui partage le grand livre du premier côté reçoit le même conseil --- vérifiez la date et le libellé avant de rattacher~; rattaché à tort, il prendrait la place du vrai côté, que Kesh refuserait ensuite comme troisième transaction. Le signal se fonde sur l'écriture et sur les deux transactions, non sur le compte du grand livre auquel l'autre compte bancaire est relié aujourd'hui~: une recette rapprochée sur un autre compte, dans le \textbf{même} sens, n'est jamais dite l'autre côté d'un virement, même si ce compte a été relié ailleurs depuis --- et elle n'est pas proposée au rattachement.
-% Epic 74 : « version~0.24.0 » est provisoire, à fixer au numéro du tag (grep « 0.24.0 » dans ce fichier et docs/api-external.md).
-    \item «~\emph{La réception de ce versement est déjà comptabilisée}~» (depuis la version~0.24.0)~: l'écriture que le dialogue proposerait est celle d'un \textbf{versement de prestataire} --- un versement Stripe (\S\ref{sec:compte-stripe}), un retrait PayPal (\S\ref{sec:comptes-paypal}) ou un virement Wise (\S\ref{sec:comptes-wise}) ---, passée par la revue de son prestataire et \textbf{rapprochée de son côté prestataire}. La transaction en est la réception probable~: le versement est déjà aux livres. Cette forme prend la place de la deuxième (au pluriel, «~N \emph{écritures de versement}~…~», quand le dialogue propose plusieurs écritures de versement~; une écriture de virement entre deux de vos comptes ordinaires, proposée à côté, n'est ni comptée ni nommée à part)~; s'il reste des écritures non rapprochées, la première forme la précède. Rattachez la transaction à l'écriture du versement (\emph{Rattacher à une écriture existante}). Ici, Kesh \textbf{refuse} d'en passer une seconde~: \emph{Écriture manuelle}, \emph{Éclater} et \emph{Régler des factures\ldots} sont \textbf{désactivés} sur la ligne (la souris posée sur le bouton en redit la raison)~; \emph{Accepter} ne demande pas de confirmation pour elle~: le lot part, et la ligne revient sous \emph{Échecs partiels} («~\emph{La réception de ce versement est déjà comptabilisée par l'écriture de son versement}~…~»), sans rien écrire~; \emph{Rejeter} garde sa confirmation. Le serveur refuse ces gestes de la même façon, quel que soit le chemin --- une autre page ouverte, l'API.
+    \item La facture est validée, non payée, et son total égale exactement le débit. Il n'y a ni paiement partiel, ni tolérance. % R3518
+    \item Le paiement tombe au plus tôt 7 jours avant la date de la facture. Il tombe au plus tard un an après sa date ou son échéance. La date de saisie ne compte pas. % R3519
+    \item Un brouillon n'est jamais proposé, ni une facture d'un lot de paiement en cours. % R3520
+    \item Un lot en cours sur ce compte, avec une facture de ce montant, bloque la ligne, sans limite de date. Elle ne propose rien et nomme la facture et le lot. % R3521
+    \item Le geste est à la \S\ref{sec:quel-geste}, tableau C.
 \end{itemize}
-Sur une ligne signalée, \emph{Accepter} et \emph{Rejeter} --- si la sélection en contient au moins une ---, \emph{Écriture manuelle}, \emph{Éclater} et, \emph{Régler des factures\ldots} (\S\ref{sec:reglement-groupe}) ouvrent d'abord une \textbf{confirmation} --- hors la troisième forme, où ils sont désactivés et où \emph{Accepter} ne confirme pas la ligne ---, qui nomme chaque transaction signalée (date, montant, contrepartie)~: \emph{Continuer quand même} reprend le geste (le lot entier, pour \emph{Accepter})~; \emph{Annuler}, la touche Échap ou un clic hors de la confirmation ne font rien. Pour \emph{Rejeter} (depuis la version~0.17.7), la confirmation dit ce que fait le rejet~: il retire les transactions cochées de la liste \textbf{sans passer d'écriture} --- si l'une est un mouvement réel qui n'est pas encore aux livres, il y manquera~; si elle y est déjà, rattachez-la plutôt (\emph{Rattacher à une écriture existante})~; un rejet s'annule depuis le détail de son import (\emph{Annuler le rejet}). \emph{Rejeter quand même} rejette \textbf{toutes} les transactions cochées, signalées ou non. La confirmation ne nomme pas l'écriture qui ressemble à la transaction (issue \#1052)~: ouvrez \emph{Rattacher à une écriture existante} sur sa ligne pour la voir. Depuis la version~0.17.7, une relecture de la liste \textbf{referme} une confirmation ouverte, sans rien faire~: elle ne peut pas être validée sur des lignes qui ne sont plus celles de la liste. \emph{Rattacher à une écriture existante} ne demande rien. Kesh ne rattache rien d'office, et ne refuse rien --- sauf la réception d'un versement de prestataire, la troisième forme ci-dessus ---~: le signal se fonde sur le \textbf{montant} --- et, pour l'autre côté d'un virement, sur une transaction de sens contraire déjà rapprochée sur un autre de vos comptes bancaires ---, jamais sur la date ni sur le libellé~; c'est à vous d'en juger. La page est relue après chaque geste~: une ligne rattachée disparaît, et l'autre côté d'un virement est signalé à la relecture suivante.
 
-Le signal ne regarde \textbf{aucune date}~: une écriture non rapprochée d'un \textbf{montant récurrent} --- un loyer saisi à la main, un abonnement --- signale chaque transaction suivante du même montant, et l'\textbf{écriture d'ouverture} qui porte le solde de départ de la banque (\S\ref{sec:soldes-depart}), qui n'est jamais rapprochée, signale toute transaction de son montant (issue \#982). Un paiement passé sur un autre compte du grand livre, ou sur un ancien, n'est pas signalé (issue \#827), ni une transaction en double d'une autre déjà rapprochée sur ce même compte, que l'import écarte. Le second côté d'un virement n'est signalé que si les deux côtés sont \textbf{du même montant}, rapprochés d'une seule écriture~: un virement amputé de frais, dont les deux côtés diffèrent d'un arrondi, ou passé en plusieurs écritures, n'est pas signalé. À l'inverse, une écriture de virement rapprochée d'un côté signale \textbf{chaque} transaction en attente de même montant et de sens contraire sur vos autres comptes bancaires~: si deux crédits de ce montant attendent sur le compte d'épargne --- le virement et, par exemple, un loyer encaissé ---, les deux sont signalés, et un seul est l'autre côté du virement~; ne rattachez que celui-là, l'autre se traite pour lui-même. Une fois l'écriture rapprochée de ses deux côtés, elle n'est plus proposée ni signalée nulle part. Les deux listes du dialogue de rattachement s'arrêtent chacune à 50~: le nombre que donne l'avertissement les additionne, et vaut donc 100 au plus. Un compte bancaire \textbf{clos} n'affiche aucun avertissement~: le rattachement y est refusé. Si une ligne porte à la fois l'avis d'un lot de paiement en cours et l'avertissement, regardez d'abord l'avertissement~: si une écriture déjà passée correspond au débit, rattachez-le à elle~; le conseil de l'avis --- annuler le lot (par un administrateur, en déclarant que son débit figure sur votre relevé, si son fichier a été téléchargé), ou passer une écriture manuelle --- ne vaut que s'il n'y en a aucune.
+\subsection{Les décomptes et acomptes de TVA proposés}\label{sec:matching-tva}
 
-\paragraph{La réception d'un versement~: ce que le refus ne couvre pas.} Le refus de la troisième forme ne vaut que pour une réception que Kesh reconnaît~: du \textbf{même montant} que l'écriture du versement, sur le compte du grand livre que cette écriture débite, l'écriture n'étant rapprochée \textbf{que} de son côté prestataire. Kesh laisse donc passer une seconde écriture --- à vous de ne pas la saisir --- pour~:
+\keshconcept
+
+Kesh propose aussi le paiement d'un décompte de TVA ou d'un acompte de TVA. Il ne le rapproche jamais seul.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Confirmez d'abord le montant du décompte (\S\ref{sec:decompte-tva-payer}).
+    \item Acceptez la proposition sur la ligne du paiement.
+\end{keshetapes}
+
+\keshregles
+
 \begin{itemize}
-    \item une réception d'un \textbf{autre montant} que le versement (frais prélevés par la banque à la réception, arrondi)~; une réception dans une autre devise que le compte du grand livre de la banque~;
-    \item une réception arrivée sur un \textbf{autre compte du grand livre} que celui que débite l'écriture du versement (compte de versement changé depuis, compte bancaire relié ailleurs)~;
-    \item une écriture de versement déjà rapprochée de \textbf{ses deux côtés} --- la réception rattachée par erreur à une autre transaction~: annulez ce rattachement erroné (il ne retire que son lien), puis rattachez la vraie réception --- ou \textbf{contre-passée}~: plus rien n'est alors passé, la réception s'écrit normalement~;
-    \item l'\textbf{ordre inverse}~: une écriture passée sur la réception \textbf{avant} l'acceptation du versement. Dans les cas du \S\ref{sec:montant-identique}, la revue la signale d'une pastille bleue et ne refuse rien. Ailleurs, elle ne la voit que si l'écriture remplit les conditions de la \S\ref{sec:prestataire-une-fois}~; sinon, elle écrirait le versement deux fois. Acceptez d'abord le versement, ou annulez l'écriture de la réception~; % R1759
-    \item deux gestes \textbf{simultanés}, l'acceptation du versement dans la revue du prestataire et l'écriture de sa réception dans la réconciliation bancaire, dans deux onglets~: le refus ne vaut que si l'acceptation est terminée avant~;
-    \item le second côté d'un virement entre deux de vos comptes \textbf{ordinaires}~: il reste signalé par la deuxième forme, avec la seule confirmation.
+    \item Un décompte est proposé s'il a été déposé au moins une fois, avec un montant confirmé non nul et non payé. La référence ou le montant du paiement doit aussi correspondre. % R3523
+    \item Un montant à payer n'est proposé que contre un débit, un montant à recevoir que contre un crédit. Certains décomptes non comptabilisés affichent un avertissement.
+    \item La note d'un décompte additionne la référence RF (60~\%) et le montant exact (40~\%). Sans référence, ou avec un autre montant, la ligne le dit. % R3524
+    \item \emph{Accepter} écrit la banque contre le compte de décompte, à la date de valeur et au montant de la transaction. Le décompte devient \emph{Payé} ou \emph{Reçu}. % R3525
+    \item Un écart reste au compte de décompte. Un second paiement est refusé (\S\ref{sec:decompte-tva-comptabiliser}).
+    \item Un acompte de TVA non payé est proposé de même, contre un débit (\S\ref{sec:acomptes-tva}). Accepté, il devient \emph{Payé}~; disparu ou payé, il est refusé. % R3526
 \end{itemize}
-À l'inverse, comme le signal ne regarde aucune date, une recette \textbf{sans rapport}, du montant exact d'un versement dont la réception n'est pas encore rattachée, est refusée elle aussi. Passez alors son écriture au journal (\emph{Mensuel} → \emph{Écritures}), puis rattachez la transaction à cette écriture-là (\emph{Rattacher à une écriture existante}), qui accepte une écriture non rapprochée~; la vraie réception du versement, quand elle arrivera, se rattachera à l'écriture du versement.
 
-\paragraph{Un refus n'empêche pas les autres.} Chaque ligne cochée est traitée pour elle-même~: les transactions acceptées le sont, même si d'autres sont refusées. Kesh affiche le nombre d'opérations réussies puis, sous le titre \emph{Échecs partiels}, chaque transaction refusée --- désignée par sa date, son montant et sa contrepartie --- avec le motif du refus en clair~: période verrouillée, exercice fermé, facture déjà réglée entre-temps, compte non imputable, transaction supprimée avec son import, rapprochée ou rejetée entre-temps (dans un autre onglet, par exemple), etc. Il en va de même pour \emph{Rejeter}. Ce bilan reste affiché même quand le lot a vidé la liste.
+\subsection{La note d'une proposition}\label{sec:imputation-score-egal}
 
-\paragraph{Une réponse perdue.} Si Kesh ne répond pas, la liste et vos coches restent. Vous pouvez recommencer~: une transaction déjà traitée est refusée, jamais traitée deux fois. Si une ligne devait solder un reste en perte, vérifiez la facture~: son reste peut être encore ouvert, à solder depuis sa fiche.
+\keshconcept
+
+Kesh note chaque facture candidate. Une note nulle n'est pas proposée.
+
+\keshmiseenoeuvre
+
+Rien à faire~: la ligne montre la proposition la mieux notée. Comparez-la avec le paiement avant d'accepter.
+
+\keshregles
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X}
+    \toprule
+    \keshtableheader{Critère} & \keshtableheader{Ce qui compte} \\
+    \midrule
+    Montant, 50~\% & Exactement le reste dû au centime, ou ce reste plus les frais de rappel non encaissés. \\ % R3527
+    Référence d'une facture client, 40~\% & La référence QR, sinon le numéro de la facture contenu dans la référence. Quatre premiers caractères communs donnent la moitié. \\ % R3528
+    Référence d'une facture fournisseur & Elle égale la référence de paiement ou le numéro du fournisseur, sur six caractères au moins. Le numéro interne ne compte jamais. \\
+    Contact, 10~\% & Le nom de la contrepartie contient celui du tiers, ou l'inverse. \\
+    \bottomrule
+\end{tabularx}
+
+\begin{itemize}
+    \item La référence lue est celle du paiement, à défaut son identifiant de bout en bout, à défaut celui de la transaction.
+    \item À note égale, Kesh propose la facture échue la première, puis la plus ancienne. Si aucune n'est échue, celle qui échoit le plus tôt. % R3535
+    \item Cet ordre suit la règle d'imputation de la loi, dans la mesure où Kesh la connaît. Une référence et un montant exacts priment.
+\end{itemize}
+
+\subsection{La référence QR et la référence d'origine}\label{sec:reference-qr-rapprochement}
+
+\keshconcept
+
+Quand le compte principal a un QR-IBAN, le bulletin porte une référence QR de 27 chiffres (\S\ref{sec:facturation}). La banque la reporte sur le relevé, et Kesh la relit.
+
+\keshmiseenoeuvre
+
+Vérifiez la facture désignée, puis acceptez la proposition.
+
+\keshregles
+
+\begin{itemize}
+    \item La référence QR désigne sa facture et elle seule, sauf une facture émise ailleurs avec la même référence. % R3530
+    \item Kesh la lit sans ses espaces. Elle reste reconnue sans QR-IBAN aujourd'hui, et sur le bulletin d'un rappel.
+    \item Une référence d'un autre créancier ne désigne aucune facture de Kesh. Celle d'une autre installation de Kesh peut désigner la facture de même numéro. % R3531, R1600
+    \item N'importez que les relevés de vos propres comptes.
+    \item Une facture émise ailleurs est reconnue par sa référence d'origine citée en entier, six caractères au moins (\S\ref{sec:facture-emise-ailleurs}). % R3532
+    \item Sinon, son numéro, de six caractères au moins, compte comme mot entier. Un numéro allongé d'un nom donne une note moindre. Vérifiez la proposition. % R1928
+    \item La référence classe les factures candidates~; elle n'en crée pas. Une facture hors des montants ou des dates reste écartée. % R3533
+    \item La référence d'une facture déjà payée peut laisser proposer une autre facture du même montant. Vérifiez. % R3534
+\end{itemize}
+
+\textbf{Un paiement qui porte la référence QR d'une de vos factures.}\label{sec:facture-designee-qr} Aucune règle d'affectation ne s'applique à ce crédit, quel que soit l'état de la facture. Une facture émise ailleurs est reconnue de même par la référence QR de son original. Si une autre facture est candidate, elle reste proposée. Sinon, la ligne nomme la facture désignée, dit son état et l'ouvre par un lien. Comparez alors son montant et sa date avec le paiement, puis suivez le tableau (\S\ref{sec:quel-geste}). % R3539, R2270
+
+La règle s'applique comme d'habitude à un débit, sur une carte de crédit et sans référence QR d'une facture.
+
+\subsection{Quand Kesh propose une règle}\label{sec:regles-masquees}
+
+\keshconcept
+
+Sans facture candidate, Kesh propose la règle d'affectation qui correspond (\S\ref{sec:regles-affectation}). Son score affiché de 100~\% est une convention. % R3536
+
+\keshmiseenoeuvre
+
+Acceptez la règle proposée si la transaction ne règle aucune facture.
+
+\keshregles
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}X}
+    \toprule
+    \keshtableheader{Sens} & \keshtableheader{La règle est écartée quand} \\
+    \midrule
+    Crédit et débit & Une facture, un décompte ou un acompte de TVA est candidat. \\ % R3537
+    Crédit & La référence ou le nom désigne une facture que le paiement dépasse de 5 centimes au plus. Ou le paiement couvre une partie de ses frais. \\
+    Crédit & La référence QR désigne une de vos factures. \\
+    Débit & La référence ou le nom désigne une facture fournisseur à 5 centimes près. \\
+    Débit & Un lot en cours sur ce compte contient une facture de ce montant. \\
+    Débit & 200 factures fournisseurs ou plus sont à 5 centimes près. \\
+    \bottomrule
+\end{tabularx}
+
+\begin{itemize}
+    \item Un brouillon n'écarte aucune règle. Sur une carte de crédit, aucune facture client ne l'écarte.
+    \item Si la règle a été écartée entre-temps, son acceptation est refusée. Rechargez la page, puis suivez le tableau (\S\ref{sec:quel-geste}). % R3538
+\end{itemize}
+
+\subsection{Quel geste pour quel paiement}\label{sec:quel-geste}\label{sec:que-faire-ligne}
+
+\keshconcept
+
+Ces tableaux disent le geste à faire pour chaque ligne que vous ne pouvez pas accepter telle quelle. Lisez d'abord «~Déjà dans Kesh~?~», puis le tableau qui convient. Lisez-le en entier, puis suivez la ligne la plus précise. % R3529
+
+\textbf{Une écriture manuelle ne règle aucune facture} (\S\ref{sec:ecriture-manuelle-facture}). Avant d'en passer une, cherchez la facture. Si Kesh refuse un geste et que la ligne n'en dit rien, ne passez pas d'écriture à la place et ne payez rien~: demandez à votre comptable ou à votre fiduciaire. % R2757
+
+\keshmiseenoeuvre
+
+\begin{itemize}
+    \item \emph{Accepter}, \emph{Rejeter}, \emph{Écriture manuelle}, \emph{Régler des factures\ldots} et \emph{Rattacher à une écriture existante} sont sur la page \emph{Réconciliation}. «~Rattachez~» désigne le dernier (\S\ref{sec:rattacher-reglement}).
+    \item «~Réglez sur la fiche~»~: ouvrez la facture et cliquez sur \emph{Enregistrer un règlement} (client) ou \emph{Payer} (fournisseur). Choisissez \emph{Virement bancaire}, le compte bancaire du relevé et la date du mouvement.
+    \item «~Réglez par ce compte~»~: le même geste sur la fiche, par \emph{Espèces ou autre compte} (client) ou \emph{Compte interne} (fournisseur), avec le compte que dit le tableau.
+    \item Le compte \textbf{2030 «~Acomptes de clients~»} et le \textbf{compte d'attente} sont à créer s'ils manquent. Un compte d'attente, par exemple un actif «~Acomptes versés aux fournisseurs~», doit revenir à zéro.
+    \item Une ligne \textbf{rejetée à tort} ne paraît plus dans la liste. Ouvrez le détail de son relevé et cliquez sur \emph{Annuler le rejet} (\S\ref{sec:rejeter-transaction}). Puis suivez les tableaux.
+    \item Rechargez la liste après toute correction.
+\end{itemize}
+
+\Needspace{6\baselineskip}
+\textbf{Déjà dans Kesh~?} Un règlement, un paiement ou une écriture existe-t-il déjà pour ce mouvement~? Alors n'employez ni \emph{Accepter}, ni \emph{Écriture manuelle}, ni \emph{Éclater}, ni \emph{Régler des factures\ldots} avant d'avoir lu ce tableau. Un règlement réellement payé en espèces est un \textbf{autre} paiement. Un règlement ou une écriture déjà rapprochés d'une autre transaction aussi, sauf aux lignes \ref{lig:deja} (virement) et \ref{lig:double-import}. N'y touchez pas, et passez aux tableaux A à D. Si ce rapprochement était faux, annulez-le d'abord (\S\ref{sec:annuler-rapprochement}). % R2720, R3631
+
+\begin{keshgestes}{Ce que vous trouvez dans Kesh}
+    \keshligne{lig:deja} & le règlement ou le paiement de ce mouvement, au bon montant et sur ce compte~; un virement déjà passé depuis l'autre compte~; ou une écriture juste, quand aucune facture n'est en cause & Vérifiez la date et le libellé, puis rattachez, et rien d'autre. Quelques centimes d'écart~: voyez les règles. \\ % R2721, R3540
+    \keshligne{lig:ecriture-a-la-place} & une \textbf{écriture} de ce mouvement, alors que la facture est \textbf{encore à régler} (sauf vers le 2030 ou un compte d'attente~: rattachez-la si elle ne l'est pas, puis finissez la ligne \ref{lig:client-trop} ou \ref{lig:fourn-partie}) & \emph{Supprimez} l'écriture (\S\ref{sec:modifier-ecriture}). Déjà rapprochée de ce mouvement~: \emph{Annuler le rapprochement} (\S\ref{sec:annuler-rapprochement}) la contre-passe à sa date, et la ligne revient. Suivez ensuite les tableaux A à C. Ne cliquez pas sur \emph{Contre-passer}~: l'inverse porterait la date du jour. Si Kesh refuse, demandez à votre comptable ou à votre fiduciaire avant tout paiement de cette facture. \\ % R2754
+    \keshligne{lig:autre-montant} & un ou plusieurs règlements ou paiements d'\textbf{une seule facture} pour ce mouvement, \textbf{saisis sur la fiche} pour un autre montant, que Kesh n'offre pas au rattachement (par un lot~: ligne \ref{lig:lot-confirme}) & Annulez-les sur la fiche, puis suivez les tableaux A ou B. Si une annulation est refusée, refaites les règlements déjà annulés (même date, même compte), puis demandez à votre comptable. \\ % R2755, R2271
+    \keshligne{lig:une-a-une} & plusieurs factures réglées une à une \textbf{sur leurs fiches}, pour ce seul mouvement (par un lot~: lignes \ref{lig:lot-par-facture} à \ref{lig:lot-confirme}) & Annulez ces règlements sur les fiches, puis \emph{Régler des factures\ldots} Si une annulation est refusée, refaites les règlements déjà annulés (même date, même compte), puis demandez à votre comptable ou à votre fiduciaire. \\ % R2722
+    \keshligne{lig:autre-compte} & un règlement ou un paiement enregistré par erreur sur un \textbf{autre compte}, bancaire ou caisse & Annulez-le sur la fiche, réglez de nouveau sur le bon compte, puis rattachez. Si l'annulation est refusée, passez au journal (\S\ref{sec:ecritures}) une écriture entre les deux comptes, puis rattachez-la. Argent sorti~: l'autre compte au débit, celui du relevé au crédit~; argent reçu~: l'inverse. Datez-la du mouvement, ou du jour si cette date est refusée. \\ % R2723
+    \keshligne{lig:ecriture-autre-compte} & une \textbf{écriture saisie} par erreur \textbf{pour un autre montant}, ou sur un autre compte bancaire, quand aucune facture n'est en cause (sinon~: ligne \ref{lig:ecriture-a-la-place}) & \emph{Modifiez} l'écriture (\S\ref{sec:modifier-ecriture})~: son montant, ou le compte de la banque. Puis rattachez-la. Si Kesh le refuse et que \textbf{seul le compte} est faux, passez l'écriture que dit la ligne \ref{lig:autre-compte}. Si Kesh le refuse et que le montant est faux, \textbf{n'en passez aucune}~: demandez à votre comptable. \\ % R2724
+    \keshligne{lig:double-import} & la même transaction, importée deux fois & Vérifiez dans votre e-banking qu'il n'y a qu'un mouvement, puis \emph{Rejeter} la seconde. S'il y en a deux, ce sont deux paiements~: cherchez la facture de chacun (tableaux A à C). \\ % R2725
+\end{keshgestes}
+
+\Needspace{6\baselineskip}
+\textbf{A. Un client vous a payé}
+
+\begin{keshgestes}{Ce que montre votre relevé}
+    \keshligne{lig:client-exact} & une facture encore ouverte, au montant exact & Vérifiez le numéro de la facture proposée, puis \emph{Accepter}. Si Kesh ne la propose pas~: ligne \ref{lig:client-fiche}. \\ % R2726
+    \keshligne{lig:client-fiche} & une facture au montant exact que Kesh ne propose pas, ou une partie d'une facture, le reste étant encore dû & Réglez sur la fiche, pour le montant reçu, puis rattachez. Reste jamais payé~: \S\ref{sec:solder-reste}. \\ % R2727, R3541
+    \keshligne{lig:client-plusieurs} & plusieurs factures, ou une facture avec tout ou partie de ses frais de rappel & \emph{Régler des factures\ldots} (\S\ref{sec:reglement-groupe}). Si Kesh refuse l'écart~: ligne \ref{lig:client-trop}. \\ % R2728, R3542
+    \keshligne{lig:client-ecart} & une facture, à un petit écart près, en moins ou en trop, \textbf{que personne ne réclame} & \emph{Régler des factures\ldots} solde la facture~; choisissez au besoin le compte de l'écart. Au-delà de quelques centimes, ce qui manque passe en perte. Si la différence reste due~: par le client, ligne \ref{lig:client-fiche}~; par vous, ligne \ref{lig:client-trop}. \\ % R2729
+    \keshligne{lig:client-second} & un second paiement d'une facture, ou le paiement d'une facture annulée (si une nouvelle la remplace, c'est elle qu'il règle~: reprenez les tableaux pour elle) & \emph{Écriture manuelle} vers le 2030, jusqu'au remboursement. N'acceptez pas une autre facture du même montant. \\ % R2730, R3543
+    \keshligne{lig:client-trop} & un paiement nettement trop élevé, reçu avant la facture, ou de plusieurs factures avec un écart que Kesh refuse & \emph{Écriture manuelle} de tout le montant vers le 2030. Réglez ensuite chaque facture par ce compte, au plus du montant reçu (Kesh ne le compare pas), et pas avant la date de la facture. Le surplus reste au 2030~: vous le devez au client. \\ % R2731, R2272
+    \keshligne{lig:frais-seuls} & les seuls frais de rappel d'une facture déjà payée & \emph{Écriture manuelle} vers le compte de produit des frais de rappel. \\ % R2732
+\end{keshgestes}
+
+\begin{itemize}
+    \item Ancienne référence, d'un ordre permanent par exemple~: suivez la facture réellement payée, et faites corriger la référence.
+    \item Facture en brouillon~: validez-la. Reste soldé sans paiement~: \emph{Annuler le solde} (\S\ref{sec:annuler-reglement}). Puis relisez le tableau. % R3544
+    \item En contre-prestations reçues, une facture réglée par le 2030 déclare sa TVA à la date de ce règlement~: celle du paiement, ou celle de la facture si elle est postérieure. % R3545
+\end{itemize}
+
+\Needspace{6\baselineskip}
+\textbf{B. Vous avez payé un fournisseur, sans lot}
+
+\begin{keshgestes}{Ce que montre votre relevé}
+    \keshligne{lig:fourn-exact} & une facture encore ouverte, au montant exact & Saisissez-la et validez-la s'il le faut, rechargez la page, vérifiez le numéro de la facture proposée, puis \emph{Accepter}. Si Kesh ne la propose pas~: réglez sur la fiche, puis rattachez. Déjà payée par un \textbf{autre} mouvement, ou annulée~: ligne \ref{lig:fourn-second}. \\ % R2733
+    \keshligne{lig:fourn-plusieurs} & plusieurs factures, ou une facture avec un écart d'au plus 100.00 qui n'est plus dû & \emph{Régler des factures\ldots} Si Kesh refuse l'écart, vérifiez le montant saisi~; un administrateur peut relever l'écart admis. \\ % R2734
+    \keshligne{lig:fourn-partie} & une partie d'une facture, ou un écart de plus de 100.00 & \emph{Écriture manuelle} de chaque débit vers un compte d'attente~; d'ici au dernier, ne mettez la facture dans aucun lot, Kesh la paierait en entier. Quand tout est payé, réglez la facture par ce compte. S'il y reste une différence, demandez à votre comptable~: elle peut toucher la TVA. \\ % R2735
+    \keshligne{lig:fourn-second} & un second débit d'une facture, ou le débit d'une facture annulée (si vous l'avez ressaisie, c'est la nouvelle qu'il règle~: reprenez les tableaux pour elle) & \emph{Écriture manuelle} vers un compte d'attente, jusqu'au remboursement. N'acceptez pas une autre facture du même montant. \\ % R2736
+\end{keshgestes}
+
+\Needspace{8\baselineskip}
+\textbf{C. Un lot de paiement est en jeu.} \textbf{Ce débit vient-il du lot~?} Votre e-banking le dit~: cherchez le lot parmi les ordres en attente \textbf{et} parmi les ordres exécutés. Oui~: lignes \ref{lig:lot-par-facture} à \ref{lig:lot-confirme}. Non~: lignes \ref{lig:autre-facture} à \ref{lig:a-part-execute}. Libérer une facture, ou annuler un lot dont le fichier a été téléchargé, demande un administrateur (\S\ref{sec:lot-telecharge}). Un paiement rejeté, un fichier perdu~: \S\ref{sec:lot-que-faire}. % R2737
+
+\begin{keshgestes}{Ce que montre votre relevé}
+    \keshligne{lig:lot-par-facture} & un débit par facture, ou le débit d'une seule facture & Attendez les débits encore en attente à la banque, et faites \emph{Libérer} toute facture qu'elle a refusée. \emph{Confirmer le lot}, \textbf{à la date du débit}~: Kesh prépare la date du jour, changez-la. Puis rattachez chaque débit. \\ % R2738, R3400
+    \keshligne{lig:lot-une-ligne} & un seul débit pour \textbf{plusieurs} factures, lot en cours & Ne confirmez pas le lot. Faites \emph{Libérer} toute facture que la banque a refusée. Puis \emph{Annuler le lot}, avec le motif «~Le débit de ce lot figure sur mon relevé~», et \emph{Régler des factures\ldots} \\ % R2739
+    \keshligne{lig:lot-confirme} & un seul débit pour plusieurs factures, lot \textbf{déjà confirmé} & \textbf{Kesh ne sait pas le rattacher}~: \emph{Rejeter}, sans passer d'écriture. Si le débit est plus petit parce que la banque a refusé une facture, annulez d'abord le règlement de \textbf{cette facture seule} sur sa fiche. Elle repart dans un autre lot une fois \emph{Libérée}. Les autres factures sont payées~: n'annulez rien d'autre. \\ % R2740, R3401
+    \keshligne{lig:autre-facture} & le paiement d'une \textbf{autre} facture, du même montant qu'une facture du lot & Réglez cette autre facture sur sa fiche, puis rattachez. Le lot ne change pas. \\ % R2741
+    \keshligne{lig:autres-factures} & le paiement de plusieurs \textbf{autres} factures, dont le total égale une facture du lot & \textbf{Kesh refuse tant que le lot est en cours.} Attendez que la banque ait exécuté le lot, traitez d'abord son débit (ligne \ref{lig:lot-par-facture} ou \ref{lig:lot-une-ligne}), puis \emph{Régler des factures\ldots} D'ici là, ne payez pas ces factures une seconde fois. Lot jamais déposé~: voyez sous le tableau. \\ % R2742
+    \keshligne{lig:a-part-supprimable} & une facture payée à part, alors qu'elle est aussi dans un lot que la banque n'a \textbf{pas exécuté} & \textbf{N'envoyez pas son fichier.} S'il est déjà en attente à la banque, \textbf{supprimez-le d'abord dans votre e-banking}. Puis \emph{Annuler le lot} (fichier déjà téléchargé~: motif «~rejetés ou supprimés~»). Acceptez la proposition, et refaites un lot avec les autres factures. Si l'e-banking permet de supprimer ce seul paiement, supprimez-le, faites \emph{Libérer} cette facture, puis acceptez la proposition. \\ % R2743
+    \keshligne{lig:a-part-execute} & une facture payée à part, alors qu'elle est aussi dans un lot que la banque a \textbf{exécuté}, ou ne permet plus de supprimer & \textbf{N'annulez pas le lot comme rejeté ou supprimé, et ne libérez pas cette facture}~: elle est payée deux fois, demandez le remboursement au fournisseur. Débit fait à part~: \emph{Écriture manuelle} vers un compte d'attente. Débit du lot, quand il paraît~: lignes \ref{lig:lot-par-facture} à \ref{lig:lot-confirme}. \\ % R2744
+\end{keshgestes}
+
+\textbf{Un lot que vous n'avez jamais déposé à la banque} bloque tout débit du montant d'une de ses factures, sans limite de date. Ne le confirmez pas. Vérifiez dans l'e-banking qu'il n'y est ni en attente, ni exécuté. Annulez-le ensuite (\S\ref{sec:lot-telecharge}), par le motif «~rejetés ou supprimés~» si son fichier a été téléchargé, et ne déposez plus ce fichier~: les factures seraient payées deux fois. Puis rechargez la page. % R2752
+
+\Needspace{6\baselineskip}
+\textbf{D. Aucune facture.} Une somme avec TVA qui ne règle aucune facture se passe au journal avec son code TVA, puis se rattache~: \emph{Écriture manuelle} n'en porte pas. Un acompte fait exception.
+
+\begin{keshgestes}{Ce que montre votre relevé}
+    \keshligne{lig:virement} & un virement entre deux de vos comptes, le prélèvement de votre carte, ou un versement de PayPal, Wise ou Stripe & Si le versement attend sur la page du prestataire, acceptez-le d'abord là. Sinon, \emph{Écriture manuelle} vers l'autre compte. Puis, sur l'autre relevé, rattachez. \\ % R2745, R3608
+    \keshligne{lig:remboursement} & un remboursement, rendu à un client ou reçu d'un fournisseur & \emph{Écriture manuelle} vers le compte où est la somme~: 2030, compte d'attente, ou compte d'origine. Facture fournisseur payée, puis annulée~: vers les créanciers, puis lettrez avec l'ancien paiement (\S\ref{sec:lettrage}). \\ % R2746
+    \keshligne{lig:sans-facture} & une dépense ou une recette sans facture (pas un décompte de TVA~: \S\ref{sec:matching-tva}) & \emph{Écriture manuelle} vers le compte qui convient~: charge ou produit, dette (prêt ou dépôt reçu), compte privé ou capital (apport), caisse (argent déjà dans vos comptes). \\ % R2747
+\end{keshgestes}
+
+\textbf{Sur la page de PayPal, Wise ou Stripe} (\S\ref{sec:prestataire-une-fois})
+
+\begin{itemize}
+    \item Un client vous a payé par le prestataire~: réglez sur la fiche par un compte de passage, passez une écriture au journal de ce compte vers celui du prestataire, puis rattachez-la. % R2748
+    \item Vous avez payé un fournisseur par le prestataire~: \emph{Payer} sur la fiche, par \emph{Compte interne} et le compte du prestataire, puis rattachez. % R2749
+\end{itemize}
+
+\keshregles
+
+\begin{itemize}
+    \item \textbf{Ne rejetez que ce qui est déjà comptabilisé ou ne doit pas l'être.} Un mouvement réel rejeté manque aux livres. % R3588
+    \item Une transaction rejetée empêche de clore son compte bancaire (\S\ref{sec:clore-compte-bancaire}). % R2751, R3632
+    \item Kesh ne propose pas la facture déjà payée. N'acceptez pas à sa place la règle ou l'autre facture qu'il peut proposer.
+    \item Après le rattachement, un écart de quelques centimes sur un règlement client se passe au journal, banque contre différences d'arrondi. % R3547
+    \item Un paiement passé sur un ancien compte du grand livre de la banque n'est ni signalé, ni offert au rattachement~: n'écrivez rien, et demandez à votre comptable ou à votre fiduciaire.
+    \item L'écart admis se règle dans \emph{Administration} → \emph{Facturation}, 100.00 au plus. % R2750
+    \item Après l'écriture de la ligne \ref{lig:autre-compte} ou \ref{lig:ecriture-autre-compte}, le tableau de bord peut montrer un écart sur l'autre compte jusqu'à son relevé suivant. % R2756
+    \item Si Kesh dit qu'un montant est illisible, il ne traite pas la ligne ici~: ligne \ref{lig:client-fiche} ou \ref{lig:fourn-exact}. % R2753
+    \item Après un échec qui suit un paiement, voyez la \S\ref{sec:reglement-groupe}. Après une réponse perdue, voyez la \S\ref{sec:accepter-propositions}.
+\end{itemize}
+
+\subsection{Accepter les propositions}\label{sec:accepter-propositions}
+
+\keshconcept
+
+\emph{Accepter} accepte la proposition affichée de chaque ligne cochée.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Décochez les lignes sans proposition.
+    \item Traitez les écarts des lignes cochées.
+    \item Cliquez sur \emph{Accepter (N)}.
+    \item Lisez le bilan et les \emph{Échecs partiels}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Une ligne sans proposition porte «~Aucune correspondance~». % R3550
+    \item Pour une facture client, Kesh écrit la banque contre les débiteurs. Les frais de rappel vont à leur compte de produit, une fraction de centime au compte d'arrondi. % R3551
+    \item Pour une facture fournisseur, Kesh écrit les créanciers contre la banque, à la date du paiement, dans l'exercice ouvert qui la couvre. La facture passe \emph{payée} et se lettre. % R3552
+    \item Pour une règle, l'écriture passe entre la banque et le compte de la règle. % R3553
+    \item Chaque ligne est traitée seule. Les autres passent même si une est refusée~; \emph{Échecs partiels} la désigne par date, montant et contrepartie. Il en va de même pour \emph{Rejeter}. % R3579
+    \item Si Kesh ne répond pas, la liste et vos coches restent. Pour une ligne à perte, vérifiez d'abord la fiche de la facture. Recommencez~: une transaction déjà traitée est refusée. % R3580
+    \item En contre-prestations reçues, le règlement passe aussi la TVA en attente (\S\ref{sec:recu-tva}). Il peut être refusé, par exemple sur une période déposée ou un compte gelé. % R3577
+\end{itemize}
+
+Les refus les plus courants~:
+
+\begin{keshrefus}
+    une date dans la période verrouillée & le verrou protège la période & faites reculer le verrou par un \emph{Administrateur} (\S\ref{sec:verrou-periode}) \\ % R3575
+    une date avant un exercice clôturé & aucune écriture ne précède un exercice clos & faites rouvrir l'exercice par un \emph{Administrateur} \\
+    un compte gelé à la date & le gel interdit toute écriture & faites lever le gel du compte que nomme le message (\S\ref{sec:gel-compte}) \\ % R3576
+    une période de TVA déposée & le décompte déposé ne change pas & erreur~: un \emph{Administrateur} rouvre le décompte (\S\ref{sec:decompte-tva-corriger}). Avoir ou escompte~: passez-le dans une période ouverte \\
+    une date avant une transition de TVA & la facture a été reprise à un nouveau mode & contre-passez d'abord l'écriture de transition de cette facture, puis enregistrez à la vraie date \\ % R3578
+    une facture à TVA en attente, à une date au taux de la dette fiscale nette ou forfaitaire & la TVA attend son règlement en méthode effective & réglez tout le reste par un compte interne, au plus tard à la dernière année effective. Passez ensuite ce mouvement au journal, banque contre ce compte, et rattachez-le (\S\ref{sec:recu-limites}) \\
+    un code TVA de règle ou d'acceptation & le code ne convient pas à la date ou à la méthode & choisissez un code valide (\S\ref{sec:tva-acceptation}) \\ % R3581
+    un décompte ou un acompte de TVA qui ne correspond plus, non déposé, non confirmé ou déjà payé & il n'y a rien à rapprocher tel quel & vérifiez-le (\S\ref{sec:decompte-tva-payer}) \\ % R3582
+    un compte de TVA absent, inutilisable ou égal aux débiteurs ou créanciers & l'écriture serait fausse & faites-le désigner dans \emph{Administration} → \emph{Facturation} \\ % R3583
+    aucun compte de décompte utilisable & le paiement n'aurait pas de contrepartie & donnez le rôle «~Décompte TVA~» à un compte actif et imputable \\ % R3584
+    une TVA en attente incohérente & le montant à solder n'est pas sûr & suivez le message (\S\ref{sec:reglement-recu}) \\ % R3585
+    aucun compte de produit des frais, ou égal aux débiteurs & les frais n'auraient pas de contrepartie & faites-le désigner dans \emph{Paramètres} → \emph{Rappels débiteurs} \\ % R3586
+    une facture modifiée pendant le traitement & le montant a pu changer & recommencez \\ % R3587
+    aucun compte d'arrondi, ou un compte égal aux débiteurs & l'écriture serait incomplète ou nulle & faites désigner un compte dans \emph{Administration} → \emph{Facturation} \\ % R1209
+    un compte bancaire lié aux débiteurs ou aux créanciers & l'écriture serait nulle & reliez le compte bancaire à son propre compte de banque \\
+    un montant supérieur au reste dû, sauf le reste plus les frais entiers & un trop-perçu n'entre pas dans un règlement & suivez le tableau (\S\ref{sec:quel-geste}) \\
+    une transaction ou une facture traitée entre-temps & elle n'est plus à rapprocher & rechargez la page \\
+    une règle modifiée ou désactivée & elle ne correspond plus & rechargez la page \\
+    un compte non imputable, ou un compte analytique archivé & aucune écriture ne peut le porter & corrigez la règle ou le compte \\
+\end{keshrefus}
+
+\subsection{Rejeter une transaction}\label{sec:rejeter-transaction}
+
+\keshconcept
+
+\emph{Rejeter} écarte une transaction sans rien écrire. Ce qui peut se rejeter se lit à la \S\ref{sec:quel-geste}.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Cochez les transactions.
+    \item Cliquez sur \emph{Rejeter}.
+    \item Confirmez si l'écran le demande.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item \emph{Rejeter} vaut avec ou sans proposition. La confirmation ne s'ouvre que si une ligne est signalée «~déjà comptabilisée~». Elle vaut pour toutes les lignes cochées, signalées ou non. % R3556
+    \item La transaction reste au détail de son import, avec la mention «~Rejetée le\ldots~». Elle compte comme non rapprochée et empêche la clôture du compte. % R3557
+    \item \emph{Annuler le rejet}, au détail de l'import, la rend de nouveau proposable. Seuls le \emph{Comptable} et l'\emph{Administrateur} ont ce bouton. Sur un compte bancaire clos, rouvrez d'abord le compte (\S\ref{sec:compte-clos}). % R3558
+    \item Ce geste n'écrit rien et s'inscrit au journal d'audit.
+\end{itemize}
+
+\subsection{Traiter un écart}\label{sec:lignes-ecart}
+
+\keshconcept
+
+Une ligne dont le montant diffère de la facture proposée porte «~\emph{Écart à traiter}~». Elle montre le payé, le dû et l'écart.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Cliquez sur \emph{Traiter l'écart}.
+    \item Gardez le compte proposé ou choisissez-en un.
+    \item Cliquez sur \emph{Confirmer}.
+    \item Cliquez sur \emph{Accepter}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Un paiement égal au reste dû plus les frais de rappel entiers n'est pas marqué. % R3560, R1234
+    \item Le compte proposé suit le tableau du traitement (\S\ref{sec:traitement-propose}). % R1237
+    \item \emph{Modifier} change le traitement, \emph{Annuler} le garde. Rien n'est enregistré avant \emph{Accepter}~; recharger la page fait revenir la marque. % R3562
+    \item Accepter une ligne traitée solde la facture. Pour une perte, Kesh enregistre le paiement, puis solde le reste à la date du paiement, TVA comprise. % R3563
+    \item Si ce solde échoue, ou si le reste dû a changé, les \emph{Échecs partiels} le disent, avec un lien vers la fiche de la facture. % R1238
+    \item Une ligne marquée et cochée empêche d'accepter. Traitez-la ou décochez-la. Chaque relecture de la liste vide la sélection. % R3564, R1239
+    \item Un écart au-delà de l'écart admis, ou des frais de rappel payés en partie, ne se traitent pas ici. Suivez le tableau (\S\ref{sec:quel-geste}). % R3565, R1240
+    \item Un montant illisible non plus. % R3566, R1241
+    \item Pendant l'enregistrement, les fenêtres ne se ferment pas. Autrement, Échap ou un clic à côté les ferme, et la saisie est perdue. % R3559
+\end{itemize}
+
+\subsection{Une transaction qui semble déjà comptabilisée}\label{sec:deja-comptabilisee}
+
+\keshconcept
+
+Sous la ligne, Kesh signale un mouvement qui ressemble à un mouvement déjà aux livres.
+
+\keshmiseenoeuvre
+
+Ouvrez \emph{Rattacher à une écriture existante} sur la ligne, puis comparez la date et le libellé.
+
+\keshregles
+
+{\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}X}
+    \toprule
+    \keshtableheader{Avertissement} & \keshtableheader{Ce qu'il veut dire} \\
+    \midrule
+    «~\emph{Cette transaction semble déjà comptabilisée}~» & Une écriture non rapprochée, ou un règlement client par virement, correspond. Les gestes qui écrivent et \emph{Rejeter} demandent confirmation. \\ % R3568
+    «~\emph{Cette transaction est probablement l'autre côté d'un virement entre vos comptes}~» & L'écriture est déjà rapprochée d'une transaction de sens contraire d'un autre compte. Même confirmation. \\ % R3569
+    «~\emph{La réception de ce versement est déjà comptabilisée}~» & C'est un versement d'un prestataire (\S\ref{sec:montant-identique}). \emph{Écriture manuelle}, \emph{Éclater} et \emph{Régler des factures\ldots} sont désactivés. \emph{Accepter} refuse la ligne. \\ % R3570
+    \bottomrule
+\end{tabularx}
+}
+
+\begin{itemize}
+    \item Sur une ligne signalée, \emph{Rattacher à une écriture existante} ne demande rien. Une relecture de la liste referme une confirmation ouverte. % R3571
+    \item Le signal se fonde sur le montant, sans regarder la date. Un montant récurrent ou l'écriture d'ouverture le déclenchent. % R3572
+    \item Un virement aux livres peut signaler plusieurs transactions du même montant~; une seule est son autre côté.
+    \item Un mouvement passé sur un autre compte du grand livre n'est pas signalé, ni un virement de montants différents. Un compte clos n'affiche aucun avertissement.
+    \item Deux comptes bancaires sur le même compte du grand livre sont indiscernables pour le signal du virement. Vérifiez date et libellé. % R3573
+    \item La réception d'un autre montant, ou passée avant l'acceptation du versement, n'est pas refusée. Acceptez d'abord le versement (\S\ref{sec:prestataire-une-fois}). % R3574, R1759
+    \item Une recette sans rapport, du montant exact d'un versement, est refusée aussi. Passez son écriture au journal, puis rattachez-la.
+\end{itemize}
 
 \subsection{Écriture manuelle}\label{sec:ecriture-manuelle}
 
-\keshscreenshot{reconciliation-manuelle.png}{Écriture manuelle~: choix du compte de contrepartie d'une transaction.}  % TODO capture: ecran ecriture manuelle
+\keshconcept
 
-Pour passer en comptabilité une transaction qu'aucune facture ne règle --- intérêts reçus, frais bancaires, virement vers un autre de vos comptes (épargne, carte de crédit), apport ou prélèvement privé, remboursement d'un emprunt, achat de marchandise ---, ou si la candidate proposée ne convient pas~:
+\emph{Écriture manuelle} passe une écriture entre la banque et un compte que vous choisissez. Elle sert quand aucune facture ne règle la transaction~: frais bancaires, intérêts, apport, achat sans TVA. \emph{Écriture manuelle} et \emph{Éclater} ne posent aucun code TVA~: un achat avec TVA se passe au journal, puis se rattache.
 
-\begin{enumerate}
-    \item Cliquer sur \emph{Écriture manuelle} sur la ligne de la transaction.
-    \item Choisir le \textbf{compte de contrepartie}~: le sélecteur propose \textbf{tout compte actif et imputable} de la société, de toute classe, \textbf{sauf celui de la banque} --- le compte du grand livre relié au compte bancaire (voir plus bas). Ouverte sans rien taper, la liste ne montre que les \textbf{premiers} comptes du plan (vingt au plus, dans l'ordre des numéros)~: tapez le numéro ou une partie du nom pour atteindre les autres. Compléter au besoin la description (facultative~; voir « Le libellé de l'écriture » ci-dessous), la date de valeur et le compte analytique.
-    \item Cliquer sur \emph{Passer l'écriture}.
-\end{enumerate}
+\keshmiseenoeuvre
 
-Kesh passe \textbf{une} écriture entre le compte de la banque et ce compte de contrepartie.
+\begin{keshetapes}
+    \item Cliquez sur \emph{Écriture manuelle} sur la ligne.
+    \item Choisissez le \emph{Compte de contrepartie}.
+    \item Ajustez au besoin la date de valeur, la \emph{Description} et le compte analytique.
+    \item Cliquez sur \emph{Passer l'écriture}.
+\end{keshetapes}
 
-\paragraph{Le libellé de l'écriture.}
-% R1766
-La description est \textbf{facultative}.
-% R1767
-Laissée vide ou faite de blancs, Kesh reprend le texte de la transaction du relevé~---~celui de la colonne \emph{Détails} du détail de l'import~---, raccourci à 200 caractères au plus (un texte plus long est coupé~; s'il contient «~\texttt{) - }», la fin à partir du dernier «~\texttt{) - }» est gardée et le milieu remplacé par «~\dots~», sauf si cette fin seule atteint 200 caractères, auquel cas le texte est simplement coupé), et, si la transaction ne porte aucun texte, «~Rapprochement manuel~».
-% R1768
-Une description saisie est écrite sans ses blancs de tête et de fin~; elle compte 200 caractères au plus (par l'API~; à l'écran, le plafond compte la saisie avant le retrait des blancs). Plus longue, même collée, elle est \textbf{refusée, jamais coupée}~: le message dit le maximum et votre saisie reste à l'écran.
-% R1769
-Le libellé d'une écriture de rapprochement \textbf{ne se modifie pas ensuite} (voir «~Les écritures de pièce et les contre-passations~» au chapitre des écritures comptables)~: pour le changer, annulez le rapprochement (\S\ref{sec:annuler-rapprochement}) et repassez l'écriture avec une description.
+\keshscreenshot{reconciliation-manuelle.png}{Écriture manuelle~: choix du compte de contrepartie d'une transaction.}
 
-\paragraph{Une écriture manuelle ne règle aucune facture.}\label{sec:ecriture-manuelle-facture} \emph{Écriture manuelle}, \emph{Éclater} et une règle d'affectation laissent la facture due, quel que soit le compte. Pour le paiement d'une facture saisie, un seul cas convient~: l'écriture vers le compte d'acomptes, par lequel vous réglez \textbf{ensuite} la facture (\S\ref{sec:facture-designee-qr}). % R2273
-Le compte débiteurs et le compte créanciers sont proposés comme les autres, mais la facture resterait due, sans lettrage, et rien d'autre ne le signalerait. Quand le compte choisi porte le rôle \emph{Créances clients} ou \emph{Dettes fournisseurs} (voir «~Rôles des comptes~»), un avis le dit sous le sélecteur, sans rien bloquer, et rappelle le geste juste~:
+\keshregles
+
 \begin{itemize}
-    \item pour un \textbf{paiement de client}, enregistrez le règlement depuis la fiche de la facture (\S\ref{sec:reglement-client}), puis rattachez-y la transaction (\S\ref{sec:rattacher-reglement})~;
-    \item pour le \textbf{paiement d'un fournisseur}, saisissez la facture et validez-la depuis sa fiche, sans y enregistrer de paiement~: le paiement est cette transaction, et la facture vous sera proposée dans la réconciliation, à accepter (\S\ref{sec:matching-fournisseur})~; si elle est déjà payée, rattachez la transaction à ce paiement (\S\ref{sec:rattacher-reglement}).
+    \item Kesh passe une écriture entre la banque et le compte choisi. % R3600
+    \item La contrepartie est tout compte actif et imputable, sauf celui de la banque. La liste vide montre vingt comptes~; tapez pour les autres. % R3601
+    \item Le libellé est facultatif. % R3602, R1766
+    \item Vide, Kesh prend le texte de la transaction, 200 caractères au plus, sinon «~Rapprochement manuel~». % R1767
+    \item Un libellé saisi perd ses blancs de début et de fin. Au-delà de 200 caractères, il est refusé, jamais coupé. % R3603, R1768
+    \item Le libellé ne se modifie plus. Pour le changer, annulez le rapprochement (\S\ref{sec:annuler-rapprochement}) puis recommencez. % R3604, R1769
+    \item Le compte de contrepartie n'est jamais le compte de la banque, ici comme pour l'éclatement et les règles. % R3613
 \end{itemize}
-L'avis suit le \textbf{rôle} du compte, jamais son numéro, et le \textbf{sens} de la transaction~: il ne s'affiche pas pour un \textbf{remboursement}, c'est-à-dire une sortie sur le compte débiteurs ou une entrée sur le compte créanciers. Un compte de créances ou de dettes auquel ce rôle n'est pas attribué n'avertit pas. Un compte de \textbf{TVA} n'avertit pas non plus (issue \#981)~: une écriture manuelle sans code TVA n'entre pas au décompte de TVA, qui ne lit que les lignes codées, et la concordance du décompte la montre comme TVA sans code (\S\ref{sec:decompte-tva-concordance})~; donnez-lui son code TVA pour qu'elle y compte.
 
-\paragraph{Un virement entre deux de vos comptes.} Le débit du compte courant vers l'épargne, par exemple, se passe par une écriture manuelle sur le compte du grand livre de l'épargne. Le \textbf{second côté} --- le crédit du relevé de l'épargne --- ne reçoit pas de seconde écriture~: \textbf{rattachez-le à la même écriture} (\emph{Rattacher à une écriture existante}, \S\ref{sec:rattacher-reglement}, «~Un virement entre deux de vos comptes~»). Une fois le premier côté rapproché de l'écriture manuelle, la page signale le second sur sa ligne~: il est de sens contraire et du même montant (\S\ref{sec:deja-comptabilisee}). Le prélèvement mensuel d'une carte de crédit se passe de la même façon (\S\ref{sec:tenir-carte}).
+\textbf{Une écriture ne règle aucune facture.}\label{sec:ecriture-manuelle-facture} \emph{Écriture manuelle}, \emph{Éclater} et une règle laissent la facture due. Deux cas seulement passent par une écriture \textbf{avant} de régler la facture~: \S\ref{sec:quel-geste}, lignes~\ref{lig:client-trop} et \ref{lig:fourn-partie}. % R3605, R2273
 
-\subsection{Rattacher une transaction à une écriture déjà passée}\label{sec:rattacher-reglement}
-
-\textbf{Quand.} Le mouvement du relevé est \textbf{déjà comptabilisé}, mais rien ne le relie à la transaction, qui reste en attente~: un paiement de client enregistré depuis la fiche de la facture --- ou depuis la page des échéances --- (\S\ref{sec:reglement-client})~; une facture fournisseur payée depuis sa fiche, ou par un lot de paiement d'\textbf{une} facture confirmé (\S\ref{sec:regler-facture-fournisseur})~; une \textbf{écriture saisie au journal} pour ce mouvement~; le paiement resté au grand livre d'une facture fournisseur payée puis annulée. Pour un client, c'est le cas d'un paiement que la réconciliation ne propose pas (reçu plus de 30 jours après l'échéance et le dernier rappel, client qui a payé quelques centimes de trop, imputation choisie à la main~; paiement qui porte la référence QR d'une facture~: \S\ref{sec:facture-designee-qr}). Le rattachement relie la transaction à cette écriture~: elle passe \textbf{rapprochée}, et elle cesse d'empêcher la clôture du compte bancaire (\S\ref{sec:clore-compte-bancaire}) comme d'apparaître parmi les transactions en attente de la préparation de clôture de l'exercice (\S\ref{sec:preparer-cloture}).
-
-\textbf{Le geste.} Sur la ligne de la transaction, \emph{Rattacher à une écriture existante} (toute ligne en CHF de montant non nul, crédit ou débit~; la ligne en devise d'un compte PayPal se rattache depuis la page PayPal, \S\ref{sec:comptes-paypal}, dans sa devise, sans la section des règlements de factures clients). La fenêtre montre deux sections~:
 \begin{itemize}
-    \item \textbf{Règlements de factures clients} --- pour un crédit seulement~: les règlements par virement sur ce compte bancaire que la transaction peut rejoindre --- facture, client, date du règlement, montant, écart, jours d'écart ---, du plus petit écart au plus grand, puis du plus proche en date au plus lointain. Sur la ligne en CHF d'un compte PayPal, Wise ou Stripe, ouverte depuis la page du prestataire, cette section reste vide~: un tel compte ne reçoit pas de règlement de facture~;
-    \item \textbf{Écritures passées sur le compte de la banque}~: les écritures dont le mouvement sur le compte du grand livre de la banque égale le montant de la transaction --- numéro, date, journal, libellé, montant, jours d'écart ---, de la plus proche en date à la plus lointaine, cinquante au plus.
+    \item Si vous choisissez le compte des \emph{Créances clients} ou des \emph{Dettes fournisseurs}, un avis le dit sans bloquer. Suivez alors le tableau (\S\ref{sec:quel-geste}). % R3606
+    \item Cet avis suit le rôle du compte et le sens de la transaction. Un remboursement ne l'affiche pas.
+    \item Un compte de TVA n'affiche aucun avis. Sans code TVA, l'écriture n'entre pas au décompte (\S\ref{sec:decompte-tva-concordance}). % R3607
 \end{itemize}
-\textbf{Rien n'est choisi d'office}~: cochez \textbf{une} ligne, dans l'une ou l'autre section, puis \emph{Rattacher}. Le bilan dit «~1 opération(s) réussie(s).~» et la ligne quitte la liste. La fenêtre rappelle la transaction à sa \textbf{date de paiement} --- la date de valeur, à défaut la date de comptabilisation ---, celle d'où se comptent les jours d'écart. Quand aucune section n'a de ligne, la fenêtre le dit~: pour un \textbf{débit} sans écriture correspondante, elle rappelle que, s'il est déjà comptabilisé par un autre chemin, il se \textbf{rejette} plutôt qu'il ne s'affecte. Si une liste a changé entre l'ouverture de la fenêtre et le clic --- règlement annulé depuis la fiche, écriture contre-passée ou rattachée entre-temps, transaction rapprochée ailleurs ---, Kesh le dit et relit les deux listes~; rien n'est rattaché.
 
-\textbf{Les conditions d'un règlement de facture client.} Le règlement doit être un virement \textbf{sur le même compte bancaire} que la transaction, d'un montant \textbf{égal} au sien ou \textbf{inférieur de 5 centimes au plus}, et ne pas être déjà rapproché d'une autre transaction. La date ne compte pas~: un règlement saisi le jour où l'on remarque le paiement peut précéder ou suivre la transaction de plusieurs semaines. Quand la transaction dépasse le règlement --- le client a payé 3 centimes de trop, par exemple ---, Kesh l'affiche avant la confirmation~: l'écart reste au compte de la banque, à justifier (remboursement au client, ou écriture manuelle).
+\begin{keshrefus}
+    un compte introuvable, archivé, non imputable ou en devise & l'écriture ne pourrait pas y être passée & choisissez un autre compte \\ % R3614
+    un compte bancaire sans compte comptable actif & l'écriture n'aurait pas de côté banque & liez-en un dans \emph{Administration} → \emph{Comptes bancaires} \\
+    une date sans exercice ouvert, ou dans un exercice clos & aucune écriture ne peut y être datée & créez ou rouvrez l'exercice \\
+\end{keshrefus}
 
-\textbf{Les conditions d'une écriture.} Son mouvement sur le compte du grand livre \textbf{actuellement} relié au compte bancaire --- le total de ses débits moins celui de ses crédits sur ce compte --- égale \textbf{exactement} le montant de la transaction, au centime et au signe près~: un crédit du relevé appelle une écriture qui débite la banque, un débit une écriture qui la crédite. L'écriture ne doit être ni contre-passée, ni elle-même une contre-passation, ni rapprochée d'une autre transaction --- à une exception près, depuis la version~0.17.6~: l'\textbf{autre côté d'un virement}. Une écriture déjà rapprochée d'\textbf{une} transaction d'un \textbf{autre} de vos comptes bancaires, de \textbf{sens contraire} (de montant opposé), se rattache encore, une fois, à la transaction de ce côté-ci~: c'est l'écriture d'un virement entre vos deux comptes. Jamais plus de deux transactions par écriture~; jamais deux du même compte bancaire, ni deux du même sens --- deux comptes bancaires qui partagent le même compte du grand livre ne rapprochent donc pas deux fois le même mouvement. La date ne compte pas~: elle trie seulement. Un règlement de facture client par virement sur ce même compte bancaire n'y figure pas --- il est dans la première section~; un règlement client par \textbf{compte interne} dont la contrepartie est le compte de la banque y figure, lui. Un même montant récurrent (un loyer) peut faire paraître l'écriture d'un mois précédent restée sans transaction~: vérifiez la date et le libellé avant de choisir.
+\subsection{Éclater une transaction}
 
-\textbf{Aucune écriture.} Le rattachement ne passe aucune écriture, aucun règlement, aucun lettrage~: il relie la transaction à l'écriture déjà passée. Il s'inscrit au journal d'audit --- \emph{Transaction rattachée à un règlement} pour la première section, \emph{Transaction rattachée à une écriture} pour la seconde.
+\keshconcept
 
-\textbf{Une transaction rejetée} se rattache par la même voie~: \emph{Annulez d'abord le rejet} dans le détail de son import, pour qu'elle revienne dans la liste de la réconciliation --- jusqu'à la 500\textsuperscript{e} transaction en attente (voir plus haut).
+Éclater répartit une transaction sur plusieurs comptes, en une seule écriture. Un prélèvement de carte de 480 couvre, par exemple, trois dépenses.
 
-\textbf{Une écriture d'un exercice clôturé} se rattache~: un paiement de décembre rapproché en janvier, une fois décembre clos, n'écrit rien. Mais son rapprochement \textbf{ne s'annule pas} tant que l'exercice reste clos, comme tout rapprochement d'un exercice clôturé (\S\ref{sec:annuler-rapprochement}) --- sauf le lien de l'un des deux côtés d'un virement, qui se retire seul (voir ci-dessous).
+\keshmiseenoeuvre
 
-\paragraph{Un virement entre deux de vos comptes.} L'écriture d'un virement --- passée d'un côté par \emph{Écriture manuelle} sur le compte du grand livre de l'autre compte, ou saisie au journal --- est proposée, de l'autre côté, dans la section des écritures~: même montant, sens contraire. La fenêtre dit alors qu'elle est celle d'un virement déjà rapproché de l'autre côté, et qu'\textbf{aujourd'hui} annuler ce rattachement ne retirerait que son lien --- un constat daté~: si l'autre côté est annulé d'abord, ce rattachement devient le dernier, son annulation contre-passe l'écriture, et un exercice clôturé l'empêche~; elle ne demande aucune case à cocher, même dans un exercice clôturé. Une écriture de \textbf{règlement} (facture client ou fournisseur) n'a jamais d'autre côté~: une fois rapprochée, elle ne se rattache plus. Après le rattachement, l'écriture est rapprochée des \textbf{deux} transactions --- une écriture, une transaction de chaque côté ---, et chacun des deux comptes est réconcilié. Cela vaut pour tout virement entre deux de vos comptes~: compte courant et épargne, compte courant et carte de crédit (\S\ref{sec:tenir-carte}).
+\begin{keshetapes}
+    \item Cliquez sur \emph{Éclater} sur la ligne.
+    \item Saisissez pour chaque ligne un compte et un montant.
+    \item Ajoutez au besoin une description et un compte analytique.
+    \item Cliquez sur \emph{Éclater}.
+\end{keshetapes}
 
-\textbf{Défaire un rattachement.} \emph{Annuler le rapprochement} (\S\ref{sec:annuler-rapprochement}) défait le lien \textbf{et défait aussi l'écriture}, comme pour une proposition acceptée~: une écriture saisie au journal est \textbf{contre-passée}~; un règlement de facture client est \textbf{retiré}, la facture est de nouveau à régler~; le paiement d'une facture fournisseur est \textbf{annulé}, la facture redevient validée, à payer. Il n'y a pas de geste qui défasse le seul lien (issue \#672) --- sauf pour l'un des deux côtés d'un virement rapproché des deux côtés, dont l'annulation ne retire que le lien (\S\ref{sec:annuler-rapprochement}). Quand vous choisissez une écriture, la fenêtre dit ce qu'il en serait \textbf{aujourd'hui}~: si Kesh ne voit aucun obstacle, que l'annulation contre-passerait l'écriture, à sa date (ou annulerait le règlement qu'elle porte), en rappelant qu'une clôture d'exercice ou un exercice postérieur clos pourraient l'empêcher, comme un verrou de période posé d'ici là~; si un obstacle existe déjà --- un exercice clôturé, une écriture codée dans une période de TVA déposée, une écriture dans la période verrouillée, un compte archivé, un solde de facture ---, qu'elle \textbf{ne pourra pas être annulée tant qu'il dure}, avec ce qui le lève~; il faut alors cocher la case qui le reconnaît pour pouvoir rattacher. C'est un constat daté, non une promesse~: un obstacle peut apparaître plus tard (la clôture de l'exercice), ou disparaître (l'exercice rouvert, le compte réactivé). La section des règlements de factures clients ne porte pas ce constat~; l'annulation d'un tel rattachement suit les mêmes règles (\S\ref{sec:annuler-rapprochement}).
+\keshscreenshot{reconciliation-split.png}{Éclatement d'une transaction bancaire~: son montant réparti sur plusieurs comptes.}
 
-\textbf{Ce qui ne se rattache pas}~:
+\keshregles
+
 \begin{itemize}
-    \item un paiement de client qui dépasse son règlement de \textbf{plus de 5 centimes}~; une écriture, elle, ne se rattache qu'au montant exact. Un client qui paie le reste dû \emph{et} les frais de rappel n'est pas dans ce cas~: son paiement est proposé, ou s'enregistre depuis la fiche de la facture, frais compris (\S\ref{sec:frais-de-rappel})~;
-    \item un règlement ou une écriture passés sur \textbf{un autre compte bancaire} relié à un autre compte du grand livre (le dialogue de règlement propose le compte principal)~: annulez le règlement, puis enregistrez-le de nouveau sur le bon compte (issue \#827)~;
-    \item un paiement qui règle \textbf{plusieurs factures} dont les règlements sont déjà enregistrés séparément (issue \#1272), ou un lot de paiement de \textbf{plusieurs} factures débité en une ligne (issue \#1236)~: une transaction se rattache à une seule écriture, et aucune n'égale la somme. Des factures \textbf{ouvertes, hors de tout lot de paiement}, se règlent en revanche ensemble par la transaction elle-même (\S\ref{sec:reglement-groupe})~;
-    \item une \textbf{troisième} transaction à une écriture déjà rapprochée de ses deux côtés, ou une seconde du même compte bancaire, du même sens, ou d'un compte bancaire qui partage le même compte du grand livre~; une seconde transaction à une écriture de \textbf{règlement} déjà rapprochée~;
-    \item le second côté d'un virement \textbf{éclaté} sur plus de deux comptes bancaires (une écriture qui débite deux comptes et en crédite un)~: aucune transaction n'y est de montant opposé à celle du premier côté~;
-    \item une écriture passée sur un \textbf{ancien} compte du grand livre du compte bancaire, avant qu'il soit relié à un autre (issue \#827)~;
-    \item le paiement d'une facture fournisseur dont le total porte plus de deux décimales --- une facture enregistrée avant la version~0.17.0~: il n'égale au centime aucune transaction (\S\ref{sec:facture-fournisseur-sous-centime}).
+    \item Il faut de 2 à 50 lignes, dont la somme égale le montant. Chaque description a 200 caractères au plus, refusés au-delà. % R3609
+    \item Un montant s'écrit en chiffres, avec point ou virgule, apostrophe des milliers et deux décimales au plus. % R3610
+    \item Kesh ignore les espaces autour du montant, mais les refuse entre les chiffres. Un montant ambigu ou plus fin que le centime est signalé.
+    \item Le bouton reste grisé tant qu'une ligne est incomplète ou que la somme est fausse. Le message dit ce qui manque. % R3611
+    \item Kesh passe une seule écriture à plusieurs lignes. Les fenêtres montrent les montants à deux décimales avec apostrophe. % R3612
 \end{itemize}
+
+\subsection{Rattacher une transaction à une écriture}\label{sec:rattacher-reglement}
+
+\keshconcept
+
+Rattacher relie la transaction à une écriture déjà passée, sans rien écrire. La transaction passe alors rapprochée. Elle n'empêche plus de clore le compte bancaire, et \emph{Préparer la clôture} ne la signale plus (\S\ref{sec:preparer-cloture}).
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Cliquez sur \emph{Rattacher à une écriture existante} sur la ligne.
+    \item Cochez une seule ligne.
+    \item Cliquez sur \emph{Rattacher}.
+\end{keshetapes}
+
+\keshscreenshot{reconciliation-rattacher.png}{La fenêtre \emph{Rattacher à une écriture existante}, avec une écriture du même montant choisie.}
+
+\keshregles
+
+\begin{itemize}
+    \item Le mouvement doit être déjà comptabilisé~: règlement, paiement d'une facture, lot d'une facture confirmé, écriture saisie. % R3615
+    \item Rattacher vaut pour toute ligne en CHF de montant non nul. La ligne en devise d'un compte PayPal se rattache depuis sa page (\S\ref{sec:comptes-paypal}). % R3616
+    \item La fenêtre montre les règlements de factures clients pour un crédit, puis les écritures du même montant. Chaque liste en montre 50 au plus. % R3617
+    \item Rien n'est choisi d'office. Si la liste a changé, Kesh la relit et ne rattache rien. % R3618
+    \item Un règlement client se rattache s'il est un virement sur ce compte, égal ou inférieur de 5 centimes au plus, non rapproché. % R3619
+    \item La date ne compte pas. Si la transaction dépasse le règlement, l'écart reste au compte de la banque.
+    \item Une écriture se rattache si son mouvement sur le compte de la banque égale exactement la transaction, au centime et au signe. % R3620
+    \item Elle ne doit être ni contre-passée, ni une contre-passation, ni rapprochée. La date ne compte pas.
+    \item Exception~: l'écriture d'un virement, déjà rapprochée de l'autre compte et de sens contraire. Elle prend deux transactions au plus. % R3621
+    \item Rattacher n'écrit ni écriture, ni règlement, ni lettrage, et s'inscrit au journal d'audit. % R3623
+    \item Un virement entre deux de vos comptes a une écriture et deux rattachements. Une écriture de règlement n'a pas d'autre côté. % R3625
+    \item Une écriture d'un exercice clôturé se rattache. Son rapprochement ne s'annule qu'après réouverture, sauf un côté d'un virement double. % R3626
+    \item La fenêtre dit si l'annulation serait possible aujourd'hui. Sinon, lisez le motif et cochez la case avant de rattacher. % R3627
+\end{itemize}
+
+Ne se rattachent pas~; les tableaux de la \S\ref{sec:quel-geste}, ou leurs règles, disent que faire~:
+
+\begin{itemize}
+    \item un règlement plus grand que la transaction, ou plus petit de plus de 5 centimes~; % R3629
+    \item un règlement passé sur un autre compte bancaire, ou sur un ancien compte du grand livre~;
+    \item plusieurs factures réglées séparément, ou un lot de plusieurs factures débité en une ligne~;
+    \item une troisième transaction, ou le paiement d'une facture à plus de deux décimales (\S\ref{sec:facture-fournisseur-sous-centime}).
+\end{itemize}
+
+Pour défaire un rattachement, annulez le rapprochement (\S\ref{sec:annuler-rapprochement}).
 
 \subsection{Régler des factures par une transaction}\label{sec:reglement-groupe}
 
-\textbf{Quand.} Une transaction du relevé qui paie \textbf{une ou plusieurs factures} encore à régler --- un client qui règle trois factures d'un seul virement, un débit qui paie deux factures fournisseur, ou une facture dont le relevé diffère d'un petit écart (arrondi, frais bancaires, moins-payé, trop-perçu) --- se rapproche d'elles en une fois. Les factures peuvent être de \textbf{tiers différents}~; elles sont toutes de la même famille~: un \textbf{crédit} règle des factures \textbf{clients} validées (sauf sur une carte de crédit, \S\ref{sec:carte-credit}), un \textbf{débit} des factures \textbf{fournisseur} validées, à payer --- jamais les deux ensemble.
+\keshconcept
 
-\textbf{Le geste.} Sur la ligne de la transaction --- en CHF, de montant non nul, comme pour \emph{Rattacher à une écriture existante} ---, \emph{Régler des factures\ldots} (une bulle d'aide s'ouvre au survol et au clavier~; elle dit que Kesh propose le traitement de l'écart et que vous l'acceptez ou le modifiez). La fenêtre rappelle la transaction (date, montant, contrepartie), puis~:
-\begin{enumerate}
-    \item \textbf{chercher} une facture par le nom du tiers ou par son numéro --- pour une facture fournisseur, son numéro interne, celui du fournisseur ou la référence du paiement. Le numéro se cherche tel quel. Si un mot du terme compte au moins trois caractères, le nom du tiers se cherche par mots (les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} y séparent les mots, et la recherche retrouve aussi les factures dont le tiers contient l'un des mots du terme)~; sinon (« BL SA », «~\%~»), il se cherche tel quel, en fragment, sans recherche par mots. Le champ est prérempli par le nom de la contrepartie, sans qu'aucune facture soit choisie d'office. La liste ne propose que les factures que la transaction peut régler, datées au plus tard de sa date (avec la même tolérance que la réconciliation)~; quand il en reste au-delà, elle invite à préciser la recherche. Elle est vide, et le dit, quand aucune facture ne correspond à la recherche, ou, pour un débit, quand son montant est retenu par un \textbf{lot de paiement en cours} sur ce compte~: la fenêtre nomme alors le lot, dont ce débit est peut-être le paiement, et rappelle de l'annuler d'abord pour régler ses factures ici --- par un administrateur, en déclarant que son débit figure sur votre relevé, si son fichier a été téléchargé~;
-    \item \textbf{ajouter} chaque facture d'un clic~: elle passe dans les \emph{Factures imputées}, avec son reste dû, et quitte les résultats~; \emph{Retirer} la remet dans la liste. Cinquante factures au plus~; une facture \textbf{seule} n'est admise que dans les cas ci-dessous~;
-    \item lire le \textbf{pied de la fenêtre}~: le \emph{Montant du relevé}, le \emph{Total imputé} et l'\emph{Écart}, chacun écrit en toutes lettres --- l'écart d'une facture seule s'annonce dès qu'il est dans le plafond~; au premier ajout d'un règlement de plusieurs factures, il peut s'annoncer un instant, puis se reprend à l'ajout de la suivante~; % R1221
-     tant qu'\emph{Enregistrer} reste grisé, une phrase sous le pied dit pourquoi~;
-    \item s'il reste un écart, choisir son \textbf{compte} (voir ci-dessous), puis \emph{Enregistrer}.
-\end{enumerate}
-Kesh passe \textbf{une} écriture --- la banque d'un côté, le compte débiteurs (ou créanciers) de chaque facture de l'autre, et l'écart s'il y en a un ---, enregistre \textbf{un règlement par facture} et lettre chacune. Le bilan dit «~1 opération(s) réussie(s).~» et la ligne quitte la liste.
+\emph{Régler des factures\ldots} règle une ou plusieurs factures d'une transaction, avec au besoin un écart. Les tiers peuvent différer. Un crédit règle des factures clients, un débit des factures fournisseurs.
 
-\textbf{L'écart.} C'est la différence entre le montant du relevé et le total imputé, au centime. Il est admis dans \textbf{les deux sens}~:
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Cliquez sur \emph{Régler des factures\ldots} sur la ligne.
+    \item Cherchez une facture par nom ou par numéro.
+    \item Ajoutez chaque facture d'un clic.
+    \item Lisez le \emph{Montant du relevé}, le \emph{Total imputé} et l'\emph{Écart}.
+    \item Choisissez s'il le faut le \emph{Compte de l'écart}.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshscreenshot{reconciliation-regler-factures.png}{La fenêtre \emph{Régler des factures}~: deux factures imputées sur une même transaction, sans écart.}
+
+\keshregles
+
 \begin{itemize}
-    \item pour des factures \textbf{clients}, «~Moins-payé~» quand le client a versé moins que les factures (frais bancaires retenus, petite perte), «~Trop-perçu~» quand il a versé plus (un montant arrondi vers le haut)~;
-    \item pour des factures \textbf{fournisseur}, «~Débit supérieur aux factures~» ou «~Débit inférieur aux factures~».
+    \item La transaction paie des factures à régler, d'une seule famille~: clients pour un crédit, fournisseurs validées pour un débit. % R3650
+    \item La ligne est en CHF et de montant non nul. Seuls \emph{Comptable} et \emph{Administrateur} le font. % R3651
+    \item La recherche lit le nom, ou le numéro (interne, du fournisseur, référence). Le champ est prérempli, aucune facture n'est choisie. % R3652
+    \item La liste ne montre aucune facture datée de plus d'un jour (clients) ou sept jours (fournisseurs) après la transaction. Si Kesh dit que d'autres factures correspondent, précisez la recherche.
+    \item Un débit retenu par un lot en cours montre une liste vide, qui nomme le lot (\S\ref{sec:quel-geste}, tableau C). % R3653
+    \item Une facture ajoutée se retire par \emph{Retirer}. Cinquante factures au plus. % R3654
+    \item Tant qu'\emph{Enregistrer} est grisé, une phrase sous le pied dit pourquoi. % R3655, R1221
+    \item Kesh passe une écriture, avec un règlement par facture, et lettre chacune. % R3656
 \end{itemize}
-Dès qu'un écart existe, un sélecteur \emph{Compte de l'écart} apparaît sous lui~: l'écart se comptabilise sur le compte que \textbf{vous} choisissez. Le sélecteur propose tout compte actif et imputable tenu en CHF, sauf celui de la banque de la transaction~; les comptes tenus dans une autre devise n'y figurent pas. Le compte débiteurs ou créanciers d'une facture du règlement y figure, mais Kesh le refuse à l'enregistrement, et le dit sous le sélecteur. L'écart est borné par le \textbf{plafond} de la société, réglé par un administrateur (5.00 par défaut)~: au-delà, pour \textbf{plusieurs} factures, la fenêtre affiche «~Écart trop grand~» et n'enregistre pas --- retirez ou ajoutez une facture, ou réglez la transaction autrement. Pour une facture \textbf{seule} au-delà du plafond (ou sans écart, ou sans frais de rappel qui l'absorbent), la fenêtre n'annonce aucun écart (elle affiche «~---~», et jamais «~Écart trop grand~»), n'enregistre pas, et dit~: «~Ajoutez au moins deux factures, ou une seule si le relevé en diffère d'au moins un centime, dans la limite de l'écart admis.~» Une facture seule dont les frais de rappel absorbent l'écart s'enregistre sans compte~; si, entre-temps, ses montants ont changé et qu'un écart réapparaît, Kesh n'enregistre rien et demande le compte de l'écart. Envoyée par un appel de l'API, avec ou sans compte, alors que le relevé égale son reste dû et qu'aucun frais de rappel n'est encaissé, elle est refusée avec~: «~Une facture seule ne se règle ainsi que si le relevé en diffère~; sinon, acceptez-la dans les propositions, ou ajoutez une autre facture.~» (le même message s'affiche pour une liste vide, envoyée par l'API seulement). Si l'écart passe d'un montant à un autre avant l'enregistrement, le compte choisi reçoit l'écart recalculé par Kesh, dans le plafond. % R1226
 
-\textbf{Une facture seule.} Une facture \textbf{seule} --- cliente ou fournisseur --- se règle par ce geste quand le relevé en diffère d'au moins un centime (moins-payé, trop-perçu, débit supérieur ou inférieur), dans le plafond, \textbf{y compris quand cette différence est entièrement absorbée par les frais de rappel de la facture} (aucun compte n'est alors à choisir)~; sans écart, avec ou sans compte choisi, on l'accepte dans les propositions, ou l'on ajoute une autre facture. % R1220
-La facture garde son montant (reste dû ou total) et elle est \textbf{soldée}~: l'écart va au compte de l'écart, ou, pour une facture cliente payée en moins au-delà du seuil, en perte sur débiteur~; un règlement partiel qui laisse la facture ouverte se fait depuis la fiche de la facture (une ligne des propositions payée en moins porte la marque «~Écart à traiter~», \S\ref{sec:lignes-ecart}). % R1222
+\textbf{L'écart.} Il se compte entre le relevé et le total imputé, dans les deux sens. % R3657
 
-\textbf{Le traitement proposé.} Kesh \textbf{propose} le traitement de l'écart~; la phrase «~Compte proposé par Kesh~; vous pouvez le changer.~» le dit sous le sélecteur. % R1224
-Jusqu'au \textbf{seuil} de la société (0.05 par défaut, réglable de 0 à 1 CHF par un administrateur, borne comprise, en plus comme en moins), le compte de différences d'arrondi~; pour un client qui a payé moins, l'écart va alors à ce compte, \textbf{sans correction de la TVA}, aussi pour une facture seule. Au-delà du seuil~: pour \textbf{une} facture cliente payée en moins, la perte sur débiteur (voir plus bas)~; pour \textbf{plusieurs} factures clientes payées en moins, \textbf{aucun compte} (à vous de choisir), et l'écart va en entier au compte choisi, \textbf{sans correction de la TVA}~: pour une perte, réglez les factures une à une, car Kesh ne devine pas quelle facture le paiement règle~; pour une facture cliente payée \textbf{en plus}, \textbf{aucun compte}, avec ou sans frais de rappel~; pour une facture fournisseur payée \textbf{plus} que son montant, le compte des frais bancaires~; payée \textbf{moins}, \textbf{aucun compte}. Un compte n'est proposé que s'il est désigné et utilisable, sinon le champ reste vide~; si Kesh ne peut pas lire les réglages de facturation, la fenêtre ne propose non plus aucun compte~: choisissez-le vous-même, ou rechargez la page. Les frais de rappel non encaissés d'une facture cliente passent avant l'écart et vont au produit des frais. % R1223
-Le compte est \textbf{proposé}~: vous le gardez ou en choisissez un autre, et cliquer sur \emph{Enregistrer} l'accepte~; rien n'est enregistré avant. Un compte que vous choisissez reste choisi si l'écart change de sens ou franchit le seuil~; un champ que vous videz reste vide jusqu'à ce que vous choisissiez un compte. Sans compte, \emph{Enregistrer} reste grisé.
+\begin{itemize}
+    \item Son nom suit la famille~: \emph{Moins-payé} ou \emph{Trop-perçu} pour des clients, \emph{Débit supérieur aux factures} ou \emph{inférieur} pour des fournisseurs.
+    \item Son compte est actif, imputable et en CHF. Ce ne peut être ni la banque, ni le compte débiteurs ou créanciers d'une facture. % R3658
+    \item L'écart est borné par le plafond de la société, 5.00 par défaut, réglé par un administrateur (voir le manuel d'administration). % R3659
+    \item Au-delà du plafond, pour plusieurs factures, Kesh n'enregistre pas. Retirez ou ajoutez une facture.
+    \item Une facture seule passe par ce geste si le relevé en diffère d'au moins un centime, dans le plafond. % R3660, R1226
+    \item Elle passe aussi si ses frais de rappel absorbent l'écart, sans compte à choisir. Sans écart ni frais, acceptez-la dans les propositions. % R1220
+    \item La facture est soldée. Un règlement partiel se fait sur sa fiche (\S\ref{sec:reglement-client}). % R3661, R1222
+\end{itemize}
 
-\textbf{Le trop-perçu d'un client} (ce qui reste après les frais de rappel). Kesh ne propose pas de compte. Selon le plan comptable suisse des PME, choisissez un compte de \textbf{passif à court terme} pour les acomptes ou dettes envers les clients --- \textbf{2030 «~Acomptes de clients~»} du plan PME, à créer dans votre plan comptable s'il n'y figure pas (les plans livrés par Kesh n'en ont pas) --- et \textbf{jamais un compte de produits} pour une somme que vous devez rembourser. Kesh ne contrôle pas ce choix. % R1243
+\textbf{Le traitement proposé.}\label{sec:traitement-propose} Kesh propose le compte de l'écart~; vous le gardez ou le changez. La ligne à écart suit la même règle (\S\ref{sec:lignes-ecart}).
 
-\textbf{La perte sur débiteur.} Pour une facture cliente \textbf{seule} payée en moins au-delà du seuil, la fenêtre ne montre aucun sélecteur~: elle dit «~La facture sera soldée~: \ldots{} en perte sur débiteur, au compte \ldots~» et que la TVA due est corrigée. Un seul clic sur \emph{Enregistrer} enregistre le paiement sur la facture (comme un règlement par virement saisi depuis sa fiche), rapproche la transaction de ce paiement, puis solde le reste au compte de pertes sur créances que l'administrateur a désigné (\emph{Administration}~→ \emph{Facturation}, section \emph{Solde du reste}), avec la correction de la TVA due au prorata des taux de la facture (aucune correction pour une facture sans TVA)~: deux écritures, comme le paiement partiel suivi de «~Solder le reste~» (\S\ref{sec:solder-reste}). Le relevé n'a pas besoin de nommer la facture~: c'est vous qui l'avez choisie. La perte ne dépasse pas l'écart admis de la société~; sans compte de pertes désigné, \emph{Enregistrer} reste grisé. Pour \textbf{défaire}, annulez d'abord le solde depuis la fiche de la facture, puis le rapprochement (\S\ref{sec:annuler-reglement}). Un report au compte du client viendra plus tard.
-\textbf{Si une étape échoue après le paiement}, le paiement reste enregistré et la facture ouverte du reste~: la fenêtre le dit et ne permet plus que de la fermer~; si la transaction n'a pas été rapprochée, sa ligne porte l'avertissement «~déjà comptabilisée~» et se rattache par «~Rattacher à une écriture existante~» (si le message dit que la transaction a déjà été rapprochée ailleurs, ne la rattachez pas~: annulez le règlement depuis la fiche de la facture, «~Annuler le règlement~»), puis l'on solde le reste depuis la fiche. Si la page se ferme ou le réseau se coupe pendant l'enregistrement, la fiche de la facture montre où l'on en est (paiement, reste) et l'on termine par les mêmes gestes. \textbf{Quand Kesh ne peut pas confirmer ce qui a été enregistré} (reste dû relu différent, facture non relue, délai de 30~s dépassé, coupure réseau, erreur du serveur, réponse illisible), la fenêtre dit «~Kesh ne peut pas confirmer ce qui a été enregistré. Ouvrez la fiche de la facture et vérifiez ses règlements avant toute nouvelle tentative.~» : le serveur a pu écrire~; ouvrez la fiche de la facture, vérifiez ses règlements, et ne recommencez pas par ce geste sur la ligne devenue «~déjà comptabilisée~», qui compterait la banque deux fois. Avant d'écrire, la fenêtre relit la facture et refuse si son reste dû a changé depuis l'ouverture (second clic, règlement saisi ailleurs)~; elle la relit encore avant de solder, et si le reste dû n'est plus celui que le paiement devait laisser, rien n'est passé en perte~: la fenêtre dit que le reste dû de la facture a changé, avec les deux montants, et ne permet plus que de la fermer. Rejouer un geste à la main n'est pas refusé en général~: un règlement saisi depuis la fiche de la facture est accepté jusqu'au reste dû~; ainsi deux clics quasi simultanés dans deux onglets peuvent enregistrer deux règlements, que l'on défait depuis la fiche de la facture. La relecture de la facture, rejouée sur délai dépassé, peut ne refuser qu'après environ deux minutes et demie~; une réponse qui s'arrête en route n'est pas bornée à 30~s~: si la fenêtre reste en attente, fermez-la et ouvrez la fiche de la facture. % R1242
+{\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+    \toprule
+    \keshtableheader{Écart} & \keshtableheader{Compte proposé} \\
+    \midrule
+    Jusqu'au seuil (0.05 par défaut, réglable de 0 à 1 CHF) & Différences d'arrondi, sans correction de TVA. \\ % R3662, R1224
+    Au-delà, un seul client a payé moins & La perte sur débiteur. \\ % R1223
+    Au-delà, plusieurs clients ont payé moins, ou un client a payé plus & Aucun compte. \\
+    Au-delà, fournisseur payé plus & Les frais bancaires. \\
+    Au-delà, fournisseur payé moins & Aucun compte. \\
+    \bottomrule
+\end{tabularx}
+}
 
-\textbf{Les frais de rappel.} Pour des factures \textbf{clients}, ce qui dépasse la somme des restes dus va \textbf{d'abord aux frais de rappel non encaissés} des factures, dans l'ordre de leur identifiant croissant, chacune à concurrence de ses frais~; ces frais vont au compte de produit des frais de rappel (\S\ref{sec:frais-de-rappel}), sur la même écriture. \textbf{Seul le reste est l'écart} («~Trop-perçu~», borné par le plafond, avec son compte). La fenêtre dit la part de frais de chaque facture, le total et le compte qui la reçoit~; si aucun compte de produit des frais n'est désigné, elle \textbf{avertit avant l'enregistrement}, avec un lien vers les réglages des rappels pour l'Administrateur ou la phrase qui renvoie à lui pour un autre rôle~; \emph{Enregistrer} reste actif, et le refus du serveur s'affiche sous la ligne. Un groupe payé au plus la somme des restes dus ne touche pas aux frais~; un groupe fournisseur n'en a jamais. \textbf{La règle du centime}~: l'excédent est calculé sur la somme des restes dus \textbf{bruts} (à quatre décimales), arrondie une seule fois au centime, alors que le règlement d'une seule facture part de son reste dû arrondi~; les deux chemins peuvent donc différer d'un centime. Deux factures au reste brut de 10.004 (QR 10.00 chacune) avec 20.00 de frais, payées 40.00, encaissent 19.99 de frais~: le reste sous le centime va au compte d'arrondi, et 0.01 de frais reste non encaissé sur une facture soldée. Deux factures à 10.006 (QR 10.01) avec 20.00 de frais, payées 40.02, encaissent 20.00 de frais, et 0.01 va au compte de l'écart. L'écriture reste équilibrée dans les deux cas. Annuler un tel règlement groupé défait aussi l'encaissement des frais~: la confirmation dit la part de frais de chaque facture.
+\begin{itemize}
+    \item Un compte n'est proposé que s'il est désigné et utilisable. Sans paramètres lisibles, aucun compte n'est proposé. % R3663
+    \item Plusieurs factures payées en moins~: Kesh ne corrige pas la TVA de l'écart. Pour une perte, voyez la correction avec votre fiduciaire. % R3664
+    \item Les frais de rappel passent avant l'écart, au compte de produit des frais, dans l'ordre des factures. Sans compte désigné, Kesh avertit puis refuse. % R3665
+    \item Une part sous le centime va au compte d'arrondi. Sans compte d'arrondi, \emph{Enregistrer} est retenu. % R3666
+    \item Pour le trop-perçu d'un client, choisissez un passif, comme \textbf{2030 «~Acomptes de clients~»}, à créer s'il manque. Jamais un produit~: Kesh ne contrôle pas. % R3667, R1243
+    \item Pour une perte sur une seule facture, \emph{Enregistrer} enregistre le paiement, rapproche, puis solde le reste (\S\ref{sec:solder-reste}). % R3668
+    \item Sans compte de pertes désigné, le bouton reste grisé. La perte ne dépasse pas l'écart admis.
+    \item En contre-prestations reçues, un règlement déclare la TVA en attente à la date du paiement (\S\ref{sec:recu-tva}). % R3669
+    \item Un escompte ou une perte l'éteint sans la déclarer~; des frais bancaires ou un arrondi la déclarent.
+\end{itemize}
 
-\textbf{L'arrondi.} Un reste dû peut porter une fraction de centime (une facture à 10.0050, par exemple). La part sous le centime de la différence --- au plus un demi-centime --- part seule au \textbf{compte de différences d'arrondi}, comme pour le règlement d'une seule facture~: la fenêtre l'indique («~Arrondi de \ldots{} passé au compte d'arrondi~»), avec ou sans écart, et ne demande aucun compte pour elle. Si aucun compte d'arrondi n'est désigné, elle le dit avant l'envoi et n'enregistre pas~; la phrase devient alors «~Arrondi de \ldots{}~: il sera passé au compte d'arrondi dès que celui-ci sera désigné~», pour ne pas annoncer un passage que le réglage manquant empêche. Le plafond ne porte jamais sur l'arrondi.
+\textbf{Quand le geste échoue.} Après un échec, ouvrez la fiche de la facture et vérifiez ses règlements avant tout.
 
-\textbf{Une ligne signalée «~déjà comptabilisée~»} demande d'abord confirmation, comme \emph{Écriture manuelle} et \emph{Éclater} (\S\ref{sec:deja-comptabilisee}).
+\begin{keshrefus}
+    le solde du reste après un paiement enregistré & la facture reste ouverte du reste & rattachez la transaction si elle est en attente, puis soldez le reste sur la fiche \\ % R3672, R1242
+    un enregistrement non confirmé & le serveur a pu écrire & vérifiez la fiche, et ne refaites pas ce geste sur la ligne \\
+    une transaction déjà rapprochée ailleurs & le paiement ne doit pas être doublé & annulez ce règlement sur la fiche. Ne soldez rien. La facture redevient à payer~: avant de relancer le client, voyez à quoi la transaction a été rapprochée \\
+    une facture devenue non réglable & payée ailleurs, dans un lot ou datée après le paiement & vérifiez les autres factures, restées prêtes \\ % R3673, R1227
+    un compte refusé & il ne convient pas à l'écart & choisissez un autre compte sous le sélecteur \\
+    des montants qui ont changé & l'écart affiché peut être faux & vérifiez les restes relus, ou retirez la facture et ajoutez-la de nouveau \\
+\end{keshrefus}
 
-\textbf{Un refus.} Si une facture n'est plus réglable entre la recherche et l'enregistrement --- payée ailleurs, dans un lot de paiement en cours, datée après le paiement ---, Kesh la retire des factures imputées et la nomme («~Facture \ldots~: \ldots~»)~; rien n'est enregistré, les autres restent prêtes. Un refus du compte de l'écart s'affiche sous le sélecteur, ou avec les autres refus quand le sélecteur n'est pas affiché. Si Kesh demande un compte pour l'écart, il relit d'abord les restes dus des factures imputées, puis~: si l'écart relu dépasse le plafond ou qu'un montant est illisible, la fenêtre n'affiche pas de sélecteur et dit que rien n'a été enregistré, la cause restant indiquée à sa place dans la fenêtre~; sinon, si l'écart relu n'est pas nul ou qu'une facture n'a pas pu être relue, le sélecteur s'affiche (même si l'écart affiché est nul, dans le second cas)~; sinon --- écart nul, toutes les factures relues ---, la fenêtre dit que les restes dus ont été relus et vous invite à vérifier l'écart avant d'enregistrer de nouveau, à moins qu'un arrondi sans compte de différences d'arrondi désigné retienne encore l'enregistrement~: elle dit alors que rien n'a été enregistré. Si l'écart refusé vient de restes dus qui ont changé entre-temps, Kesh relit les montants des factures imputées~; une facture qu'il ne parvient pas à relire reste dans le règlement, avec son montant d'avant, et la fenêtre le dit tant qu'elle n'est pas relue~: l'écart affiché peut alors être faux. Pour la relire, retirez-la puis ajoutez-la de nouveau. Une facture déjà payée (par ce geste, par un lot de paiement ou depuis sa fiche) ou retenue par un lot de paiement généré est refusée, et rien n'est enregistré. % R1227
-Une facture fournisseur réglée seule par ce geste, avec un écart, peut encore être annulée~: l'écriture du règlement reste et la ligne du relevé reste rapprochée, mais sa vue la montre rapprochée d'une simple écriture, sans facture nommée~; \emph{Annuler le rapprochement} contre-passe alors cette écriture, et la ligne redevient en attente. % R1228
-Si la transaction elle-même n'est plus à rapprocher (rapprochée ailleurs, rejetée, supprimée), la fenêtre le dit, se ferme et la liste est relue.
-
-\textbf{Défaire un règlement groupé.} \emph{Annuler le rapprochement} (\S\ref{sec:annuler-rapprochement}) le défait \textbf{en entier}~: toutes ses factures redeviennent à régler, l'écriture est contre-passée, écart compris. Une facture ne se retire pas seule d'un règlement groupé, y compris quand il ne règle qu'une facture. Le geste est ouvert aux rôles \emph{Comptable} et \emph{Administrateur}~; le rôle \emph{Consultation} ne peut pas l'enregistrer. Les messages de succès et d'annulation parlent de «~factures~» au pluriel même pour une seule. % R1225
-
-\textbf{Limites.} La ligne de la banque et la ligne de l'écart d'un règlement groupé ne portent \textbf{aucun compte analytique}~; la ligne de chaque facture porte celui de sa facture. Le \textbf{changement de compte analytique} d'une facture réglée en groupe est refusé (\S\ref{sec:reimputation-analytique})~; il redevient possible une fois le rapprochement du groupe annulé. Quand ce rapprochement ne peut pas s'annuler --- exercice clôturé, lettrage figé, écriture dans une période verrouillée, facture créditée ou dont le reste a été soldé (\S\ref{sec:solder-reste}, \S\ref{sec:annuler-rapprochement}) ---, la facture garde son compte analytique. Un paiement \textbf{déjà enregistré} --- règlement saisi depuis la fiche --- ne s'ajoute pas à un règlement groupé~; seules des factures encore à régler s'y ajoutent. Seules les transactions en CHF se règlent ainsi.
-
-\textbf{Un lot de paiement (pain.001) n'est pas un règlement groupé.} Seules les factures fournisseur \textbf{validées (état \emph{Validée}) et hors de tout lot de paiement} se règlent par ce geste. Une facture d'un lot \textbf{en cours} (fichier généré) est refusée, et celle d'un lot \textbf{confirmé} est déjà payée~: le débit d'un lot de plusieurs factures, passé en une ligne par la banque, reste à \textbf{rejeter} (\S\ref{sec:matching-fournisseur}). Pour régler ces factures ici, annulez d'abord le lot --- s'il a été téléchargé, un administrateur l'annule en déclarant que son débit figure sur votre relevé (\S\ref{sec:lot-telecharge})~: elles sortent alors de l'état «~en cours~» et le débit se règle par ce geste~; elles restent retenues par le lot et n'entrent plus dans aucun autre.
-
-\subsection{Éclatement d'une transaction (split)}
-
-\keshscreenshot{reconciliation-split.png}{Éclatement d'une transaction bancaire~: ventilation de son montant sur plusieurs comptes, en une seule écriture.}  % TODO capture: ecran split
-
-Cas d'usage : un prélèvement de carte de crédit de CHF 480 couvre des frais de déplacement, des fournitures et un abonnement, à imputer sur trois comptes de charges.
-
-\begin{enumerate}
-    \item Cliquer sur \emph{Éclater} sur la ligne de la transaction. Les fenêtres de rapprochement (liste des propositions, éclatement, rattachement à une écriture) montrent les montants à \textbf{deux décimales}, avec l'\textbf{apostrophe des milliers} (\texttt{-1’450.00}, \texttt{612.30}) ; un montant plus fin que le centime garde ses décimales.
-    \item Saisir les lignes~: pour chacune, un \textbf{compte} --- choisi dans le même sélecteur que l'écriture manuelle (tout compte actif et imputable, sauf celui de la banque~; l'avis débiteurs ou créanciers s'affiche sous la ligne concernée) ---, un montant, une description (200 caractères au plus, \textbf{refusée, jamais coupée} si elle est plus longue, même collée) et, au besoin, un compte analytique. Deux lignes au moins, cinquante au plus~; la somme doit égaler le montant de la transaction. Un montant s'écrit en chiffres, avec un point ou une virgule décimale, l'apostrophe des milliers (\texttt{1'200.50}) et deux décimales au plus --- la saisie en admet jusqu'à quatre, les zéros au-delà de deux étant admis (\texttt{60.0000} vaut \texttt{60.00}) ---, sans signe~; une espace entre les chiffres est refusée, celles d'avant et d'après sont ignorées~; un montant ambigu (\texttt{1.234}, qui peut se lire mille deux cent trente-quatre), illisible ou plus fin que le centime est signalé.
-    \item Cliquer sur \emph{Éclater}. Le bouton reste grisé tant qu'une ligne est incomplète ou que la somme n'égale pas le montant~; le message sous les lignes dit alors ce qui manque~: le compte ou le montant de quelle ligne, ou, quand toutes les lignes sont lues, la somme que les montants doivent atteindre et l'écart actuel. L'indicateur au-dessus constate l'état («~Balance non équilibrée --- attendu \ldots, écart \ldots~», l'écart étant «~non calculable~» tant qu'une ligne n'a pas de montant lu), puis dit «~Balance équilibrée~» et le montant quand la somme est juste.
-\end{enumerate}
-
-Kesh passe \textbf{une seule} écriture à plusieurs lignes~: la banque d'un côté, chaque compte de la ventilation de l'autre. Comme l'écriture manuelle, l'éclatement ne règle pas de facture.
-
-\paragraph{La contrepartie n'est jamais le compte de la banque.} La contrepartie d'un rapprochement ne peut pas être le compte comptable du compte bancaire lui-même~: l'écriture passerait au débit et au crédit du même compte, et serait nulle. Kesh le \textbf{refuse} dans les trois cas --- écriture manuelle, éclatement et règle d'affectation (\S\ref{sec:regles-affectation})~; une règle refusée pour ce motif apparaît dans les \emph{Échecs partiels}, avec le libellé «~Erreur de validation~». En règle générale, les sélecteurs de l'écriture manuelle et de l'éclatement ne proposent pas ce compte, et une règle qui le vise n'est pas proposée --- la règle suivante qui correspond l'est à sa place. Ce filtrage n'est toutefois pas complet~: c'est le refus qui protège le grand livre~; un compte de la banque choisi avant que Kesh l'ait identifié est ensuite retiré du champ, qui se vide.
+\begin{itemize}
+    \item Une transaction déjà traitée ferme la fenêtre et relit la liste. % R3674
+    \item Une facture fournisseur réglée seule avec écart peut encore être annulée (\emph{Annuler la facture}). La ligne reste rapprochée d'une écriture sans facture. % R3675, R1228
+    \item Annuler cette facture est refusé si un changement de mode de TVA l'a reprise. En contre-prestations reçues, annulez d'abord le rapprochement si son paiement a passé la TVA de la facture au décompte. La transaction reste alors à comptabiliser (\S\ref{sec:quel-geste}).
+    \item Pour défaire un règlement, annulez le rapprochement (\S\ref{sec:annuler-rapprochement}). % R1225
+    \item La ligne de la banque et celle de l'écart n'ont pas de compte analytique. Le compte analytique d'une facture réglée ainsi ne se change pas tant que le groupe est rapproché (\S\ref{sec:reimputation-analytique}). % R3677
+    \item Un règlement déjà enregistré ne s'ajoute pas au groupe. Seules les transactions en CHF se règlent ainsi. % R3678
+    \item Une facture d'un lot en cours ne se règle pas ici (\S\ref{sec:lot-telecharge}).
+\end{itemize}
 
 \subsection{Règles d'affectation automatique}\label{sec:regles-affectation}
 
-\keshscreenshot{reconciliation-regles.png}{Liste des règles d'affectation~: libellé, type de correspondance, valeur, compte de contrepartie, priorité et état.}  % TODO capture: ecran regles d'affectation
+\keshconcept
 
-\emph{Administration} → \emph{Règles d'affectation}. Une règle reconnaît une transaction récurrente --- loyer, abonnement, frais bancaires --- et \textbf{propose} de l'imputer à un compte de charge ou de produit. Elle ne crée \textbf{aucune} écriture d'elle-même~: rien ne se passe à l'import, la proposition apparaît dans la réconciliation et c'est vous qui l'acceptez. Le rôle \emph{Consultation} lit la liste des règles, mais ne voit ni \emph{Nouvelle règle}, ni \emph{Modifier}, \emph{Désactiver}, \emph{Réactiver} ou \emph{Archiver}. % R1753
+Une règle reconnaît une transaction qui revient, comme un loyer ou des frais, et propose un compte. Elle n'écrit jamais d'elle-même.
 
-\textbf{Compte en devise.} Le compte de contrepartie d'une règle peut être tenu en CHF ou dans une autre devise. Une règle vers un compte en CHF s'applique à \textbf{toute transaction}~; une règle vers un compte en USD ne s'applique qu'aux \textbf{transactions en USD}~: elle ne se propose pas pour une transaction en EUR ou en CHF, et, acceptée malgré tout, elle est refusée avec un message qui nomme les deux devises. Le rapprochement d'un compte bancaire ordinaire, qui écrit en francs suisses, n'applique pas non plus une règle vers un compte en devise~: il propose la règle suivante qui correspond, et refuse cette règle si elle lui est soumise.
+\keshmiseenoeuvre
 
-Exemple : le loyer est prélevé chaque mois par la régie. Une règle «~Loyer~», de type \emph{Contrepartie contient} et de valeur «~Régie~», vers le compte de charge du loyer, propose chaque mois d'imputer la transaction à ce compte.
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Règles d'affectation}.
+    \item Cliquez sur \emph{Nouvelle règle}.
+    \item Saisissez le libellé, le type de correspondance et la valeur cherchée.
+    \item Choisissez le compte de contrepartie et la priorité.
+    \item Cliquez sur \emph{Créer}.
+\end{keshetapes}
 
-\subsubsection{Création d'une règle}
+\keshscreenshot{reconciliation-regles.png}{Règles d'affectation~: liste des règles avec leur priorité.}
 
-\begin{enumerate}
-    \item \emph{Administration} → \emph{Règles d'affectation} → \emph{Nouvelle règle}.
-    \item Saisir le \textbf{libellé} de la règle (ex. «~Loyer~»), de 120 caractères au plus.
-    \item Choisir le \textbf{type} de correspondance --- \emph{Contrepartie contient}, \emph{Contrepartie exacte}, \emph{Référence contient} ou \emph{IBAN exact} --- et saisir la \textbf{valeur} cherchée (255 caractères au plus). La valeur d'une règle \emph{IBAN exact} est enregistrée sans espaces et en majuscules, à la création comme à la modification~: un IBAN saisi en minuscules ou par groupes de quatre caractères est gardé d'un seul tenant, en majuscules. Une règle porte \textbf{une seule} condition, que restreignent au besoin trois \textbf{filtres facultatifs} --- \emph{Type chez le prestataire (exact)}, \emph{E-mail exact} et \emph{Sens} (\S\ref{sec:comptes-paypal}, \S\ref{sec:comptes-wise})~: la règle ne s'applique qu'à une transaction qui satisfait la condition \textbf{et} chaque filtre posé~; deux règles actives de même condition et même valeur sont refusées, même avec des filtres différents. Le type ne se choisit qu'à la création~: il ne se modifie plus ensuite. Une règle \emph{Contrepartie exacte} écrite sur un nom qu'une version antérieure à la~0.17.4 avait lu tronqué (un nom à «~\&~», par exemple «~Fils~» pour «~Dupont \& Fils~») ne reconnaît plus le nom désormais lu en entier~: corrigez sa valeur. % R1983
-    \item Choisir le \textbf{compte de contrepartie}~: un compte de charge ou de produit, actif et imputable.
-    \item Les champs de la règle ont une borne~: libellé 120 caractères, valeur 255, \emph{Type chez le prestataire} 64, \emph{E-mail exact} 254. Une saisie plus longue, même collée, est \textbf{refusée, jamais coupée}~: le message dit le maximum et votre saisie reste à l'écran.
-    \item Fixer la \textbf{priorité}, de 1 à 1000~: le \textbf{plus petit} nombre l'emporte. Une priorité laissée vide est refusée par l'écran, avec un avis sous le champ, et rien n'est enregistré. % R1885
-    \item Au besoin, choisir un \textbf{compte analytique par défaut}.
-    \item Cliquer sur \emph{Créer}.
-\end{enumerate}
+\keshregles
 
-\subsubsection{Application des règles}
+\begin{itemize}
+    \item La règle propose l'affectation dans la réconciliation~; rien ne se passe à l'import. % R3690
+    \item La \emph{Consultation} lit la liste, sans aucun bouton. % R3691, R1753
+\end{itemize}
 
-Au rapprochement d'un compte bancaire, une règle ne s'applique qu'aux transactions en CHF (la page PayPal l'applique aussi aux transactions en devise de ses comptes, \S\ref{sec:comptes-paypal}), et seulement quand \textbf{aucune facture} n'est candidate pour la transaction --- ni désignée, par la référence du paiement ou le nom de son client, alors que le paiement la dépasse de quelques centimes (\S\ref{sec:algorithme-matching}), ni désignée par la référence QR du paiement, quels que soient le montant, la date et son état (\S\ref{sec:facture-designee-qr}). Pour un débit, une facture fournisseur validée et non payée d'un total égal au débit à 5 centimes près, désignée par la référence du paiement ou le nom de son fournisseur, masque aussi la règle, de même qu'une facture du montant exact dans un lot de paiement en cours sur ce compte (\S\ref{sec:matching-fournisseur}). Une dépense \textbf{déjà réglée} par un autre chemin ne la masque \textbf{pas}~: n'acceptez pas la règle, rattachez la transaction à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). L'\textbf{acceptation} d'une règle est refusée quand une facture fournisseur candidate, une facture fournisseur d'un lot en cours sur ce compte, ou une facture client que le paiement dépasse de quelques centimes la défend~: rechargez la page et traitez la facture --- acceptez la facture fournisseur proposée, ou, pour un crédit, enregistrez le règlement depuis la fiche de la facture client puis rattachez-y la transaction (\S\ref{sec:rattacher-reglement}). Elle l'est aussi quand la référence QR d'un crédit désigne une de vos factures~: choisissez alors le geste selon le cas (\S\ref{sec:facture-designee-qr}). Ni une règle ni une écriture manuelle ne règle une facture (\S\ref{sec:ecriture-manuelle-facture}). Une transaction \textbf{déjà comptabilisée} ne reçoit pas de seconde écriture~: rattachez-la à l'écriture déjà passée (\S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~»). Les règles actives sont essayées par \textbf{priorité croissante}, puis de la plus ancienne à la plus récente~; \textbf{seule la première} qui correspond est proposée. La colonne \emph{Appliquée} compte les acceptations. Dans la réconciliation, le compte de contrepartie d'une proposition par règle ouvre le \textbf{grand livre} de ce compte sur l'exercice de la transaction --- celui de sa date de valeur, à défaut de sa date de comptabilisation, la date que prendra l'écriture~; le \emph{Retour} du navigateur ramène à la réconciliation. Dans la liste des règles, le compte de contrepartie de chaque règle ouvre de même son grand livre, sur l'exercice en cours.
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.3\linewidth}>{\raggedright\arraybackslash}X}
+    \toprule
+    \keshtableheader{Champ} & \keshtableheader{Ce qui est admis} \\
+    \midrule
+    Libellé, valeur & 120 et 255 caractères au plus. \\ % R3692
+    Type chez le prestataire, e-mail & 64 et 254 caractères au plus. Plus long~: refusé, jamais coupé. \\
+    Type de correspondance & Contrepartie contient ou exacte, référence contient, IBAN exact. Il ne change plus après la création. \\ % R3693
+    Valeur & La casse ne compte pas. Un IBAN est gardé sans espaces, en majuscules. \\
+    Filtres facultatifs & Type chez le prestataire, e-mail et \emph{Sens}~: la transaction doit satisfaire chacun. \\ % R3694
+    Compte de contrepartie & Existant, actif et imputable. Un compte de charge ou de produit est conseillé, non imposé. La liste donne la devise d'un compte en devise. \\ % R3696
+    Priorité & De 1 à 1000, le plus petit l'emporte~; 100 par défaut. Vide~: refusée à l'écran. \\ % R3697, R1885
+    Compte analytique & Facultatif~; un compte analytique archivé est refusé. \\ % R3698
+\end{tabularx}
 
-\textbf{Le code TVA d'une règle.} Sous la proposition par règle, Kesh montre, \textbf{avant l'acceptation}, le code TVA qu'il posera sur la ligne du compte de contrepartie --- le code TVA par défaut de ce compte, ou son équivalent pour la méthode de l'année --- et la ligne de TVA qu'il écrira~; le champ \emph{Code TVA} de la ligne permet d'en choisir un autre, ou «~Aucune~». Ce qui est écrit est ce qui est affiché. Tout ce qui vaut pour les propositions des prestataires vaut ici~: voir «~Le code TVA à l'acceptation~» (\S\ref{sec:tva-acceptation}). La règle d'un rapprochement bancaire ne s'applique qu'aux transactions en CHF~: le montant de la ligne est déjà en CHF.
-
-\subsubsection{Désactiver, archiver, réactiver}
-
-\emph{Désactiver} et \emph{Archiver} produisent le même état~: la règle n'est plus proposée, et la liste l'affiche «~Archivée~», grisée. \emph{Réactiver} la remet en service. Les écritures déjà passées par une règle ne sont pas touchées.
-
-Une règle dont le \textbf{compte de contrepartie} a été archivé, ou est devenu \textbf{non imputable} (scindé en sous-comptes, par exemple), n'est \textbf{plus proposée}~: la règle suivante qui correspond l'est à sa place, s'il y en a une. La liste l'affiche pourtant toujours «~Active~» --- sa colonne d'état ne connaît que \emph{Active} et \emph{Archivée}~: si une règle «~Active~» ne propose plus rien, vérifiez son compte. Une règle dont le compte est non imputable se modifie, mais, une fois désactivée, ne se réactive pas sans changer de compte.
+\begin{itemize}
+    \item Un filtre de type ou d'e-mail ne vaut que pour les transactions d'un prestataire.
+    \item Deux règles actives de même type et même valeur sont refusées, même avec des filtres différents. % R3695
+    \item Une règle vaut pour les transactions en CHF d'un compte bancaire~; chez PayPal, aussi dans ses devises. % R3699
+    \item Un compte de contrepartie en devise écarte la règle sur un compte bancaire ordinaire. % R3700
+    \item La première règle active par priorité, puis par ancienneté, l'emporte. La colonne \emph{Appliquée} compte ses usages. % R3701
+    \item Quand Kesh préfère une facture à une règle, voir la \S\ref{sec:regles-masquees}. Pour une dépense déjà réglée, voir la \S\ref{sec:quel-geste}.
+    \item Le code TVA de la règle s'affiche avant l'acceptation, et se change (\S\ref{sec:tva-acceptation}). % R3703
+    \item La proposition et la liste lient le compte de contrepartie et son grand livre. % R3704
+    \item \emph{Désactiver} et \emph{Archiver} donnent l'état \emph{Archivée}~; \emph{Réactiver} remet la règle en service. Les écritures passées restent. % R3705
+    \item Une règle dont le compte est archivé ou non imputable n'est plus proposée, mais s'affiche \emph{Active}. Changez son compte. % R3706
+\end{itemize}
 
 \subsection{Annuler un rapprochement}\label{sec:annuler-rapprochement}
 
-Un rapprochement accepté par erreur --- mauvaise facture, mauvais compte de contrepartie ---,
-ou un \textbf{rattachement} à la mauvaise écriture (\S\ref{sec:rattacher-reglement}),
-s'annule. On le fait depuis le \textbf{détail de l'import bancaire} (\emph{Quotidien} → \emph{Importer des relevés}, liste
-\emph{Imports précédents}, puis le nom du fichier, ou «~Saisie manuelle~»)~: chaque transaction rapprochée y porte un lien vers son écriture et un
-bouton \emph{Annuler le rapprochement}. Quand le rapprochement a réglé une \textbf{facture
-client}, ou qu'une transaction a été rattachée à son règlement
-(\S\ref{sec:rattacher-reglement}), le même bouton apparaît aussi sur la fiche de la facture, à
-côté du règlement qui ne peut pas s'annuler seul. Quand il a réglé une \textbf{facture
-fournisseur} (\S\ref{sec:matching-fournisseur}), ou qu'une transaction a été rattachée au
-paiement saisi depuis la fiche d'une facture fournisseur, il s'annule depuis le détail de
-l'import seulement~: la fiche de la facture fournisseur n'a pas ce bouton, et y refuse
-l'annulation du paiement en le disant.
+\keshconcept
 
-Avant de confirmer, Kesh dit ce qui va se passer. À la confirmation~:
+Annuler un rapprochement rend la transaction à rapprocher et, en général, passe l'écriture inverse. C'est le seul moyen de défaire un rapprochement ou un rattachement.
 
-\begin{itemize}
-    \item une \textbf{écriture inverse} contre-passe l'écriture du rapprochement, \textbf{à sa
-          date et dans son exercice} --- l'une et l'autre restent au grand livre. Depuis la
-          version~0.21.0, annuler en janvier le rapprochement d'un paiement de décembre ne passe
-          plus rien dans le nouvel exercice~: l'écriture et son inverse s'annulent dans le même
-          exercice. La confirmation dit cette date et cet exercice~;
-    \item si le rapprochement avait réglé une facture, son \textbf{règlement est retiré}~: la
-          facture redevient à régler (ou partiellement réglée, si d'autres règlements
-          subsistent). Il en va de même d'une transaction \textbf{rattachée} à un règlement
-          saisi depuis la fiche (\S\ref{sec:rattacher-reglement}), par virement ou par compte
-          interne~: le règlement est retiré aussi --- aucun geste ne défait le seul lien~;
-    \item si le rapprochement avait réglé une \textbf{facture fournisseur}, son
-          \textbf{paiement est retiré}~: la facture redevient \emph{validée}, à payer, et
-          revient parmi les propositions de son débit. Il en va de même d'une transaction
-          rattachée au paiement saisi depuis la fiche d'une facture fournisseur, ou par un lot~;
-    \item si le rapprochement avait payé (ou reçu en remboursement) un \textbf{décompte de TVA}
-          (\S\ref{sec:matching-tva}), son \textbf{paiement est retiré}~: le décompte redevient
-          à payer (ou en attente de remboursement), sa référence RF et son montant redeviennent
-          modifiables, et il revient parmi les propositions~; la confirmation et le message
-          final nomment le décompte et sa période~;
-    \item si le rapprochement avait payé un \textbf{acompte de TVA}
-          (\S\ref{sec:acomptes-tva}), son \textbf{paiement est retiré}~: l'acompte redevient
-          à payer, son montant, son échéance et sa référence redeviennent modifiables, et il
-          revient parmi les propositions~; la confirmation et le message final nomment l'acompte~;
-    \item une transaction rattachée à une \textbf{écriture saisie au journal} voit cette
-          écriture \textbf{contre-passée}~: le rattachement ne se défait pas sans elle~;
-    \item la transaction redevient \textbf{à rapprocher}, et réapparaît dans la réconciliation,
-          prête à être rattachée à la bonne pièce.
-\end{itemize}
+\keshmiseenoeuvre
 
-\keshAttention\ L'écriture inverse change les \textbf{soldes de la période} de l'écriture. Pour un
-règlement de facture client, un paiement de facture fournisseur, un règlement groupé ou le
-paiement d'un décompte de TVA, c'est
-tout en contre-prestations convenues~: ils ne portent aucune ligne de TVA, et aucun chiffre d'un
-décompte de TVA ne change (le paiement d'un décompte est retiré, ci-dessus). En
-\textbf{contre-prestations reçues} (\S\ref{sec:recu-tva}), le règlement d'une facture à code TVA
-porte aussi la TVA de cette facture~: son annulation change le décompte de TVA de la période. Pour une
-\textbf{écriture propre} (éclatement, règle, rapprochement manuel, écriture saisie au journal),
-le décompte de TVA de la période ne change que si l'écriture porte des lignes codées de TVA
---- une règle codée en écrit (\S\ref{sec:tva-acceptation}) ; une TVA non codée sur un compte
-de TVA change seulement la concordance~: si ce
-décompte de TVA a déjà été déclaré, faites alors d'abord verrouiller la période
-(\S\ref{sec:verrou-periode}) --- l'annulation sera refusée, ce qui protège la déclaration. La
-confirmation d'une écriture propre le rappelle. Si une \textbf{réévaluation de fin d'exercice} des comptes en devise
-(\S\ref{sec:reevaluation-devises}) a déjà été passée dans l'exercice de l'écriture, elle ne se recalcule
-pas d'elle-même~: l'inverse change le solde en devise sur lequel elle portait~; rejouez-la après
-l'annulation.
+\begin{keshetapes}
+    \item Ouvrez \emph{Quotidien} → \emph{Importer des relevés}.
+    \item Ouvrez l'import, ou «~Saisie manuelle~», sous \emph{Imports précédents}.
+    \item Cliquez sur \emph{Annuler le rapprochement}.
+    \item Lisez ce qui va se passer, puis confirmez.
+\end{keshetapes}
 
-\paragraph{Un règlement de plusieurs factures.} Un règlement groupé
-(\S\ref{sec:reglement-groupe}) s'annule \textbf{en entier} --- jamais une facture seule d'un règlement de plusieurs. La
-confirmation liste ses factures, qui redeviendront toutes à régler (ou, pour des factures
-fournisseur, validées, à payer), et nomme l'écart et son compte, contre-passés avec l'écriture.
-Le compte de l'écart ouvre le \textbf{grand livre} de ce compte sur l'exercice de l'écriture du
-règlement (datée de la date de valeur), cette écriture surlignée~; le \emph{Retour} du navigateur ramène à la page,
-le dialogue fermé.
-Quand l'annulation est refusée à cause d'\textbf{une} de ses factures --- créditée, dont le reste a été soldé (\S\ref{sec:solder-reste}), ou
-lettrage figé ---, Kesh nomme cette facture («~Une des factures de ce rapprochement, \ldots~»).
+Le rapprochement d'une facture client s'annule aussi depuis sa fiche, à côté du règlement.
 
-\paragraph{Un côté d'un virement rapproché des deux côtés.} Depuis la version~0.17.6, quand
-l'écriture du rapprochement est aussi rapprochée de l'\textbf{autre côté} d'un virement --- une
-transaction de sens contraire d'un autre de vos comptes bancaires (\S\ref{sec:rattacher-reglement},
-«~Un virement entre deux de vos comptes~») ---, l'annulation ne retire que le \textbf{lien} de
-cette transaction~: \textbf{aucune} écriture inverse, l'écriture du virement reste rapprochée de
-l'autre côté, et la transaction redevient à rapprocher. La confirmation le dit, comme le message
-qui suit («~Le lien est retiré~; l'écriture reste celle de l'autre côté du virement~»). Le retrait
-d'un seul lien n'écrit rien au journal~: un exercice clôturé, un lettrage figé ou une période
-verrouillée ne l'empêchent pas~; un compte bancaire clos, si. L'annulation du \textbf{dernier} côté suit ensuite le chemin
-ordinaire~: elle contre-passe l'écriture, avec les refus ci-dessous. Si les deux côtés sont annulés
-au même instant, l'un retire son lien et l'autre contre-passe~: l'écriture n'est jamais
-contre-passée avec un lien vivant.
-
-Le journal d'audit nomme le geste, «~Rapprochement annulé~», pour les deux chemins~; pour le
-retrait d'un seul lien, ses détails portent \texttt{"unlinkOnly": true} et aucune écriture inverse
-(\texttt{"reversalJournalEntryId": null}). Si l'autre côté a été rattaché ou annulé entre
-l'ouverture de la fenêtre et la confirmation, Kesh refuse sans rien annuler, relit le rapprochement
-et remontre ce qui se passerait désormais~: confirmez de nouveau. Quand l'annulation n'est pas
-possible, Kesh en donne la raison~:
+\keshregles
 
 \begin{itemize}
-    \item \textbf{la facture a été créditée} par un avoir~: son règlement reste ouvert au
-          compte débiteurs, il ne s'annule pas --- cas hérité d'une version antérieure à la 0.12.1
-          ou d'une sauvegarde restaurée~;
-    \item \textbf{l'exercice de l'écriture du rapprochement est clôturé}~: un administrateur
-          doit d'abord rouvrir les exercices clôturés jusqu'à celui-ci, en commençant par le
-          plus récent. \keshAttention\ C'est l'exercice du \textbf{paiement} qui compte, jamais
-          celui de la facture~: une facture de décembre dont l'exercice est clôturé, payée en
-          janvier, se rapproche et se dé-rapproche normalement~;
-    \item \textbf{le lettrage de la facture est figé par une période close}~: ce rapprochement
-          est lettré avec sa facture, et toutes les lignes de ce lettrage sont dans une période
-          close. Pour pouvoir l'annuler, prenez la date la plus récente du lettrage (en général
-          celle du dernier règlement)~: si elle est sous le verrou de période, un administrateur
-          doit faire reculer le verrou avant elle~; et si son exercice est suivi d'un exercice
-          clôturé, ou clôturé lui-même, il doit rouvrir les exercices clôturés jusqu'à
-          celui-ci, en commençant par le plus récent (\S\ref{sec:verrou-periode}). Pour une
-          facture réglée en plusieurs fois, l'écriture de ce rapprochement peut être plus
-          ancienne que le dernier règlement~: une fois le verrou reculé avant celui-ci,
-          l'annulation peut encore être refusée pour la \textbf{période verrouillée} (puce
-          suivante) --- le verrou recule alors avant la date de \textbf{cette} écriture~;
-    \item \textbf{l'écriture du rapprochement porte un code TVA et sa date tombe dans une
-          période de TVA déposée}~: l'inverse, qui recopie les
-          codes, changerait un décompte déposé. La raison affichée nomme la période déposée~;
-          corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur
-          de rouvrir le décompte. Ce refus vient avant celui du verrou de période~;
-    \item \textbf{l'écriture du rapprochement est dans une période verrouillée} (sa date est au
-          plus tard celle du verrou, \S\ref{sec:verrou-periode})~: l'inverse, datée d'elle, serait
-          refusée. Un administrateur doit faire reculer le verrou avant sa date~; la raison
-          affichée dit jusqu'à quand la période est verrouillée («~La période est verrouillée
-          jusqu'au 30.06.2026 inclus~»), non la date de l'écriture. C'est le cas courant d'une
-          période déclarée puis verrouillée~: le verrou la protège, et c'est voulu~;
-    \item \textbf{un compte de l'écriture a été archivé}~: réactivez-le (son numéro est
-          indiqué).
+    \item Le \emph{Comptable} et l'\emph{Administrateur} annulent. La fiche d'une facture fournisseur n'a pas ce bouton. % R3710
+    \item Kesh dit avant la confirmation ce qui va se passer. L'écriture inverse porte la date et l'exercice de l'écriture annulée. % R3711
 \end{itemize}
 
-Un exercice de l'écriture \textbf{rouvert} par un administrateur est ouvert comme un autre~:
-l'annulation s'y date, et il se clôture ensuite de nouveau. L'exercice du jour, lui, n'intervient
-plus~: il n'a pas besoin d'exister ni d'être ouvert.
+{\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}X}
+    \toprule
+    \keshtableheader{Ce qui était rapproché} & \keshtableheader{Ce que l'annulation fait} \\
+    \midrule
+    Une facture client & Le règlement est retiré~; la facture redevient à régler. \\ % R3712
+    Une facture fournisseur & Le paiement est retiré~; la facture redevient validée, à payer. \\
+    Un décompte de TVA & Le paiement est retiré~; le décompte redevient à payer ou à recevoir. \\
+    Un acompte de TVA & Le paiement est retiré~; l'acompte redevient à payer. \\
+    Une écriture de \emph{Écriture manuelle}, d'\emph{Éclater}, d'une règle ou du journal & L'écriture est contre-passée. \\
+    \bottomrule
+\end{tabularx}
+}
 
+Dans tous les cas, la transaction redevient à rapprocher. Annuler un rattachement défait aussi ce que vous n'aviez que rattaché~: le règlement est retiré, l'écriture contre-passée. Seule exception~: le virement rapproché des deux côtés.
+
+{\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}X}
+    \toprule
+    \keshtableheader{Ce qui est annulé} & \keshtableheader{Effet sur la TVA} \\
+    \midrule
+    Règlement ou paiement, en contre-prestations convenues & Aucune ligne de TVA~: aucun chiffre du décompte ne change. \\ % R3713
+    Règlement ou paiement d'une facture à code TVA, en contre-prestations reçues (\S\ref{sec:recu-tva}) & La TVA de la facture est retirée~: le décompte de la période change. \\
+    La régularisation d'un changement de mode de TVA & Elle est contre-passée avec le règlement, et Kesh l'affiche. \\
+    Écriture propre avec code TVA (éclatement, règle, écriture manuelle, journal) & Le décompte de la période change. \\
+    Écriture propre sans code TVA sur un compte de TVA & Seule la concordance change. \\
+    \bottomrule
+\end{tabularx}
+}
+
+\begin{itemize}
+    \item Si l'argent est bien parti ou arrivé, enregistrez de nouveau le paiement ou l'écriture aussitôt, avec la transaction qui lui correspond. Sans ce geste, la facture, le décompte ou l'acompte serait payé ou réclamé une seconde fois.
+    \item Kesh ne connaît pas une période déclarée hors de Kesh. Si le tableau dit que l'annulation change le décompte, n'annulez pas~: faites verrouiller la période (\S\ref{sec:verrou-periode}) et voyez la correction avec votre fiduciaire.
+    \item Après une réévaluation de fin d'exercice (\S\ref{sec:reevaluation-devises}), rejouez-la~: elle ne se recalcule pas. % R3714
+    \item Un règlement de plusieurs factures s'annule en entier. La confirmation liste les factures, l'écart, son compte et les frais de rappel. % R3715
+    \item Un virement rapproché de ses deux côtés ne perd que le lien du côté annulé, sans écriture, même en exercice clos ou en période verrouillée. % R3716
+    \item Ce retrait de lien est refusé sur un compte bancaire clos. Le dernier côté suit le cas ordinaire.
+    \item Si le rapprochement a changé depuis l'ouverture de la fenêtre, Kesh n'annule rien. Relisez, puis confirmez. % R3717
+    \item Un exercice rouvert est ouvert comme un autre. Il n'est pas nécessaire qu'un exercice soit ouvert aujourd'hui. % R3722
+    \item Le journal d'audit nomme «~Rapprochement annulé~». % R3723
+\end{itemize}
+
+Kesh refuse l'annulation et en dit la raison~:
+
+\begin{keshrefus}
+    une facture créditée par un avoir & son règlement reste ouvert au compte débiteurs & — \\ % R3718
+    un reste soldé & le solde dépend de ce règlement & annulez d'abord le solde (\S\ref{sec:annuler-reglement}) \\
+    un exercice clôturé & l'écriture inverse s'y daterait & un \emph{Administrateur} rouvre les exercices clôturés, en commençant par le plus récent \\ % R3720
+    un exercice plus récent clôturé, annoncé au clic seulement & aucune écriture ne précède un exercice clos & un \emph{Administrateur} rouvre, en commençant par le plus récent \\
+    un lettrage figé par une période close & toutes ses lignes sont closes & voir ci-dessous \\ % R3719
+    une période de TVA déposée & le décompte déposé ne change pas & erreur~: un \emph{Administrateur} rouvre le décompte (\S\ref{sec:decompte-tva-corriger}). Avoir ou escompte~: passez-le dans une période ouverte \\
+    une période verrouillée & l'écriture inverse y serait datée & un \emph{Administrateur} recule le verrou avant la date de l'écriture \\
+    un compte de l'écriture archivé & il ne reçoit plus d'écriture & réactivez le compte indiqué \\
+    un compte gelé à la date de l'écriture & le gel interdit la contre-passation & faites lever le gel du compte nommé (\S\ref{sec:gel-compte}) \\ % R3721
+    une écriture rapprochée d'une autre transaction & l'autre rapprochement la tient & annulez d'abord cet autre rapprochement \\
+    un compte bancaire clos & il est en lecture seule & rouvrez le compte (\S\ref{sec:clore-compte-bancaire}) \\
+\end{keshrefus}
+
+\textbf{Un lettrage figé.} Prenez la date la plus récente du lettrage, en général celle du dernier règlement.
+
+\begin{itemize}
+    \item Si cette date est sous le verrou, un \emph{Administrateur} recule le verrou avant elle.
+    \item Si son exercice est clôturé, ou suivi d'un exercice clôturé, il rouvre les exercices, en commençant par le plus récent.
+    \item Si l'annulation bute ensuite sur la période verrouillée, le verrou recule avant la date de cette écriture.
+    \item L'exercice qui compte est celui du paiement, jamais celui de la facture.
+\end{itemize}
+
+\keshfintroisparties

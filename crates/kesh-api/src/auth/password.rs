@@ -59,6 +59,34 @@ pub async fn verify_password_async(plain: String, phc: String) -> Result<bool, A
         .map_err(|_| AppError::Internal("argon2 verify thread panic".into()))?
 }
 
+/// La vérification d'un essai de mot de passe, une seule pour tous les cas.
+///
+/// `empreinte` à `None` (nom inconnu, compte désactivé) : le même calcul, par
+/// [`dummy_verify`], et un verdict toujours faux — le mot de passe reçu n'est
+/// comparé à rien.
+///
+/// `place` accompagne le calcul et revient avec le verdict : si l'appelant
+/// abandonne, elle n'est lâchée qu'à la fin du calcul, que rien n'interrompt. En
+/// erreur ou en panique, elle est lâchée aussi.
+pub async fn verifier_avec_place<P: Send + 'static>(
+    place: P,
+    mot_de_passe: String,
+    empreinte: Option<String>,
+) -> Result<(P, bool), AppError> {
+    tokio::task::spawn_blocking(move || {
+        let verdict = match empreinte {
+            Some(phc) => verify_password(&mot_de_passe, &phc),
+            None => {
+                dummy_verify();
+                Ok(false)
+            }
+        };
+        verdict.map(|juste| (place, juste))
+    })
+    .await
+    .map_err(|_| AppError::Internal("argon2 verify thread panic".into()))?
+}
+
 /// PHC string statique consommé par `dummy_verify` pour normaliser la
 /// durée de login quand l'utilisateur n'existe pas ou est inactif.
 ///
@@ -205,5 +233,80 @@ mod tests {
         // de valeur — on vérifie juste qu'il n'explose pas.
         dummy_verify();
         dummy_verify();
+    }
+
+    #[tokio::test]
+    async fn verifier_avec_place_rend_le_verdict_et_la_place() {
+        let phc = hash_password("juste").unwrap();
+        for (recu, empreinte, attendu) in [
+            ("juste", Some(phc.clone()), true),
+            ("faux", Some(phc), false),
+            ("dummy-password-never-matches-anything", None, false),
+        ] {
+            let (place, juste) = verifier_avec_place(7, recu.to_string(), empreinte)
+                .await
+                .unwrap();
+            assert_eq!((place, juste), (7, attendu), "{recu}");
+        }
+        assert!(
+            verifier_avec_place((), "x".into(), Some("illisible".into()))
+                .await
+                .is_err()
+        );
+    }
+
+    /// Une demande abandonnée garde sa place jusqu'à la fin du calcul, puis la
+    /// rend sans rien compter — avec ou sans empreinte à vérifier.
+    #[test]
+    fn un_essai_abandonne_garde_sa_place_jusqu_a_la_fin_du_calcul() {
+        use crate::middleware::rate_limit::RateLimiter;
+        use std::future::Future;
+        use std::sync::{Arc, mpsc};
+        use std::time::{Duration, Instant};
+
+        // Un seul fil bloquant, que le test occupe : aucun calcul ne commence
+        // avant qu'il le libère.
+        let moteur = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .enable_time()
+            .build()
+            .unwrap();
+        let empreinte = hash_password("juste").unwrap();
+        for empreinte in [Some(empreinte), None] {
+            let limiteur: Arc<RateLimiter> = Arc::new(RateLimiter::with_thresholds(
+                1,
+                Duration::from_secs(900),
+                Duration::from_secs(1800),
+            ));
+            let cle = "10.0.9.3".parse().unwrap();
+            moteur.block_on(async {
+                let (liberer, attendre) = mpsc::channel::<()>();
+                let occupant = tokio::task::spawn_blocking(move || {
+                    let _ = attendre.recv();
+                });
+
+                let place = limiteur.enter(cle).unwrap();
+                let mut essai = Box::pin(verifier_avec_place(place, "faux".into(), empreinte));
+                std::future::poll_fn(|cx| {
+                    assert!(
+                        essai.as_mut().poll(cx).is_pending(),
+                        "le calcul ne se fait pas sur le fil de l'appelant"
+                    );
+                    std::task::Poll::Ready(())
+                })
+                .await;
+                drop(essai);
+                assert!(limiteur.enter(cle).is_err(), "la place est encore prise");
+
+                liberer.send(()).unwrap();
+                occupant.await.unwrap();
+                let limite = Instant::now() + Duration::from_secs(30);
+                while limiteur.enter(cle).is_err() {
+                    assert!(Instant::now() < limite, "la place ne s'est pas rendue");
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                assert_eq!(limiteur.remaining_slots(cle), 1, "aucun échec compté");
+            });
+        }
     }
 }

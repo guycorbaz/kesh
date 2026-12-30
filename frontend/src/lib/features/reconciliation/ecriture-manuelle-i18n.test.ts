@@ -34,16 +34,15 @@ const RACINE_FTL = '../crates/kesh-i18n/locales';
 const LOCALES = ['fr-CH', 'de-CH', 'en-CH', 'it-CH'] as const;
 const DOSSIER_ECRAN = 'src/lib/features/reconciliation';
 
-/** Les clés qui citent le geste (AC-6) : quatre `failed-rule-masked*`, l'avis du lot, trois de F3-2. */
+/**
+ * Les clés qui citent le geste (AC-6). Celles d'un lot en cours et d'une facture payée de
+ * quelques centimes en trop ne le citent plus : `conseils-de-rapprochement-i18n.test.ts`
+ * (fix-2348).
+ */
 const CLES_QUI_CITENT = [
-	'reconciliation-failed-rule-masked-payment-batch',
 	'reconciliation-failed-rule-masked-invoice-candidate',
-	'reconciliation-failed-rule-masked-overpaid',
 	'reconciliation-failed-rule-masked',
-	'reconciliation-labels-notice-supplier-invoice-in-batch',
 	'reconciliation-labels-more-capped',
-	'reconciliation-failed-supplier-invoice-in-batch',
-	'reconciliation-failed-supplier-payment-hold',
 ] as const;
 
 /** Les libellés du geste (AC-1) et les deux avis (AC-4). */

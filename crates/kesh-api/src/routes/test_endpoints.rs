@@ -351,6 +351,7 @@ async fn reset_handler(State(state): State<AppState>) -> Result<Json<SeedRespons
 /// buffer de capture d'e-mails. Partagé `seed_handler`/`reset_handler`.
 fn clear_transient_test_state(state: &AppState) {
     state.rate_limiter.clear_all();
+    state.rate_limiter_password_change.clear_all();
     state.rate_limiter_recovery.clear_all();
     state.rate_limiter_send_email.clear_all();
     // Story 66-1a (F4) — le créneau de l'e-mail d'essai.

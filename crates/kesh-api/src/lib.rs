@@ -58,6 +58,7 @@ use sqlx::MySqlPool;
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::config::Config;
+use crate::middleware::adresse_client::CleAdresse;
 use crate::middleware::rate_limit::RateLimiter;
 
 /// État partagé injecté dans tous les handlers via `State<AppState>`.
@@ -73,14 +74,19 @@ use crate::middleware::rate_limit::RateLimiter;
 pub struct AppState {
     pub pool: MySqlPool,
     pub config: Arc<Config>,
-    pub rate_limiter: Arc<RateLimiter>,
+    /// Les essais de connexion et de premier compte, par adresse de client
+    /// ([`middleware::adresse_client`]).
+    pub rate_limiter: Arc<RateLimiter<CleAdresse>>,
+    /// Les essais du mot de passe courant au changement de mot de passe, par
+    /// utilisateur et par adresse, aux réglages de `rate_limiter`.
+    pub rate_limiter_password_change: Arc<RateLimiter<(i64, CleAdresse)>>,
     /// Story 17-4c (DC5) — instance `RateLimiter` **dédiée** au recovery
     /// (`forgot-password`/`reset-password`), distincte de `rate_limiter` (login).
     /// Seuils hardcodés 5 req / 15 min / blocage 30 min (config par env var =
     /// L5 v0.2+). Sémantique always-200 : chaque requête recovery consomme un
     /// slot via `check_and_record` atomique (jamais `reset`), sinon un simple
     /// check serait inerte (catch P3 Opus F1).
-    pub rate_limiter_recovery: Arc<RateLimiter>,
+    pub rate_limiter_recovery: Arc<RateLimiter<CleAdresse>>,
     /// Story 20-3b1 — instance dédiée à l'envoi de factures par e-mail,
     /// keyée `(company_id, user_id)` (pas IP : l'abus visé est un utilisateur
     /// authentifié qui spamme, décision #15 epic-20). Seuils hardcodés
@@ -171,11 +177,12 @@ impl AppState {
     pub fn new_for_tests(
         pool: MySqlPool,
         config: Arc<Config>,
-        rate_limiter: Arc<RateLimiter>,
+        rate_limiter: Arc<RateLimiter<CleAdresse>>,
         i18n: Arc<kesh_i18n::I18nBundle>,
     ) -> Self {
         Self {
             pool,
+            rate_limiter_password_change: Arc::new(RateLimiter::new(&config)),
             config,
             rate_limiter,
             i18n,
@@ -242,7 +249,7 @@ impl AppState {
 /// les seuils hardcodés (5 req / fenêtre 15 min / blocage 30 min). Partagé entre
 /// `main.rs` (prod) et `AppState::new_for_tests` pour éviter toute divergence des
 /// constantes. Config par env var = limitation L5 (v0.2+).
-pub fn build_recovery_rate_limiter() -> RateLimiter {
+pub fn build_recovery_rate_limiter() -> RateLimiter<CleAdresse> {
     RateLimiter::with_thresholds(
         5,
         std::time::Duration::from_secs(15 * 60),

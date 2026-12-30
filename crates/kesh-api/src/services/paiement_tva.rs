@@ -542,7 +542,10 @@ pub async fn proposition_du_paiement(
         };
         documents.push(PieceLue {
             document_id: piece.id,
-            original_filename: piece.original_filename,
+            original_filename: crate::document_storage::nom_de_la_piece_enregistree(
+                &piece.original_filename,
+                &piece.mime_type,
+            ),
             read,
             reason,
         });

@@ -127,6 +127,9 @@ async fn spawn_app_a(
 
     let state = AppState {
         pool,
+        rate_limiter_password_change: Arc::new(kesh_api::middleware::rate_limit::RateLimiter::new(
+            &config,
+        )),
         config: Arc::new(config),
         rate_limiter: Arc::new(rate_limiter),
         rate_limiter_recovery: Arc::new(kesh_api::build_recovery_rate_limiter()),
@@ -1178,6 +1181,9 @@ async fn test_sent_emails_endpoint_captures_and_guards(pool: MySqlPool) {
     kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
     let state = AppState {
         pool: pool.clone(),
+        rate_limiter_password_change: Arc::new(kesh_api::middleware::rate_limit::RateLimiter::new(
+            &config,
+        )),
         config: Arc::new(config),
         rate_limiter: Arc::new(rate_limiter),
         rate_limiter_recovery: Arc::new(kesh_api::build_recovery_rate_limiter()),
@@ -1301,6 +1307,9 @@ async fn test_sent_emails_endpoint_400_without_capture(pool: MySqlPool) {
     kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
     let state = AppState {
         pool,
+        rate_limiter_password_change: Arc::new(kesh_api::middleware::rate_limit::RateLimiter::new(
+            &config,
+        )),
         config: Arc::new(config),
         rate_limiter: Arc::new(rate_limiter),
         rate_limiter_recovery: Arc::new(kesh_api::build_recovery_rate_limiter()),

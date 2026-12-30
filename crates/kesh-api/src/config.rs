@@ -7,6 +7,9 @@
 use std::time::Duration;
 
 use chrono::TimeDelta;
+use ipnet::IpNet;
+
+use crate::mcp::reseau::analyser_reseau;
 
 /// Erreurs de chargement de la configuration.
 #[derive(Debug)]
@@ -75,6 +78,10 @@ pub enum ConfigError {
     /// ([`crate::provider_env::read`]). **Display nomme la variable, jamais sa
     /// valeur.**
     InvalidProviderVar { var: String, reason: &'static str },
+    /// `KESH_TRUSTED_PROXIES` (#173) porte une entrée fausse : ni adresse ni
+    /// réseau, entrée vide, réseau aux bits d'hôte posés, ou réseau de toutes les
+    /// adresses. Ignorée, elle laisserait croire que le réglage agit.
+    InvalidTrustedProxies { entry: String, reason: String },
 }
 
 impl std::fmt::Display for ConfigError {
@@ -164,6 +171,14 @@ impl std::fmt::Display for ConfigError {
             ConfigError::InvalidProviderVar { var, reason } => {
                 write!(f, "{var} refusée : {reason}.")
             }
+            ConfigError::InvalidTrustedProxies { entry, reason } => {
+                write!(
+                    f,
+                    "KESH_TRUSTED_PROXIES : entrée « {entry} » refusée : {reason}. Donner \
+                     l'adresse du proxy (192.168.1.5), ou un réseau qui ne contient que des \
+                     proxys (10.0.5.0/28), les entrées séparées par des virgules."
+                )
+            }
             ConfigError::IncompleteSmtpConfig { detail } => {
                 write!(
                     f,
@@ -221,6 +236,13 @@ pub struct Config {
     pub rate_limit_max_attempts: u32,
     /// Durée de blocage d'une IP après dépassement du seuil de rate limiting (défaut 30 min).
     pub rate_limit_block_duration: TimeDelta,
+
+    // --- #173 : les essais derrière un proxy ---
+    /// Les proxys dont Kesh croit l'en-tête `X-Forwarded-For`, pour les limites
+    /// d'essais ([`crate::middleware::adresse_client`]). Lu depuis
+    /// `KESH_TRUSTED_PROXIES` ; défaut vide : l'en-tête n'est jamais lu. Réseaux
+    /// normalisés. Sans effet sur le serveur MCP, qui a son réglage par société.
+    pub trusted_proxies: Vec<IpNet>,
 
     // --- Story 1.7 : politique de mot de passe ---
     /// Longueur minimale des mots de passe (défaut 12, borne [8, 128]).
@@ -383,6 +405,7 @@ impl std::fmt::Debug for Config {
             .field("rate_limit_window", &self.rate_limit_window)
             .field("rate_limit_max_attempts", &self.rate_limit_max_attempts)
             .field("rate_limit_block_duration", &self.rate_limit_block_duration)
+            .field("trusted_proxies", &self.trusted_proxies)
             .field("password_min_length", &self.password_min_length)
             .field("locale", &self.locale)
             .field("test_mode", &self.test_mode)
@@ -414,6 +437,17 @@ impl Config {
     /// logger directement. `None` si `KESH_SMTP_PASSWORD` non configuré.
     pub fn smtp_password(&self) -> Option<&str> {
         self.smtp_password.as_deref()
+    }
+
+    /// La ligne de démarrage qui dit l'état de `KESH_TRUSTED_PROXIES`.
+    pub fn ligne_des_proxys(&self) -> String {
+        let declares: Vec<String> = self.trusted_proxies.iter().map(|r| r.to_string()).collect();
+        let etat = if declares.is_empty() {
+            "aucun".to_string()
+        } else {
+            declares.join(", ")
+        };
+        format!("Proxys de confiance : {etat}")
     }
 
     /// `true` si le transport SMTP est utilisable pour les e-mails métier
@@ -531,6 +565,7 @@ impl Config {
             rate_limit_window,
             rate_limit_max_attempts,
             rate_limit_block_duration,
+            trusted_proxies: Vec::new(),
             password_min_length,
             locale: kesh_i18n::Locale::FrCh,
             test_mode: false,
@@ -853,6 +888,12 @@ impl Config {
             None => 30,
         };
         let rate_limit_block_duration = TimeDelta::minutes(rate_limit_block_minutes);
+
+        // --- #173 : les essais derrière un proxy ---
+        let trusted_proxies = match env_nonempty("KESH_TRUSTED_PROXIES") {
+            Some(val) => lire_proxys_de_confiance(&val)?,
+            None => Vec::new(),
+        };
 
         // --- Story 1.7 : politique de mot de passe ---
         let password_min_length = match env_nonempty("KESH_PASSWORD_MIN_LENGTH") {
@@ -1232,6 +1273,7 @@ impl Config {
             rate_limit_window,
             rate_limit_max_attempts,
             rate_limit_block_duration,
+            trusted_proxies,
             password_min_length,
             locale,
             test_mode,
@@ -1475,6 +1517,52 @@ pub fn env_nonempty(name: &str) -> Option<String> {
     }
 }
 
+/// Lit la valeur de `KESH_TRUSTED_PROXIES` : des adresses ou des réseaux séparés par
+/// des virgules, normalisés. La première entrée fausse refuse toute la liste.
+fn lire_proxys_de_confiance(valeur: &str) -> Result<Vec<IpNet>, ConfigError> {
+    valeur
+        .split(',')
+        .map(|entree| {
+            let entree = entree.trim();
+            lire_proxy(entree).map_err(|reason| ConfigError::InvalidTrustedProxies {
+                entry: entree.to_string(),
+                reason,
+            })
+        })
+        .collect()
+}
+
+/// Un proxy de confiance, ou le motif du refus.
+fn lire_proxy(entree: &str) -> Result<IpNet, String> {
+    if entree.is_empty() {
+        return Err("entrée vide, une virgule est de trop".into());
+    }
+    let Some(reseau) = analyser_reseau(entree) else {
+        return Err(
+            "ce n'est ni une adresse ni un réseau (un nom d'hôte, un port et une zone ne \
+             conviennent pas)"
+                .into(),
+        );
+    };
+    // `/0` se juge après la normalisation (`::ffff:0:0/96` vaut toutes les IPv4) ; les
+    // bits d'hôte sur l'entrée brute, car elle les effacerait d'un réseau mappé.
+    if reseau.prefix_len() == 0 {
+        return Err("ce réseau contient toutes les adresses".into());
+    }
+    if let Ok(brut) = entree.parse::<IpNet>()
+        && brut.addr() != brut.network()
+    {
+        return Err(format!(
+            "ce n'est pas l'adresse d'un réseau ; écrire {} pour cette seule adresse, ou {}/{} \
+             pour tout le réseau",
+            brut.addr().to_canonical(),
+            reseau.network(),
+            reseau.prefix_len()
+        ));
+    }
+    Ok(reseau)
+}
+
 /// Mots de passe MariaDB que Kesh a lui-même **distribués comme défaut** d'une
 /// installation (`docker-compose.yml` et `.env.example` jusqu'à la 0.12.1) :
 /// publiés dans le dépôt, donc connus de tous. Liste fermée, comparaison
@@ -1685,6 +1773,7 @@ pub(crate) mod test_helpers {
             rate_limit_window: TimeDelta::minutes(15),
             rate_limit_max_attempts: 5,
             rate_limit_block_duration: TimeDelta::minutes(30),
+            trusted_proxies: Vec::new(),
             password_min_length: 12,
             locale: kesh_i18n::Locale::FrCh,
             test_mode: false,
@@ -1854,6 +1943,7 @@ pub(crate) mod tests {
             env::remove_var("KESH_RATE_LIMIT_WINDOW_MINUTES");
             env::remove_var("KESH_RATE_LIMIT_MAX_ATTEMPTS");
             env::remove_var("KESH_RATE_LIMIT_BLOCK_MINUTES");
+            env::remove_var("KESH_TRUSTED_PROXIES");
             env::remove_var("KESH_PASSWORD_MIN_LENGTH");
             env::remove_var("KESH_TEST_MODE");
             // Code review Pass 1 ECH-6 : vars manquantes du reset.
@@ -2247,6 +2337,109 @@ pub(crate) mod tests {
             // `ConfigError::MissingVar("KESH_ADMIN_PASSWORD")`.
             env::set_var("KESH_ADMIN_PASSWORD", "valid-test-pw-12chars");
         }
+    }
+
+    // --- #173 : KESH_TRUSTED_PROXIES ---
+
+    /// Les proxys que `from_env` lit de `valeur`, écrits en texte.
+    fn proxys_lus(valeur: &str) -> Vec<String> {
+        let _guard = env_lock();
+        let (config, _) = from_env_with(&[("KESH_TRUSTED_PROXIES", valeur)]);
+        let config = config.unwrap_or_else(|e| panic!("{valeur:?} : {e}"));
+        config
+            .trusted_proxies
+            .iter()
+            .map(|r| r.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn proxys_de_confiance_absents_ou_vides_valent_aucun() {
+        {
+            let _guard = env_lock();
+            let (config, _) = from_env_with(&[]);
+            assert!(config.unwrap().trusted_proxies.is_empty(), "absente");
+        }
+        for valeur in ["", "   "] {
+            assert!(proxys_lus(valeur).is_empty(), "{valeur:?}");
+        }
+    }
+
+    #[test]
+    fn proxys_de_confiance_adresses_et_reseaux() {
+        assert_eq!(
+            proxys_lus(" 192.168.1.5 ,172.18.0.0/16,2001:db8::1, 2001:db8:1::/48 "),
+            [
+                "192.168.1.5/32",
+                "172.18.0.0/16",
+                "2001:db8::1/128",
+                "2001:db8:1::/48"
+            ]
+        );
+    }
+
+    #[test]
+    fn proxys_de_confiance_ipv4_mappee_normalisee() {
+        assert_eq!(
+            proxys_lus("::ffff:172.18.0.1,::ffff:172.18.0.0/112"),
+            ["172.18.0.1/32", "172.18.0.0/16"]
+        );
+    }
+
+    /// Une ligne par cause ; le message nomme la variable et l'entrée.
+    #[test]
+    fn proxys_de_confiance_valeur_fausse_refuse_le_demarrage() {
+        const NI_L_UN_NI_L_AUTRE: &str = "ce n'est ni une adresse ni un réseau";
+        const VIDE: &str = "entrée vide";
+        const TOUTES: &str = "ce réseau contient toutes les adresses";
+        for (valeur, entree, motif) in [
+            ("traefik", "traefik", NI_L_UN_NI_L_AUTRE),
+            ("10.0.0.1:443", "10.0.0.1:443", NI_L_UN_NI_L_AUTRE),
+            ("fe80::1%eth0", "fe80::1%eth0", NI_L_UN_NI_L_AUTRE),
+            ("10.0.0.1,mandataire", "mandataire", NI_L_UN_NI_L_AUTRE),
+            ("10.0.0.1,,10.0.0.2", "", VIDE),
+            ("10.0.0.1,", "", VIDE),
+            (
+                "172.18.0.1/16",
+                "172.18.0.1/16",
+                "écrire 172.18.0.1 pour cette seule adresse, ou 172.18.0.0/16 pour tout le réseau",
+            ),
+            (
+                "::ffff:172.18.0.1/112",
+                "::ffff:172.18.0.1/112",
+                "écrire 172.18.0.1 pour cette seule adresse, ou 172.18.0.0/16 pour tout le réseau",
+            ),
+            ("0.0.0.0/0", "0.0.0.0/0", TOUTES),
+            ("::/0", "::/0", TOUTES),
+            ("::ffff:0:0/96", "::ffff:0:0/96", TOUTES),
+            ("10.0.0.1/0", "10.0.0.1/0", TOUTES),
+        ] {
+            let _guard = env_lock();
+            let (lu, _) = from_env_with(&[("KESH_TRUSTED_PROXIES", valeur)]);
+            let erreur = match lu {
+                Ok(c) => panic!("{valeur:?} acceptée : {:?}", c.trusted_proxies),
+                Err(e) => e,
+            };
+            assert!(
+                matches!(&erreur, ConfigError::InvalidTrustedProxies { entry, .. } if entry == entree),
+                "{valeur:?} : {erreur:?}"
+            );
+            let message = erreur.to_string();
+            assert!(message.contains("KESH_TRUSTED_PROXIES"), "{message}");
+            assert!(message.contains(&format!("« {entree} »")), "{message}");
+            assert!(message.contains(motif), "{valeur:?} : {message}");
+        }
+    }
+
+    #[test]
+    fn la_ligne_de_demarrage_dit_les_proxys() {
+        let mut config = test_helpers::make_test_config("admin", "valid-test-pw-12chars");
+        assert_eq!(config.ligne_des_proxys(), "Proxys de confiance : aucun");
+        config.trusted_proxies = lire_proxys_de_confiance("172.18.0.1, 10.0.0.0/24").unwrap();
+        assert_eq!(
+            config.ligne_des_proxys(),
+            "Proxys de confiance : 172.18.0.1/32, 10.0.0.0/24"
+        );
     }
 
     #[test]

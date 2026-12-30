@@ -71,6 +71,12 @@ const AUTRES_CODES_VAT = [
 	'VAT_ASSISTANT_RATE_MISSING',
 	'VAT_ASSISTANT_VAT_NOT_BELOW_GROSS',
 	'VAT_ASSISTANT_TAX_ACCOUNT_MISSING',
+	// Les refus propres à un lot (`failed[]`) : codes TVA par défaut des comptes, et
+	// rapprochement du montant de TVA à payer.
+	'VAT_DEFAULT_ALREADY_SET',
+	'VAT_PAYMENT_NOT_CONFIRMED',
+	'VAT_RETURN_NOTHING_DUE',
+	'VAT_LIABILITY_NO_LONGER_MATCHES',
 	// Story 84-2 — les gels d'un décompte de TVA déposé (`409`) : l'écriture comptée,
 	// la période déposée, le taux d'une ligne comptée ; ce ne sont pas des refus de
 	// ligne du formulaire.
@@ -133,7 +139,11 @@ const AUTRES_CODES_VAT = [
 	'VAT_INSTALMENT_SEQUENCE_TAKEN',
 ];
 
-/** Les codes `VAT_*` des lignes `| \`<statut>\` | \`VAT_…\` |` de la § 10, tous statuts. */
+/**
+ * Les codes `VAT_*` des tableaux de refus de la § 10 : `| code | statut ou « lot seul » | …`,
+ * et ceux de l'assistant de TVA, dont le tableau n'a pas de colonne de statut (tous en 400).
+ * Le tableau des avertissements, sans statut lui aussi, n'est pas relevé.
+ */
 function codesDuTableau(doc: string): string[] {
 	const lignes = doc.split('\n');
 	const debut = lignes.findIndex((l) => l.startsWith('## 10.'));
@@ -142,7 +152,7 @@ function codesDuTableau(doc: string): string[] {
 	const section = lignes.slice(debut, fin < 0 ? undefined : fin);
 	const codes: string[] = [];
 	for (const l of section) {
-		const m = /^\| `\d{3}` \| `(VAT_[A-Z0-9_]+)` \|/.exec(l);
+		const m = /^\| `(VAT_(?:ASSISTANT_[A-Z_]+(?=` \|)|[A-Z0-9_]+(?=` \| (?:`\d{3}`|lot seul))))` \|/.exec(l);
 		if (m) codes.push(m[1]);
 	}
 	return codes;
@@ -189,17 +199,19 @@ describe('vat-refusals', () => {
 		]);
 	});
 
-	it('sonde : les tableaux hors § 10 et sans colonne de statut ne sont pas relevés', () => {
+	it('sonde : les tableaux hors § 10 et les avertissements ne sont pas relevés', () => {
 		const doc = [
 			'## 9. Avant',
-			'| `400` | `VAT_HORS_SECTION` | x |',
+			'| `VAT_HORS_SECTION` | `400` | x |',
 			'## 10. Gestion des erreurs',
-			'| `400` | `VAT_DEDANS` | x |',
+			'| `VAT_DEDANS` | `400`, lot | x |',
+			'| `VAT_LOT` | lot seul, session | x |',
 			'| 1 | `VAT_RANG` | x |',
+			'| `VAT_ASSISTANT_REFUS` | x |',
 			'| `VAT_AVERTISSEMENT` | x |',
 			'## 11. Après',
-			'| `409` | `VAT_APRES` | x |',
+			'| `VAT_APRES` | `409` | x |',
 		].join('\n');
-		expect(codesDuTableau(doc)).toEqual(['VAT_DEDANS']);
+		expect(codesDuTableau(doc)).toEqual(['VAT_DEDANS', 'VAT_LOT', 'VAT_ASSISTANT_REFUS']);
 	});
 });

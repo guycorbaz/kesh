@@ -1,29 +1,68 @@
-//! Rate limiter en mémoire pour `/api/v1/auth/login`.
+//! Rate limiter en mémoire.
 //!
 //! Compteur par clé avec fenêtre glissante et blocage temporaire.
-//! Historiquement keyé par IP (login, recovery) ; **générique depuis la
-//! Story 20-3b1** (`RateLimiter<K = IpAddr>`) pour supporter un rate-limit
-//! par `(company_id, user_id)` (envoi de factures par e-mail). Le paramètre
-//! de type a un défaut → les call-sites existants (`RateLimiter` nu)
-//! restent inchangés.
+//!
+//! ## Les essais de mot de passe
+//!
+//! La connexion (clé : l'adresse) et le changement de mot de passe (clé :
+//! l'utilisateur et l'adresse) suivent la même règle. L'adresse est une
+//! [`CleAdresse`](super::adresse_client::CleAdresse) : le client réel derrière un
+//! proxy déclaré, une IPv6 par réseau `/64`.
+//! - un essai prend une **place** ([`RateLimiter::enter`]) tant que les échecs
+//!   récents et les essais en cours restent sous la limite ;
+//! - seul un échec ([`AttemptSlot::fail`]) se compte, et peut bloquer la clé ;
+//!   une place lâchée sans verdict se rend, sans rien compter ;
+//! - un échec porte le compte visé, s'il existe, et une réussite n'efface que
+//!   les échecs de ce compte ([`RateLimiter::forget_failures_of`]).
+//!
+//! Générique sur la clé (Story 20-3b1) : l'envoi de factures par e-mail compte par
+//! `(company_id, user_id)`. Le défaut `K = IpAddr` ne sert plus qu'aux tests
+//! unitaires.
+//!
 //! Utilise `std::sync::Mutex` (pas `tokio::sync::Mutex`) — le lock
 //! est toujours relâché avant tout `.await`.
 
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::net::IpAddr;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use crate::config::Config;
 
-/// Enregistrement des tentatives pour une clé donnée.
+/// Une tentative comptée.
 #[derive(Debug)]
+struct Attempt {
+    at: Instant,
+    /// Le compte visé, quand la tentative en désigne un.
+    account: Option<i64>,
+}
+
+/// Enregistrement des tentatives pour une clé donnée.
+#[derive(Debug, Default)]
 struct AttemptRecord {
-    /// Timestamps des tentatives échouées dans la fenêtre glissante.
-    attempts: Vec<Instant>,
+    /// Tentatives comptées dans la fenêtre glissante.
+    attempts: Vec<Attempt>,
     /// Si présent, la clé est bloquée jusqu'à cet instant.
     blocked_until: Option<Instant>,
+    /// Essais entrés par [`RateLimiter::enter`], sans verdict encore.
+    in_flight: u32,
+}
+
+impl AttemptRecord {
+    fn is_blocked(&self, now: Instant) -> bool {
+        self.blocked_until.is_some_and(|until| now < until)
+    }
+
+    /// Les tentatives de la fenêtre. `Instant` est monotone depuis le
+    /// démarrage de la machine : `None` veut dire que la fenêtre n'est pas
+    /// encore entamée, et toutes les tentatives comptent.
+    fn recent_count(&self, window_start: Option<Instant>) -> u32 {
+        self.attempts
+            .iter()
+            .filter(|t| window_start.is_none_or(|ws| t.at >= ws))
+            .count() as u32
+    }
 }
 
 /// Erreur retournée quand une clé est bloquée.
@@ -37,7 +76,7 @@ pub struct RateLimitReject {
 ///
 /// Injecté dans `AppState` et partagé entre tous les handlers.
 /// Le nettoyage des entrées expirées est paresseux (lazy) : exécuté
-/// avant chaque `check_rate_limit` pour éviter les faux blocages.
+/// avant chaque contrôle (`check_rate_limit`, `check_and_record`, `enter`) pour éviter les faux blocages.
 pub struct RateLimiter<K = IpAddr> {
     inner: Mutex<HashMap<K, AttemptRecord>>,
     max_attempts: u32,
@@ -80,7 +119,7 @@ impl<K: Eq + Hash + Copy> RateLimiter<K> {
     }
 
     /// Nettoyage lazy (sous lock) : supprime les entrées dont le blocage ET la
-    /// fenêtre sont tous deux expirés.
+    /// fenêtre sont tous deux expirés. Une clé qui a un essai en cours reste.
     fn purge_expired(&self, map: &mut HashMap<K, AttemptRecord>, now: Instant) {
         let cutoff = self.block_duration + self.window;
         map.retain(|_, record| {
@@ -89,21 +128,21 @@ impl<K: Eq + Hash + Copy> RateLimiter<K> {
                     // Blocage expiré → vérifier si les tentatives sont aussi expirées
                     record.blocked_until = None;
                     record.attempts.clear();
-                    return false; // entry fully expired, remove
+                    return record.in_flight > 0; // expirée, sauf essai en cours
                 }
                 return true; // still blocked
             }
             // Pas bloqué : garder si la dernière tentative est dans la fenêtre
-            record
-                .attempts
-                .last()
-                .map(|t| now.duration_since(*t) < cutoff)
-                .unwrap_or(false)
+            record.in_flight > 0
+                || record
+                    .attempts
+                    .last()
+                    .is_some_and(|t| now.duration_since(t.at) < cutoff)
         });
     }
 
     /// Vérification du blocage et du seuil (sous lock) — logique partagée entre
-    /// [`Self::check_rate_limit`] et [`Self::check_and_record`].
+    /// [`Self::check_rate_limit`], [`Self::check_and_record`] et [`Self::enter`].
     fn check_locked(
         &self,
         map: &HashMap<K, AttemptRecord>,
@@ -131,14 +170,10 @@ impl<K: Eq + Hash + Copy> RateLimiter<K> {
         // Docker post-reboot NAS). Fenêtre pas encore entamée → toutes les
         // tentatives comptent.
         let window_start = now.checked_sub(self.window);
-        let recent_count = record
-            .attempts
-            .iter()
-            .filter(|t| window_start.is_none_or(|ws| **t >= ws))
-            .count() as u32;
+        let recent_count = record.recent_count(window_start);
 
         if recent_count >= self.max_attempts {
-            // Ne devrait pas arriver ici (le blocage est posé dans record_failed_attempt),
+            // Ne devrait pas arriver ici (le blocage est posé dans record_locked),
             // mais défense en profondeur.
             return Err(RateLimitReject {
                 retry_after_secs: self.block_duration.as_secs().max(1),
@@ -148,29 +183,41 @@ impl<K: Eq + Hash + Copy> RateLimiter<K> {
         Ok(())
     }
 
-    /// Enregistrement d'une tentative (sous lock) — logique partagée entre
-    /// [`Self::record_failed_attempt`] et [`Self::check_and_record`].
-    fn record_locked(&self, map: &mut HashMap<K, AttemptRecord>, key: K, now: Instant) {
-        let record = map.entry(key).or_insert_with(|| AttemptRecord {
-            attempts: Vec::new(),
-            blocked_until: None,
-        });
+    /// Enregistrement d'une tentative (sous lock) — logique partagée par tous
+    /// les chemins qui comptent. Sur une clé bloquée, rien ne change : ni
+    /// tentative de plus, ni blocage repoussé.
+    fn record_locked(
+        &self,
+        map: &mut HashMap<K, AttemptRecord>,
+        key: K,
+        account: Option<i64>,
+        now: Instant,
+    ) {
+        let record = map.entry(key).or_default();
+        if record.is_blocked(now) {
+            return;
+        }
+        // Un blocage échu emporte ses échecs, comme au nettoyage.
+        if record.blocked_until.take().is_some() {
+            record.attempts.clear();
+        }
 
         // Purger les tentatives hors fenêtre (cf. note `checked_sub` dans
         // `check_locked` — pas de soustraction directe d'`Instant`).
         let window_start = now.checked_sub(self.window);
         record
             .attempts
-            .retain(|t| window_start.is_none_or(|ws| *t >= ws));
+            .retain(|t| window_start.is_none_or(|ws| t.at >= ws));
 
-        record.attempts.push(now);
+        record.attempts.push(Attempt { at: now, account });
 
         if record.attempts.len() as u32 >= self.max_attempts {
             record.blocked_until = Some(now + self.block_duration);
         }
     }
 
-    /// Vérifie si l'IP est autorisée à tenter un login.
+    /// Vérifie si la clé est autorisée à faire une tentative. Les essais en cours
+    /// n'y comptent pas : seule [`Self::enter`] les compte.
     ///
     /// Effectue d'abord un nettoyage lazy des entrées expirées,
     /// puis vérifie le blocage et le seuil de tentatives.
@@ -183,13 +230,52 @@ impl<K: Eq + Hash + Copy> RateLimiter<K> {
         self.check_locked(&map, key, now)
     }
 
-    /// Enregistre une tentative de login échouée pour une IP.
+    /// Enregistre une tentative échouée pour une clé, sans compte visé.
     ///
-    /// Si le seuil est atteint, l'IP est bloquée pour `block_duration`.
+    /// Si le seuil est atteint, la clé est bloquée pour `block_duration`.
     pub fn record_failed_attempt(&self, key: K) {
+        self.record_failure(key, None);
+    }
+
+    /// Enregistre l'échec d'un essai qui ne tient plus de place, avec le compte
+    /// visé. Sans effet sur une clé déjà bloquée.
+    pub fn record_failure(&self, key: K, account: Option<i64>) {
+        let mut map = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        self.record_locked(&mut map, key, account, Instant::now());
+    }
+
+    /// Demande une place pour un essai : accordée si la clé n'est pas bloquée et
+    /// si ses échecs récents et ses essais en cours restent sous la limite.
+    ///
+    /// Refus : l'attente est celle du blocage, ou une seconde quand ce sont les
+    /// essais en cours qui occupent les places.
+    pub fn enter(self: &Arc<Self>, key: K) -> Result<AttemptSlot<K>, RateLimitReject> {
         let mut map = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         let now = Instant::now();
-        self.record_locked(&mut map, key, now);
+        self.purge_expired(&mut map, now);
+        self.check_locked(&map, key, now)?;
+        let window_start = now.checked_sub(self.window);
+        let record = map.entry(key).or_default();
+        if record.recent_count(window_start) + record.in_flight >= self.max_attempts {
+            return Err(RateLimitReject {
+                retry_after_secs: 1,
+            });
+        }
+        record.in_flight += 1;
+        Ok(AttemptSlot {
+            limiter: Arc::clone(self),
+            key,
+            held: true,
+        })
+    }
+
+    /// Efface les échecs du compte `account` pour cette clé. Les autres échecs,
+    /// les essais en cours et un blocage déjà posé restent.
+    pub fn forget_failures_of(&self, key: K, account: i64) {
+        let mut map = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(record) = map.get_mut(&key) {
+            record.attempts.retain(|t| t.account != Some(account));
+        }
     }
 
     /// Story 17-4c Pass 1 (P8) — « check puis record » **atomique** sous un seul
@@ -203,7 +289,7 @@ impl<K: Eq + Hash + Copy> RateLimiter<K> {
         let now = Instant::now();
         self.purge_expired(&mut map, now);
         self.check_locked(&map, key, now)?;
-        self.record_locked(&mut map, key, now);
+        self.record_locked(&mut map, key, None, now);
         Ok(())
     }
 
@@ -225,11 +311,7 @@ impl<K: Eq + Hash + Copy> RateLimiter<K> {
             return 0;
         }
         let window_start = now.checked_sub(self.window);
-        let recent_count = record
-            .attempts
-            .iter()
-            .filter(|t| window_start.is_none_or(|ws| **t >= ws))
-            .count() as u32;
+        let recent_count = record.recent_count(window_start);
         self.max_attempts.saturating_sub(recent_count)
     }
 
@@ -275,8 +357,8 @@ impl<K: Eq + Hash + Copy> RateLimiter<K> {
         let mut in_window: Vec<Instant> = record
             .attempts
             .iter()
-            .filter(|t| **t >= window_start)
-            .copied()
+            .map(|t| t.at)
+            .filter(|t| *t >= window_start)
             .collect();
         let remaining = self.max_attempts.saturating_sub(in_window.len() as u32);
         if remaining >= needed {
@@ -314,13 +396,21 @@ impl<K: Eq + Hash + Copy> RateLimiter<K> {
         self.max_attempts
     }
 
-    /// Réinitialise le compteur pour une IP après un login réussi.
+    /// Réinitialise une clé : tous ses échecs et son blocage. Ses essais en cours
+    /// restent comptés.
     pub fn reset(&self, key: K) {
         let mut map = self.inner.lock().unwrap_or_else(|p| p.into_inner());
-        map.remove(&key);
+        if let Some(record) = map.get_mut(&key) {
+            record.attempts.clear();
+            record.blocked_until = None;
+            if record.in_flight == 0 {
+                map.remove(&key);
+            }
+        }
     }
 
-    /// Story 17-4e (DE-2) — vide TOUTES les entrées (toutes IPs, blocages compris).
+    /// Story 17-4e (DE-2) — vide TOUTES les entrées (toutes IPs, blocages compris) ;
+    /// seuls les essais en cours restent comptés.
     ///
     /// Support de test UNIQUEMENT : appelé par le `seed_handler` `/_test/seed`
     /// (lui-même monté seulement si `config.test_mode`) pour que chaque spec
@@ -329,7 +419,49 @@ impl<K: Eq + Hash + Copy> RateLimiter<K> {
     /// flaky. Aucun appelant en production.
     pub fn clear_all(&self) {
         let mut map = self.inner.lock().unwrap_or_else(|p| p.into_inner());
-        map.clear();
+        map.retain(|_, record| {
+            record.attempts.clear();
+            record.blocked_until = None;
+            record.in_flight > 0
+        });
+    }
+}
+
+/// La place d'un essai en cours, prise par [`RateLimiter::enter`].
+///
+/// Lâchée, elle se rend sans rien compter : réussite, erreur, panique ou demande
+/// abandonnée. Un échec se dit par [`Self::fail`].
+#[must_use = "la place se rend dès que la valeur est lâchée"]
+pub struct AttemptSlot<K: Eq + Hash + Copy = IpAddr> {
+    limiter: Arc<RateLimiter<K>>,
+    key: K,
+    held: bool,
+}
+
+impl<K: Eq + Hash + Copy> AttemptSlot<K> {
+    /// L'essai a échoué : la place se rend et l'échec se compte, d'un seul geste.
+    pub fn fail(mut self, account: Option<i64>) {
+        let limiter = Arc::clone(&self.limiter);
+        let mut map = limiter.inner.lock().unwrap_or_else(|p| p.into_inner());
+        self.release_locked(&mut map);
+        limiter.record_locked(&mut map, self.key, account, Instant::now());
+    }
+
+    fn release_locked(&mut self, map: &mut HashMap<K, AttemptRecord>) {
+        self.held = false;
+        if let Some(record) = map.get_mut(&self.key) {
+            record.in_flight = record.in_flight.saturating_sub(1);
+        }
+    }
+}
+
+impl<K: Eq + Hash + Copy> Drop for AttemptSlot<K> {
+    fn drop(&mut self) {
+        if self.held {
+            let limiter = Arc::clone(&self.limiter);
+            let mut map = limiter.inner.lock().unwrap_or_else(|p| p.into_inner());
+            self.release_locked(&mut map);
+        }
     }
 }
 
@@ -646,5 +778,126 @@ mod tests {
             rl.check_rate_limit(ip).is_err(),
             "10 concurrent attempts should trigger block at threshold=10"
         );
+    }
+
+    // --- Les places et les échecs marqués ---
+
+    fn adresse() -> IpAddr {
+        "10.0.9.1".parse().unwrap()
+    }
+
+    fn limiteur(max: u32, window_ms: u64, block_ms: u64) -> Arc<RateLimiter> {
+        Arc::new(RateLimiter::with_thresholds(
+            max,
+            std::time::Duration::from_millis(window_ms),
+            std::time::Duration::from_millis(block_ms),
+        ))
+    }
+
+    fn dormir(ms: u64) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+
+    #[test]
+    fn les_places_tenues_ferment_la_porte_une_seconde_sans_bloquer() {
+        let rl = limiteur(3, 900_000, 1_800_000);
+        let mut places: Vec<_> = (0..3).map(|_| rl.enter(adresse()).unwrap()).collect();
+        assert_eq!(rl.enter(adresse()).err().unwrap().retry_after_secs, 1);
+        assert!(rl.check_rate_limit(adresse()).is_ok(), "aucun blocage");
+
+        drop(places.pop());
+        let rendue = rl.enter(adresse());
+        assert!(rendue.is_ok(), "une place rendue laisse passer le suivant");
+        assert!(rl.enter(adresse()).is_err());
+    }
+
+    #[test]
+    fn echecs_et_places_s_additionnent_et_seul_l_echec_bloque() {
+        let rl = limiteur(3, 900_000, 1_800_000);
+        rl.enter(adresse()).unwrap().fail(Some(1));
+        rl.enter(adresse()).unwrap().fail(None);
+        let derniere = rl.enter(adresse()).unwrap();
+        assert_eq!(rl.enter(adresse()).err().unwrap().retry_after_secs, 1);
+        derniere.fail(Some(1));
+        let refus = rl.enter(adresse()).err().unwrap();
+        assert!(refus.retry_after_secs > 1_700, "le blocage : {refus:?}");
+    }
+
+    #[test]
+    fn une_place_lachee_ne_compte_rien() {
+        let rl = limiteur(1, 900_000, 1_800_000);
+        for _ in 0..5 {
+            drop(rl.enter(adresse()).unwrap());
+        }
+        assert_eq!(rl.remaining_slots(adresse()), 1);
+    }
+
+    #[test]
+    fn oublier_les_echecs_d_un_compte_garde_les_autres() {
+        let rl = limiteur(4, 900_000, 1_800_000);
+        for compte in [Some(1), Some(2), None] {
+            rl.enter(adresse()).unwrap().fail(compte);
+        }
+        rl.forget_failures_of(adresse(), 1);
+        assert_eq!(rl.remaining_slots(adresse()), 2);
+    }
+
+    #[test]
+    fn oublier_des_echecs_ne_leve_pas_un_blocage() {
+        let rl = limiteur(2, 900_000, 1_800_000);
+        for _ in 0..2 {
+            rl.record_failure(adresse(), Some(1));
+        }
+        rl.forget_failures_of(adresse(), 1);
+        assert!(rl.enter(adresse()).is_err());
+    }
+
+    #[test]
+    fn un_echec_tardif_ne_repousse_pas_le_blocage() {
+        let rl = limiteur(1, 900_000, 400);
+        rl.record_failure(adresse(), Some(1));
+        dormir(250);
+        rl.record_failure(adresse(), Some(1));
+        dormir(250);
+        assert!(rl.enter(adresse()).is_ok(), "le premier terme est passé");
+    }
+
+    #[test]
+    fn un_echec_apres_un_blocage_echu_repart_de_zero() {
+        let rl = limiteur(2, 900_000, 50);
+        rl.record_failure(adresse(), None);
+        rl.record_failure(adresse(), None);
+        dormir(100);
+        rl.record_failure(adresse(), None);
+        assert_eq!(rl.remaining_slots(adresse()), 1);
+    }
+
+    #[test]
+    fn un_essai_en_cours_survit_au_nettoyage_et_a_la_remise_a_zero() {
+        let rl = limiteur(1, 50, 50);
+        let place = rl.enter(adresse()).unwrap();
+        dormir(150);
+        assert!(rl.enter(adresse()).is_err(), "après le nettoyage");
+        rl.reset(adresse());
+        assert!(rl.enter(adresse()).is_err(), "après reset");
+        rl.clear_all();
+        assert!(rl.enter(adresse()).is_err(), "après clear_all");
+        // Un blocage qui expire pendant l'essai ne l'oublie pas non plus.
+        rl.record_failure(adresse(), None);
+        dormir(150);
+        assert_eq!(rl.enter(adresse()).err().unwrap().retry_after_secs, 1);
+        drop(place);
+        assert!(rl.enter(adresse()).is_ok());
+    }
+
+    #[test]
+    fn une_cle_sans_essai_ni_echec_recent_disparait() {
+        let rl = limiteur(3, 50, 50);
+        rl.enter(adresse()).unwrap().fail(Some(1));
+        drop(rl.enter(adresse()).unwrap());
+        dormir(150);
+        let autre: IpAddr = "10.0.9.2".parse().unwrap();
+        assert!(rl.check_rate_limit(autre).is_ok());
+        assert!(rl.inner.lock().unwrap().is_empty());
     }
 }

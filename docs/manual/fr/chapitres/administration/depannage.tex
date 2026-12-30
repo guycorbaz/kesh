@@ -42,7 +42,7 @@ docker compose logs --since=30m kesh-api
     \\
     « Erreur de configuration: » suivi d'un message qui nomme la variable & refus de configuration & Suivez \S\ref{sec:refus-demarrage}.
     \\
-    « Base de données indisponible au démarrage », avec ou sans indice sur l'erreur 1045 & connexion à la base & Pour l'erreur 1045, le mot de passe du \keshpath{.env} ne correspond plus à celui de la base~: suivez \S\ref{sec:mariadb-mdp}. Si cette recette échoue, ne touchez plus à rien et demandez de l'aide (annexe \emph{Support et communauté}). Sinon, voir \emph{Les deux variables obligatoires} (chapitre \emph{Configuration}).
+    « Base de données indisponible au démarrage », avec ou sans indice sur l'erreur 1045 & connexion à la base & Pour l'erreur 1045, le mot de passe du \keshpath{.env} ne correspond plus à celui de la base~: suivez \S\ref{sec:mariadb-mdp}. Si cette recette échoue, ne touchez plus à rien et demandez de l'aide (annexe \emph{Support et communauté}, \S\ref{sec:support}). Sinon, voir \emph{Les deux variables obligatoires} (chapitre \emph{Configuration}).
     \\
     « Impossible de bind sur » suivi d'une adresse & adresse d'écoute & Suivez \S\ref{sec:refus-demarrage}.
     \\
@@ -112,7 +112,7 @@ Le journal porte « réparation de l'installation au démarrage », suivi de l'e
     \item Chaque démarrage rejoue la réparation. \texttt{docker compose up -d} ne suffit pas ici. Sur un conteneur dont ni l'image ni la configuration n'ont changé, il ne redémarre rien. % R722
     \item Une société provisoire laissée en place porte un avertissement distinct~: « société provisoire … conservée ». Il ne gêne pas la réparation. % R724
     \item Pour revenir à la version précédente, voir \S\ref{sec:reparation-installation} et \S\ref{sec:revenir-version-precedente}.
-    \item Le suivi public des incidents figure à l'annexe \emph{Support et communauté}.
+    \item Le suivi public des incidents figure à l'annexe \emph{Support et communauté} (\S\ref{sec:support}).
 \end{itemize}
 
 %%── 3 ──
@@ -148,8 +148,9 @@ Une connexion bloquée se voit par la réponse \texttt{429}.
 
 \begin{itemize}
     \item Le nombre d'échecs qui bloque, et la durée du blocage, se lisent aux \S\ref{sec:fermer-acces} et \S\ref{sec:servir-https}.
+    \item Si le blocage touche tout le monde derrière un proxy, déclarez ce proxy (\S\ref{sec:servir-https}). % R4708
     \item Un mot de passe faux, un utilisateur inconnu et un utilisateur désactivé comptent chacun pour un échec. % R733
-    \item Redémarrer Kesh lève le blocage, car le compteur vit en mémoire. Le mot de passe oublié et l'envoi de factures par e-mail ont leurs propres compteurs. Le redémarrage les lève aussi. % R734
+    \item Redémarrer Kesh lève le blocage, car le compteur vit en mémoire. Le mot de passe oublié, le changement de mot de passe par l'API et l'envoi de factures par e-mail ont leurs propres compteurs. Le redémarrage les lève aussi. % R734
     \item \keshAttention\ Si \texttt{KESH\_ADMIN\_PASSWORD} est encore dans \keshpath{.env}, retirez-le d'abord, puis lancez \keshcommand{docker compose up -d kesh-api}. Un simple \texttt{restart} remet ce mot de passe et révoque les sessions, ici comme en \S\ref{sec:depannage-reparation} (\S\ref{sec:admin-reset}). % R735
 \end{itemize}
 
@@ -168,7 +169,7 @@ Kesh est lent quand les rapports et les exports mettent longtemps à se produire
 docker compose exec -T mariadb sh -c 'mariadb -u root \
     -p"$MARIADB_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM kesh.journal_entries;"'
 \end{lstlisting}
-    \item Si la lenteur dure, demandez de l'aide (annexe \emph{Support et communauté}) en joignant ce nombre.
+    \item Si la lenteur dure, demandez de l'aide (annexe \emph{Support et communauté}, \S\ref{sec:support}) en joignant ce nombre.
 \end{keshetapes}
 
 \keshregles
@@ -218,7 +219,7 @@ Kesh ne propose ici aucun diagnostic ni aucune réparation.
 \begin{keshetapes}
     \item Arrêtez Kesh~: \keshcommand{docker compose stop kesh-api -t 120}. % R760
     \item Ne restaurez, n'effacez et ne modifiez rien. % R761
-    \item Demandez de l'aide (annexe \emph{Support et communauté}), en retirant d'abord noms, montants et secrets de ce que vous joignez. % R762
+    \item Demandez de l'aide (annexe \emph{Support et communauté}, \S\ref{sec:support}), en retirant d'abord noms, montants et secrets de ce que vous joignez. % R762
 \end{keshetapes}
 
 \keshregles

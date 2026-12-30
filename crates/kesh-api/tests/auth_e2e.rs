@@ -2264,3 +2264,515 @@ async fn s113_2_client_hors_navigateur_renvoie_le_jeton_par_le_corps(pool: MySql
             .unwrap();
     assert!(revoque.is_some(), "logout par le corps révoque");
 }
+
+// =========================================================================
+// La limite des essais de mot de passe : une règle, la connexion et le
+// changement de mot de passe.
+// =========================================================================
+
+/// Un client dont les demandes partent d'une autre adresse de la machine.
+fn client_depuis(adresse: &str) -> reqwest::Client {
+    reqwest::Client::builder()
+        .local_address(adresse.parse::<std::net::IpAddr>().unwrap())
+        .build()
+        .unwrap()
+}
+
+/// Une connexion depuis `client` ; rend la réponse.
+async fn connexion(
+    client: &reqwest::Client,
+    app: &TestApp,
+    nom: &str,
+    mot_de_passe: &str,
+) -> reqwest::Response {
+    client
+        .post(app.url("/api/v1/auth/login"))
+        .json(&json!({"username": nom, "password": mot_de_passe}))
+        .send()
+        .await
+        .unwrap()
+}
+
+/// Le statut d'une connexion depuis l'adresse ordinaire.
+async fn statut(app: &TestApp, nom: &str, mot_de_passe: &str) -> u16 {
+    connexion(&app.client, app, nom, mot_de_passe)
+        .await
+        .status()
+        .as_u16()
+}
+
+/// Les statuts de `n` connexions lancées ensemble.
+async fn salve_de(app: &TestApp, n: usize, nom: &str, mot_de_passe: &str) -> Vec<u16> {
+    let mut demandes = tokio::task::JoinSet::new();
+    for _ in 0..n {
+        let demande = app
+            .client
+            .post(app.url("/api/v1/auth/login"))
+            .json(&json!({"username": nom, "password": mot_de_passe}));
+        demandes.spawn(async move { demande.send().await.unwrap().status().as_u16() });
+    }
+    demandes.join_all().await
+}
+
+/// Un changement de mot de passe depuis `client` ; rend la réponse.
+async fn changement(
+    client: &reqwest::Client,
+    app: &TestApp,
+    jeton: &str,
+    courant: &str,
+    nouveau: &str,
+) -> reqwest::Response {
+    client
+        .put(app.url("/api/v1/auth/password"))
+        .header("Authorization", format!("Bearer {jeton}"))
+        .json(&json!({"currentPassword": courant, "newPassword": nouveau}))
+        .send()
+        .await
+        .unwrap()
+}
+
+/// L'attente annoncée par un `429`, en secondes.
+fn attente(resp: &reqwest::Response) -> u64 {
+    resp.headers()
+        .get("retry-after")
+        .expect("Retry-After")
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+const MDP_A: &str = "mot-de-passe-de-a";
+const MDP_B: &str = "mot-de-passe-de-b";
+
+/// Une connexion réussie efface les échecs de son compte ; ceux d'un autre
+/// compte, d'un nom inconnu ou d'un compte désactivé restent comptés.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_succes_efface_les_echecs_de_son_compte(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    create_user(&pool, "limite-b", MDP_B, true).await;
+    create_user(&pool, "limite-inactif", MDP_B, false).await;
+
+    for autre in ["limite-b", "limite-inconnu", "limite-inactif"] {
+        let app = spawn_app_with_config(pool.clone(), test_config_rate_limit(5, 1800)).await;
+        for _ in 0..4 {
+            assert_eq!(statut(&app, autre, "faux").await, 401, "{autre}");
+        }
+        assert_eq!(statut(&app, "limite-a", MDP_A).await, 200, "{autre}");
+        assert_eq!(statut(&app, autre, "faux").await, 401, "{autre}");
+        assert_eq!(statut(&app, autre, "faux").await, 429, "{autre}");
+    }
+}
+
+/// Le dernier essai permis, s'il est juste, ouvre la session sans bloquer
+/// l'adresse.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_succes_au_dernier_essai_ne_bloque_pas(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    create_user(&pool, "limite-b", MDP_B, true).await;
+    let app = spawn_app_with_config(pool, test_config_rate_limit(5, 1800)).await;
+    for _ in 0..4 {
+        assert_eq!(statut(&app, "limite-b", "faux").await, 401);
+    }
+    assert_eq!(statut(&app, "limite-a", MDP_A).await, 200);
+    assert_eq!(statut(&app, "limite-b", MDP_B).await, 200);
+}
+
+/// Des connexions justes et simultanées, autant que la limite, passent toutes,
+/// deux fois de suite.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn des_connexions_justes_simultanees_passent_toutes(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, test_config_rate_limit(5, 1800)).await;
+    for salve in 1..=2 {
+        let reponses = salve_de(&app, 5, "limite-a", MDP_A).await;
+        assert_eq!(reponses, vec![200; 5], "salve {salve}");
+    }
+}
+
+/// Une salve d'essais faux : au plus « limite » vérifications, les autres
+/// demandes attendent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_salve_d_essais_faux_tient_la_limite(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, test_config_rate_limit(5, 1800)).await;
+    let reponses = salve_de(&app, 20, "limite-a", "faux").await;
+    let verifiees = reponses.iter().filter(|s| **s == 401).count();
+    let refusees = reponses.iter().filter(|s| **s == 429).count();
+    assert!((1..=5).contains(&verifiees), "{reponses:?}");
+    assert_eq!(verifiees + refusees, 20, "{reponses:?}");
+}
+
+/// La limite de connexion est celle d'une adresse : une autre n'est pas touchée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_limite_de_connexion_est_par_adresse(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, test_config_rate_limit(2, 1800)).await;
+    for _ in 0..2 {
+        assert_eq!(statut(&app, "limite-a", "faux").await, 401);
+    }
+    assert_eq!(statut(&app, "limite-a", MDP_A).await, 429);
+    let ailleurs = connexion(&client_depuis("127.0.0.2"), &app, "limite-a", MDP_A).await;
+    assert_eq!(ailleurs.status(), 200);
+}
+
+/// Un corps refusé à la validation ne demande aucune place, même sur une
+/// adresse bloquée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_validation_precede_la_limite(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, test_config_rate_limit(1, 1800)).await;
+    let (jeton, _) = login_and_get_tokens(&app, "limite-a", MDP_A).await;
+
+    assert_eq!(statut(&app, "limite-a", "faux").await, 401);
+    assert_eq!(statut(&app, "limite-a", MDP_A).await, 429);
+    assert_eq!(statut(&app, "limite-a", "").await, 400);
+
+    let r = changement(&app.client, &app, &jeton, "faux", "nouveau-mot-de-passe").await;
+    assert_eq!(r.status(), 401);
+    let r = changement(&app.client, &app, &jeton, "faux", "nouveau-mot-de-passe").await;
+    assert_eq!(r.status(), 429);
+    let r = changement(&app.client, &app, &jeton, "faux", "court").await;
+    assert_eq!(r.status(), 400);
+}
+
+/// Une erreur interne n'est pas un échec : l'essai suivant est jugé de même.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_erreur_interne_n_est_pas_un_echec(pool: MySqlPool) {
+    let id = create_user(&pool, "limite-a", MDP_A, true).await;
+    sqlx::query("UPDATE users SET password_hash = REPEAT('illisible', 5) WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let app = spawn_app_with_config(pool, test_config_rate_limit(1, 1800)).await;
+    for essai in 1..=2 {
+        assert_eq!(statut(&app, "limite-a", MDP_A).await, 500, "essai {essai}");
+    }
+}
+
+/// Le changement de mot de passe a sa propre limite, par utilisateur et par
+/// adresse ; elle n'empêche personne de se connecter.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_changement_de_mot_de_passe_a_sa_limite(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    create_user(&pool, "limite-b", MDP_B, true).await;
+    let app = spawn_app_with_config(pool, test_config_rate_limit(3, 1800)).await;
+    let (jeton_a, _) = login_and_get_tokens(&app, "limite-a", MDP_A).await;
+    let (jeton_b, _) = login_and_get_tokens(&app, "limite-b", MDP_B).await;
+    let neuf = "un-nouveau-mot-de-passe";
+
+    for _ in 0..3 {
+        let r = changement(&app.client, &app, &jeton_a, "faux", neuf).await;
+        assert_eq!(r.status(), 401);
+    }
+    let r = changement(&app.client, &app, &jeton_a, MDP_A, neuf).await;
+    assert_eq!(r.status(), 429);
+    assert!(attente(&r) > 60, "l'attente du blocage");
+    let corps: serde_json::Value = r.json().await.unwrap();
+    assert_eq!(corps["error"]["code"], "RATE_LIMITED");
+
+    // Un autre utilisateur de la même adresse, et toute connexion.
+    let r = changement(&app.client, &app, &jeton_b, "faux", neuf).await;
+    assert_eq!(r.status(), 401);
+    assert_eq!(statut(&app, "limite-a", MDP_A).await, 200);
+
+    // Le même utilisateur, d'une autre adresse.
+    let r = changement(&client_depuis("127.0.0.2"), &app, &jeton_a, MDP_A, neuf).await;
+    assert_eq!(r.status(), 200);
+}
+
+/// Un mot de passe courant juste vide le compteur du changement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_changement_reussi_vide_son_compteur(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, test_config_rate_limit(5, 1800)).await;
+    let (jeton, _) = login_and_get_tokens(&app, "limite-a", MDP_A).await;
+    for (courant, attendu) in [
+        ("faux", 401),
+        ("faux", 401),
+        ("faux", 401),
+        ("faux", 401),
+        (MDP_A, 200),
+        ("faux", 401),
+        ("faux", 401),
+        ("faux", 401),
+        ("faux", 401),
+    ] {
+        let r = changement(
+            &app.client,
+            &app,
+            &jeton,
+            courant,
+            "un-nouveau-mot-de-passe",
+        )
+        .await;
+        assert_eq!(r.status(), attendu, "{courant}");
+    }
+}
+
+/// Un refus qui suit un mot de passe courant juste n'est pas un échec.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_refus_apres_un_mot_de_passe_juste_ne_compte_pas(pool: MySqlPool) {
+    let id = create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool.clone(), test_config_rate_limit(1, 1800)).await;
+    let (jeton, _) = login_and_get_tokens(&app, "limite-a", MDP_A).await;
+    sqlx::query("UPDATE users SET active = FALSE WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for essai in 1..=2 {
+        let r = changement(&app.client, &app, &jeton, MDP_A, "un-nouveau-mot-de-passe").await;
+        assert_eq!(r.status(), 401, "essai {essai}");
+        let corps: serde_json::Value = r.json().await.unwrap();
+        assert_eq!(corps["error"]["code"], "UNAUTHENTICATED", "essai {essai}");
+    }
+}
+
+/// Pendant qu'une session s'ouvre, la vérification est finie et sa place est
+/// libre ; un blocage posé entre-temps survit au succès.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_place_est_libre_pendant_l_ouverture_de_la_session(pool: MySqlPool) {
+    let id = create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool.clone(), test_config_rate_limit(1, 1800)).await;
+
+    // Le test retient la ligne du compte : la session s'arrête à sa relecture.
+    let mut verrou = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM users WHERE id = ? FOR UPDATE")
+        .bind(id)
+        .fetch_one(&mut *verrou)
+        .await
+        .unwrap();
+
+    let demande = app
+        .client
+        .post(app.url("/api/v1/auth/login"))
+        .json(&json!({"username": "limite-a", "password": MDP_A}));
+    let premiere = tokio::spawn(async move { demande.send().await.unwrap().status().as_u16() });
+
+    let limite = Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let en_attente: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM information_schema.PROCESSLIST \
+             WHERE DB = DATABASE() AND ID <> CONNECTION_ID() \
+               AND INFO LIKE '%FROM users%LOCK IN SHARE MODE%'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if en_attente > 0 {
+            break;
+        }
+        assert!(
+            Instant::now() < limite,
+            "la relecture du compte n'attend pas"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    // Limite 1 : cet essai n'entre que si la place de la première est rendue.
+    assert_eq!(statut(&app, "limite-a", "faux").await, 401);
+    assert!(!premiere.is_finished());
+
+    verrou.rollback().await.unwrap();
+    assert_eq!(premiere.await.unwrap(), 200);
+
+    let r = connexion(&app.client, &app, "limite-a", MDP_A).await;
+    assert_eq!(r.status(), 429);
+    assert!(attente(&r) > 60, "le blocage n'est pas levé");
+}
+
+// =========================================================================
+// #173 — les essais derrière un proxy (`KESH_TRUSTED_PROXIES`). Le proxy est
+// 127.0.0.1, l'adresse du client de test ; un émetteur non déclaré, 127.0.0.2.
+// =========================================================================
+
+/// Une limite de `max_attempts` essais, derrière le proxy 127.0.0.1.
+fn config_derriere_un_proxy(max_attempts: u32) -> Config {
+    let mut config = test_config_rate_limit(max_attempts, 1800);
+    config.trusted_proxies = vec!["127.0.0.1/32".parse().unwrap()];
+    config
+}
+
+/// Une valeur de `X-Forwarded-For`, octets libres.
+fn transmis(valeur: impl AsRef<[u8]>) -> reqwest::header::HeaderValue {
+    reqwest::header::HeaderValue::from_bytes(valeur.as_ref()).unwrap()
+}
+
+/// Le statut d'une connexion depuis `client`, avec ce `X-Forwarded-For`.
+async fn statut_transmis(
+    client: &reqwest::Client,
+    app: &TestApp,
+    valeur: impl AsRef<[u8]>,
+    mot_de_passe: &str,
+) -> u16 {
+    client
+        .post(app.url("/api/v1/auth/login"))
+        .header("x-forwarded-for", transmis(valeur))
+        .json(&json!({"username": "limite-a", "password": mot_de_passe}))
+        .send()
+        .await
+        .unwrap()
+        .status()
+        .as_u16()
+}
+
+/// Les erreurs d'un client ne bloquent que lui ; ce qu'il écrit à gauche de son
+/// adresse, valide ou non, ne lui donne aucun essai de plus.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn derriere_un_proxy_declare_la_limite_est_par_client(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, config_derriere_un_proxy(5)).await;
+    let c = &app.client;
+
+    let essais: [&[u8]; 5] = [
+        b"203.0.113.7",
+        b"198.51.100.1, 203.0.113.7",
+        b"unknown, 203.0.113.7",
+        b", 203.0.113.7",
+        b"\xe9, 203.0.113.7",
+    ];
+    for essai in essais {
+        assert_eq!(statut_transmis(c, &app, essai, "faux").await, 401);
+    }
+    for essai in essais {
+        assert_eq!(statut_transmis(c, &app, essai, MDP_A).await, 429);
+    }
+    let autre = statut_transmis(c, &app, "203.0.113.8", MDP_A).await;
+    assert_eq!(autre, 200, "un autre client du même proxy");
+}
+
+/// Une entrée illisible à droite, ou un en-tête absent, ne refuse pas la demande : le
+/// proxy se compte, en un seul compteur, et un client lu garde le sien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_entree_illisible_a_droite_compte_le_proxy(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, config_derriere_un_proxy(5)).await;
+    let c = &app.client;
+
+    let illisibles: [&[u8]; 5] = [
+        b"203.0.113.7, unknown",
+        b"203.0.113.7:443",
+        b"203.0.113.7,",
+        b"\xe9",
+        b"[2001:db8::1]",
+    ];
+    for valeur in illisibles {
+        assert_eq!(statut_transmis(c, &app, valeur, "faux").await, 401);
+    }
+    for valeur in illisibles {
+        assert_eq!(statut_transmis(c, &app, valeur, MDP_A).await, 429);
+    }
+    let sans_en_tete = connexion(c, &app, "limite-a", MDP_A).await;
+    assert_eq!(sans_en_tete.status(), 429, "le compteur du proxy");
+    assert_eq!(statut_transmis(c, &app, "203.0.113.7", MDP_A).await, 200);
+}
+
+/// Derrière une valeur inventée, le journal porte l'adresse réelle, et elle seule.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_trace_porte_l_adresse_reelle_non_l_inventee(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, config_derriere_un_proxy(1)).await;
+    let capture = common::capture_trace::CaptureTrace::installer();
+    let c = &app.client;
+    let chaine = "198.51.100.1, 203.0.113.7";
+    assert_eq!(statut_transmis(c, &app, chaine, "faux").await, 401);
+    capture.exiger_ensemble(&["rate limit: failed attempt", "ip=203.0.113.7"]);
+    assert_eq!(statut_transmis(c, &app, chaine, "faux").await, 429);
+    capture.exiger_ensemble(&["rate limit triggered", "ip=203.0.113.7"]);
+    capture.exiger_absent("198.51.100.1");
+}
+
+/// L'en-tête d'un émetteur non déclaré ne se lit pas : le changer ne donne
+/// aucun essai de plus.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_emetteur_non_declare_ne_choisit_pas_son_adresse(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, config_derriere_un_proxy(3)).await;
+    let direct = client_depuis("127.0.0.2");
+    for n in 1..=3 {
+        let valeur = format!("203.0.113.{n}");
+        assert_eq!(statut_transmis(&direct, &app, valeur, "faux").await, 401);
+    }
+    let r = statut_transmis(&direct, &app, "203.0.113.4", MDP_A).await;
+    assert_eq!(r, 429);
+}
+
+/// Le changement de mot de passe compte lui aussi le client réel.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_changement_de_mot_de_passe_compte_le_client_reel(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, config_derriere_un_proxy(2)).await;
+    let (jeton, _) = login_and_get_tokens(&app, "limite-a", MDP_A).await;
+    for (transmise, courant, attendu) in [
+        ("2001:db8:1:2::1", "faux", 401),
+        ("2001:db8:1:2::2", "faux", 401),
+        ("2001:db8:1:2::3", MDP_A, 429),
+        ("2001:db8:1:3::1", MDP_A, 200),
+    ] {
+        let r = app
+            .client
+            .put(app.url("/api/v1/auth/password"))
+            .header("Authorization", format!("Bearer {jeton}"))
+            .header("x-forwarded-for", transmise)
+            .json(&json!({"currentPassword": courant, "newPassword": "un-nouveau-mot-de-passe"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), attendu, "{transmise}");
+    }
+}
+
+/// Une IPv6 se compte par réseau `/64` ; une IPv4 mappée, comme l'IPv4.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn deux_ipv6_d_un_reseau_partagent_la_limite(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, config_derriere_un_proxy(2)).await;
+    let c = &app.client;
+    for (memes, autre) in [
+        (
+            ["2001:db8:1:2::1", "2001:db8:1:2::2", "2001:db8:1:2:f::3"],
+            "2001:db8:1:3::1",
+        ),
+        (
+            ["203.0.113.7", "::ffff:203.0.113.7", "203.0.113.7"],
+            "::ffff:203.0.113.8",
+        ),
+    ] {
+        assert_eq!(statut_transmis(c, &app, memes[0], "faux").await, 401);
+        assert_eq!(statut_transmis(c, &app, memes[1], "faux").await, 401);
+        assert_eq!(statut_transmis(c, &app, memes[2], MDP_A).await, 429);
+        assert_eq!(statut_transmis(c, &app, autre, MDP_A).await, 200, "{autre}");
+    }
+}
+
+/// Le journal porte l'adresse entière du client, non le réseau compté.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_trace_du_limiteur_porte_l_adresse_entiere(pool: MySqlPool) {
+    create_user(&pool, "limite-a", MDP_A, true).await;
+    let app = spawn_app_with_config(pool, config_derriere_un_proxy(1)).await;
+    let (jeton, _) = login_and_get_tokens(&app, "limite-a", MDP_A).await;
+    let capture = common::capture_trace::CaptureTrace::installer();
+    let transmise = "2001:db8:1:2:a:b:c:d";
+    let ip = &format!("ip={transmise}");
+
+    let c = &app.client;
+    assert_eq!(statut_transmis(c, &app, transmise, "faux").await, 401);
+    capture.exiger_ensemble(&["rate limit: failed attempt", ip]);
+    assert_eq!(statut_transmis(c, &app, transmise, "faux").await, 429);
+    capture.exiger_ensemble(&["rate limit triggered", ip]);
+
+    for attendu in [401, 429] {
+        let r = c
+            .put(app.url("/api/v1/auth/password"))
+            .header("Authorization", format!("Bearer {jeton}"))
+            .header("x-forwarded-for", transmise)
+            .json(&json!({"currentPassword": "faux", "newPassword": "un-nouveau-mot-de-passe"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), attendu);
+    }
+    capture.exiger_ensemble(&["change-password: rate limit triggered", ip]);
+}

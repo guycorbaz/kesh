@@ -1074,7 +1074,7 @@
 								{#if p.notice.code === 'supplier_invoice_in_payment_batch'}
 									{i18nMsg(
 										'reconciliation-labels-notice-supplier-invoice-in-batch',
-										'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
+										"La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Tant que la banque n'a pas exécuté ce lot, vérifiez que ce débit n'a pas déjà payé une de ses factures : elle serait payée deux fois. La marche à suivre est au manuel, « Quel geste pour quel paiement ».",
 										{
 											invoice: supplierInvoiceShortLabel({
 												id: p.notice.supplierInvoiceId,

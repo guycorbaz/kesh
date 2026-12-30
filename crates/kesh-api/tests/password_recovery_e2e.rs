@@ -127,6 +127,9 @@ async fn spawn_app(
 
     let state = AppState {
         pool,
+        rate_limiter_password_change: Arc::new(kesh_api::middleware::rate_limit::RateLimiter::new(
+            &config,
+        )),
         config: Arc::new(config),
         rate_limiter: Arc::new(rate_limiter),
         // DE-4 — instance dédiée par test : permissive (1000) pour les tests
@@ -523,6 +526,46 @@ async fn rate_limit_applies_to_both_endpoints(pool: MySqlPool) {
     assert_eq!(res.status(), 429, "forgot bloqué après le seuil");
     let res = app.post_reset("un-autre-token", NEW_PASSWORD).await;
     assert_eq!(res.status(), 429, "reset bloqué par le même limiter");
+}
+
+/// #173 — derrière un proxy déclaré (127.0.0.1), chaque client a sa limite, sur les
+/// deux routes ; une IPv6 se compte par réseau `/64`, et la trace la dit entière.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn derriere_un_proxy_declare_la_recuperation_est_par_client(pool: MySqlPool) {
+    reset_db(&pool).await;
+    let mut config = recovery_config();
+    config.trusted_proxies = vec!["127.0.0.1/32".parse().unwrap()];
+    let app = spawn_app(pool.clone(), config, MockMailer::new(), 2).await;
+    let capture = common::capture_trace::CaptureTrace::installer();
+
+    const DEMANDE: &str = "/api/v1/auth/forgot-password";
+    const NOUVEAU: &str = "/api/v1/auth/reset-password";
+    for (route, transmise, attendu) in [
+        (DEMANDE, "2001:db8:1:2::1", 200),
+        (NOUVEAU, "2001:db8:1:2::2", 400),
+        (DEMANDE, "2001:db8:1:2::3", 429),
+        (NOUVEAU, "2001:db8:1:2::4", 429),
+        (DEMANDE, "2001:db8:1:3::1", 200),
+        (NOUVEAU, "203.0.113.7", 400),
+    ] {
+        let corps = if route == DEMANDE {
+            json!({ "identifier": "nobody" })
+        } else {
+            json!({ "token": "un-token-quelconque", "newPassword": NEW_PASSWORD })
+        };
+        let res = app
+            .client
+            .post(app.url(route))
+            .header("x-forwarded-for", transmise)
+            .json(&corps)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), attendu, "{route} depuis {transmise}");
+    }
+    for entiere in ["ip=2001:db8:1:2::3", "ip=2001:db8:1:2::4"] {
+        capture.exiger_ensemble(&["recovery rate limit triggered", entiere]);
+    }
 }
 
 // === AC23-g : SMTP down → toujours 200, token créé ===

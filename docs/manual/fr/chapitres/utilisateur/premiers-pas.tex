@@ -42,7 +42,9 @@ Pour vous déconnecter :
     \item Si Kesh ne répond pas pendant plus de 30~secondes au moment de prolonger la session, l'écran le dit et garde votre saisie. Attendez un peu avant de réessayer, sans recharger la page. Si Kesh ne répond toujours pas, la session peut se fermer~: la saisie est alors perdue. Si la page de Kesh s'affiche mais que le serveur ne répond plus, l'écran de connexion paraît après une minute au plus.
     \item Si vous ouvrez un lien vers une page de Kesh sans être connecté, Kesh vous y mène après la connexion. Il en va de même si vous rechargez une page après la fin de votre session. Mais si vous vous déconnectez, ou si Kesh, resté ouvert, met lui-même fin à la session, vous arrivez à l'accueil.
     \item Se déconnecter ferme la session en cours. Les sessions ouvertes sur d'autres appareils restent ouvertes, sauf dans un cas rare où, par sécurité, Kesh les ferme toutes~: il faut alors se reconnecter. % R017
-    \item Après cinq échecs de connexion en 15 minutes, Kesh bloque l'adresse IP pendant 30 minutes. L'écran dit seulement «~Trop de tentatives de connexion. Réessayez dans quelques minutes.~» Le blocage touche aussi vos collègues de la même adresse. La personne qui a installé Kesh, souvent l'administrateur, règle ces trois valeurs hors de l'application (manuel d'administration, \emph{Configuration}).
+    \item Après cinq échecs de connexion en 15 minutes, Kesh bloque l'adresse IP pendant 30 minutes. L'écran dit seulement «~Trop de tentatives de connexion. Réessayez dans quelques minutes.~» Le blocage touche aussi vos collègues de la même adresse. Selon l'installation, tous les utilisateurs peuvent avoir la même (manuel d'administration, \emph{Servir Kesh en HTTPS}). La personne qui a installé Kesh, souvent l'administrateur, règle ces trois valeurs hors de l'application (manuel d'administration, \emph{Configuration}).
+    \item Une connexion réussie efface les échecs de ce compte depuis cette adresse. % R4595
+    \item Le même message paraît si plusieurs personnes de la même adresse se connectent au même instant~: réessayez aussitôt. % R4596
     \item Sur un ordinateur partagé, déconnectez-vous toujours après usage.
     \item Kesh est conçu pour un écran d'ordinateur d'au moins 1\,280~pixels de large~; sur un téléphone, la page défile horizontalement. % R1771
     \item La case \emph{Rester connecté sur cet appareil}, sous le mot de passe, garde la session ouverte sans limite d'inactivité, jusqu'à la durée maximale réglée par l'administrateur~: 30 jours par défaut, de 1 à 30 jours. Ensuite, Kesh redemande le nom d'utilisateur et le mot de passe. L'écran n'affiche pas cette durée~: demandez-la à votre administrateur. % R1280
@@ -82,7 +84,7 @@ Si vous êtes connecté, déconnectez-vous d'abord (\S\ref{sec:se-connecter}).
 
 \begin{keshrefus}
     un lien expiré ou déjà utilisé & il ne vaut que 30 minutes, et une seule fois & cliquez sur \emph{Refaire une demande} \\ % R004
-    une demande de lien ou un nouveau mot de passe, après cinq envois en 15 minutes & Kesh limite les envois d'une même adresse IP~; ceux de vos collègues comptent aussi & attendez 30 minutes avant de réessayer \\
+    une demande de lien ou un nouveau mot de passe, après cinq envois en 15 minutes & Kesh limite les envois d'une même adresse IP~; ceux de vos collègues de la même adresse comptent aussi & attendez 30 minutes avant de réessayer \\
 \end{keshrefus}
 
 \begin{itemize}

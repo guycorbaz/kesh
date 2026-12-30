@@ -29,11 +29,10 @@
 //!   pas de cookie de session présent au moment de l'appel).
 //! - MITM : v0.1 ne force pas HTTPS (reverse proxy externe en charge).
 
-use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 
 use axum::Json;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::State;
 use axum_extra::extract::CookieJar;
 use kesh_db::entities::audit_log::NewAuditLogEntry;
 use kesh_db::entities::{NewRefreshToken, NewUser, Role};
@@ -44,6 +43,7 @@ use serde::Deserialize;
 use crate::AppState;
 use crate::auth::{jwt, password};
 use crate::errors::AppError;
+use crate::middleware::adresse_client::AdresseClient;
 use crate::routes::auth::{
     LoginResponse, build_auth_cookies, idle_expires_in, new_session_deadline,
 };
@@ -74,13 +74,14 @@ impl std::fmt::Debug for SetupAdminRequest {
 /// `POST /api/v1/setup/admin`
 pub async fn create_admin(
     State(state): State<AppState>,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    client: AdresseClient,
     jar: CookieJar,
     Json(req): Json<SetupAdminRequest>,
 ) -> Result<(CookieJar, Json<LoginResponse>), AppError> {
+    let AdresseClient { adresse: ip, cle } = client;
+
     // Step 0 — rate-limit IP (cohérent /login, quota partagé via state.rate_limiter).
-    let ip = addr.ip();
-    if let Err(reject) = state.rate_limiter.check_rate_limit(ip) {
+    if let Err(reject) = state.rate_limiter.check_rate_limit(cle) {
         tracing::warn!(ip = %ip, "setup: rate limit triggered");
         return Err(AppError::RateLimited {
             retry_after: reject.retry_after_secs,
@@ -90,14 +91,14 @@ pub async fn create_admin(
     // Step 1 — validation (avant lecture DB pour minimiser le coût).
     let username = req.username.trim().to_string();
     if username.is_empty() {
-        state.rate_limiter.record_failed_attempt(ip);
+        state.rate_limiter.record_failed_attempt(cle);
         return Err(AppError::Validation("username must be non-empty".into()));
     }
     // Story 17-4c (P5, DC6) — `@` est réservé à l'aiguillage email du recovery
     // forgot-password : un username qui en contiendrait serait structurellement
     // non-recouvrable en self-service.
     if username.contains('@') {
-        state.rate_limiter.record_failed_attempt(ip);
+        state.rate_limiter.record_failed_attempt(cle);
         return Err(AppError::Validation(
             "username must not contain '@' (reserved for email recovery routing)".into(),
         ));
@@ -107,11 +108,11 @@ pub async fn create_admin(
     // passe `chars().count() >= 12` et se retrouve hashé. Cohérent
     // `auth.rs::change_password` qui appelle déjà `validate_password`.
     if let Err(e) = password::validate_password(&req.password, state.config.password_min_length) {
-        state.rate_limiter.record_failed_attempt(ip);
+        state.rate_limiter.record_failed_attempt(cle);
         return Err(e);
     }
     if req.password.eq_ignore_ascii_case("changeme") {
-        state.rate_limiter.record_failed_attempt(ip);
+        state.rate_limiter.record_failed_attempt(cle);
         return Err(AppError::Validation(
             "password 'changeme' is forbidden (placeholder)".into(),
         ));
@@ -120,7 +121,7 @@ pub async fn create_admin(
     let email = match crate::routes::users::validate_optional_email(&state, req.email.clone()) {
         Ok(e) => e,
         Err(e) => {
-            state.rate_limiter.record_failed_attempt(ip);
+            state.rate_limiter.record_failed_attempt(cle);
             return Err(e);
         }
     };
@@ -193,7 +194,7 @@ pub async fn create_admin(
         if let Err(e) = tx.rollback().await {
             tracing::warn!(error = %e, "setup: rollback échoué (chemin 410 user_count>0)");
         }
-        state.rate_limiter.record_failed_attempt(ip);
+        state.rate_limiter.record_failed_attempt(cle);
         state.users_exist.store(true, Ordering::Release);
         return Err(AppError::SetupAlreadyComplete);
     }
@@ -224,7 +225,7 @@ pub async fn create_admin(
                 tracing::warn!(error = %e, "setup: rollback échoué (chemin 410 UniqueConstraintViolation)");
             }
             state.users_exist.store(true, Ordering::Release);
-            state.rate_limiter.record_failed_attempt(ip);
+            state.rate_limiter.record_failed_attempt(cle);
             tracing::info!(
                 "setup: UniqueConstraintViolation sur INSERT user — race concurrente, setup déjà complété"
             );
@@ -311,7 +312,7 @@ pub async fn create_admin(
     .await?;
 
     // Reset rate-limit pour cette IP (cohérent /login).
-    state.rate_limiter.reset(ip);
+    state.rate_limiter.reset(cle);
 
     // Step 8 — cookies HttpOnly (réutilise le helper auth.rs).
     let (access_cookie, refresh_cookie) =

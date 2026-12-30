@@ -786,6 +786,15 @@ async fn t16_proposition(pool: MySqlPool) {
     assert_eq!(p["documents"][0]["read"], false);
     assert_eq!(p["documents"][0]["reason"], "pdf_unreadable");
     assert_eq!(p["documents"][0]["originalFilename"], "portail.pdf");
+    // Le même nom que dans la liste des pièces, extension du type comprise.
+    sqlx::query("UPDATE vat_return_documents SET original_filename = 'portail.txt' WHERE id = ?")
+        .bind(doc)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (s, p) = get(&m.c, &proposition_chemin(id)).await;
+    assert_eq!(s, 200, "{p}");
+    assert_eq!(p["documents"][0]["originalFilename"], "portail.txt.pdf");
     assert_eq!(
         codes(&p),
         vec!["VAT_PAYMENT_DOCUMENT_UNREADABLE".to_string()]

@@ -186,7 +186,7 @@
 		<p class="mt-2" data-testid="gap-panel-window" id={`gap-panel-block-${txId}`}>
 			{i18nMsg(
 				'reconciliation-gap-panel-window',
-				'Kesh ne traite pas cet écart ici (montants illisibles, ou frais de rappel payés en partie) : réglez cette facture par « Régler des factures… » ou rejetez la ligne.',
+				"Kesh ne traite pas cet écart ici (montants illisibles, ou frais de rappel payés en partie). La marche à suivre est au manuel, « Quel geste pour quel paiement ».",
 			)}
 		</p>
 	{:else if panelCase?.kind === 'account'}

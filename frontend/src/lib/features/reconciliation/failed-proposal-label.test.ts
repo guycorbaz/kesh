@@ -952,25 +952,23 @@ describe('failedProposalLabel', () => {
 		expect(calls).toEqual(['reconciliation-failed-counterparty-is-claim-account']);
 	});
 
-	it('T-b28 — supplier_invoice_in_payment_batch : annuler le lot ou passer une écriture manuelle, jamais « confirmer »', () => {
+	it('T-b28 — supplier_invoice_in_payment_batch : une mise en garde et le manuel, aucun geste (fix-2348)', () => {
 		const label = failedProposalLabel('RECONCILIATION_INVOICE_NOT_ELIGIBLE', {
 			reason: 'supplier_invoice_in_payment_batch',
 			paymentBatchId: 4,
 		});
 		expect(calls).toEqual(['reconciliation-failed-supplier-invoice-in-batch']);
-		expect(label).toContain('annulez le lot');
-		expect(label.toLowerCase()).not.toContain('confirm');
+		expect(label).toContain('elle serait payée deux fois');
+		expect(label).toContain('« Quel geste pour quel paiement »');
+		expect(label.toLowerCase()).not.toMatch(/annul|confirm|écriture manuelle/);
 	});
 
-	// Revue de code P1 de la 30-1b (INFO de la lentille A) : le geste juste, raison par raison,
-	// est de traiter la facture — l'accepter (débit) ou rattacher la transaction à son règlement
-	// (crédit) ; « Écriture manuelle » (geste rebaptisé par la 34-3) n'est conseillée que sous
+	// Revue de code P1 de la 30-1b (INFO de la lentille A) : le geste juste est de traiter la
+	// facture ; « Écriture manuelle » (geste rebaptisé par la 34-3) n'est conseillée que sous
 	// condition, sans quoi elle compterait la charge ou le produit deux fois (encadré L1 du manuel).
 	it.each([
-		['payment_batch', 'reconciliation-failed-rule-masked-payment-batch', 'lot de paiement', 'acceptez ici la facture proposée'],
 		// Story v017-4b (#849, décision Q4) : l'état `open` se nomme « validée ».
 		['invoice_candidate', 'reconciliation-failed-rule-masked-invoice-candidate', 'facture fournisseur validée', 'acceptez la facture proposée'],
-		['invoice_slightly_overpaid', 'reconciliation-failed-rule-masked-overpaid', 'quelques centimes', 'rattachez-y la transaction'],
 		[undefined, 'reconciliation-failed-rule-masked', 'une facture correspond', 'traitez la facture'],
 	])('T-b28 — RECONCILIATION_RULE_MASKED (%s) ⇒ %s', (reason, key, contenu, geste) => {
 		const label = failedProposalLabel(
@@ -982,6 +980,18 @@ describe('failedProposalLabel', () => {
 		expect(label).toContain(geste);
 		expect(label).toContain('N’utilisez « Écriture manuelle » que si');
 		expect(label.toLowerCase()).not.toContain('confirm');
+	});
+
+	// fix-2348 (#2348) — ces deux raisons ne conseillent plus de geste : elles renvoient au manuel.
+	it.each([
+		['payment_batch', 'reconciliation-failed-rule-masked-payment-batch', 'lot de paiement'],
+		['invoice_slightly_overpaid', 'reconciliation-failed-rule-masked-overpaid', 'quelques centimes'],
+	])('fix-2348 — RECONCILIATION_RULE_MASKED (%s) renvoie au manuel', (reason, key, contenu) => {
+		const label = failedProposalLabel('RECONCILIATION_RULE_MASKED', { reason });
+		expect(calls).toEqual([key]);
+		expect(label).toContain(contenu);
+		expect(label).toContain('« Quel geste pour quel paiement »');
+		expect(label).not.toContain('Écriture manuelle');
 	});
 
 	// Story 120-1 (#2092) — la référence QR du paiement désigne une facture : le libellé la nomme
@@ -1006,7 +1016,7 @@ describe('failedProposalLabel', () => {
 	it.each([
 		['RECONCILIATION_TRANSACTION_NOT_DEBIT', 'facture fournisseur'],
 		['RECONCILIATION_AMOUNT_MISMATCH', 'total exact'],
-		['RECONCILIATION_SUPPLIER_PAYMENT_HOLD', 'Annulez le lot'],
+		['RECONCILIATION_SUPPLIER_PAYMENT_HOLD', 'Une autre facture fournisseur de ce montant'],
 	])('T-b28 — %s : libellé dédié', (code, contenu) => {
 		expect(failedProposalLabel(code)).toContain(contenu);
 	});

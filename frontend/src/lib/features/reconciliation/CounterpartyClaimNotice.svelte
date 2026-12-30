@@ -44,12 +44,12 @@
 		{#if role === 'Receivable'}
 			{i18nMsg(
 				'reconciliation-manual-claim-notice-receivable',
-				'Ce compte est celui des débiteurs. Une écriture manuelle ne règle aucune facture client : elle resterait due. Pour un paiement de client, enregistrez le règlement depuis la fiche de la facture, puis rattachez-y la transaction.',
+				"Ce compte est celui des débiteurs. Une écriture manuelle ne règle aucune facture client : elle resterait due. La marche à suivre est au manuel, « Quel geste pour quel paiement ».",
 			)}
 		{:else}
 			{i18nMsg(
 				'reconciliation-manual-claim-notice-payable',
-				"Ce compte est celui des créanciers. Une écriture manuelle ne règle aucune facture fournisseur : elle resterait à payer. Pour le paiement d'un fournisseur, saisissez la facture et validez-la depuis sa fiche, sans y enregistrer de paiement : le paiement est cette transaction, et la facture vous sera proposée ici, à accepter. Si elle est déjà payée, rattachez la transaction à ce paiement.",
+				"Ce compte est celui des créanciers. Une écriture manuelle ne règle aucune facture fournisseur : elle resterait à payer. La marche à suivre est au manuel, « Quel geste pour quel paiement ».",
 			)}
 		{/if}
 	</p>

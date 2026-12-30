@@ -292,9 +292,10 @@ pub const SEUIL_LIBERATION: Decimal = Decimal::from_parts(100_000, 0, 0, false, 
 /// change la valeur reprend aussi ces sites, dans les quatre catalogues
 /// (`crates/kesh-i18n/locales/*/messages.ftl`), les replis de
 /// `frontend/src/lib/features/vat-settings/vat-settings-labels.ts` et le manuel
-/// (`docs/manual/fr/user-manual.tex`, section *Paramètres TVA*) :
+/// (`docs/manual/fr/chapitres/utilisateur/tva.tex`, section *Régler la TVA de la société*) :
 /// - `SEUIL_LIBERATION` (« 100 000 francs ») :
-///   `vat-settings-warning-exemption-threshold`.
+///   `vat-settings-warning-exemption-threshold`, et la section *Suivre les échéances de la TVA*
+///   du manuel.
 pub const CONSTANTES_A_CONFIRMER: &[&str] = &[
     "PERIODICITES_TAUX_FORFAITAIRE",
     "SEUIL_DECOMPTE_ANNUEL",

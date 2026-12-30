@@ -98,7 +98,7 @@ curl http://127.0.0.1/health
     \item Si votre compose porte un autre nom, ajoutez \texttt{-f <fichier>} après chaque \texttt{docker compose}. % R2562
     \item Avec l'image \texttt{latest}, vous n'écrivez pas de numéro. Notez alors la version installée~: elle sert au retour. % R2561
     \item Après une version qui porte une migration, vos anciens fichiers \texttt{.keshbackup} peuvent ne plus s'importer. Le \S\ref{sec:compatibilite-sauvegarde} dit lesquels. % R2556
-    \item Si une version change \keshpath{docker-compose.yml}, ses notes le disent. Téléchargez le nouveau fichier sous un autre nom. Comparez-le au vôtre par \texttt{diff}, puis reportez vos adaptations~: image, ports, réseau, montages. % R2562
+    \item Si une version change \keshpath{docker-compose.yml}, ses notes le disent. Si elles donnent une ligne à ajouter, ajoutez-la à votre fichier. Sinon, téléchargez le nouveau fichier sous un autre nom, comparez-le au vôtre par \texttt{diff}, puis reportez vos adaptations~: image, ports, réseau, montages. % R2562
     \item Un montage oublié fait paraître les documents perdus. Ils sont toujours dans l'ancien dossier~: rétablissez le montage. % R2563
     \item Avant toute restauration ou tout retour en arrière, lisez l'avis en tête du chapitre \emph{Sauvegarde et restauration} (\S\ref{sec:sauvegarde-et-restauration}). % R1217
 \end{itemize}
@@ -467,12 +467,12 @@ sudo docker compose exec -T mariadb sh -c 'mariadb --protocol=TCP \
 
 \keshconcept
 
-Chaque section « Passer à la… » dit ce qu'une version change pour vous et les gestes qu'elle demande. Elles couvrent les versions depuis la 0.22.0, de la plus récente à la plus ancienne. Pour partir d'une version antérieure à la 0.21.0, voir aussi \S\ref{sec:versions-anciennes}.
+Chaque section « Passer à la… » dit ce qu'une version change pour vous et les gestes qu'elle demande. Elles couvrent les versions depuis la 0.23.0, de la plus récente à la plus ancienne. Pour partir d'une version antérieure à la 0.22.0, voir aussi \S\ref{sec:versions-anciennes}.
 
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Trouvez la section de la version qui suit la vôtre. Si vous partez d'avant la 0.21.0, commencez par celle de la 0.22.0.
+    \item Trouvez la section de la version qui suit la vôtre. Si vous partez d'avant la 0.22.0, commencez par celle de la 0.23.0.
     \item Lisez-la, puis remontez de section en section jusqu'à la version que vous installez.
     \item Notez chaque geste, et s'il se fait avant ou après la mise à jour.
     \item Mettez à jour une seule fois, vers la version voulue (\S\ref{sec:mettre-a-jour}).
@@ -482,10 +482,63 @@ Chaque section « Passer à la… » dit ce qu'une version change pour vous et l
 
 \begin{itemize}
     \item « Appliquez d'abord les sections suivantes » vise les gestes de ces sections. Vous n'installez pas chaque version l'une après l'autre. % R2551
-    \item Une version qui exige un nouveau compose ou une nouvelle variable de \keshpath{.env} le dit dans sa section. Aucune des sections ci-dessous n'en exige. % R2619
+    \item Une version qui exige un nouveau compose ou une nouvelle variable de \keshpath{.env} le dit dans sa section. Seule la 0.33.0 en apporte une, utile derrière un proxy. Les autres sections n'en exigent pas. % R2619
     \item Aucune version ci-dessous ne modifie une facture validée, un avoir ni un PDF déjà figé. % R2620
     \item Si un programme se sert de l'API, lisez l'avis en tête des notes de chaque version. Le détail est dans \texttt{docs/api-external.md}. Les sections ne donnent que l'essentiel. % R2621
 \end{itemize}
+
+\subsubsection{Passer à la 0.33.0}\label{sec:maj-0-33-0}
+\sloppy
+
+La 0.33.0 ne porte \textbf{aucune migration}. Changez le numéro de l'image et redémarrez Kesh (\S\ref{sec:mettre-a-jour}). Pour revenir à la 0.32.0, remettez l'image précédente~: ce que vous avez saisi reste. Le deuxième chiffre monte parce que l'API refuse des appels acceptés jusqu'ici.
+
+Si vous partez d'une version antérieure à la 0.32.0, lisez d'abord les sections suivantes.
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Si un proxy sert Kesh}
+
+\begin{keshetapes}
+    \item Dans votre propre compose, ajoutez cette ligne sous \texttt{environment} du service \texttt{kesh-api}. Ne remplacez pas votre fichier~: vous perdriez vos réglages.
+\begin{lstlisting}[language=bash]
+      KESH_TRUSTED_PROXIES: ${KESH_TRUSTED_PROXIES:-}
+\end{lstlisting}
+    \item Mettez Kesh à jour.
+    \item Déclarez votre proxy. Suivez toutes les étapes de \emph{Déclarer le proxy}, contrôle compris (\S\ref{sec:servir-https}).
+\end{keshetapes}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Après la mise à jour}
+
+\begin{keshetapes}
+    \item Cherchez les écritures manuelles et les lignes rejetées qui concernaient le paiement d'une facture. D'anciens messages de Kesh conseillaient parfois ces gestes à tort.
+    \item S'il y en a, contrôlez les factures encore ouvertes \textbf{avant le prochain lot de paiement}. Le manuel utilisateur dit comment corriger, ligne rejetée comprise (\emph{Quel geste pour quel paiement}).
+    \item Si une carte de crédit est le compte de versement d'un compte Stripe, choisissez un autre compte dans \emph{Comptes bancaires}. Sinon, ses versements restent dans \emph{À examiner}.
+\end{keshetapes}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{À savoir}
+
+\begin{itemize}
+    \item \keshAttention\ La limite des essais de mot de passe est renforcée. Derrière un proxy non déclaré, elle est commune à tous~: un blocage de tous les utilisateurs devient plus probable qu'avant. Déclarer le proxy l'évite.
+    \item Sans proxy, vous n'avez rien à changer au compose ni à \keshpath{.env}.
+    \item Les postes d'un même réseau local IPv6 partagent leurs essais (\S\ref{sec:servir-https}).
+    \item Un compte bancaire qui porte une transaction ou un lot de paiement, même annulé, ne devient plus un compte PayPal, Stripe ou Wise. Créez un nouveau compte bancaire. Un compte déjà converti reste tel quel.
+    \item Une pièce jointe au dépôt d'un décompte de TVA porte l'extension de son type, dans la liste et au téléchargement. Les pièces déjà jointes aussi. Le fichier ne change pas.
+    \item Au journal d'audit, un import ou un téléchargement PayPal ou Stripe cite cent lignes ou versements au plus, avec leur nombre total.
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Pour les intégrations}
+
+\begin{itemize}
+    \item \texttt{PUT /bank-accounts/\{id\}} rend \texttt{409 PROVIDER\_\allowbreak ACCOUNT\_\allowbreak IN\_USE} pour convertir un compte déjà employé.
+    \item Dans \texttt{paypal}, \texttt{wise} et \texttt{stripe}, un champ inconnu rend \texttt{400 VALIDATION\_ERROR}. Il était ignoré.
+    \item Une carte de crédit choisie comme compte de versement Stripe rend \texttt{400 STRIPE\_\allowbreak PAYOUT\_\allowbreak ACCOUNT\_\allowbreak INVALID}.
+    \item Une ligne en devise avec \texttt{side} et des colonnes à 0 est acceptée. Sans cours ni montant en francs, elle rend \texttt{VALIDATION\_ERROR}, et non plus \texttt{FX\_\allowbreak VALUE\_\allowbreak OUT\_\allowbreak OF\_\allowbreak RANGE}.
+    \item \texttt{PUT /auth/password} peut rendre \texttt{429 RATE\_LIMITED}. \texttt{POST /auth/login} aussi, avec une attente d'une seconde, quand plusieurs connexions arrivent ensemble depuis la même adresse. Attendez la durée de l'en-tête \texttt{Retry-After}.
+\end{itemize}
+
+\fussy
 
 \subsubsection{Passer à la 0.32.0}\label{sec:maj-0-32-0}
 \sloppy
@@ -516,7 +569,7 @@ La 0.32.0 porte \textbf{six migrations}~: prenez les trois copies avant la mise 
     \item Les pièces jointes aux écritures grossissent le dossier des documents et les sauvegardes. Surveillez la place du disque (\S\ref{sec:poids-des-pieces}).
     \item En méthode effective et en contre-prestations convenues, les écritures ne changent pas.
     \item Au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations convenues, les nouveaux documents s'écrivent TVA comprise. Une facture client y porte un code, sans ligne de TVA (manuel utilisateur, \emph{Facturer en TDFN ou au taux forfaitaire}).
-    \item En méthode effective et en contre-prestations reçues, la TVA des nouveaux documents reste en attente jusqu'au paiement (manuel utilisateur, \emph{Les contre-prestations reçues}).
+    \item En méthode effective et en contre-prestations reçues, la TVA des nouveaux documents reste en attente jusqu'au paiement (manuel utilisateur, chapitre \emph{TVA}, section \emph{Déclarer la TVA au paiement}).
     \item La mise à jour ne change le PDF d'aucune facture. Vous pouvez ensuite joindre à une facture le PDF émis par un autre outil. Vous pouvez aussi enregistrer une facture émise ailleurs, avec son numéro et ses montants (manuel utilisateur, \emph{Facturation}).
     \item Le nom d'un contact compte 70~caractères au plus, prénom et nom ensemble. Un ancien nom plus long reste accepté tant qu'il ne change pas.
     \item Un fournisseur au nom trop long bloque la création de tout lot de paiement qui porte sa facture. Dans un lot déjà créé, ce nom ou celui de la société bloque le premier téléchargement du fichier. Un fichier déjà téléchargé se télécharge encore.
@@ -560,7 +613,7 @@ Pour tout le reste, cette section ne vaut que pour les autres lignes du tableau.
 
 Après une année au taux de la dette fiscale nette ou au taux forfaitaire, Kesh ne corrige pas un changement de mode ou de méthode. Voyez avec votre fiduciaire la TVA des factures encore ouvertes.
 
-L'écran \emph{Décompte TVA} liste une partie des factures à corriger en tête du formulaire de chaque période~: vingt au plus, avec le nombre des suivantes. Il omet les ventes sans TVA, et une acquisition saisie sans son code d'acquisition. En contre-prestations reçues, il omet aussi les factures client marquées payées sans règlement enregistré. Contrôlez vous-même toutes ces factures (manuel utilisateur, \emph{Factures sans code TVA}).
+L'écran \emph{Décompte TVA} liste une partie des factures à corriger en tête du formulaire de chaque période~: vingt au plus, avec le nombre des suivantes. Il omet les ventes sans TVA, et une acquisition saisie sans son code d'acquisition. En contre-prestations reçues, il omet aussi les factures client marquées payées sans règlement enregistré. Contrôlez vous-même toutes ces factures (manuel utilisateur, chapitre \emph{TVA}, paragraphe \emph{Les factures sans code TVA}).
 
 Cette liste ne bloque pas le dépôt~: corrigez les factures \textbf{avant de déposer}. Pour une période déjà déposée hors de Kesh, comparez d'abord avec ce qui a été déclaré, pour ne rien déclarer deux fois.
 
@@ -783,20 +836,8 @@ La 0.23.0 porte \textbf{une migration}~: prenez les trois copies avant la mise �
 
 \fussy
 
-\subsubsection{Passer à la 0.22.0}\label{sec:maj-0-22-0}
-\sloppy
-
-La 0.22.0 ne porte \textbf{aucune migration} et ne demande aucun geste. % R2661
-
-\begin{itemize}
-    \item Un compte qui porte des écritures, ou que la facturation emploie, ne reçoit plus de sous-compte. L'API le refuse aussi. % R2662
-    \item \emph{Paramètres} → \emph{E-mail d'essai} vérifie l'envoi des e-mails. % R2663
-\end{itemize}
-
-\fussy
-
 %%── 11 ──
-\subsection{Depuis une version antérieure à la 0.21.0}\label{sec:versions-anciennes}
+\subsection{Depuis une version antérieure à la 0.22.0}\label{sec:versions-anciennes}
 % Ces étiquettes sont citées par d'autres chapitres : les garder tant qu'ils les citent.
 \label{sec:maj-0-17-0}\label{sec:maj-0-17-4}\label{sec:maj-0-17-5}\label{sec:maj-0-17-6}\label{sec:maj-0-19-0}\label{sec:maj-0-20-0}
 
@@ -832,9 +873,11 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
     \\
     0.17.5, avec \keshpath{docker-compose.prod.yml} & Kesh demande MariaDB 10.7 au moins. La version 10.11 est celle des essais & Lancez \texttt{SELECT VERSION();} dans votre base. Si elle est trop ancienne, mettez d'abord MariaDB à jour. % R2673
     \\
-    0.20.0 & les anciens compose ne transmettent pas les réglages PayPal et Stripe & Si vous voulez ces téléchargements, reprenez le compose fourni (\S\ref{sec:paypal-api}, \S\ref{sec:stripe-api}). % R2674
+    0.20.0 & les anciens compose ne transmettent pas les réglages PayPal et Stripe & Si vous voulez ces téléchargements, ajoutez à votre compose les lignes \texttt{KESH\_\allowbreak PAYPAL\_…} et \texttt{KESH\_\allowbreak STRIPE\_…} du fichier fourni (\S\ref{sec:paypal-api}, \S\ref{sec:stripe-api}). % R2674
     \\
     0.21.0, avec un programme qui emploie l'API ou lit un export & plusieurs appels sont désormais refusés, et des exports ont gagné des colonnes & Lisez le paragraphe des intégrations dans les notes de chaque version franchie, et adaptez le programme. % R2675
+    \\
+    0.22.0, avec un programme qui crée des comptes & un compte qui porte des écritures, ou que la facturation emploie, ne reçoit plus de sous-compte, à l'écran comme par l'API & Adaptez le programme. % R2662
     \\
 \end{keshrefus}}
 
@@ -905,7 +948,7 @@ Faites ces gestes à la place des étapes de la partie \emph{Mettre à jour} (\S
     \item Prenez la copie du compose et de \keshpath{.env} faite à la partie \emph{Sauvegarder}. % R2696
     \item Téléchargez le nouveau compose, et lui seul. Tapez ces lignes sans \texttt{sudo}, même sur Synology~: % R2696
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.32.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.0
 curl -fsSL "$DEPOT/docker-compose.yml" -o docker-compose.yml
 \end{lstlisting}
     Sur Synology, la seconde ligne devient~:

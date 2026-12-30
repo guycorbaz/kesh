@@ -1,241 +1,589 @@
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Sécurité}\label{sec:securite}
+\keshdebuttroisparties
 
-\subsection{HTTPS obligatoire en production}
+%%── 1 ──
+\subsection{HTTPS devant Kesh}
 
-Kesh \textbf{doit} être accessible uniquement via HTTPS en production. Le mode HTTP plain doit être réservé strictement au développement local.
+\keshconcept
 
-Configurations recommandées du reverse proxy :
+HTTPS chiffre ce qui circule entre le navigateur et Kesh. Kesh ne chiffre pas lui-même~: un proxy le fait, devant lui.
 
-\begin{itemize}
-    \item TLS 1.2 minimum, TLS 1.3 préféré.
-    \item Suites de chiffrement modernes uniquement (cf. \href{https://ssl-config.mozilla.org/}{Mozilla SSL Config Generator}).
-    \item HSTS activé avec \texttt{max-age=31536000; includeSubDomains}.
-    \item Certificats Let's Encrypt (renouvellement automatique via Certbot ou Caddy intégré).
-    \item Headers de sécurité : \texttt{X-Content-Type-Options: nosniff}, \texttt{X-Frame-Options: DENY}, \texttt{Referrer-Policy: strict-origin-when-cross-origin}.
-\end{itemize}
+\keshmiseenoeuvre
 
-\subsection{Gestion des secrets}
+Mettez le proxy en place selon la \S\ref{sec:servir-https}. Vous y trouvez aussi les en-têtes de sécurité que le proxy ajoute.
+
+\keshregles
 
 \begin{itemize}
-    \item \textbf{Jamais committer \keshpath{.env}} dans Git. Ajouter à \keshpath{.gitignore}.
-    \item Utiliser un secrets manager (HashiCorp Vault, AWS Secrets Manager, Doppler, ou simplement \texttt{systemd-creds} sous Linux) pour les déploiements multi-instances.
-    \item Permissions strictes sur \keshpath{.env} : \keshcommand{chmod 600 .env} (lecture/écriture propriétaire uniquement).
-    \item Rotation périodique du \texttt{KESH\_JWT\_SECRET} : tous les 6--12 mois en production. Une rotation invalide tous les tokens existants, forçant les utilisateurs à se reconnecter.
+    \item Hors d'un réseau local de confiance, servez toujours Kesh en HTTPS. Le cas du réseau local sans HTTPS est à la \S\ref{sec:lan-http-only}. % R4600
+    \item Aucun autre site ne peut afficher les pages de Kesh dans un cadre. % R4601
 \end{itemize}
 
-\subsection{Authentification JWT + refresh tokens}\label{sec:auth-jwt}
+%%── 2 ──
+\subsection{Les secrets du fichier \texttt{.env}}
 
-Kesh utilise un modèle JWT avec rotation de refresh tokens :
+\keshconcept
+
+Le fichier \keshpath{.env} porte les secrets de l'installation, entre autres les mots de passe de la base et le secret qui signe les sessions. Seul l'administrateur de la machine doit pouvoir le lire. Sa création et ses droits d'accès sont à la \S\ref{sec:poser-secrets}.
+
+\keshmiseenoeuvre
+
+Pour changer le secret des sessions~:
+
+\begin{keshetapes}
+    \item Générez une nouvelle valeur, comme à l'installation (\S\ref{sec:poser-secrets}).
+    \item Ouvrez \keshpath{.env}.
+    \item Remplacez la valeur de \texttt{KESH\_JWT\_SECRET}.
+    \item Appliquez le changement~:
+\begin{lstlisting}[language=bash]
+docker compose up -d kesh-api
+\end{lstlisting}
+\end{keshetapes}
+
+Pour changer un mot de passe de la base, suivez la \S\ref{sec:mariadb-mdp}.
+
+\keshregles
 
 \begin{itemize}
-    \item L'access token (JWT court, 15 min par défaut) est envoyé en cookie \texttt{HttpOnly}, \texttt{Secure} (sauf \texttt{KESH\_COOKIE\_SECURE=false}), \texttt{SameSite=Strict}. Il porte l'échéance d'inactivité de la session (\texttt{idle\_exp}), contrôlée sans tolérance ; pour une session « rester connecté », il porte son échéance absolue.
-    \item Le refresh token n'est \textbf{jamais stocké en clair} : la table \texttt{refresh\_tokens} n'en garde qu'une empreinte (SHA-256), si bien que Kesh ne peut pas reprendre une session à partir d'une lecture de la base ou d'une sauvegarde (voir \S\ref{sec:maj-0-17-4} pour un retour à la 0.17.3) ; 30 jours est la durée du \emph{cookie} ; la ligne porte l'\textbf{échéance d'inactivité} de la session ou, pour une session « rester connecté », son \textbf{échéance absolue}.
-    \item À chaque refresh, le token précédent est invalidé (rotation), une trace est conservée pour détection d'attaque par replay. La rotation n'a lieu qu'à l'échéance du jeton d'accès et \textbf{ne prolonge pas} la session ; un rejeu dans les 30 secondes d'une rotation (deux onglets) est refusé sans révoquer les autres sessions --- l'onglet qui a perdu la course revient à la connexion.
-    \item La déconnexion révoque le jeton de renouvellement de la session. Si ce jeton a déjà été renouvelé, elle ferme toutes les sessions du compte~: il faut se reconnecter sur les autres appareils. Un jeton d'accès déjà émis reste valable jusqu'à son échéance (point \emph{Limite assumée} de \S\ref{sec:rester-connecte}).
-    \item Le changement de son mot de passe se fait d'un bloc~: le nouveau mot de passe, l'entrée au journal d'audit, la fermeture de toutes les sessions de l'utilisateur (celle en cours comprise) et l'ouverture d'une session neuve. Si une étape échoue, Kesh répond par une erreur et rien n'a changé~: l'ancien mot de passe vaut, les sessions restent ouvertes. % R1878
-    \item La désactivation d'un compte et la réinitialisation d'un mot de passe, par l'administrateur ou par courriel, ferment les sessions du compte dans le même geste. Si la fermeture échoue, Kesh répond par une erreur et rien n'a changé~: le compte reste actif, l'ancien mot de passe vaut, le lien de réinitialisation sert encore. Dans ces gestes comme au changement de mot de passe ci-dessus, un jeton d'accès déjà émis reste valable jusqu'à son échéance (point \emph{Limite assumée} de \S\ref{sec:rester-connecte}). D'ici là, un compte désactivé ne peut plus changer son mot de passe~: Kesh refuse la demande (\texttt{401 UNAUTHENTICATED}) et rien n'est changé. Kesh refuse de même la demande de changement si le mot de passe du compte a été changé ou réinitialisé entre-temps~: il faut la refaire, avec le mot de passe en vigueur. % R1881
+    \item Ne déposez jamais \keshpath{.env} dans un dépôt Git. % R4602
+    \item Après un changement du secret, les sessions en cours reprennent au renouvellement suivant. % R4603
 \end{itemize}
 
-\subsection{Durée d'inactivité de la session}\label{sec:duree-inactivite}
+%%── 3 ──
+\subsection{Les sessions}\label{sec:auth-jwt}
 
-\begin{sloppypar}
-\textbf{Où.} \emph{Administration → Paramètres}, section \emph{Session} (Administrateur seul ; refusé aux clés d'API). De 1 à 1440 minutes (24 heures), \textbf{60 minutes par défaut}. Le changement est tracé au journal d'audit (\emph{Paramètres de session modifiés}, avec les valeurs d'avant et d'après). Le réglage appartient à l'installation~: une restauration complète ne le restaure pas, celui de l'installation reste en vigueur.
-\end{sloppypar}
+\keshconcept
 
-\begin{sloppypar}
-\textbf{Exacte.} La session se ferme à la dernière activité de l'utilisateur plus la durée réglée, \textbf{à la seconde près, sauf quatre écarts}~: (a) l'activité est transmise au serveur au plus 15 secondes après qu'elle a eu lieu --- un navigateur fermé, mis en veille ou coupé du réseau dans ces 15 secondes ferme jusqu'à 15 secondes plus tôt ; un battement qui croise un renouvellement de la même session peut être perdu de même, et rattrapé à l'activité suivante ; (b) un onglet en arrière-plan~: le navigateur ralentit ses minuteries, l'écran de connexion peut n'apparaître qu'au retour sur l'onglet --- le serveur, lui, a refusé dès l'échéance ; (c) la transition qui suit un changement du réglage~: chaque session applique la nouvelle valeur à sa prochaine activité, une session déjà inactive garde son échéance --- un abaissement peut donc fermer une session dans le navigateur plus tôt que le serveur ne l'aurait fait ; (d) deux écarts sous la seconde (un battement rejoué après un renouvellement, une activité de la toute dernière seconde). Au-delà de l'échéance, le serveur refuse toute requête, quelle que soit la durée du jeton d'accès~: \texttt{KESH\_JWT\_EXPIRY\_MINUTES} ne règle plus que le rythme des renouvellements.
-\end{sloppypar}
+Une session commence à la connexion. Elle tient à deux jetons, que le navigateur garde dans des cookies. Le \textbf{jeton d'accès} accompagne chaque demande et ne vit que peu de temps. Le \textbf{jeton de renouvellement} en obtient un nouveau, tant que la session est ouverte.
 
-\begin{sloppypar}
-\textbf{Ce qui compte.} Toute activité dans Kesh~: clavier, souris (mouvement, clic, molette), toucher, retour sur l'onglet, dictée, collage, glisser-déposer d'un fichier --- dans n'importe quel onglet de Kesh du même navigateur. Ne comptent pas~: la lecture sans aucun geste (une minute avant l'échéance --- trente secondes pour une durée d'une minute ---, un avertissement propose de continuer la session, bouton \emph{Continuer ma session} ; détail au manuel utilisateur), le travail dans un autre programme, les mises à jour que Kesh fait seul. Détail au manuel utilisateur.
-\end{sloppypar}
+\keshmiseenoeuvre
 
-\begin{sloppypar}
-\textbf{À l'échéance.} Le navigateur \textbf{déconnecte} la session au serveur (il attend la réponse jusqu'à deux secondes), puis affiche la page de connexion avec « Session fermée après N minutes d'inactivité », qui ne rétablit pas la session. Si la déconnexion n'a pas abouti (réseau coupé) et que l'échéance du serveur est plus tardive (écart c), revenir à une autre page de Kesh peut retrouver la session jusqu'à cette échéance. Si le navigateur refuse \texttt{localStorage}, l'activité n'est pas partagée entre onglets~: c'est le serveur qui ferme (message de session expirée), aucun avertissement ne précède la fermeture, et l'écran reste affiché jusqu'à la prochaine action.
-\end{sloppypar}
+Pour fermer les sessions d'un utilisateur, réinitialisez son mot de passe ou désactivez son compte (\S\ref{sec:gerer-utilisateurs}). S'il a créé des clés, révoquez-les aussi.
 
-\begin{sloppypar}
-\textbf{Mise à jour.} Pour la 0.17.4 (jetons de session en empreinte, une reconnexion), voir \S\ref{sec:maj-0-17-4}. À la mise à jour vers la 0.17.3 : l'ancienne variable de durée d'inactivité n'est plus lue (\S\ref{sec:configuration} : retirez-la si vous l'aviez posée). Les jetons émis avant la mise à jour restent valables jusqu'à \texttt{KESH\_JWT\_EXPIRY\_MINUTES}. \textbf{Après la mise à jour, rechargez chaque onglet de Kesh resté ouvert}~: un onglet resté sur l'ancienne interface ne transmet pas l'activité au serveur, et sa session peut se fermer en pleine saisie. Si vous aviez posé \texttt{KESH\_JWT\_EXPIRY\_MINUTES=480}, une session ouverte avant la mise à jour peut prendre fin à sa première activité qui suit~: reconnectez-vous une fois.
-\end{sloppypar}
-
-\begin{sloppypar}
-\textbf{Clients hors navigateur.} C'est l'interface web qui prolonge la session~: elle transmet l'activité au serveur, par une route qui exige le cookie de renouvellement. Un programme qui se connecte par mot de passe et renouvelle son jeton par le corps de la requête ne prolonge donc pas sa session~: elle prend fin à la connexion plus la durée réglée à ce moment-là, quelle que soit son activité. Les intégrations utilisent une clé d'API (\S\ref{sec:api-keys}), que la durée d'inactivité ne concerne pas. Un client hors navigateur peut en revanche demander « rester connecté » à la connexion (\S\ref{sec:rester-connecte}) : tant que la fonction est activée, il obtient une session qui dure jusqu'à la durée maximale réglée, sans battement ; sinon, la demande est ignorée sans erreur et la session reste ordinaire. % R1277
-Le jeton de renouvellement n'est rendu que dans le cookie \texttt{kesh\_refresh\_token} (en-tête \texttt{Set-Cookie}), jamais dans le corps des réponses de la connexion, du renouvellement, du changement de mot de passe et de l'assistant de premier administrateur~: un client hors navigateur le lit dans cet en-tête et le renvoie par l'en-tête \texttt{Cookie}, ou à défaut dans le corps de la demande de renouvellement et de déconnexion (champ \texttt{refreshToken}). Renvoyé par l'en-tête \texttt{Cookie}, il sert aussi, avec le jeton d'accès, à la route d'activité~: ce client peut alors prolonger sa session comme l'interface web. % R1877
-\end{sloppypar}
-
-\subsection{Sessions prolongées}\label{sec:rester-connecte}
-
-\begin{sloppypar}
-\textbf{Ce que c'est.} À la connexion, le client peut demander une session « rester connecté » (paramètre \texttt{rememberDevice} de la route de connexion). La session n'est alors pas fermée pour inactivité~: elle prend fin à une \textbf{échéance absolue}, la connexion plus la durée maximale réglée, quelle que soit l'activité. Le renouvellement du jeton recopie cette échéance, il ne la prolonge pas ; le battement d'activité n'écrit rien. Au-delà, ou après une déconnexion, la page de connexion revient. Changer son mot de passe ferme la session et en ouvre une ordinaire. % R1271
-Dans l'interface, l'utilisateur la demande en cochant \emph{Rester connecté sur cet appareil} à l'écran de connexion~: la case n'apparaît que si la fonction est activée, elle est décochée à chaque affichage, et l'écran ne montre pas la durée maximale (manuel utilisateur, \emph{Se connecter}). Une session ainsi ouverte n'affiche pas d'avertissement d'inactivité, ni avant son échéance. % R1280 R1284
-\end{sloppypar}
-
-\begin{sloppypar}
-\textbf{Où.} \emph{Administration → Paramètres}, section \emph{Session} (Administrateur seul) : un interrupteur (\emph{activé} par défaut) et la durée maximale, de 1 à 30 jours, \textbf{30 jours par défaut}. Une durée hors bornes est refusée, sans rien enregistrer. L'enregistrement est protégé par un numéro de version~: si un autre administrateur a modifié le réglage entre-temps, Kesh affiche le conflit de version, recharge les valeurs et n'enregistre rien. Le réglage appartient à l'installation~: une restauration complète ne le restaure pas. % R1272
-\end{sloppypar}
-
-\begin{sloppypar}
-\textbf{Couper la fonction.} Désactiver l'interrupteur \textbf{ferme} toutes les sessions « rester connecté » vivantes, sans exception (aucune ne peut plus se renouveler ; une requête déjà munie d'un jeton d'accès encore valide passe jusqu'à l'expiration de ce jeton, 15 minutes par défaut, réglage \texttt{KESH\_JWT\_EXPIRY\_MINUTES}) ; la session de l'administrateur qui coupe, s'il en a une, est fermée aussi ; les sessions ordinaires ne bougent pas, et la demande faite à la connexion est ignorée sans erreur. La réactiver ne rouvre rien. Modifier seulement la durée ne ferme aucune session~: une session ouverte garde l'échéance qu'elle a reçue. Le geste est inscrit au journal (\emph{Fonction « rester connecté » coupée, sessions fermées}, avec le nombre de sessions fermées) ; la durée modifiée l'est avec les autres réglages (\emph{Paramètres de session modifiés}). % R1273 % R1272b
-\end{sloppypar}
-
-\begin{sloppypar}
-\textbf{Sans HTTPS, le jeton circule en clair.} Kesh fonctionne aussi servi en HTTP (\texttt{KESH\_COOKIE\_SECURE=false}, \S\ref{sec:lan-http-only}), et la fonction y marche de même. Mais une session longue sur une connexion non chiffrée expose son jeton de renouvellement à qui écoute le réseau, pendant toute la durée accordée. Le chiffrement relève du proxy, non de Kesh~: servez Kesh derrière un proxy HTTPS (\S\ref{sec:servir-https}). % R1274
-\end{sloppypar}
-
-\begin{sloppypar}
-\textbf{Limite assumée et conduite en cas de perte ou de vol.} Quiconque dispose de l'appareil pendant la durée accordée y est connecté~: l'interrupteur et la durée bornée sont les garde-fous. Si un appareil est perdu ou volé, trois parades ferment ses sessions~: le titulaire utilise \emph{Mot de passe oublié} (si l'envoi de courriels est configuré) ; l'administrateur réinitialise son mot de passe ; ou l'administrateur coupe la fonction (ce qui ferme toutes les sessions « rester connecté »). Elles empêchent tout nouveau renouvellement, mais un jeton d'accès déjà émis reste valable jusqu'à son expiration (\texttt{KESH\_JWT\_EXPIRY\_MINUTES}, 15 minutes par défaut)~: l'accès ne s'arrête donc pas à la seconde. % R1275
-\end{sloppypar}
-
-\begin{sloppypar}
-\textbf{Contrôle.} \texttt{/health} indique \texttt{rememberDeviceEnabled} (vrai tant que la fonction est activée) ; si le réglage est illisible alors que la base répond, la réponse reste 200 avec \texttt{false}. Une connexion « rester connecté » inscrit \texttt{auth.remember\_device\_login} au journal, avec la durée accordée, une fois par utilisateur et par heure au plus (des connexions répétées dans l'heure ouvrent leurs sessions sans ajouter d'entrée)~; deux connexions simultanées du même utilisateur peuvent écrire deux entrées, de même si la lecture de la fenêtre échoue (l'entrée s'écrit alors quand même, et une seconde peut suivre), et si la durée change pendant l'heure, l'entrée garde la durée de la première connexion~; l'échéance elle-même n'y est pas inscrite~; si cette inscription échoue, la connexion aboutit et seul le journal du serveur en garde la trace. % R1276
-\end{sloppypar}
-
-\subsection{Clés API (PAT) — accès programmatique}\label{sec:api-keys}
-
-En complément de l'authentification web par cookie, Kesh permet à des \textbf{intégrations externes} (IA, scripts, ETL, dashboards BI, ERP) de consommer l'API via des \textbf{clés d'accès personnelles} (PAT --- \emph{Personal Access Token}). Une clé s'utilise sur les routes \texttt{/api/v1/*} existantes, présentée dans l'en-tête \texttt{Authorization: Bearer kesh\_pat\_\ldots}.
+\keshregles
 
 \begin{itemize}
-    \item \textbf{Gestion} : les clés se créent et se révoquent depuis l'interface web, page \textbf{Paramètres → Clés API} (\texttt{/settings/api-keys}), accessible aux rôles Comptable et Administrateur. La gestion des clés est \textbf{impossible via l'API elle-même} (protection anti-auto-propagation : une clé compromise ne peut pas en créer d'autres).
-    \item \textbf{Administration} : plus largement, \textbf{aucune route réservée au rôle Administrateur n'est atteignable avec une clé API}, quel que soit le rôle de son créateur --- gestion des utilisateurs et des mots de passe, paramètres de facturation et de relance, taux de TVA, création, modification et suppression des codes TVA et installation du jeu suisse, activités de TVA, leurs codes et leurs taux nets, niveaux de rappel, modèles d'e-mail, coordonnées de l'entreprise, réglage multi-devises (activation et comptes de différences de change et de conversion), mode d'interface Guidé/Expert de l'installation (depuis la v0.20.1), e-mail d'essai (\texttt{POST /api/v1/admin/email-test}, depuis la v0.22.0), libération d'une facture d'un lot de paiement et annulation d'un lot dont le fichier a été téléchargé (\texttt{POST /api/v1/payment-batches/\{id\}/items/\{supplierInvoiceId\}/release}, \texttt{POST /api/v1/payment-batches/\{id\}/cancel-declared}), suppression de facture, export et import d'installation, réouverture d'exercice, réouverture d'un décompte de TVA déposé (\texttt{POST /api/v1/vat-returns/\{id\}/reopen}). La réponse est \texttt{403 API\_KEY\_ADMIN\_FORBIDDEN}~; une clé \texttt{read} qui tente d'écrire est arrêtée avant, en \texttt{403 API\_KEY\_READ\_ONLY}. Ces opérations se font par une session d'Administrateur --- l'interface web, ou un client HTTP en \texttt{Authorization: Bearer} avec le jeton \texttt{accessToken} rendu par \texttt{POST /api/v1/auth/login} ---, jamais par une clé. Les étapes de l'assistant de configuration (\texttt{POST /api/v1/onboarding/*}) y sont fermées de même. % R1864
-L'encadré \emph{« Dans quelle version ? »} plus bas dit ce qui valait avant la première fermeture, livrée par la v0.10.0.
-    \item \textbf{Journal d'audit} : la \textbf{consultation du journal} --- la liste, le vocabulaire et l'export CSV (\texttt{/api/v1/audit-log*}) --- est elle aussi \textbf{fermée aux clés API}, y compris en lecture seule et y compris pour une clé créée par un Administrateur. \keshAttention\ \emph{La réponse porte ici un \textbf{autre} code~: \texttt{403 API\_KEY\_MANAGEMENT\_FORBIDDEN}, et non \texttt{API\_KEY\_ADMIN\_FORBIDDEN} --- le journal n'est pas une route d'administration. Le libellé parle de «~gestion de clés~» pour des raisons historiques~; sur ces trois routes, il signifie simplement qu'une clé n'y a pas accès. Ne cherchez pas le défaut dans la configuration de la clé.} Le journal d'audit se lit dans l'interface web, par un Comptable ou un Administrateur. \textbf{L'export de souveraineté} (\texttt{GET /api/v1/exports/global.zip}), dont l'archive contient tout le journal, est fermé de même, à toute clé, y compris en lecture seule~: \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN}. Une clé dont le créateur est devenu \emph{Consultation} reçoit \texttt{403 FORBIDDEN}. L'export se télécharge dans l'interface web, par un Comptable ou un Administrateur.
-    \item \textbf{Suppression d'un import bancaire} (\texttt{DELETE /api/v1/bank-imports/\{id\}}, depuis la v0.13.2) : \textbf{fermée aux clés API}. Une clé \texttt{read-write} reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN} --- ni suppression ni trace~; une clé \texttt{read} est arrêtée avant, en \texttt{403 API\_KEY\_READ\_ONLY}. La suppression se fait dans l'interface web, par un Comptable ou un Administrateur (manuel utilisateur, § \emph{Supprimer un import}).
-    \item \textbf{Création de groupes du plan} (\texttt{POST /api/v1/accounts/groups}, depuis la v0.20.0) : \textbf{fermée aux clés API}. Une clé \texttt{read-write} reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN} --- rien n'est créé ni déplacé, rien n'est tracé~; une clé \texttt{read} est arrêtée avant, en \texttt{403 API\_KEY\_READ\_ONLY}. L'aide à la création des groupes se fait dans l'interface web, à l'écran du plan comptable, par un Comptable ou un Administrateur~; une clé \texttt{read-write} range toujours le plan compte par compte (\texttt{POST /api/v1/accounts}, \texttt{PUT /api/v1/accounts/\{id\}}).
-    \item \textbf{Pose en lot des codes TVA par défaut} (\texttt{POST /api/v1/accounts/vat-defaults}) : \textbf{fermée aux clés API}. Une clé \texttt{read-write} reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN} --- rien n'est posé ni tracé~; une clé \texttt{read} est arrêtée avant, en \texttt{403 API\_KEY\_READ\_ONLY}. La lecture des propositions (\texttt{GET /api/v1/accounts/vat-defaults/proposals}) reste ouverte à toute clé. Le lot se pose dans l'interface web, à la page \emph{Codes TVA par défaut} du plan comptable, par un Comptable ou un Administrateur~; une clé \texttt{read-write} pose toujours le défaut compte par compte (\texttt{PUT /api/v1/accounts/\{id\}}).
-    \item \textbf{Changement de mot de passe} (\texttt{PUT /api/v1/auth/password}, depuis la v0.17.5) : \textbf{fermé aux clés API}, même avec le bon mot de passe courant et quel que soit le corps de la requête. Une clé \texttt{read-write} reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN} --- ni changement, ni trace, ni cookie~; une clé \texttt{read} est arrêtée avant, en \texttt{403 API\_KEY\_READ\_ONLY}. La route demande une session~; l'interface n'a pas encore d'écran de changement de mot de passe (manuel utilisateur). Une clé révoquée ou échue, comme une clé du serveur MCP, y est refusée avant, en \texttt{401 UNAUTHENTICATED} (point \emph{Expiration / révocation}). % R1879
-    \item \textbf{Téléchargement par l'API de PayPal et de Stripe} (\texttt{POST /api/v1/\allowbreak paypal-downloads}, \texttt{POST /api/v1/\allowbreak stripe-downloads} et la lecture de leur progression \texttt{GET …/\{jobId\}}, depuis la v0.20.0) : \textbf{fermé aux clés API}. Une clé \texttt{read-write} reçoit \texttt{403 API\_KEY\_OPERATION\_FORBIDDEN}~; une clé \texttt{read} est arrêtée avant sur le \texttt{POST}, en \texttt{403 API\_KEY\_READ\_ONLY}, et reçoit \texttt{API\_KEY\_OPERATION\_FORBIDDEN} sur le \texttt{GET} de la progression~; le téléchargement se lance depuis l'interface web, par un Comptable ou un Administrateur (\S\ref{sec:paypal-api}, \S\ref{sec:stripe-api}).
-    \item \keshAttention\ \textbf{Ce qu'une clé \texttt{read-write} peut faire depuis la v0.12.1, et qu'elle ne pouvait pas avant} : \textbf{dévalider une facture}, donc \textbf{supprimer l'écriture comptable} que sa validation avait créée. La route n'est pas réservée à l'administrateur --- elle est ouverte au Comptable, et donc aux clés --- par un choix délibéré, aligné sur les API de facturation comparables. Les neuf refus de la dévalidation s'y appliquent intégralement (exercice clos, exercice suivi d'un exercice clôturé, verrou de période, facture réglée, créditée, relancée, envoyée, rapprochée, contre-passée), comme ceux d'un compte gelé et d'une écriture comptée par un décompte déposé (\texttt{409 VAT\_\allowbreak RETURN\_\allowbreak FROZEN}) ou codée dans une période déposée (\texttt{409 VAT\_\allowbreak PERIOD\_\allowbreak FILED}), et chaque dévalidation est journalisée sous son propre nom. \textbf{Depuis la v0.17.0}, une clé \texttt{read-write} peut de même \textbf{repasser en brouillon une facture fournisseur} validée, donc supprimer son écriture d'achat, sous ses propres refus (facture payée, présente dans un lot de paiement en cours, écriture rapprochée, puis exercice clos ou suivi d'un exercice clôturé, verrou de période, ligne lettrée --- \texttt{409 ENTRY\_\allowbreak LETTERED}, à délettrer d'abord), journalisée sous \texttt{supplier\_invoice.unvalidated} ; \textbf{depuis la v0.17.2}, elle peut aussi repasser en brouillon une facture fournisseur \textbf{annulée}, donc supprimer \textbf{deux} écritures --- l'achat et sa contre-passation ---, sous les mêmes refus, s'y ajoutant le paiement détaché non contre-passé (\texttt{409 SUPPLIER\_\allowbreak INVOICE\_\allowbreak DETACHED\_\allowbreak PAYMENT}) et, \textbf{depuis la v0.20.0}, le doublon --- une facture équivalente non annulée existe (\texttt{409 SUPPLIER\_\allowbreak INVOICE\_\allowbreak DUPLICATE} ou \texttt{SUPPLIER\_\allowbreak INVOICE\_\allowbreak PROBABLE\_\allowbreak DUPLICATE}), que la clé lève par \texttt{"confirmNotDuplicate": true}, trace \texttt{supplier\_invoice.duplicate\_confirmed} au nom de la clé ---, trace \texttt{supplier\_invoice.unvalidated} avec \texttt{previousStatus} ; la \textbf{suppression} d'un brouillon de facture fournisseur, elle, reste fermée aux clés. Si cette capacité vous paraît trop large pour une intégration, donnez-lui une clé en \emph{lecture seule}.
-    \item \keshAttention\ \textbf{Depuis la v0.13.0, une clé \texttt{read-write} peut aussi modifier une écriture} saisie à la main (\texttt{PUT /api/v1/journal-entries/\{id\}}), sous les mêmes gardes qu'à l'écran~: exercice ouvert, aucun exercice postérieur clôturé, aucune pièce propriétaire, période non verrouillée, mêmes contrôles qu'à la saisie, aucune ligne lettrée (\texttt{409 ENTRY\_LETTERED}~: elle se délettre d'abord, par \texttt{DELETE /api/v1/letterings/\{key\}} ou à l'écran \emph{Postes ouverts}). Chaque modification est tracée avec l'état avant et après, \textbf{au nom de la clé}. Dans le \textbf{même cadre}, elle peut \textbf{supprimer} une écriture saisie à la main (\texttt{DELETE /api/v1/journal-entries/\{id\}})~: la trace \texttt{journal\_entry.deleted} porte le contenu complet de l'écriture, \textbf{au nom de la clé}, et le numéro n'est jamais réattribué.
-    \item \keshAttention\ \textbf{Une clé \texttt{read-write} peut joindre, rattacher et effacer les pièces justificatives d'une écriture} (\texttt{POST /api/v1/journal-entries/\{id\}/documents}, \texttt{POST /api/v1/journal-entry-documents/\{docId\}/attach}, \texttt{DELETE /api/v1/journal-entry-documents/\{docId\}}), sous les mêmes refus qu'à l'écran~: rien ne se joint ni ne se rattache sous le gel complet d'un compte de l'écriture, et rien ne s'efface non plus dans un exercice clos ou suivi d'un exercice clôturé, ni dans une période verrouillée~; une pièce à rattacher s'efface toujours. Chaque geste s'inscrit au journal d'audit, \textbf{au nom de la clé}. Une clé \texttt{read} lit ces pièces, sans les joindre, les rattacher ni les effacer.
-    \item \textbf{Portée} : chaque clé est en \emph{lecture seule} (\texttt{read} --- méthodes GET/HEAD/OPTIONS ; une lecture ne modifie pas les livres, mais quatre choses s'écrivent malgré tout : chaque \textbf{affichage} ou \textbf{export d'un rapport} s'inscrit au journal d'audit (\texttt{report.\allowbreak generated}, \texttt{report.\allowbreak exported}), la \textbf{date de dernière utilisation} de la clé est mise à jour à chaque appel authentifié --- une requête refusée comprise, dont celle que la portée \texttt{read} refuse d'un \texttt{403} --- et le \textbf{premier téléchargement} du PDF d'une facture --- y compris une simple requête \texttt{HEAD} --- le \textbf{fige} et l'inscrit au journal d'audit au nom de la clé, et \textbf{chaque téléchargement} du fichier d'un lot de paiement --- \texttt{HEAD} compris --- s'inscrit au journal au nom de la clé, le premier \textbf{figeant} le fichier et fermant l'annulation ordinaire du lot~; Kesh ne borne pas le nombre de ces lignes, qu'une clé en lecture peut multiplier par ses requêtes) ou \emph{lecture-écriture} (\texttt{read-write} --- toutes les méthodes). La permission effective est l'intersection de la portée de la clé et du rôle de son créateur --- \textbf{et l'administration en est exclue dans tous les cas} (point \emph{Administration} ci-dessus), \textbf{de même que le journal d'audit (par son écran et son API), l'export de souveraineté, la suppression d'un import bancaire, la création de groupes du plan, la pose en lot des codes TVA par défaut et les téléchargements PayPal et Stripe} (points précédents). L'\textbf{export global} contient tout le journal d'audit (\texttt{audit\_log.csv})~: il est fermé aux clés, comme le journal (point \emph{Journal d'audit}).
-    \item \textbf{Périmètre} : une clé est liée à \textbf{une seule entreprise} (\emph{company}) et agit au nom de son créateur (rôle relu en base à chaque requête --- désactiver le créateur invalide ses clés immédiatement).
-    \item \textbf{Stockage} : seul un condensé SHA-256 de la clé est conservé en base (table \texttt{api\_keys}) ; le secret en clair n'est affiché qu'une seule fois, à la création.
-    \item \textbf{Expiration / révocation} : une clé peut avoir une date d'expiration optionnelle ; la révocation prend effet immédiatement. Une clé peut aussi avoir été \textbf{révoquée par Kesh} en réparant une installation touchée par \#528 (entrée \emph{Réparation de l'installation} du journal, \S\ref{sec:reparation-installation}) : elle paraît révoquée dans la liste ; créez-en une neuve.
-    \item \textbf{Journal d'audit} : chaque opération faite par une clé, avec toutes les traces qu'elle écrit, porte la marque «~clé API~» et le numéro de la clé~; le nom affiché reste celui du créateur de la clé. La règle complète, avec ce qui vaut pour les entrées écrites avant la v0.28.0, est au manuel utilisateur, section \emph{Reconnaître l'auteur d'une opération}.
+    \item Ces cookies sont réservés au serveur~: un script de la page ne peut pas les lire. Une demande venue d'un autre site ne les emporte pas. Le navigateur ne les envoie qu'en HTTPS, sauf réglage contraire (\S\ref{sec:lan-http-only}). % R4604
+    \item La base ne garde qu'une empreinte du jeton de renouvellement. Lire la base ne permet donc pas de reprendre une session. Le cas des anciennes sauvegardes est à la \S\ref{sec:contenu-keshbackup}. % R4605
+    \item Chaque renouvellement remplace le jeton précédent. Il ne prolonge pas la session. % R4606
+    \item Si deux onglets renouvellent la session en même temps, l'un des deux peut revenir à la connexion. Les autres sessions restent ouvertes. Kesh admet pour cela un écart de 30~secondes. % R4607
+    \item Au-delà, un jeton déjà remplacé qui revient ferme toutes les sessions du compte. Kesh constate une réutilisation, non un vol~: une réponse perdue sur le réseau produit le même effet. % R1880
+    \item La durée des deux jetons se règle par des variables (\S\ref{sec:configuration}).
 \end{itemize}
 
-\begin{keshwarning}
-\textbf{Moindre privilège.} Une clé créée par un \textbf{Administrateur} \textbf{n'hérite pas} de ses pouvoirs d'administration : celle-ci est fermée aux clés API sans exception, de sorte que \textbf{révoquer une clé compromise suffit à arrêter l'incident}. Appliquez néanmoins le moindre privilège à ce que la clé peut faire : privilégiez la portée \texttt{read} lorsque la lecture suffit, et un créateur Comptable quand l'intégration n'a pas besoin d'écrire davantage. La v0.2 n'applique \textbf{pas} de limitation de débit (\emph{rate-limiting}) par clé : utilisez l'expiration et la révocation pour limiter l'exposition.
+\Needspace{4\baselineskip}
+\noindent\textbf{Ce qui ferme les sessions}
 
-\medskip
-\begin{keshwarning}
-\textbf{Dans quelle version ? Depuis la v0.10.0.} Jusqu'à la \textbf{v0.9.0 incluse}, une clé \texttt{read-write} créée par un Administrateur atteint bien les routes d'administration --- elle peut donc créer un compte administrateur, ce qui rend la révocation de la clé \textbf{inopérante}. La fermeture des routes d'administration d'alors est livrée par la \textbf{v0.10.0} (entrée \#167 du \keshcommand{CHANGELOG.md}). \textbf{Si vous exploitez encore une version antérieure, traitez une clé d'origine Administrateur comme un secret d'administrateur} : ne l'utilisez que si l'intégration en a réellement besoin, préférez un créateur Comptable, et mettez Kesh à jour. Suivi GitHub \texttt{KF-036 / \#167}.
-\end{keshwarning}
-\end{keshwarning}
+{\renewcommand{\keshtitrerefus}{Geste}\renewcommand{\keshtitrepourquoi}{Sessions fermées}\renewcommand{\keshtitrequefaire}{À savoir}%
+\begin{keshrefus}
+    se déconnecter & la session en cours & si son jeton a déjà été remplacé, toutes celles du compte \\ % R4608
+    changer son mot de passe & toutes celles du compte & une session neuve s'ouvre aussitôt \\ % R1878
+    réinitialiser un mot de passe, à l'écran ou par e-mail & toutes celles du compte & l'utilisateur se reconnecte \\ % R4609
+    désactiver un compte & toutes celles du compte & réactiver le compte ne les rouvre pas \\ % R4609
+    remettre le mot de passe de l'administrateur par \keshpath{.env} & toutes celles de l'administrateur & voir la \S\ref{sec:break-glass} \\ % R4609
+    couper la fonction « rester connecté » & toutes les sessions « rester connecté » & voir la \S\ref{sec:rester-connecte} \\ % R4609
+    restaurer une sauvegarde complète & toutes celles de l'installation & le seul geste qui les ferme toutes~; voir la \S\ref{sec:apres-restauration} \\ % R4610
+\end{keshrefus}}
 
-Le guide d'intégration complet (exemples \texttt{curl}, Python, JavaScript, table des codes d'erreur) est fourni dans le dépôt à \texttt{docs/api-external.md}. Pour brancher un agent IA, Kesh a son \textbf{propre serveur MCP} (\S\ref{sec:mcp}), qui ne passe pas par l'API : une clé d'API donnée à un agent lit l'API sans la validation avant envoi ni le journal des appels du serveur MCP.
+\begin{itemize}
+    \item \keshAttention\ Une session fermée ne se renouvelle plus, mais son jeton d'accès sert encore jusqu'à son échéance. L'accès ne s'arrête donc pas à la seconde. % R4611
+    \item Le changement de mot de passe se fait d'un bloc. Si une étape échoue, l'ancien mot de passe vaut toujours et les sessions restent ouvertes. % R1878
+    \item La désactivation et la réinitialisation se font aussi d'un bloc. En cas d'échec, rien n'a changé, et un lien de réinitialisation sert encore. % R1881
+    \item Un compte désactivé ne change plus son mot de passe~: Kesh répond \texttt{401 UNAUTHENTICATED}. Kesh refuse aussi le changement si le mot de passe a changé entre-temps~: refaites la demande avec le nouveau. % R1881
+\end{itemize}
 
-Les clés du serveur MCP sont un autre type de clé, \S\ref{sec:mcp-cles}.
+\Needspace{4\baselineskip}
+\noindent\textbf{Les clés ne sont pas des sessions}
 
-\subsection{RBAC et permissions}\label{sec:rbac-permissions}
+\begin{itemize}
+    \item \keshAttention\ Changer ou réinitialiser un mot de passe ne révoque ni les clés d'API ni les clés du serveur MCP du compte. Révoquez-les aussi (\S\ref{sec:api-keys}, \S\ref{sec:mcp-cles}). % R4612
+    \item Désactiver le compte suspend ses clés, sans les révoquer. Elles reprennent si le compte est réactivé. % R4613
+\end{itemize}
 
-Le contrôle d'accès basé sur les rôles est appliqué \textbf{au niveau de chaque endpoint API} via un middleware Tower (Axum). Les trois rôles standards (cf. section Premier démarrage) sont définis dans le code (pas de rôles custom dynamiques v0.1).
+\Needspace{4\baselineskip}
+\noindent\textbf{Le nom et le mot de passe}
 
-Le rôle \emph{Admin} s'appelle aussi « administrateur » dans ce manuel. Le tableau résume ce que chaque rôle fait, en gros. Aucune clé d'API n'atteint une route d'administration~: voir le point \emph{Administration} de \S\ref{sec:api-keys}.
+\begin{itemize}
+    \item Kesh ne garde jamais un mot de passe en clair, mais une empreinte Argon2id. % R4614
+    \item Un nom inconnu, un compte désactivé et un mauvais mot de passe reçoivent la même réponse~: «~Identifiants invalides~». % R4615
+    \item Les majuscules et les espaces autour du nom d'utilisateur ne comptent pas. Dans le mot de passe, tout compte. % R4616
+    \item Kesh refuse un mot de passe vide ou fait seulement d'espaces. % R4617
+\end{itemize}
 
+%%── 4 ──
+\subsection{Le blocage après des échecs de connexion}\label{sec:blocage-connexion}
+
+\keshconcept
+
+Kesh compte les échecs de connexion par adresse IP, et par réseau \texttt{/64} en IPv6 (\S\ref{sec:servir-https}). Au nombre réglé, il refuse un certain temps les connexions venues de cette adresse.
+
+\keshmiseenoeuvre
+
+Si des utilisateurs sont bloqués, suivez la \S\ref{sec:depannage-session}. Le nombre d'échecs et les durées se règlent par des variables (\S\ref{sec:configuration}).
+
+\keshregles
+
+\begin{itemize}
+    \item Ce qui compte comme un échec est à la \S\ref{sec:depannage-session}, et ce qui l'efface à la \S\ref{sec:session-tentatives-mots-de-passe}.
+    \item Le changement de mot de passe par l'API a sa propre limite (\S\ref{sec:session-tentatives-mots-de-passe}).
+    \item Derrière un proxy non déclaré, le blocage touche tous les utilisateurs à la fois. La \S\ref{sec:servir-https} dit pourquoi, comment déclarer le proxy, et comment se compte le mot de passe oublié.
+\end{itemize}
+
+%%── 5 ──
+\subsection{La durée d'inactivité}\label{sec:duree-inactivite}
+
+\keshconcept
+
+Kesh ferme une session restée sans activité pendant la durée réglée. L'écran affiche alors «~Session fermée après N minutes d'inactivité.~» Le manuel utilisateur, section \emph{Se connecter}, dit ce qui compte comme activité et décrit l'avertissement qui précède.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Paramètres}.
+    \item Dans la section \emph{Session}, saisissez la durée au champ \emph{Fermer la session après}.
+    \item Enregistrez.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item La durée va de 1 à 1440~minutes, soit 24~heures. Elle vaut 60~minutes par défaut. % R4619
+    \item Seul l'\emph{Administrateur} la règle. % R4620
+    \item Le changement s'inscrit au journal d'audit, sous «~Paramètres de session modifiés~», avec l'ancienne et la nouvelle valeur. % R4621
+    \item Une restauration complète ne change pas ce réglage~: il appartient à l'installation. % R4622
+    \item Après l'échéance, Kesh refuse toute demande, même si le jeton d'accès devait vivre plus longtemps. % R4623
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Quand la fermeture n'est pas à la seconde près}
+
+\begin{itemize}
+    \item Le navigateur transmet l'activité au plus toutes les 15~secondes. S'il est fermé, en veille ou hors réseau, la session peut finir jusqu'à 15~secondes plus tôt. % R4624
+    \item Un onglet en arrière-plan peut n'afficher la page de connexion qu'à votre retour. Kesh, lui, refuse dès l'échéance. % R4625
+    \item Après un changement du réglage, une session prend la nouvelle durée à sa prochaine activité. Une session déjà inactive garde son échéance chez Kesh. Son navigateur peut la fermer plus tôt si la durée a baissé. % R4626
+    \item Il reste des écarts de moins d'une seconde. % R4627
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{La fermeture par le navigateur}
+
+\begin{itemize}
+    \item À l'échéance, le navigateur déconnecte la session, puis affiche la page de connexion. Il attend la réponse de Kesh deux secondes au plus. % R4628
+    \item Si le réseau est coupé à ce moment, la session peut se retrouver ouverte jusqu'à l'échéance que connaît Kesh. % R4628
+    \item Si le navigateur refuse le stockage local, les onglets ne partagent plus leur activité. Kesh ferme alors la session sans avertissement. L'écran reste affiché jusqu'à l'action suivante. % R4629
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Un programme sans navigateur}
+
+\begin{itemize}
+    \item Employez de préférence une clé d'API (\S\ref{sec:api-keys})~: la durée d'inactivité ne la concerne pas. % R1277
+    \item Un programme qui se connecte par mot de passe ne prolonge pas sa session en travaillant. Elle finit à la connexion plus la durée réglée. % R1277
+    \item Il peut demander « rester connecté » (\S\ref{sec:rester-connecte}). Si la fonction est coupée, Kesh ignore la demande sans erreur et ouvre une session ordinaire. % R1277
+    \item Kesh rend le jeton de renouvellement dans le cookie \texttt{kesh\_refresh\_token} seulement, jamais dans le corps d'une réponse. % R1877
+    \item Le programme le renvoie par l'en-tête \texttt{Cookie}. Pour renouveler la session ou se déconnecter, le champ \texttt{refreshToken} du corps convient aussi. % R1877
+    \item Avec l'en-tête \texttt{Cookie} et le jeton d'accès, il peut appeler la route d'activité et prolonger sa session comme le navigateur. % R1877
+\end{itemize}
+
+%%── 6 ──
+\subsection{Les sessions « rester connecté »}\label{sec:rester-connecte}
+
+\keshconcept
+
+Une session « rester connecté » ne se ferme pas pour inactivité. Elle prend fin à une échéance fixée à la connexion, quelle que soit l'activité. L'utilisateur la demande en cochant \emph{Rester connecté sur cet appareil}. % R1271
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Paramètres}, section \emph{Session}.
+    \item Cochez ou décochez \emph{Autoriser les sessions « rester connecté »}.
+    \item Au besoin, changez \emph{Durée maximale d'une session « rester connecté »}.
+    \item Enregistrez.
+\end{keshetapes}
+
+Si un appareil est perdu ou volé, un seul de ces gestes ferme ses sessions « rester connecté »~: % R1275
+
+\begin{itemize}
+    \item le titulaire emploie \emph{Mot de passe oublié~?}, si l'envoi d'e-mails est configuré~;
+    \item vous réinitialisez son mot de passe~;
+    \item vous coupez la fonction, ce qui ferme celles de tous les utilisateurs.
+\end{itemize}
+
+Les deux premiers ferment aussi ses sessions ordinaires, le troisième non. Un accès déjà ouvert dure encore un peu, et les clés de l'utilisateur restent actives (\S\ref{sec:auth-jwt}).
+
+\keshregles
+
+\begin{itemize}
+    \item La fonction est activée par défaut. La durée maximale va de 1 à 30~jours et vaut 30~jours par défaut. % R1272
+    \item Seul l'\emph{Administrateur} change ce réglage. Une restauration complète n'y touche pas. % R1272
+    \item Kesh refuse une durée hors bornes, sans rien enregistrer. % R1272
+    \item Si un autre administrateur a changé le réglage entre-temps, Kesh annonce un conflit de version et recharge les valeurs. Refaites votre changement. % R1272
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{La vie d'une session}
+
+\begin{itemize}
+    \item Ce que voit l'utilisateur, de la case à la fin de la session, est au manuel utilisateur, section \emph{Se connecter}. % R1280 R1284
+    \item Un renouvellement ne repousse pas l'échéance. % R1271
+    \item Changer son mot de passe ferme la session et en ouvre une ordinaire. % R1271
+    \item Changer la durée ne ferme aucune session~: chacune garde l'échéance qu'elle a reçue. % R1273
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Couper la fonction}
+
+\begin{itemize}
+    \item Toutes les sessions « rester connecté » se ferment, la vôtre comprise. Les sessions ordinaires restent ouvertes. % R1273
+    \item Une demande déjà munie d'un jeton d'accès passe encore jusqu'à l'échéance de ce jeton. % R1272b
+    \item Réactiver la fonction ne rouvre rien. % R1273
+    \item Le journal d'audit porte «~Fonction « rester connecté » coupée, sessions fermées~», avec leur nombre. Un changement de durée s'inscrit sous «~Paramètres de session modifiés~». % R1273
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Les risques}
+
+\begin{itemize}
+    \item \keshAttention\ Qui tient l'appareil est connecté pendant toute la durée accordée. Réduisez cette durée, ou coupez la fonction, si vos appareils sont exposés. % R1275
+    \item \keshAttention\ Sans HTTPS, qui écoute le réseau peut prendre le jeton de renouvellement d'une session longue et s'en servir jusqu'à l'échéance. Servez Kesh en HTTPS (\S\ref{sec:servir-https}). % R1274
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Les traces}
+
+\begin{itemize}
+    \item \keshpath{/health} dit par \texttt{rememberDeviceEnabled} si la fonction est activée. Si Kesh ne peut pas lire le réglage, la valeur est \texttt{false}. % R1276
+    \item Une telle connexion s'inscrit au journal d'audit sous «~Connexion « rester connecté »~», avec la durée accordée, sans l'échéance. % R1276
+    \item Kesh n'écrit qu'une entrée par utilisateur et par heure. Les connexions suivantes de la même heure ouvrent leur session sans entrée. L'entrée garde alors la durée de la première. % R1276
+    \item Deux connexions simultanées, ou une lecture du journal qui échoue, peuvent laisser deux entrées. % R1276
+    \item Si l'entrée ne peut pas s'écrire, la connexion aboutit. Seul le journal du serveur le dit. % R1276
+\end{itemize}
+
+%%── 7 ──
+\subsection{Les clés d'API}\label{sec:api-keys}
+
+\keshconcept
+
+Une clé d'API ouvre Kesh à un autre programme~: un script, un tableau de bord, un outil de reprise. Elle agit au nom de l'utilisateur qui l'a créée. Un agent IA branché au serveur MCP emploie une autre sorte de clé (\S\ref{sec:mcp-cles}).
+
+\keshmiseenoeuvre
+
+Une clé se crée et se révoque à l'écran. Le manuel utilisateur, section \emph{Les clés API}, donne les étapes, qui peut le faire, le nom, l'expiration et la révocation.
+
+Le programme présente la clé dans l'en-tête de chaque demande~: % R4630
+
+\begin{lstlisting}
+Authorization: Bearer kesh_pat_...
+\end{lstlisting}
+
+Les routes et les codes d'erreur sont au \href{https://github.com/guycorbaz/kesh/blob/v\keshVersion/docs/api-external.md}{guide de l'API}, à l'adresse~: % R4631
+
+\noindent\keshpath{https://github.com/guycorbaz/kesh/blob/v\keshVersion/\allowbreak docs/api-external.md}
+
+\keshregles
+
+\begin{itemize}
+    \item Une clé \texttt{read} lit. Une clé \texttt{read-write} lit et écrit. Les droits du créateur bornent toujours ceux de la clé. % R4632
+    \item Une clé \texttt{read-write} fait ce que fait le \emph{Comptable}, sauf les opérations du tableau ci-dessous. % R4633
+    \item \keshAttention\ Elle peut donc modifier ou supprimer une écriture saisie à la main. Elle peut aussi repasser en brouillon une facture de client ou de fournisseur, ce qui supprime son écriture. % R4634
+    \item Elle peut joindre, rattacher et effacer les pièces d'une écriture. Une clé \texttt{read} les lit seulement. % R4635
+    \item Kesh lui oppose les mêmes refus qu'à l'écran. Ils sont au manuel utilisateur, chapitres \emph{Écritures comptables}, \emph{Facturation} et \emph{Factures fournisseurs et paiements}. % R4636
+    \item Kesh ne garde qu'une empreinte de la clé, jamais la clé elle-même. % R4637
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Ce qui est fermé à toute clé}
+
+{\renewcommand{\keshtitrerefus}{Opération}\renewcommand{\keshtitrepourquoi}{Réponse}%
+\begin{keshrefus}
+    tout ce que l'\emph{Administrateur} est seul à faire (\S\ref{sec:rbac-permissions}), assistant de configuration compris & \texttt{403 API\_KEY\_\allowbreak ADMIN\_\allowbreak FORBIDDEN} & ouvrez une session d'\emph{Administrateur} \\ % R1864
+    lire ou exporter le journal d'audit & \texttt{403 API\_KEY\_\allowbreak MANAGEMENT\_\allowbreak FORBIDDEN} & lisez-le à l'écran \\ % R4638
+    lister, créer ou révoquer des clés d'API & \texttt{403 API\_KEY\_\allowbreak MANAGEMENT\_\allowbreak FORBIDDEN} & faites-le à l'écran \\ % R4639
+    signaler une activité pour prolonger une session & \texttt{403 API\_KEY\_\allowbreak MANAGEMENT\_\allowbreak FORBIDDEN} & rien~: une clé n'a pas de session \\ % R4640
+    télécharger l'export de souveraineté, qui contient le journal d'audit & \texttt{403 API\_KEY\_\allowbreak OPERATION\_\allowbreak FORBIDDEN} & téléchargez-le à l'écran \\ % R4641
+    supprimer un import bancaire & \texttt{403 API\_KEY\_\allowbreak OPERATION\_\allowbreak FORBIDDEN} & supprimez-le à l'écran \\ % R4642
+    créer des groupes du plan comptable en lot & \texttt{403 API\_KEY\_\allowbreak OPERATION\_\allowbreak FORBIDDEN} & passez par l'écran, ou rangez les comptes un par un avec la clé \\ % R4643
+    poser les codes TVA par défaut en lot & \texttt{403 API\_KEY\_\allowbreak OPERATION\_\allowbreak FORBIDDEN} & passez par l'écran, ou posez-les compte par compte avec la clé~; les propositions se lisent \\ % R4644
+    changer un mot de passe & \texttt{403 API\_KEY\_\allowbreak OPERATION\_\allowbreak FORBIDDEN} & faites réinitialiser le mot de passe (\S\ref{sec:gerer-utilisateurs}) \\ % R1879
+    télécharger les transactions d'un prestataire de paiement, ou suivre ce téléchargement & \texttt{403 API\_KEY\_\allowbreak OPERATION\_\allowbreak FORBIDDEN} & lancez-le à l'écran (\S\ref{sec:paypal-api}, \S\ref{sec:stripe-api}) \\ % R4645
+    changer le compte analytique d'une facture dans une période close & \texttt{403 PROJECT\_\allowbreak REASSIGNMENT\_\allowbreak CLOSED\_\allowbreak PERIOD\_\allowbreak ADMIN\_ONLY} & ouvrez une session d'\emph{Administrateur} \\ % R4646
+    changer le libellé ou le compte analytique d'une écriture dans une période close & \texttt{403 LINE\_\allowbreak ATTRIBUTES\_\allowbreak CLOSED\_\allowbreak PERIOD\_\allowbreak ADMIN\_ONLY} & ouvrez une session d'\emph{Administrateur} \\ % R4646
+\end{keshrefus}}
+
+\begin{itemize}
+    \item Le code \texttt{API\_KEY\_\allowbreak MANAGEMENT\_\allowbreak FORBIDDEN} parle de gestion des clés, même pour le journal d'audit. Ne cherchez pas l'erreur dans les réglages de la clé. % R4638
+    \item Une session se tient à l'écran, ou par un programme qui se connecte avec un nom et un mot de passe. Ce programme présente ensuite le jeton \texttt{accessToken} de la réponse, dans le même en-tête \texttt{Authorization}. % R1864
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Les autres refus}
+
+{\renewcommand{\keshtitrepourquoi}{Réponse}%
+\begin{keshrefus}
+    toute écriture par une clé \texttt{read}, avant tout autre contrôle & \texttt{403 API\_KEY\_\allowbreak READ\_ONLY} & employez une clé \texttt{read-write} \\ % R4647
+    une opération du \emph{Comptable}, si le créateur de la clé est devenu \emph{Consultation} & \texttt{403 FORBIDDEN} & rendez son rôle au créateur, ou créez une autre clé \\ % R4648
+    une clé révoquée ou expirée, une clé dont le créateur est désactivé, une clé du serveur MCP & \texttt{401 UNAUTHENTICATED} & créez une clé d'API \\ % R1879
+\end{keshrefus}}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Ce qu'une lecture écrit quand même}
+
+Une clé \texttt{read} ne change pas les livres. Ses demandes laissent pourtant ces traces~:
+
+\begin{itemize}
+    \item la date de dernière utilisation de la clé, même si Kesh refuse la demande~; % R4649
+    \item une entrée au journal d'audit pour chaque rapport affiché ou exporté~; % R4650
+    \item le PDF d'une facture, que le premier téléchargement fige et inscrit au journal d'audit~; % R4651
+    \item une entrée au journal d'audit pour chaque téléchargement du fichier d'un lot de paiement. Le premier fige ce fichier et ferme l'annulation ordinaire du lot. % R4652
+\end{itemize}
+
+Une simple demande \texttt{HEAD} suffit dans tous ces cas. % R4653
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Donner le moins de droits possible}
+
+\begin{itemize}
+    \item Choisissez une clé \texttt{read} dès que la lecture suffit, et donnez-lui une expiration. % R4654
+    \item Révoquer une clé coupe aussitôt son accès. Cela ne défait rien de ce qu'elle a écrit~: contrôlez-le au journal d'audit. % R4655
+    \item Le journal d'audit marque «~clé API~» tout ce qu'une clé a fait, sous le nom de son créateur (manuel utilisateur, \emph{Reconnaître l'auteur d'une opération}). % R4656
+    \item Une restauration peut rendre active une clé révoquée depuis (\S\ref{sec:apres-restauration}).
+    \item Ne donnez pas de clé d'API à un agent dont vous validez les envois (\S\ref{sec:mcp-garanties}).
+\end{itemize}
+
+%%── 8 ──
+\subsection{Ce que chaque rôle peut faire}\label{sec:rbac-permissions}
+
+\keshconcept
+
+Kesh a trois rôles fixes. Il contrôle le rôle à chaque demande, à l'écran comme par l'API. Le rôle \emph{Admin} s'appelle aussi « administrateur » dans ce manuel.
+
+\keshmiseenoeuvre
+
+Donnez ou changez un rôle selon la \S\ref{sec:gerer-utilisateurs}.
+
+\keshregles
+
+\begin{itemize}
+    \item Chaque rôle a les droits des rôles qui le suivent dans le tableau ci-dessous. % R1514
+    \item Seul l'administrateur mène l'assistant de configuration (manuel utilisateur, \emph{Choisir son point de départ}). Les autres rôles reçoivent \texttt{403 FORBIDDEN}. % R1861
+    \item Kesh ne permet pas de créer d'autres rôles. % R4657
+    \item Un changement de rôle attend le renouvellement de la session. Il vaut tout de suite pour une clé d'API. La \S\ref{sec:premier-demarrage} donne les durées, à la partie \emph{Les trois rôles}.
+\end{itemize}
+
+\noindent
 \begin{tabularx}{\linewidth}{>{\bfseries}lX}
     \toprule
     \keshtableheader{Rôle} & \keshtableheader{Ce qu'il peut faire, en gros} \\
     \midrule
-    Admin & Tout ce que fait le Comptable. Il gère aussi les utilisateurs et règle la société~: coordonnées, facturation, TVA, rappels, modèles d'e-mail et multi-devises. Il fait les sauvegardes, l'export et l'import complets. Il règle le serveur MCP et la durée d'inactivité de la session, et choisit le mode Guidé ou Expert. Il rouvre un exercice clôturé, déverrouille une période et remet l'installation à zéro pour la production. Il supprime un brouillon de facture, annule un rappel envoyé, refige le PDF d'une facture et envoie l'e-mail d'essai. Il libère une facture d'un lot de paiement et annule un lot dont le fichier a été téléchargé. \\ % R1511
+    Admin & Tout ce que fait le Comptable. Il gère aussi les utilisateurs et règle la société~: coordonnées, facturation, TVA, rappels, modèles d'e-mail et multi-devises. Il fait les sauvegardes, l'export et l'import complets. Il règle le serveur MCP et la session, et choisit le mode Guidé ou Expert. Il rouvre un exercice clôturé ou un décompte de TVA déposé, déverrouille une période et lève le gel d'un compte. Il remet l'installation à zéro pour la production. Il supprime un brouillon de facture de client ou de fournisseur, annule un rappel envoyé, refige le PDF d'une facture et envoie l'e-mail d'essai. Il libère une facture d'un lot de paiement et annule un lot dont le fichier a été téléchargé. \\ % R1511
     Comptable & Il tient les livres~: écritures, factures de clients et de fournisseurs, avoirs, contacts, comptes du plan comptable, et exercices, qu'il crée et clôt. Il fait les imports et les rapprochements bancaires, les lots de paiement et le lettrage. Il produit les rapports et les exports. \\ % R1512
     Consultation & Il lit les écritures, les factures, les contacts et les rapports. Il ne modifie pas les livres. \\ % R1513
     \bottomrule
 \end{tabularx}
 
-Chaque rôle a les droits des rôles qui le suivent dans le tableau. % R1514
+%%── 9 ──
+\subsection{Le journal d'audit}\label{sec:conformite-audit}
 
-Seul l'administrateur mène l'assistant de configuration (manuel utilisateur, \emph{Choisir son point de départ})~; les autres rôles reçoivent \texttt{403 FORBIDDEN} sur ses étapes. % R1861
+\keshconcept
 
-\subsection{Journal d'audit (audit\_log)}
-\label{sec:conformite-audit}
+Le journal d'audit dit qui a fait quoi dans Kesh, et quand. Kesh y écrit une entrée pour presque chaque opération qui modifie des données.
 
-\begin{sloppypar}
-La quasi-totalité des actions métier mutantes est enregistrée dans la table \texttt{audit\_log} --- 202 des 210 routes à verbe mutant au moment de la rédaction, dont, depuis la v0.13.0, la configuration d'une installation de production (une entrée par étape franchie), le chargement des données de démonstration (une entrée de synthèse) et leur réinitialisation (\texttt{installation.reset}, qui dit le nombre et la plage d'identifiants des entrées effacées). S'y ajoute une entrée qu'aucune route n'écrit d'elle-même : la réparation d'une installation touchée par \#528 ou \#542, au démarrage ou à l'import d'une sauvegarde (\texttt{installation.repaired}, \S\ref{sec:reparation-installation}). \keshAttention\ \emph{Les exceptions sont connues et comptées~: trois routes exemptées par décision --- la déconnexion, le renouvellement de session et le battement d'activité, qui ne s'inscrivent pas au journal ---, et cinq autres routes qui n'écrivent rien parce qu'elles ne modifient rien~: 202 + 3 + 5 = 210. La connexion y figure parmi les routes tracées, mais n'écrit que la connexion « rester connecté » (\texttt{auth.remember\_device\_login}, avec la durée accordée) ; la connexion ordinaire reste hors journal, par décision. Cette entrée s'écrit une fois par utilisateur et par heure au plus : des connexions « rester connecté » répétées dans ce délai n'en ajoutent pas d'autre, mais leurs sessions sont bien ouvertes.} Le changement de son propre mot de passe y est inscrit (\texttt{auth.password\_changed}) ; le rejeu d'un jeton de session déjà renouvelé aussi, seule écriture du renouvellement (\texttt{auth.session\_theft\_detected}, avec le nombre de sessions vivantes révoquées, au nom du titulaire de la session et non de l'auteur du rejeu, que Kesh ne connaît pas ; un rejeu qui ne ferme aucune session vivante n'est pas inscrit). Kesh observe un rejeu, non un vol : un renouvellement dont la réponse s'est perdue (coupure réseau, mise en veille) le produit aussi. Cette entrée, «~Jeton de session réutilisé, sessions fermées~» à l'écran, s'écrit avec la fermeture des sessions, d'un bloc~; si l'entrée seule est refusée, les sessions sont tout de même fermées et seul le journal du serveur en garde la trace. % R1880
-L'export d'un rapport se distingue de sa consultation, grand livre compris : \texttt{report.exported}, avec son format. \keshAttention\ \emph{Limite connue, suivie par l'issue \#538~: l'entrée du chargement des données de démonstration n'est écrite que lorsqu'il aboutit. Un chargement interrompu --- ou refusé parce que la configuration de production a franchi l'étape entre-temps --- laisse la société renommée, le plan comptable et l'exercice \textbf{sans entrée au journal}.} La liste complète, route par route, est tenue dans le dépôt et contrôlée par un test~: % R1270
-\end{sloppypar}
+\keshmiseenoeuvre
 
-\begin{itemize}
-    \item Contrainte \textbf{insert-only} : aucune route API ne permet de modifier ou supprimer une entrée \texttt{audit\_log}, et \textbf{aucune ne permet d'effacer la table} sur une installation finalisée. \emph{La formulation antérieure ne parlait que d'«~une entrée~»~: elle était exacte au mot près et trompeuse en substance, une route effaçant alors la table entière.}
-    \item Champs : \texttt{id}, \texttt{user\_id}, \texttt{actor\_label} (le nom de l'auteur \emph{au moment} de l'écriture), \texttt{actor\_type} et \texttt{actor\_api\_key\_id}, \texttt{company\_id} (la société de l'auteur au moment de l'écriture, vide quand elle est indéterminable), \texttt{action}, \texttt{entity\_type}, \texttt{entity\_id}, \texttt{details\_json}, \texttt{created\_at}. \keshAttention\ \emph{Chaque entrée porte la société de son auteur. Le journal se \textbf{consulte} désormais depuis l'API~: une liste paginée et filtrable, un vocabulaire des codes traduits, et un export CSV --- réservés aux rôles \textbf{Comptable} et \textbf{Administrateur}, et refusés aux clés API. L'\textbf{écran} existe aussi~: \emph{Administration} → \emph{Journal d'audit}, pour les mêmes rôles. La consultation ne filtre que votre société, et ne s'inscrit pas elle-même au journal.}
-    \item \textbf{Les décomptes de TVA déposés}~: la liste, le détail, les lignes et le fichier XML d'un décompte se lisent par tous les rôles, clés d'API comprises ; créer le brouillon d'une période, enregistrer son dépôt et supprimer un brouillon sont réservés aux rôles Comptable et Administrateur (clé \texttt{read-write} du même rang ; une clé \texttt{read} reçoit \texttt{403 API\_KEY\_READ\_ONLY}). Ces trois gestes s'inscrivent au journal d'audit, dans la transaction de l'écriture~: \texttt{vat\_return.created}, \texttt{vat\_return.filed} (avec l'empreinte du fichier et, pour un brouillon déposé malgré ses écarts, l'accusé et les écarts ; pour un décompte déposé malgré des lignes que sa méthode ne compte pas, la confirmation et la liste de ces lignes) et \texttt{vat\_return.draft\_deleted} ; chaque téléchargement du fichier XML s'inscrit sous \texttt{report.exported}. Un décompte déposé ne se supprime pas (\texttt{409 VAT\_RETURN\_IMMUTABLE}, art. 70 LTVA). Sa \textbf{réouverture} est réservée à l'Administrateur, avec un motif, et fermé aux clés d'API (\texttt{403 API\_KEY\_ADMIN\_FORBIDDEN}) ; il s'inscrit sous \texttt{vat\_return.reopened} (motif, avertissements). Préparer le \textbf{rectificatif} d'une version rouverte suit les rangs de la création d'un brouillon (\texttt{vat\_return.created}). La \textbf{concordance annuelle} suit les mêmes rangs~: sa comparaison se lit par tous les rôles, clés comprises ; préparer son brouillon et enregistrer son dépôt sont réservés aux rôles Comptable et Administrateur, le dépôt exigeant en plus l'accusé d'irréversibilité (\texttt{acknowledgeIrreversible}), car une concordance ne se corrige plus ; elle s'inscrit sous les mêmes actions d'audit, \texttt{vat\_return.filed} portant l'accusé, les périodes regelées et les brouillons rectificatifs devenus sans objet. \textbf{Ses pièces} --- le XML envoyé, le PDF du portail de l'AFC, toute autre pièce --- se listent et se téléchargent par tous les rôles, clés d'API comprises ; les joindre est réservé aux rôles Comptable et Administrateur (clé \texttt{read-write} du même rang), et s'inscrit sous \texttt{vat\_return.document\_added} (genre, nom d'origine, empreinte, taille, type et, pour un XML envoyé, sa concordance avec le XML du dépôt), au nom de la clé d'API qui la joint le cas échéant. \textbf{Aucune route ne supprime une pièce}~: elle se conserve avec le décompte. \textbf{L'écriture de décompte}~: sa proposition (\texttt{GET /api/v1/vat-returns/\{id\}/settlement}) se lit par tous les rôles, clés d'API comprises, sans trace ; la comptabiliser (\texttt{POST}) et annuler la comptabilisation (\texttt{DELETE}, par contre-passation) sont réservés aux rôles Comptable et Administrateur (clé \texttt{read-write} du même rang ; une clé \texttt{read} reçoit \texttt{403 API\_KEY\_READ\_ONLY}). Ces deux gestes s'inscrivent au journal d'audit, dans la transaction de l'écriture, au nom de la clé d'API le cas échéant~: \texttt{vat\_return.settled} (l'écriture, sa date, le delta, l'arrondi, les avertissements), avec \texttt{journal\_entry.created}, et \texttt{vat\_return.settlement\_cancelled} (l'écriture et sa contre-passation), avec \texttt{journal\_entry.reversed}. L'écriture de décompte ne se modifie, ne se supprime ni ne se contre-passe depuis le journal (\texttt{409 OWNED\_BY\_VAT\_RETURN}). \textbf{La référence de paiement RF et le montant à payer} d'un décompte déposé~: les enregistrer (\texttt{PUT /api/v1/vat-returns/\{id\}/payment}) est réservé aux rôles Comptable et Administrateur (clé \texttt{read-write} du même rang ; une clé \texttt{read} reçoit \texttt{403 API\_KEY\_READ\_ONLY}) et s'inscrit au journal d'audit, dans la transaction de l'écriture, sous \texttt{vat\_return.payment\_set} (les valeurs remplacées et les nouvelles, le montant calculé, les avertissements), au nom de la clé d'API le cas échéant ; des valeurs identiques ne s'écrivent ni ne s'inscrivent. Leur proposition lue du PDF du portail (\texttt{GET /api/v1/vat-returns/\{id\}/payment/proposal}) est réservée aux mêmes rôles, clés d'API \texttt{read} admises, le rôle Consultation refusé ; elle n'écrit rien et ne s'inscrit pas au journal. Une fois le paiement rapproché, ils ne se changent plus (\texttt{409 VAT\_RETURN\_PAID}). \textbf{Le paiement rapproché} d'un décompte~: accepter sa proposition au rapprochement bancaire s'inscrit sous \texttt{vat\_return.paid}, avec \texttt{reconciliation.accepted}, et annuler ce rapprochement sous \texttt{vat\_return.payment\_cancelled}, avec \texttt{reconciliation.cancelled}, dans la transaction de l'écriture, au nom de la clé d'API le cas échéant ; ces gestes suivent les rangs du rapprochement bancaire.
-    \item Kesh ne supprime ni ne purge jamais une entrée du journal sur une installation finalisée ; la durée de conservation légale reste à votre charge (\S\ref{sec:conserver-livres}). Depuis la v0.13.2, un import bancaire dont aucune transaction n'est rapprochée peut être supprimé avec ses transactions (aucune n'a été écrite au grand livre)~; l'entrée \texttt{bank\_import.deleted} reste au journal.
-\end{itemize}
+Rien à faire~: Kesh remplit le journal seul. Un Comptable ou un Administrateur le lit dans \emph{Administration} → \emph{Journal d'audit}. Le manuel utilisateur, chapitre \emph{Traçabilité}, décrit l'écran et l'export.
 
-\subsection{Intégrité des supports modifiables (OLICo Art. 9)}
-\label{sec:supports-modifiables}
-
-Voici ce que fait Kesh pour la trace et l'intégrité des écritures, au regard de ce que l'OLICo Art. 9 al. 1.b attend d'un support modifiable. Kesh ne garantit pas la conformité (voir le chapitre « Conformité légale suisse ») :
+\keshregles
 
 \begin{itemize}
-    \item \textbf{Un verrou de période} arrête les écritures à une date choisie, indépendamment de la clôture annuelle~: aucune écriture ne peut plus être datée d'une période déjà déclarée (typiquement un trimestre TVA déposé), par aucun chemin --- ni la saisie manuelle, ni les flux automatiques --- et aucune écriture de la période ne peut plus en être \textbf{supprimée} ni \textbf{modifiée}, pas même en \textbf{dévalidant} la facture qui la porte. Le \textbf{déverrouillage} est réservé à un administrateur, exige un \textbf{motif} et s'inscrit au journal d'audit ; il est aussi le remède du refus d'annuler un règlement, un solde, un rapprochement, un paiement ou une facture fournisseur dont le \textbf{lettrage} s'est figé avec la période (depuis la v0.13.0)~: la nouvelle borne doit passer \textbf{avant} la date la plus récente du lettrage --- en général celle du dernier règlement ---, et si l'exercice de cette date est clôturé ou suivi d'un exercice clôturé, l'administrateur rouvre aussi les exercices clôturés, du plus récent jusqu'à celui-ci. Depuis la v0.21.0, il est aussi le remède du refus d'annuler un \textbf{rapprochement}, un \textbf{règlement}, un \textbf{solde}, un \textbf{paiement} ou une \textbf{facture fournisseur} dont l'écriture est elle-même dans la période verrouillée, lettrage ou non~: l'annulation contre-passe l'écriture à sa propre date, et la borne doit passer \textbf{avant} cette date --- c'est notamment le cas d'une facture fournisseur d'un trimestre TVA déjà verrouillé, que l'on annule en faisant reculer le verrou, puis en le reposant. \keshAttention\ \emph{Pour une facture fournisseur ou un solde en escompte ou en perte, le trimestre déjà déclaré change alors : sa charge et son impôt préalable (facture fournisseur) ou sa TVA due (solde) ne sont plus ceux du décompte déposé. Si ce décompte a été déposé dans Kesh, l'annulation est refusée, même le verrou reculé : un administrateur rouvre d'abord le décompte, puis son décompte rectificatif, préparé puis déposé, reprend l'écart (manuel utilisateur, \emph{Corriger un décompte déposé}). Déclaré hors de Kesh, l'écart se corrige auprès de l'AFC, par une correction du décompte (selon les formulaires de l'AFC), à voir avec la fiduciaire. Pour un règlement, un paiement ou un solde en frais bancaires ou en reste d'arrondi, et pour le rapprochement de l'un d'eux, aucun décompte de TVA ne change : seuls les soldes de la période changent (le compte de contrepartie, les débiteurs ou les créanciers), et il n'y a rien à corriger auprès de l'AFC. Le rapprochement d'une écriture propre (éclatement, règle, rapprochement manuel ou écriture saisie au journal) ne change le décompte de TVA que si cette écriture porte des lignes codées de TVA --- une règle codée à l'acceptation, par exemple, porte une ligne de TVA due ou une base codée, et pas seulement le compte d'impôt préalable.} Une restauration de sauvegarde qui ferait reculer la borne y laisse également une trace (\texttt{books.restored}).
-    \item \textbf{Un gel de compte} arrête un seul compte à une date, sans toucher aux autres (détail au manuel utilisateur, \emph{Geler un compte})~: deux bornes indépendantes, le \textbf{gel complet} et le \textbf{gel des montants}, chacune strictement antérieure au jour. La \textbf{pose} (ou l'avance d'une borne) est ouverte à l'Administrateur, au Comptable et aux clés d'API \texttt{read-write}~; elle s'inscrit au journal d'audit sous \texttt{account.frozen}, au nom de la personne ou de la clé qui l'a faite. La \textbf{levée} (recul ou retrait d'une borne) est réservée à l'\textbf{Administrateur}, fermée aux clés, exige un \textbf{motif} et s'inscrit sous \texttt{account.unfrozen}, dont elle est le seul producteur. Une restauration de sauvegarde qui ferait reculer ou disparaître la borne d'un compte y laisse, comme pour le verrou de période, une trace par compte~: \texttt{account.freeze\_restored}, avec le numéro du compte, ses bornes d'avant et d'après et le motif «~restauration de sauvegarde~», signée comme \texttt{books.restored}. Jusqu'à sa borne, le gel \textbf{refuse} (\texttt{409 ACCOUNT\_\allowbreak FROZEN}), pour tout acteur et par tout chemin --- saisie, flux automatiques, lots, clés d'API ---, la création, la modification et la suppression d'une écriture qui touche le compte (dévalidation d'une facture comprise)~; sous gel complet, aussi le lettrage manuel et le changement de compte analytique~; sous gel des montants, seuls le journal, le libellé, les codes TVA et les comptes analytiques d'une écriture restent modifiables. La contre-passation datée après la borne reste permise~; les annulations datées de l'écriture d'origine sont refusées tant qu'elle est gelée, et la \textbf{levée} en est le remède.
-
-    \item \textbf{Un décompte de TVA déposé} fige ce qu'il déclare, pour tout acteur et par tout chemin --- saisie, flux automatiques, lots, clés d'API, Administrateur compris~: une écriture \textbf{comptée} par le décompte ne change plus ni de montants ni de codes TVA et ne se supprime plus (\texttt{409 VAT\_\allowbreak RETURN\_\allowbreak FROZEN}), quelle que soit sa date~; aucune ligne \textbf{codée} datée de la période déposée ne s'y crée, ne s'y modifie, ne s'y supprime ni ne s'y recode tant que le décompte n'est pas rouvert (\texttt{409 VAT\_\allowbreak PERIOD\_\allowbreak FILED})~; un taux de TVA qui sert à une ligne comptée ne change plus d'une manière qui changerait le décompte (\texttt{409 VAT\_\allowbreak RATE\_\allowbreak FROZEN}). Le journal, le libellé, les comptes analytiques et le lettrage restent modifiables, comme une écriture sans code TVA de la période~; seule la \textbf{réouverture du décompte} lève le gel.
-    \item \textbf{Une écriture se modifie tant que son exercice est ouvert} (depuis la v0.13.0) --- si aucun exercice postérieur n'est clôturé, qu'aucune pièce ne la possède, hors période verrouillée et si aucune de ses lignes n'est lettrée (elle se délettre alors d'abord, à l'écran \emph{Postes ouverts}, que le motif de sa fiche ouvre sur le groupe) --- et \textbf{chaque modification est tracée} au journal d'audit avec l'état \textbf{avant et après}, lignes comprises, et son auteur (CO Art.~958f : l'exigence n'est pas qu'on ne se trompe jamais, c'est que la correction soit apparente). La correction repose donc sur cette \textbf{trace}, sur la \textbf{clôture}, sur le \textbf{verrou de période} et sur le \textbf{gel de compte}, qui figent l'écriture~: ensuite, la correction passe par la \textbf{contre-passation}, qui laisse l'origine et sa correction dans les livres. La \textbf{suppression} d'une écriture suit le même cadre que sa modification (depuis la v0.13.0)~: refusée dès que l'exercice ou un exercice postérieur est clôturé, qu'une pièce la possède, que sa date est verrouillée ou qu'une de ses lignes est lettrée, et \textbf{tracée} avec le contenu complet de l'écriture. Son numéro n'est jamais réattribué~: le trou qu'elle laisse s'explique par cette trace.
-
-    \keshAttention\ \textbf{En usage courant, deux voies font disparaître une écriture, et toutes deux sont nommées}~: sa \textbf{suppression} depuis sa fiche ou par l'API (depuis la v0.13.0), sous \texttt{journal\_entry.deleted}, dans le cadre ci-dessus~; et la \textbf{dévalidation} d'une facture (depuis la v0.12.1), qui la repasse en brouillon et supprime l'écriture que sa validation avait créée --- depuis la v0.17.0, aussi celle d'une \textbf{facture fournisseur}, qui supprime son écriture d'achat, et, depuis la v0.17.2, pour une facture fournisseur \textbf{annulée}, son écriture d'achat \textbf{et sa contre-passation} (\texttt{journal\_entry.deleted} pour chacune). La seconde est une \textbf{décision de facturation}~: elle est journalisée sous son propre nom (\texttt{invoice.unvalidated}, \texttt{supplier\_invoice.unvalidated}), refusée sous ses motifs --- neuf pour une facture client, dont l'exercice clos ou suivi d'un exercice clôturé, le verrou de période, la contre-passation et l'envoi au client ; pour une facture fournisseur, le paiement (ou le rapprochement de son règlement), le lot de paiement en cours, pour une annulée le paiement détaché non contre-passé, le rapprochement de l'achat ou de sa contre-passation, puis l'exercice clos, et, pour une annulée, depuis la v0.20.0, une facture équivalente active (le doublon, que lève une confirmation journalisée), puis les autres motifs d'exercice et de période, sur l'une et l'autre écriture, et une ligne lettrée ---, et elle ne touche jamais une écriture saisie à la main. \emph{Hors usage courant, la restauration d'une sauvegarde remet les livres dans l'état de l'archive (\S\ref{sec:backup-ui-keshbackup}).}
-    \item \texttt{audit\_log} alimenté à chaque création d'écriture, avec instantané (condition 1). \emph{Il conserve aussi chaque modification d'écriture (\texttt{journal\_entry.updated}, avant et après --- celles d'avant la v0.12.0 comme celles depuis la v0.13.0), les suppressions (\texttt{journal\_entry.deleted}, avec le contenu complet --- celles d'avant la v0.12.0 comme celles depuis la v0.13.0), les dévalidations de factures (\texttt{invoice.unvalidated}) et les repassages en brouillon des factures fournisseur (\texttt{supplier\_invoice.unvalidated}, avec \texttt{previousStatus}), ainsi que les opérations des autres entités.}
-    \item \texttt{SHA-256} par fichier dans le \texttt{metadata.json} du ZIP d'export (condition 1 renforcée).
-    \item Horodatage \texttt{created\_at} pour le moment d'enregistrement (condition 2).
-    \item Documentation des procédures dans ce manuel et dans le journal de bord (conditions 3 et 4).
+    \item L'API de Kesh inscrit 202 des 210 routes à verbe mutant. Une route est une sorte de demande, et un verbe mutant désigne une demande qui peut écrire. % R1270
+    \item Trois autres ne s'inscrivent pas, par choix~: la déconnexion, le renouvellement de session et le signal d'activité. Les cinq dernières ne modifient rien. Le compte est donc 202 + 3 + 5 = 210. % R1270
+    \item La connexion ordinaire ne s'inscrit pas. Seule la connexion « rester connecté » le fait (\S\ref{sec:rester-connecte}). % R1270
+    \item Un changement de mot de passe s'inscrit sous «~Mot de passe modifié~». % R1270
+    \item Un jeton de session réutilisé s'inscrit sous «~Jeton de session réutilisé, sessions fermées~», avec leur nombre. L'entrée porte le nom du titulaire~: Kesh ne connaît pas l'auteur. % R1880
+    \item Si aucune session n'était ouverte, cette réutilisation ne s'inscrit pas. Si l'entrée ne peut pas s'écrire, les sessions se ferment quand même. Seul le journal du serveur le dit. % R1880
+    \item La réparation d'une installation s'inscrit aussi, au démarrage ou à la restauration (\S\ref{sec:reparation-installation}). % R1270
+    \item L'export d'un rapport et son affichage ont chacun leur entrée. % R1270
+    \item Quelques gestes, dont les rapports, les sauvegardes et les exports, aboutissent même si leur entrée ne peut pas s'écrire. Seul le journal du serveur le dit. % R4702
+    \item Le chargement des données de démonstration ne s'inscrit que s'il aboutit. Interrompu, il peut laisser une société, un plan et un exercice sans entrée. % R1270
 \end{itemize}
 
-\begin{keshwarning}[title=\faExclamationTriangle\ Deux réserves à connaître avant de vous appuyer sur ces éléments]
-\textbf{Le journal d'audit est inaltérable sur une installation en service}, et il faut
-savoir à quoi cela tient. L'\textbf{import d'une sauvegarde} ne remplace plus la table~: les
-entrées de l'archive sont \textbf{fusionnées} avec celles de l'installation, sans réinsérer celles qui y figurent déjà à l'identique (manuel utilisateur, \emph{Journal d'audit}), et chaque entrée
-porte le nom de son auteur au moment de l'écriture --- il survit donc au remplacement des
-comptes utilisateurs. \faExclamationTriangle\ \textbf{Cette fusion suppose que la sauvegarde
-soit celle de votre propre installation.} Importer celle d'une \emph{autre} installation est techniquement
-possible, et les entrées du journal d'audit \textbf{déjà présentes chez vous} se retrouveraient alors
-rattachées à la société importée~: le journal d'audit mêlerait deux comptabilités sans
-qu'aucun message ne le signale. N'importez que vos propres sauvegardes. \emph{Une conséquence, rare, de cette fusion~: la garde qui fige le paiement d'une facture fournisseur annulée lit le journal d'audit~; la fusion d'une archive d'une \textbf{autre histoire} peut, par coïncidence d'identifiants, figer une écriture saisie à la main sans rapport --- elle reste contre-passable (limite assumée, issue \#541). Depuis la v0.17.2, la même trace étrangère peut aussi \textbf{refuser de repasser en brouillon} une facture fournisseur annulée restaurée, en désignant un paiement sans rapport.} La
-\textbf{réinitialisation des données de démonstration} efface la table \textbf{et y
-inscrit son geste} (\texttt{installation.reset} : nombre et plage d'identifiants des
-entrées effacées), première entrée du journal neuf~; elle reste réservée à
-l'administrateur \emph{et} refusée dès que l'installation est finalisée. \emph{Aucun verrou de base de données ne s'y oppose~: la
-garantie est portée par l'application, non par le SGBD.} Reste, en mode test uniquement
-(\texttt{KESH\_TEST\_MODE}, jamais actif en déploiement réel), les points d'entrée de
-réinitialisation de la suite de tests automatisés.
-
-\medskip
-\noindent \textbf{L'empreinte SHA-256 est calculée et conservée par vous.} Sans horodatage ni
-tiers indépendant, qui modifie les données recalcule l'empreinte. C'est une \textbf{bonne
-pratique d'archivage} --- réelle, et supérieure à beaucoup de pratiques courantes --- mais
-elle ne constitue pas à elle seule la garantie d'intégrité qu'un contrôle attend d'un support
-modifiable. Pour des livres devant résister à une contestation, complétez par un archivage
-tiers ou un horodatage qualifié.
-\end{keshwarning}
-
-\begin{keshnote}
-La signature électronique qualifiée LSCSE (QES) n'est \textbf{pas requise} par l'OLICo pour les exports comptables des PME (interprétation « p. ex. » du législateur). Kesh ne signe pas ses exports.
-\end{keshnote}
-
-\subsection{Sécurité réseau (firewall)}\label{sec:firewall}
-
-Configuration firewall minimale (UFW sur Ubuntu/Debian) :
-
-\begin{lstlisting}[language=bash]
-sudo ufw default deny incoming
-sudo ufw default allow outgoing
-sudo ufw allow 22/tcp comment 'SSH'
-sudo ufw allow 80/tcp comment 'HTTP (redirect to HTTPS)'
-sudo ufw allow 443/tcp comment 'HTTPS'
-sudo ufw enable
-\end{lstlisting}
-
-\begin{keshwarning}
-UFW ne filtre pas un port \textbf{publié par Docker} (\texttt{ports:} d'un compose) : Docker place ses règles avant les siennes. Les compose fournis ne publient que le port de l'application ; ne publiez jamais celui de MariaDB (3306).
-\end{keshwarning}
-
-\subsection{Mises à jour de sécurité du système hôte}
+\Needspace{4\baselineskip}
+\noindent\textbf{Ce qui protège le journal}
 
 \begin{itemize}
-    \item Appliquer les mises à jour OS automatiquement (\texttt{unattended-upgrades} sur Debian/Ubuntu).
-    \item Surveiller les CVE Docker (mise à jour de la version Docker Engine régulière).
-    \item Surveiller les CVE MariaDB (mise à jour de l'image MariaDB lors des releases mineures).
-    \item Souscrire aux annonces de sécurité Kesh (label \texttt{security} sur les issues GitHub).
+    \item Aucune route ne modifie ni ne supprime une entrée. Sur une installation en service, aucune ne vide le journal. % R4658
+    \item \keshAttention\ Cette protection vient de Kesh, non de la base~: qui écrit directement dans la base peut changer le journal. Réservez l'accès à la base. % R4659
+    \item La réinitialisation de la démonstration efface le journal, puis inscrit «~Installation réinitialisée~» avec le nombre d'entrées effacées. Elle est refusée sur une installation en service (\S\ref{sec:sortir-demonstration}). % R4660
+    \item La conservation du journal reste à votre charge (\S\ref{sec:conserver-livres}).
 \end{itemize}
 
+\Needspace{4\baselineskip}
+\noindent\textbf{Quand vous restaurez une sauvegarde}
+
+\begin{itemize}
+    \item Kesh garde ses entrées et y ajoute celles de la sauvegarde, sans doubler celles qui sont identiques. Chaque entrée garde le nom de son auteur. % R4661
+    \item \keshAttention\ Ne restaurez que les sauvegardes de votre propre installation. Avec celle d'une autre, le journal mêle deux comptabilités, sans aucun message. % R4662
+    \item Dans ce cas rare, Kesh peut aussi refuser un geste sur une facture fournisseur annulée, ou figer une écriture sans rapport. Une écriture ainsi figée se contre-passe encore. % R4663
+\end{itemize}
+
+%%── 10 ──
+\subsection{La TVA~: droits et traces}\label{sec:tva-droits}
+
+\keshconcept
+
+Un décompte de TVA déposé engage la société. Kesh réserve donc à certains rôles les gestes qui le modifient, et les inscrit au journal d'audit.
+
+\keshmiseenoeuvre
+
+Les gestes et leurs effets sont au manuel utilisateur, chapitres \emph{TVA} et \emph{Écritures comptables}. Pour retrouver un geste, filtrez le journal d'audit sur l'action du tableau.
+
+\keshregles
+
+\begin{itemize}
+    \item \emph{Comptable} désigne ici le Comptable, l'Administrateur et leurs clés \texttt{read-write}. % R4664
+    \item \emph{Administrateur} désigne l'Administrateur en session~: ces gestes sont fermés à toute clé. % R4665
+    \item Le rapprochement d'un paiement de TVA inscrit en plus \emph{Réconciliation acceptée} et \emph{Écriture créée}. Son annulation inscrit en plus \emph{Rapprochement annulé} et \emph{Écriture contre-passée}. % R4706
+\end{itemize}
+
+\Needspace{10\baselineskip}
+\noindent\textbf{Les réglages}
+
+{\renewcommand{\keshtitrerefus}{Geste}\renewcommand{\keshtitrepourquoi}{Qui}\renewcommand{\keshtitrequefaire}{Action au journal d'audit}%
+\begin{keshrefus}
+    créer, modifier ou désactiver un taux de TVA & \emph{Administrateur} & \emph{Taux de TVA créé}, \emph{modifié}, \emph{désactivé} \\ % R4666
+    créer, modifier ou supprimer un code TVA & \emph{Administrateur} & \emph{Code TVA créé}, \emph{modifié}, \emph{supprimé} \\ % R4667
+    installer le jeu suisse de codes & \emph{Administrateur} & \emph{Jeu suisse de codes TVA installé} \\ % R4667
+    régler l'inscription à la TVA et chaque année & \emph{Administrateur} & \emph{Réglage TVA modifié} \\ % R4668
+    créer, modifier ou supprimer une activité & \emph{Administrateur} & \emph{Activité TVA créée}, \emph{modifiée}, \emph{supprimée} \\ % R4669
+    créer les codes TVA d'une activité, avec leurs équivalences & \emph{Administrateur} & \emph{Code TVA créé}, et \emph{Code TVA modifié} pour un code existant qui reçoit une équivalence \\ % R4703
+    enregistrer ou supprimer le taux net d'une activité & \emph{Administrateur} & \emph{Taux net enregistré}, \emph{supprimé} \\ % R4669
+\end{keshrefus}
+
+\Needspace{10\baselineskip}
+\noindent\textbf{Les décomptes}
+
+\begin{keshrefus}
+    afficher le formulaire d'une période, ou sa concordance avec les comptes de TVA & tous les rôles, toute clé & \emph{Rapport généré} \\ % R4704
+    télécharger ce formulaire en PDF ou en CSV & tous les rôles, toute clé & \emph{Rapport exporté} \\ % R4705
+    lire un décompte, ses lignes, ses pièces, la concordance annuelle et la proposition d'écriture & tous les rôles, toute clé & aucune \\ % R4670
+    télécharger le fichier XML & tous les rôles, toute clé & \emph{Rapport exporté} \\ % R4671
+    préparer un brouillon, un rectificatif ou la concordance annuelle & \emph{Comptable} & \emph{Brouillon de décompte TVA créé} \\ % R4672
+    supprimer un brouillon & \emph{Comptable} & \emph{Brouillon de décompte TVA supprimé} \\ % R4673
+    enregistrer le dépôt & \emph{Comptable} & \emph{Décompte TVA déposé}, avec l'empreinte du fichier et vos confirmations \\ % R4674
+    rouvrir un décompte déposé, avec un motif & \emph{Administrateur} & \emph{Décompte TVA rouvert} \\ % R4675
+    joindre une pièce à un décompte déposé & \emph{Comptable} & \emph{Pièce jointe à un décompte TVA} \\ % R4676
+    comptabiliser le décompte & \emph{Comptable} & \emph{Décompte TVA comptabilisé} et \emph{Écriture créée} \\ % R4677
+    annuler la comptabilisation & \emph{Comptable} & \emph{Comptabilisation du décompte TVA annulée} et \emph{Écriture contre-passée} \\ % R4677
+    lire la référence de paiement proposée depuis le PDF du portail & \emph{Comptable}, et ses clés \texttt{read} & aucune \\ % R4678
+    enregistrer la référence et le montant à payer & \emph{Comptable} & \emph{Référence et montant à payer du décompte TVA enregistrés} \\ % R4678
+    rapprocher le paiement du décompte, ou annuler ce rapprochement & \emph{Comptable} & \emph{Paiement du décompte TVA rapproché}, \emph{Rapprochement du paiement du décompte TVA annulé} \\ % R4679
+\end{keshrefus}
+
+\Needspace{10\baselineskip}
+\noindent\textbf{Les acomptes, le mode et les codes des écritures}
+
+\begin{keshrefus}
+    saisir, modifier ou supprimer un acompte & \emph{Comptable} & \emph{Acompte de TVA saisi}, \emph{modifié}, \emph{supprimé} \\ % R4680
+    rapprocher le paiement d'un acompte, ou annuler ce rapprochement & \emph{Comptable} & \emph{Paiement de l'acompte de TVA rapproché}, \emph{Rapprochement du paiement de l'acompte de TVA annulé} \\ % R4680
+    passer les corrections d'un changement de mode de décompte & \emph{Comptable} & \emph{Transition de mode de TVA passée} \\ % R4681
+    lire les lignes à recoder & \emph{Comptable}, et ses clés \texttt{read}~; jamais \emph{Consultation} & aucune \\ % R4682
+    recoder des écritures, apparier leurs lignes ou changer le code TVA d'une ligne par \emph{Modifier les attributs} & \emph{Comptable} & \emph{Attributs de ligne modifiés} \\ % R4683
+\end{keshrefus}}
+
+\begin{itemize}
+    \item Un décompte déposé ne se supprime pas, ni une pièce qui y est jointe. Kesh répond \texttt{409 VAT\_RETURN\_\allowbreak IMMUTABLE} à la suppression du décompte. % R4684
+    \item La concordance annuelle ne se corrige plus après son dépôt. Kesh demande donc une confirmation de plus. % R4685
+    \item L'écriture de décompte ne se change que depuis le décompte. Depuis le journal des écritures, Kesh répond \texttt{409 OWNED\_BY\_\allowbreak VAT\_RETURN}. % R4686
+    \item Une fois le paiement rapproché, la référence et le montant ne changent plus~: \texttt{409 \allowbreak VAT\_\allowbreak RETURN\_\allowbreak PAID}. Annulez d'abord le rapprochement. % R4687
+    \item Des valeurs de paiement identiques ne s'enregistrent ni ne s'inscrivent. % R4688
+    \item Un geste qui modifie des données et son entrée au journal d'audit s'enregistrent ensemble, ou pas du tout. Le téléchargement du XML suit la règle des rapports (\S\ref{sec:conformite-audit}). % R4689
+    \item Les écritures qui ne se recodent pas sont au manuel utilisateur, section \emph{Recoder la TVA des écritures existantes}.
+\end{itemize}
+
+%%── 11 ──
+\subsection{Ce qui protège les écritures}\label{sec:supports-modifiables}
+
+\keshconcept
+
+Tant qu'un exercice est ouvert, une écriture peut se corriger, et le journal d'audit en garde la trace. Quatre gestes figent ensuite tout ou partie d'une écriture~: la clôture, le verrou de période, le gel d'un compte, le dépôt d'un décompte de TVA. Kesh ne garantit pas pour autant la conformité légale (\S\ref{sec:conformite}).
+
+\keshmiseenoeuvre
+
+Les étapes sont au manuel utilisateur, chapitres \emph{Exercices comptables}, \emph{Écritures comptables}, \emph{Plan comptable} et \emph{TVA}. Pour garder une preuve de vos livres, notez l'empreinte SHA-256 de chaque export et conservez-la à part.
+
+\keshregles
+
+\begin{itemize}
+    \item Chaque geste fige à sa mesure. Aucun, sauf le gel complet d'un compte, ne fige toute l'écriture. % R4693
+    \item Ce qui reste modifiable, et par qui, est dans les tableaux du manuel utilisateur, chapitre \emph{Écritures comptables}, section \emph{Pourquoi une écriture est en lecture seule}.
+    \item La pose et la levée s'inscrivent au journal d'audit. % R4694
+    \item Si une restauration fait reculer un verrou ou un gel, Kesh l'inscrit aussi. Les entrées sont «~Verrou de période rétabli après restauration~» et «~Gel du compte levé par une restauration~». % R4695
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Qui fige, qui lève}
+
+{\renewcommand{\keshtitrerefus}{Protection}\renewcommand{\keshtitrepourquoi}{Qui la pose}\renewcommand{\keshtitrequefaire}{Qui la lève}%
+\begin{keshrefus}
+    la clôture d'un exercice & \emph{Comptable}, \emph{Administrateur}, clé \texttt{read-write} & \emph{Administrateur} en session, qui rouvre l'exercice avec un motif \\ % R4707
+    le verrou de période & \emph{Comptable}, \emph{Administrateur}, clé \texttt{read-write} & \emph{Administrateur} en session, avec un motif \\ % R4690
+    le gel d'un compte & \emph{Comptable}, \emph{Administrateur}, clé \texttt{read-write} & \emph{Administrateur} en session, avec un motif \\ % R4691
+    le dépôt d'un décompte de TVA & voir la \S\ref{sec:tva-droits} & seule la réouverture du décompte le lève \\ % R4692
+\end{keshrefus}}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{L'empreinte d'un export}
+
+\begin{itemize}
+    \item L'export de souveraineté donne l'empreinte SHA-256 de chacun de ses fichiers CSV, dans \texttt{metadata.json}. % R4696
+    \item \keshAttention\ Cette empreinte ne prouve rien à elle seule~: qui modifie un fichier peut la recalculer. Pour des livres qui doivent résister à une contestation, faites horodater ou archiver l'export par un tiers. % R4697
+\end{itemize}
+
+%%── 12 ──
+\subsection{Le pare-feu}\label{sec:firewall}
+
+\keshconcept
+
+Le pare-feu de la machine ferme les accès dont Kesh n'a pas besoin. Il complète le réglage des ports (\S\ref{sec:ports-exposition}), sans le remplacer.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez d'abord le port de votre accès d'administration à la machine.
+    \item Ouvrez le port HTTPS du proxy.
+    \item Ouvrez aussi le port 80 si le proxy s'en sert pour rediriger ou renouveler son certificat.
+    \item Refusez par défaut les autres connexions entrantes.
+    \item Activez le pare-feu.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item \keshAttention\ Le pare-feu de la machine ne filtre pas un port publié par Docker~: Docker place ses règles avant les siennes. Liez donc le port de Kesh à la machine seule (\S\ref{sec:ports-exposition}). % R4698
+    \item Les fichiers compose d'installation ne publient que le port de l'application, jamais celui de la base. % R4698
+\end{itemize}
+
+%%── 13 ──
+\subsection{Tenir la machine et Kesh à jour}
+
+\keshconcept
+
+Une faille corrigée ne protège que si la correction est installée. Kesh, Docker, MariaDB et le système de la machine se mettent à jour chacun de leur côté.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Activez les mises à jour de sécurité automatiques du système.
+    \item Mettez Docker à jour régulièrement.
+    \item Suivez les corrections de MariaDB. Sauvegardez Kesh (\S\ref{sec:quoi-sauvegarder}) avant de mettre à jour l'image de MariaDB.
+    \item Lisez les notes de chaque version de Kesh (\S\ref{sec:prevenu-version}), puis installez-la (\S\ref{sec:mettre-a-jour}).
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Les corrections de sécurité de Kesh sont annoncées dans les notes de version. Seule la dernière version les reçoit (\S\ref{sec:versions-prises-en-charge}). % R4699
+\end{itemize}
+
+\keshfintroisparties

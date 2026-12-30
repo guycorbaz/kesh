@@ -81,6 +81,9 @@ async fn spawn_app_with_config(
 
     let state = AppState {
         pool,
+        rate_limiter_password_change: Arc::new(kesh_api::middleware::rate_limit::RateLimiter::new(
+            &config,
+        )),
         config: Arc::new(config),
         rate_limiter: Arc::new(rate_limiter),
         // Story 17-4c — littéral-exception (E2E setup) : limiter recovery.
@@ -511,6 +514,45 @@ async fn setup_admin_rate_limit_returns_429(pool: MySqlPool) {
     // L'header Retry-After doit être présent (cohérent /auth/login).
     let retry_after = res.headers().get("retry-after");
     assert!(retry_after.is_some(), "Retry-After header expected on 429");
+}
+
+/// #173 — derrière un proxy déclaré (127.0.0.1), le premier compte compte le client,
+/// une IPv6 par réseau `/64` ; la trace et l'audit portent l'adresse entière.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_premier_compte_compte_et_note_le_client(pool: MySqlPool) {
+    truncate_all(&pool).await.expect("truncate");
+    seed_stub_company_only(&pool).await.expect("seed stub");
+    let mut config = test_config_with_max_attempts(2);
+    config.trusted_proxies = vec!["127.0.0.1/32".parse().unwrap()];
+    let app = spawn_app_with_config(pool.clone(), false, config).await;
+    let capture = common::capture_trace::CaptureTrace::installer();
+
+    const JUSTE: &str = "valid-password-12-chars";
+    for (transmise, mot_de_passe, attendu) in [
+        ("2001:db8:1:2::1", "short", 400),
+        ("2001:db8:1:2::2", "short", 400),
+        ("2001:db8:1:2::3", JUSTE, 429),
+        ("2001:db8:1:3:a:b:c:d", JUSTE, 200),
+    ] {
+        let res = app
+            .client
+            .post(app.url("/api/v1/setup/admin"))
+            .header("x-forwarded-for", transmise)
+            .json(&json!({ "username": "admin", "password": mot_de_passe }))
+            .send()
+            .await
+            .expect("POST");
+        assert_eq!(res.status(), attendu, "{transmise}");
+    }
+    capture.exiger_ensemble(&["setup: rate limit triggered", "ip=2001:db8:1:2::3"]);
+    let ip: String = sqlx::query_scalar(
+        "SELECT CAST(JSON_VALUE(details_json, '$.ip') AS CHAR) FROM audit_log \
+         WHERE action = 'user.created'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("trace d'audit");
+    assert_eq!(ip, "2001:db8:1:3:a:b:c:d");
 }
 
 /// AC #6 / AC1 — Race TOCTOU 2 usernames distincts : **garantie stricte** que le

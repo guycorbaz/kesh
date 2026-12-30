@@ -290,6 +290,9 @@ mod tests {
         // dédié (cf. tests `users_exist_false_returns_423`).
         AppState {
             pool: stub_pool(),
+            rate_limiter_password_change: std::sync::Arc::new(
+                crate::middleware::rate_limit::RateLimiter::new(&config),
+            ),
             config: Arc::new(config),
             rate_limiter: std::sync::Arc::new(rate_limiter),
             // Story 17-4c — littéral-exception (test_state) : limiter recovery.

@@ -42,6 +42,7 @@
 //! | G36 | #1921 | les chapitres des manuels ne disent pas que Kesh « ne comptabilise pas » les frais de rappel (garde négative sur les lignes qui les nomment) |
 //! | G37 | — | le nombre de tables que l'écran, les catalogues, le manuel, le README et le site annoncent pour l'export de souveraineté : aucun, ou `TABLES_EXPORTEES.len()` |
 //! | G38 | #1609 | un refus du bloc *Facture émise ailleurs* nomme le champ comme l'écran, dans les quatre langues, et non comme l'API |
+//! | G39 | #173 | `ConnectInfo` ne se lit, dans `kesh-api`, que dans `middleware/adresse_client.rs` et au serveur MCP : une route prend l'adresse du client à `AdresseClient` |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -787,6 +788,11 @@ fn aucun_dossier_surveille() {
 /// **G6** (#449) — la fermeture KF-036 (#167) est livrée depuis la v0.10.0 ; aucun
 /// texte ne l'annonce encore à venir ni ne renvoie à une section `[Unreleased]`,
 /// qui se renomme à chaque release.
+///
+/// Les interdits valent pour les deux textes. L'encadré « Dans quelle version », qui
+/// cite la v0.10.0, n'est exigé que du guide de l'API : le corps du manuel ne porte plus
+/// de version (Story 77-22a). Pour le manuel, le positif de lecture est le code du refus
+/// d'administration, tel que LaTeX l'écrit.
 #[test]
 fn la_faille_kf036_n_est_pas_annoncee_ouverte() {
     for nom in ["docs/api-external.md", "docs/manual/fr/admin-manual.tex"] {
@@ -799,19 +805,31 @@ fn la_faille_kf036_n_est_pas_annoncee_ouverte() {
         ] {
             assert!(!texte.contains(interdit), "{nom} : « {interdit} »");
         }
-        let mut vus = 0;
-        for (i, _) in texte.match_indices("Dans quelle version") {
-            let debut = texte[..i].rfind('\n').map_or(0, |n| n + 1);
-            let fin = texte[i..].find("\n\n").map_or(texte.len(), |n| i + n);
-            assert!(
-                texte[debut..fin].contains("v0.10.0"),
-                "{nom} : « Dans quelle version » sans v0.10.0 : {}",
-                &texte[debut..fin]
-            );
-            vus += 1;
-        }
-        assert!(vus > 0, "{nom} : « Dans quelle version » absent");
     }
+
+    let guide = lire("docs/api-external.md");
+    let mut vus = 0;
+    for (i, _) in guide.match_indices("Dans quelle version") {
+        let debut = guide[..i].rfind('\n').map_or(0, |n| n + 1);
+        let fin = guide[i..].find("\n\n").map_or(guide.len(), |n| i + n);
+        assert!(
+            guide[debut..fin].contains("v0.10.0"),
+            "docs/api-external.md : « Dans quelle version » sans v0.10.0 : {}",
+            &guide[debut..fin]
+        );
+        vus += 1;
+    }
+    assert!(
+        vus > 0,
+        "docs/api-external.md : « Dans quelle version » absent"
+    );
+
+    // `\allowbreak` n'est qu'une coupure de ligne permise dans le code.
+    let manuel = lire("docs/manual/fr/admin-manual.tex").replace("\\allowbreak ", "");
+    assert!(
+        manuel.contains(r"403 API\_KEY\_ADMIN\_FORBIDDEN"),
+        "manuel d'administration : refus d'administration absent (lecture à vide ?)"
+    );
 }
 
 /// **G7** (#432) — toute référence `#N` du README est un lien vers l'issue `N`.
@@ -2027,7 +2045,7 @@ fn l_api_dit_la_contre_passation_d_une_transition() {
 #[test]
 fn la_reprise_d_une_facture_transitionnee_remplace_le_signalement() {
     let api = lire("docs/api-external.md");
-    let manuel = lire("docs/manual/fr/chapitres/utilisateur/rapports-comptables.tex");
+    let manuel = lire("docs/manual/fr/chapitres/utilisateur/tva.tex");
     for retire in ["redeferral", "toReverse"] {
         assert!(!api.contains(retire), "api-external.md : « {retire} »");
     }
@@ -5328,6 +5346,10 @@ const G29_LECTEURS_AUTORISES: &[(&str, &str)] = &[
         "scripts/tests/ci-seuls-artefacts.test.sh",
         "chemin fictif `docs/manual/fr/x.tex`, sans lecture",
     ),
+    (
+        "frontend/src/lib/features/reconciliation/conseils-de-rapprochement-i18n.test.ts",
+        "test vitest, hors de portée de `lire()` : lit un fichier de chapitre pour y trouver le titre de la section que douze messages citent ; un fichier renommé ou un titre changé le fait échouer",
+    ),
 ];
 
 /// Une ligne de commentaire LaTeX (premier caractère non blanc `%`).
@@ -7773,4 +7795,41 @@ fn les_refus_d_une_facture_externe_nomment_le_champ_de_l_ecran() {
             }
         }
     }
+}
+
+/// Les fichiers qui nomment `ConnectInfo` hors commentaire, dans l'ordre des chemins.
+fn fichiers_de_l_adresse_brute(sources: &[(String, String)]) -> Vec<&str> {
+    sources
+        .iter()
+        .filter(|(_, texte)| {
+            texte
+                .lines()
+                .any(|l| !l.trim_start().starts_with("//") && l.contains("ConnectInfo"))
+        })
+        .map(|(chemin, _)| chemin.as_str())
+        .collect()
+}
+
+/// **G39** (#173) — une route qui a besoin de l'adresse du client la prend à
+/// `AdresseClient` : derrière un proxy, l'adresse de la connexion est celle du proxy.
+/// Le serveur MCP garde la sienne, son filtre ayant son propre réglage.
+#[test]
+fn g39_l_adresse_de_la_connexion_ne_se_lit_qu_a_un_endroit() {
+    assert_eq!(
+        fichiers_de_l_adresse_brute(&sources_kesh_api()),
+        [
+            "crates/kesh-api/src/mcp/transport.rs",
+            "crates/kesh-api/src/middleware/adresse_client.rs",
+            "crates/kesh-api/src/routes/mcp.rs",
+        ],
+        "prendre `AdresseClient` (`middleware/adresse_client.rs`), non `ConnectInfo`"
+    );
+    let sonde = [
+        ("a.rs".to_string(), "/// `ConnectInfo`".to_string()),
+        (
+            "b.rs".to_string(),
+            "    x: ConnectInfo<SocketAddr>,".to_string(),
+        ),
+    ];
+    assert_eq!(fichiers_de_l_adresse_brute(&sonde), ["b.rs"]);
 }

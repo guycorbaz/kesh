@@ -786,11 +786,12 @@ export function failedProposalLabel(
 				);
 			}
 			// Story 30-1b (#686, AC-b6) — la facture fournisseur est dans un lot de paiement en
-			// cours. Le remède : annuler le lot, ou passer une écriture manuelle — jamais « confirmer ».
+			// cours. fix-2348 (#2348) — le geste dépend de ce que la banque a débité (une ligne par
+			// facture, ou une pour tout le lot) : le libellé met en garde et renvoie au manuel.
 			if (reason === 'supplier_invoice_in_payment_batch') {
 				return i18nMsg(
 					'reconciliation-failed-supplier-invoice-in-batch',
-					"Cette facture fournisseur figure dans un lot de paiement en cours : annulez le lot si cette transaction en est le paiement (si son fichier a été téléchargé, un administrateur l'annule en déclarant que son débit figure sur votre relevé), sinon passez la transaction par une écriture manuelle."
+					"Cette facture fournisseur figure dans un lot de paiement en cours. Tant que la banque n'a pas exécuté ce lot, vérifiez que ce débit n'a pas déjà payé une de ses factures : elle serait payée deux fois. La marche à suivre est au manuel, « Quel geste pour quel paiement »."
 				);
 			}
 			// Story 87-9 — la facture a changé pendant le traitement (une transition TVA, un autre
@@ -821,24 +822,24 @@ export function failedProposalLabel(
 				'Le montant de la transaction diffère du total de la facture fournisseur : un paiement fournisseur règle le total exact.'
 			);
 		// Story 30-1b (#686, AC-b6 (d)) — une AUTRE facture du même montant est dans un lot en
-		// cours sur ce compte : ce débit est peut-être le paiement de ce lot.
+		// cours sur ce compte : ce débit est peut-être le paiement de ce lot. Même libellé que
+		// ci-dessus : une mise en garde et le renvoi au manuel, sans geste (fix-2348).
 		case 'RECONCILIATION_SUPPLIER_PAYMENT_HOLD':
 			return i18nMsg(
 				'reconciliation-failed-supplier-payment-hold',
-				'Une autre facture fournisseur de ce montant figure dans un lot de paiement en cours sur ce compte : cette transaction en est peut-être le paiement. Annulez le lot si c’est le cas (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé), sinon passez la transaction par une écriture manuelle.'
+				"Une autre facture fournisseur de ce montant figure dans un lot de paiement en cours sur ce compte. Tant que la banque n'a pas exécuté ce lot, vérifiez que ce débit n'a pas déjà payé une de ses factures : elle serait payée deux fois. La marche à suivre est au manuel, « Quel geste pour quel paiement »."
 			);
 		// Story 30-1b (#686, AC-b17) — une facture défend la règle : l'accepter compterait la
-		// charge (ou le produit) deux fois. La raison dit laquelle, et le geste juste : traiter la
-		// facture — l'accepter ici (débit), rattacher la transaction à son règlement (crédit).
-		// « Écriture manuelle » (geste rebaptisé par la 34-3) n'est conseillée que si la transaction
-		// ne règle aucune facture saisie : sinon elle compterait la dépense deux fois (encadré L1 du manuel ; revue de
-		// code P1 de la 30-1b, INFO de la lentille A).
+		// charge (ou le produit) deux fois. La raison dit laquelle. Pour un lot en cours et une
+		// facture payée de quelques centimes en trop, le libellé renvoie au manuel (fix-2348, #2348).
+		// Ailleurs, « Écriture manuelle » (geste rebaptisé par la 34-3) n'est conseillée que si la
+		// transaction ne règle aucune facture saisie : elle laisserait la facture due.
 		case 'RECONCILIATION_RULE_MASKED': {
 			const reason = failureReason(details);
 			if (reason === 'payment_batch') {
 				return i18nMsg(
 					'reconciliation-failed-rule-masked-payment-batch',
-					'La règle n’est pas appliquée : une facture fournisseur de ce montant figure dans un lot de paiement en cours sur ce compte. Si cette transaction en est le paiement, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé), puis acceptez ici la facture proposée. N’utilisez « Écriture manuelle » que si ce débit ne règle aucune facture saisie.'
+					"La règle n’est pas appliquée : une facture fournisseur de ce montant figure dans un lot de paiement en cours sur ce compte. Tant que la banque n'a pas exécuté ce lot, vérifiez que ce débit n'a pas déjà payé une de ses factures : elle serait payée deux fois. La marche à suivre est au manuel, « Quel geste pour quel paiement »."
 				);
 			}
 			if (reason === 'invoice_candidate') {
@@ -850,7 +851,7 @@ export function failedProposalLabel(
 			if (reason === 'invoice_slightly_overpaid') {
 				return i18nMsg(
 					'reconciliation-failed-rule-masked-overpaid',
-					'La règle n’est pas appliquée : une facture client que ce paiement dépasse de quelques centimes lui correspond. Enregistrez le règlement depuis la fiche de la facture, puis rattachez-y la transaction. N’utilisez « Écriture manuelle » que si ce paiement ne règle aucune facture.'
+					"La règle n’est pas appliquée : une facture client que ce paiement dépasse de quelques centimes lui correspond. La marche à suivre est au manuel, « Quel geste pour quel paiement »."
 				);
 			}
 			// Story 120-1 (#2092) — la référence QR du paiement désigne cette facture, quel que soit
@@ -1157,7 +1158,7 @@ export function failedProposalLabel(
 			if (reason === 'too_few') {
 				return i18nMsg(
 					'reconciliation-failed-group-too-few',
-					'Une facture seule ne se règle ainsi que si le relevé en diffère ; sinon, acceptez-la dans les propositions, ou ajoutez une autre facture.'
+					"Une facture seule ne se règle ainsi que si le relevé en diffère. La marche à suivre est au manuel, « Quel geste pour quel paiement »."
 				);
 			}
 			if (reason === 'too_many') {

@@ -89,7 +89,9 @@ Chaque section (`\subsection`) traite **un seul concept**. Elle a trois parties,
 section) vise **trois phrases**. Une ou deux de plus sont admises quand la section le demande : **cinq au
 plus** (décision du Project Lead du 2026-12-03).
 
-Les trois parties s'écrivent toujours : `structure` les contrôle. Une partie sans contenu tient en une
+Les annexes (glossaire, tableaux, listes de liens) font exception : ni trois parties, ni `\keshdebuttroisparties`.
+
+Partout ailleurs, les trois parties s'écrivent : `structure` les contrôle. Une partie sans contenu tient en une
 phrase (point 15). Le modèle complet est dans `docs/manual/shared/gabarit-section.tex`.
 Un chapitre vit dans `docs/manual/fr/chapitres/<manuel>/<nom>.tex` ; la mesure lui prend ce fichier.
 Pour ajouter un chapitre, on crée son fichier, on ajoute sa ligne `\input` au fichier maître et sa ligne

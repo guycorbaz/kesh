@@ -1,0 +1,1546 @@
+%%─────────────────────────────────────────────────────────────────────────────
+\section{TVA}\label{sec:tva}
+\keshdebuttroisparties
+
+Ce chapitre s'adresse aux sociétés inscrites à la TVA, qui l'ont été ou qui vont s'y inscrire. Les autres peuvent le passer. Seul le seuil de libération les concerne~: l'échéancier le compare avec le chiffre d'affaires de la société (\S\ref{sec:echeancier-tva}).
+
+\subsection{Comprendre la TVA dans Kesh}\label{sec:tva-comprendre}
+
+\keshconcept
+
+Une société inscrite à la TVA déclare à l'Administration fédérale des contributions (AFC) l'impôt de chaque période. Kesh établit ce décompte d'après les codes TVA de vos écritures. Il lui faut donc deux choses~: vos réglages et des écritures codées.
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Trois méthodes}
+
+\begin{itemize}
+    \item \textbf{Méthode effective}~: vous devez la TVA de vos ventes, moins celle de vos achats (l'impôt préalable).
+    \item \textbf{Taux de la dette fiscale nette (TDFN)}~: vous devez un pourcentage du chiffre d'affaires, TVA comprise. L'AFC accorde ce pourcentage à chacune de vos activités. Vous ne déduisez pas la TVA de vos achats.
+    \item \textbf{Taux forfaitaire}~: le calcul est le même, avec d'autres taux. % R3986
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Deux modes}
+
+\begin{itemize}
+    \item \textbf{Contre-prestations convenues}~: la TVA compte à la date de la facture.
+    \item \textbf{Contre-prestations reçues}~: elle compte au paiement. L'AFC doit l'avoir autorisé (\S\ref{sec:recu-tva}).
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\keshmiseenoeuvre
+
+\noindent\textbf{Une fois, au départ}
+
+\begin{keshetapes}
+    \item Inscrivez la société, puis réglez l'année (\S\ref{sec:parametres-tva}).
+    \item En méthode effective, désignez les comptes de TVA dans \emph{Administration} → \emph{Facturation}. En contre-prestations reçues, donnez aussi leur rôle aux comptes d'attente (\S\ref{sec:roles-tva-differes}).
+    \item Vérifiez vos codes TVA (\S\ref{sec:codes-tva}).
+    \item En TDFN ou au taux forfaitaire, créez vos activités et leurs taux (\S\ref{sec:activites-tva}).
+    \item Donnez un code par défaut à vos comptes (\S\ref{sec:codes-tva-defaut-proposes}).
+\end{keshetapes}
+
+\textbf{Au début de chaque année}~: réglez la nouvelle année. En TDFN ou au taux forfaitaire, entrez aussi le taux net de chaque activité. Kesh ne les reconduit pas.
+
+\Needspace{5\baselineskip}
+\noindent\textbf{À la fin de chaque période}
+
+\begin{keshetapes}
+    \item Lisez le décompte et corrigez ce qu'il signale (\S\ref{sec:decompte-tva}).
+    \item Déposez-le (\S\ref{sec:depot-tva}).
+    \item Comptabilisez-le (\S\ref{sec:decompte-tva-comptabiliser}).
+    \item Payez l'AFC (\S\ref{sec:decompte-tva-payer}).
+\end{keshetapes}
+
+Une fois l'année terminée, contrôlez-la par la concordance annuelle (\S\ref{sec:concordance-tva}).
+
+\keshregles
+
+\noindent\textbf{Ce que Kesh fait selon la méthode et le mode}
+
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}@{}}
+\toprule
+\keshtableheader{Méthode et mode} & \keshtableheader{Décompte} & \keshtableheader{Dépôt} & \keshtableheader{Fichier XML} & \keshtableheader{Écriture du décompte} \\
+\midrule
+Effective, convenues ou reçues & oui & oui & oui & oui \\
+TDFN, convenues & oui & dès l'année 2025 & dès l'année 2025 & non, à saisir à la main \\ % R4025
+TDFN, reçues & non & non & non & non \\
+Taux forfaitaire, convenues ou reçues & non & non & non & non \\ % R4023
+\bottomrule
+\end{tabularx}
+
+\begin{itemize}
+    \item Le fichier XML est celui que le portail de l'AFC importe (\S\ref{sec:decompte-tva-xml}).
+    \item \keshAttention\ Sans décompte dans Kesh, vous l'établissez vous-même. Les réglages et la saisie restent possibles.
+\end{itemize}
+
+\subsection{Régler la TVA de la société}\label{sec:parametres-tva}
+
+\keshconcept
+
+La page \emph{Paramètres TVA} répond à deux questions. Depuis quand la société est-elle inscrite à la TVA~? Comment déclare-t-elle chaque année~?
+
+\Needspace{12\baselineskip}
+\keshmiseenoeuvre
+
+\noindent\textbf{Inscrire la société}
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Paramètres} → \emph{TVA}. Il faut le rôle \emph{Administrateur}. % R3980
+    \item Cliquez sur \emph{Nouvelle inscription}.
+    \item Entrez le \emph{Premier jour assujetti}.
+    \item Vérifiez le \emph{Numéro TVA}, puis enregistrez.
+\end{keshetapes}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Régler une année}
+
+\begin{keshetapes}
+    \item Cliquez sur \emph{Régler une année}.
+    \item Choisissez l'\emph{Année civile}, la \emph{Méthode}, la \emph{Périodicité} et le \emph{Mode de décompte}.
+    \item En contre-prestations reçues, entrez la \emph{Date de l'autorisation de l'AFC}.
+    \item Cliquez sur \emph{Enregistrer}.
+    \item Si Kesh avertit, lisez, puis cliquez sur \emph{Confirmer et enregistrer}.
+\end{keshetapes}
+
+\keshscreenshot{tva-parametres.png}{Paramètres TVA~: l'inscription, le tableau des années et le bouton \emph{Transition}.}
+
+Les taux légaux se règlent à part, dans \emph{Paramètres} → \emph{Taux de TVA} (\S\ref{sec:prix-taux-ligne}).
+
+\keshregles
+
+\noindent\textbf{L'inscription}
+
+\begin{itemize}
+    \item Une date est assujettie si une inscription la couvre \textbf{et} si son année est réglée. Sinon, Kesh traite la société comme non assujettie ce jour-là. % R3992
+    \item Le premier et le dernier jour sont compris. Laissez le dernier jour vide tant que l'inscription est en cours. % R3982
+    \item Kesh propose l'IDE de la société comme numéro TVA. Ce doit être un numéro CHE valide. % R3983
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{L'année}
+
+\begin{itemize}
+    \item L'année de la TVA est l'année civile, même si votre exercice est décalé. % R3985
+    \item La méthode effective se déclare par mois, par trimestre ou par année. La TDFN se déclare par semestre ou par année. Le taux forfaitaire admet les quatre périodicités~; une autre que l'année reste à confirmer auprès de l'AFC. % R3988
+    \item La date et la référence de l'autorisation n'existent qu'en contre-prestations reçues. La référence compte 64 caractères au plus. % R3989 % R3990
+    \item \emph{Prix saisis TVA comprise} est proposé à la saisie d'une facture fournisseur, et l'assistant TVA des écritures le suit. Vos factures aux clients n'en dépendent pas. \emph{Arrondir l'impôt dû aux 5 centimes} arrondit le solde du décompte, en votre faveur. % R3991
+    \item Supprimer le réglage d'une année rend non assujetties les dates qu'il couvrait. % R4004
+    \item Le journal d'audit garde chaque changement et son motif, sous \emph{Réglage TVA modifié} (\S\ref{sec:tracabilite}). % R4002
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les avertissements avant d'enregistrer}
+
+Kesh classe ses avertissements en trois groupes. Seul le premier exige un motif. % R3995
+
+\begin{itemize}
+    \item \emph{Exception — un motif est exigé}~: le réglage s'écarte d'une règle que Kesh peut contrôler. L'AFC peut accorder une exception~: notez-la au motif. Le motif compte 500 caractères au plus. % R3996
+    \item \emph{À vérifier}~: Kesh ne connaît pas la réponse. Contrôlez vous-même les seuils de chiffre d'affaires et le délai de 60 jours pour annoncer un changement à l'AFC. Contrôlez aussi les conditions du décompte annuel ou mensuel, et le seuil de libération de 100~000 francs. Ces seuils sont dans l'état de 2025, à confirmer. % R3999
+    \item \emph{À savoir}~: une année sans réglage, une année que l'inscription ne couvre pas en entier, ou une transition que Kesh ne propose pas. % R4000
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les exceptions qui demandent un motif}
+
+\begin{itemize}
+    \item Vous passez à la TDFN avant trois années complètes en méthode effective (durée à confirmer). Vous revenez au décompte annuel moins de trois ans après l'avoir quitté. % R3997
+    \item Moins d'une année complète après l'avoir choisi, vous quittez le taux forfaitaire, le décompte annuel ou un mode. Dans le même délai, vous passez de la TDFN à la méthode effective.
+    \item Vous choisissez les contre-prestations reçues sans la date d'autorisation de l'AFC.
+    \item Vous changez la méthode, la périodicité ou le mode d'une année commencée, ou vous supprimez cette année. Un réglage prend effet au 1\textsuperscript{er}~janvier. % R3998
+\end{itemize}
+
+S'il manque le réglage d'une année plus ancienne, Kesh ne peut pas compter ces durées. Il écrit alors \emph{À vérifier}, sans exiger de motif. Si c'est l'année juste avant, il n'avertit que d'un retour au décompte annuel~: contrôlez la durée vous-même.
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Changer de méthode ou de mode}
+
+\begin{itemize}
+    \item En méthode effective, d'un mode à l'autre, le bouton \emph{Transition} de l'année ouvre les écritures à passer (\S\ref{sec:recu-transition}).
+    \item D'une méthode à l'autre, Kesh ne propose aucune écriture~: passez-les à la main. La correction due au passage à la TDFN se déclare dans la dernière période en méthode effective. Au retour à la méthode effective, un dégrèvement ultérieur est possible~: demandez à votre fiduciaire.
+    \item D'une méthode à l'autre, pour les stocks et les factures ouvertes en contre-prestations convenues, demandez à votre fiduciaire. Vous passez des contre-prestations reçues à la TDFN ou au taux forfaitaire~? Réglez d'abord les factures en attente, avant de déposer le dernier décompte en méthode effective (\S\ref{sec:recu-limites}). % R4024
+\end{itemize}
+
+\begin{keshrefus}
+    une inscription qui en chevauche une autre, ou qui finit avant de commencer & un jour n'a qu'une inscription & corrigez les dates \\ % R3984
+    le taux forfaitaire, si la société n'est pas de type \emph{Association} & Kesh ne l'offre qu'aux associations, alors que la loi l'ouvre aussi à d'autres & choisissez une autre méthode, ou tenez ce décompte hors de Kesh \\ % R3987
+    un changement de méthode, de périodicité, de mode, d'autorisation ou d'inscription dans une année qui a une période déposée, ou la suppression de cette année & le décompte déposé en dépend & seuls \emph{Prix saisis TVA comprise} et l'arrondi se changent encore \\ % R1887
+\end{keshrefus}
+
+\subsection{Régler les activités et leurs taux nets}\label{sec:activites-tva}
+
+\keshconcept
+
+En TDFN et au taux forfaitaire, l'AFC accorde un taux à chaque activité de la société~: le \textbf{taux net}. Vous créez vos activités, puis vous recopiez leurs taux. Chaque vente porte ensuite le code de son activité.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans \emph{Paramètres} → \emph{TVA}, descendez à \emph{Activités (TDFN et taux forfaitaires)}.
+    \item Cliquez sur \emph{+ Nouvelle activité}.
+    \item Entrez le \emph{Numéro de l’AFC} et le \emph{Libellé}, puis cliquez sur \emph{Créer}.
+    \item Parmi les codes proposés, cochez ceux qu'il vous faut.
+    \item Cliquez sur \emph{Créer les codes cochés}.
+    \item Cliquez sur \emph{Ajouter un taux}, puis entrez l'année et le taux de la décision de l'AFC.
+\end{keshetapes}
+
+\keshregles
+
+\noindent\textbf{L'activité}
+
+\begin{itemize}
+    \item Vous pouvez créer les activités avant de régler l'année. En méthode effective, elles ne servent pas. % R4006
+    \item Le numéro compte cinq chiffres. Un code technique s'écrit \texttt{T} suivi de quatre chiffres, et doit exister dans la norme. Le libellé compte 128 caractères au plus. % R4007
+    \item Dès qu'un code TVA ou une ligne d'écriture porte l'activité, son numéro ne change plus. % R4008
+    \item Désactiver une activité la retire des listes de choix. Ses codes restent actifs, et le décompte compte toujours ses lignes. % R4011
+    \item Kesh coche d'office le code de vente au taux normal, et rien n'est créé sans votre clic. \emph{Proposer les codes} rouvre la proposition. % R4020
+    \item Si un seul code coché est refusé, aucun n'est créé. Le code de vente rattaché à un nouveau code devient employé (\S\ref{sec:codes-tva}). % R4021
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Le taux net}
+
+\begin{itemize}
+    \item Chaque activité a un taux par année civile, de plus de 0 à 100~\%, avec deux décimales au plus. % R4013
+    \item Le taux vaut pour toute l'année. Kesh ne gère pas un taux que l'AFC change en cours d'année. % R4022
+    \item Kesh ne calcule et ne change aucun taux net~: il garde celui que vous entrez. % R4016
+    \item \emph{Taux propre de l’activité} est coché d'office. Décochez-le si l'AFC applique à cette activité le taux d'une autre. % R4015
+    \item Un taux d'une autre méthode que celle de l'année s'enregistre avec un avis. En TDFN, le décompte reste bloqué tant que le bon taux manque. % R4017
+    \item Vous pouvez changer un taux après un dépôt, mais le décompte déposé ne bouge pas. Kesh avertit que l'écart se reprend par un rectificatif ou à la concordance annuelle (\S\ref{sec:decompte-tva-corriger}). % R4019
+\end{itemize}
+
+\begin{keshrefus}
+    un numéro d'activité déjà pris & une activité n'a qu'un numéro & modifiez l'activité existante, ou réactivez-la \\ % R4009
+    de supprimer une activité employée & des codes ou des écritures la portent & cliquez sur \emph{Désactiver plutôt} \\ % R4012
+    un autre taux que celui de la norme pour un code technique & la norme fixe ce taux & entrez le taux que donne le message \\ % R4018
+\end{keshrefus}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les parts des activités}
+
+\begin{itemize}
+    \item \emph{Parts des activités} montre, pour information, la part de chaque activité dans votre chiffre d'affaires, TVA comprise. Le tableau porte sur trois années civiles. L'année en cours s'affiche avec la mention \emph{Provisoire}, mais ne compte pas. % R4028
+    \item La base réunit les ventes des activités, les exportations et prestations exonérées (chiffre~220) et les transferts en procédure de déclaration (chiffre~225). % R4030
+    \item Une exportation sans activité reste non ventilée. Rattachez-la à son activité, ainsi que ses avoirs, ses escomptes et ses pertes (\S\ref{sec:code-tva-lignes}). % R4031
+    \item En TDFN, si une activité sans taux propre dépasse 10~\% dans chacune de trois années de suite, demandez ce taux à l'AFC. Kesh vous en avertit. % R4032
+    \item En TDFN, un taux propre n'est plus autorisé si l'activité n'a pas dépassé 10~\% pendant trois années de suite. Les activités au même taux s'additionnent. Annoncez-le à l'AFC. % R4033
+    \item Kesh n'avertit que si les trois années sont terminées et réglées en TDFN. Pour un taux propre, il se tait aussi quand le calcul laisse un doute, par exemple avec des exportations non ventilées.
+    \item Kesh ne juge ni une activité nouvelle, ni une hausse brusque d'au moins 25~\%, ni le passage de la méthode effective à la TDFN. Appréciez-les vous-même. % R4034
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les limites de la TDFN}\label{sec:limites-tdfn}
+
+\begin{itemize}
+    \item Un tableau dit ce que Kesh produit selon la méthode et le mode (\S\ref{sec:tva-comprendre}).
+    \item Le formulaire et le fichier XML ont aussi leurs limites (\S\ref{sec:decompte-tva-tdfn}, \S\ref{sec:depot-tva}).
+    \item Une exportation facturée s'écrit sans activité. Donnez-la après coup (\S\ref{sec:code-tva-lignes}).
+\end{itemize}
+
+\subsection{Déclarer la TVA au paiement (contre-prestations reçues)}\label{sec:recu-tva}
+
+\keshconcept
+
+En méthode effective, les \textbf{contre-prestations reçues} déplacent le moment où la TVA compte. La TVA d'une vente est due quand le client paie. L'impôt préalable d'un achat se déduit quand vous payez le fournisseur (art.~39 al.~2 et 40 al.~1 LTVA). % R4070
+
+Valider une facture, client ou fournisseur, met donc sa TVA en attente, sur un compte \textbf{différé}. Le règlement l'en sort, et le décompte de cette période la compte. % R4072
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Demandez à l'AFC l'autorisation de décompter ainsi.
+    \item Donnez leur rôle aux deux comptes différés (\S\ref{sec:roles-tva-differes}).
+    \item Réglez l'année, avec la date de l'autorisation (\S\ref{sec:parametres-tva}). % R4073
+    \item Dans \emph{Paramètres} → \emph{TVA}, contrôlez le bloc \emph{Comptes différés}.
+    \item Facturez et réglez comme d'habitude (\S\ref{sec:reglement-recu}, \S\ref{sec:paiement-recu-fournisseur}).
+\end{keshetapes}
+
+\keshscreenshot{tva-comptes-differes.png}{Le bloc \emph{Comptes différés}, avec les deux comptes désignés.}
+
+Sans date d'autorisation, Kesh exige un motif au moment où l'année passe en contre-prestations reçues.
+
+\keshregles
+
+\noindent\textbf{Les comptes différés}
+
+\begin{itemize}
+    \item Il faut un seul compte par rôle~: \emph{TVA due sur créances ouvertes}, et \emph{Impôt préalable sur dettes ouvertes}. Il est actif, accepte des écritures et est tenu en francs. % R4074
+    \item Une facture fournisseur avec un code d'acquisition demande les deux comptes. Une facture sans TVA n'en demande aucun. % R4075
+    \item Le bloc \emph{Comptes différés} paraît dès qu'une année en méthode effective est en contre-prestations reçues. Il montre le compte retenu, ou ce qui manque. % R4076
+    \item Le formulaire de l'année donne les mêmes avertissements avant l'enregistrement. Ils ne bloquent rien. % R4077
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les factures et les avoirs}
+
+\begin{itemize}
+    \item Dans une année en contre-prestations reçues, une facture ou un avoir porte la mention «~Contre-prestations reçues~: TVA due au paiement~». % R4079
+    \item Sur une facture fournisseur, la mention est «~Contre-prestations reçues~: impôt préalable déduit au paiement~». Elle ne paraît qu'en méthode effective. % R4080
+    \item L'avoir d'une vente écrite en contre-prestations reçues porte la mention, même dans une année en convenues. % R4081
+    \item En méthode effective, cet avoir annule la TVA encore en attente, quelle que soit sa date. % R4085
+    \item En méthode effective, l'avoir d'une vente écrite en contre-prestations convenues corrige la TVA due, même dans une année en reçues. Si une transition porte sur la facture, voyez la \S\ref{sec:recu-transition}. % R4086
+    \item En méthode effective, la TVA d'importation n'attend pas le paiement~: Kesh la compte à la date de l'écriture. Datez la facture dans la période de la décision de taxation. % R4071
+    \item En TDFN et au taux forfaitaire, Kesh n'établit pas le décompte d'une année en contre-prestations reçues. Les factures s'écrivent sans code TVA, et un avertissement le dit. % R4088
+\end{itemize}
+
+\begin{keshrefus}
+    la validation d'une facture, client ou fournisseur, sans compte du rôle ou avec plusieurs & Kesh ne sait pas où mettre la TVA en attente. Le message nomme le rôle, et rien n'est écrit & donnez ce rôle à un seul compte, puis validez de nouveau \\ % R4083
+\end{keshrefus}
+
+\subsection{Changer de mode au 1\textsuperscript{er}~janvier}\label{sec:recu-transition}
+
+\keshconcept
+
+Vous passez des contre-prestations convenues aux reçues, ou l'inverse, en restant en méthode effective. Les factures encore ouvertes au 31~décembre demandent alors une correction (art.~106 OTVA). Sans elle, leur TVA serait déclarée deux fois, ou jamais. Cette correction s'appelle la \textbf{transition}. % R4089
+
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.33\linewidth}@{}}
+\toprule
+\keshtableheader{Changement} & \keshtableheader{Au 1\textsuperscript{er}~janvier} & \keshtableheader{Au règlement} \\
+\midrule
+De convenues à reçues & la TVA de la part encore due quitte la TVA due et passe en attente. L'impôt préalable des achats impayés suit le même chemin & la TVA est déclarée, et l'impôt préalable déduit \\ % R4091
+De reçues à convenues & la TVA en attente est déclarée, et l'impôt préalable en attente est déduit & rien de plus \\ % R4092
+\bottomrule
+\end{tabularx}
+
+Au formulaire, les ventes reprises se lisent au chiffre de leur taux. S'y ajoute le chiffre~235 vers les reçues, ou le chiffre~200 vers les convenues.
+
+Kesh propose la correction, et n'écrit rien sans votre confirmation. Il passe alors une écriture par facture, au 1\textsuperscript{er}~janvier, au journal des opérations diverses. % R4090
+
+\keshmiseenoeuvre
+
+\noindent\textbf{Passer la transition}
+
+\begin{keshetapes}
+    \item Validez toutes les factures de l'ancienne année.
+    \item Enregistrez tous ses paiements, y compris ceux que vous lirez sur les relevés de janvier. % R4117
+    \item Dans \emph{Paramètres} → \emph{TVA}, cliquez sur \emph{Transition}, à la ligne de la nouvelle année. % R4133
+    \item Vérifiez l'aperçu, et la liste \emph{Pièces non corrigées}.
+    \item Cliquez sur \emph{Passer la transition}, puis confirmez.
+\end{keshetapes}
+
+\keshscreenshot{tva-transition-apercu.png}{Aperçu d'une transition~: une facture client, une facture fournisseur et le bouton \emph{Passer la transition}.}
+
+Le Comptable la passe depuis le \emph{Décompte TVA} de la première période de l'année. Elle y est en tête, même si Kesh refuse ce décompte. % R4134
+
+La concordance des comptes différés la signale aussi, tant qu'elle n'est pas passée (\S\ref{sec:decompte-tva-concordance}). % R4135
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Annuler une transition}
+
+\begin{keshetapes}
+    \item Si un avoir a annulé une facture reprise, faites vérifier d'abord.
+    \item Si le décompte d'une période touchée est déposé, faites-le rouvrir par un administrateur. % R4125
+    \item Défaites les règlements, soldes et transitions passés depuis, en commençant par le plus récent (\S\ref{sec:annuler-reglement}, \S\ref{sec:annuler-reglement-fournisseur}).
+    \item Contre-passez une écriture de chaque facture. % R4122
+    \item Au besoin, confirmez de nouveau la transition.
+    \item Enregistrez de nouveau les règlements et les soldes défaits, à leur date.
+    \item Si vous avez rouvert un décompte, déposez un rectificatif (\S\ref{sec:decompte-tva-corriger}).
+\end{keshetapes}
+
+\keshregles
+
+\noindent\textbf{Confirmer}
+
+\begin{itemize}
+    \item Le Comptable et l'Administrateur passent la transition. Les autres rôles lisent l'aperçu. % R4144
+    \item L'aperçu se lit dès que les deux années sont réglées. La confirmation attend le 1\textsuperscript{er}~janvier de la nouvelle année. % R4093
+    \item Toutes les factures de l'aperçu passent ensemble, ou aucune. Celles que Kesh ne corrige pas sont listées avec leur motif. % R4138
+    \item Une transition ne se confirme qu'une fois par année. Contre-passée en entier, elle se propose de nouveau. Elle compte alors les paiements enregistrés entre-temps. % R4095 % R4128
+    \item Une facture passée par plusieurs changements de mode est reprise à chaque transition, pour la part encore due. % R4139
+    \item Si vous changez encore le mode de l'année, le panneau le signale. Contre-passez alors la transition. % R4150
+    \item Kesh ne propose rien pour un changement de \textbf{méthode}, vers la TDFN ou le taux forfaitaire (\S\ref{sec:parametres-tva}). % R4096
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Confirmer en retard}
+
+\begin{itemize}
+    \item Vous pouvez confirmer après la première période. Chaque période porte alors ce qu'elle aurait porté avec une confirmation au 1\textsuperscript{er}~janvier. % R4097
+    \item La correction vise les factures encore dues à la fin de la première période de décompte, même réglées depuis. % R4098
+    \item Chaque règlement, solde ou avoir déjà enregistré après cette période reçoit une \textbf{régularisation}, à sa date. Ceux que vous enregistrez après la confirmation n'en ont pas besoin. % R4099
+\end{itemize}
+
+Exemple, de convenues à reçues, par trimestre. Une facture de décembre porte 81.00 de TVA. Le client paie en mai, et vous confirmez en juin. Le premier trimestre reçoit $-$81.00, le deuxième +81.00.
+
+\Needspace{5\baselineskip}
+\noindent\textbf{L'ordre des années}
+
+\begin{itemize}
+    \item Deux transitions qui touchent une même facture se confirment dans l'ordre des années. Sinon, Kesh refuse, et nomme l'année et les factures. % R4112
+    \item Si la plus récente est déjà passée, contre-passez ses écritures. Confirmez ensuite l'ancienne, puis la récente. % R4113
+    \item Sans facture commune, l'ordre est libre. Kesh signale seulement l'année qui n'est pas passée. Si vous l'avez déclarée hors de Kesh, vous n'avez rien à faire. Sinon, passez-la aussi. % R4114
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les factures que Kesh ne corrige pas}
+
+\begin{itemize}
+    \item Une facture sans code TVA~: recodez-la d'abord (\S\ref{sec:recodage-tva}). % R4115
+    \item Une facture sans code TVA d'une année en contre-prestations reçues~: le recodage la refuse. Corrigez-la par une écriture, selon le manuel d'administration, \emph{Les factures déjà écrites sans code TVA}. % R4116
+    \item Une facture de l'ancienne année validée après la confirmation. Sa TVA est déclarée une seule fois, mais dans une autre période. Pour la corriger, annulez la transition et confirmez-la de nouveau. % R4118
+    \item Une facture qui porte déjà de la TVA différée~: rien à faire. Un reste différé incohérent~: voyez la concordance (\S\ref{sec:decompte-tva-concordance}).
+    \item Une facture réglée, soldée ou annulée par un avoir en TDFN, au taux forfaitaire ou hors inscription. Le motif donne le montant, s'il y en a un à vérifier. % R4106
+\end{itemize}
+
+Dans ce dernier cas, la suite dépend du changement et de ce qui a soldé la facture~:
+
+\begin{itemize}
+    \item De convenues à reçues, et payée~: rien à faire. Soldée par un escompte, une perte ou un avoir~: sa TVA est déclarée en trop, faites-la corriger. % R4107
+    \item De reçues à convenues, et payée~: une part de sa TVA n'est dans aucun décompte, faites vérifier. Soldée par un escompte, une perte ou un avoir~: rien à déclarer. % R4108
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Après la transition}
+
+\begin{itemize}
+    \item Un escompte, une perte ou un avoir se date au plus tôt du jour de la transition. Kesh corrige la TVA là où elle est~: déjà déclarée, ou en attente. % R4146
+    \item Annuler un règlement régularisé contre-passe aussi sa régularisation. Kesh vous le dit. % R4103
+    \item Vous annulez, après la confirmation, un règlement de la première période ou d'avant~? Kesh avertit que la part rouverte n'est pas corrigée. Annulez toute la transition et confirmez-la de nouveau. Vers les convenues, suivez plutôt la \S\ref{sec:recu-limites}. % R4105
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Contre-passer une écriture de transition}
+
+\begin{itemize}
+    \item Les écritures d'une transition ne se modifient pas et ne se suppriment pas, libellé compris. Elles se contre-passent. % R4129
+    \item Contre-passer une écriture contre-passe aussi les autres écritures de cette transition pour la même facture.
+    \item Chaque contre-passation porte la date de l'écriture d'origine, comme si la transition n'avait pas eu lieu. % R4123
+    \item Si la facture a été réglée, soldée ou reprise depuis, Kesh avertit. \emph{Contre-passer quand même} reste possible. \keshAttention\ La TVA ou le montant peut alors compter deux fois, ou pas du tout. % R4126
+    \item Si un avoir a annulé la facture, faites vérifier avant de contre-passer~: un avoir ne s'annule pas. % R4127
+\end{itemize}
+
+\Needspace{12\baselineskip}
+\noindent\textbf{Ce qui empêche de confirmer}
+
+\begin{keshrefus}
+    une année qui n'a pas commencé & la correction se date du 1\textsuperscript{er}~janvier & attendez ce jour \\
+    un compte de TVA due ou d'impôt préalable non désigné, ou d'un mauvais type & Kesh ne sait pas où écrire la TVA. Le mauvais type n'est vu qu'à la confirmation & un administrateur désigne le compte dans \emph{Administration} → \emph{Facturation} \\ % R4141
+    un compte différé manquant, ou en double & il faut un seul compte par rôle & corrigez les rôles au \emph{Plan comptable} (\S\ref{sec:roles-tva-differes}) \\
+    aucun exercice ouvert au 1\textsuperscript{er}~janvier, ou à la date d'une régularisation & l'écriture n'aurait pas d'exercice & créez l'exercice, ou un administrateur le rouvre \\ % R4142
+    une période déposée, au 1\textsuperscript{er}~janvier ou à la date d'une régularisation & le décompte déposé changerait & un administrateur rouvre d'abord le décompte \\ % R4101
+    une société non assujettie au 1\textsuperscript{er}~janvier & Kesh n'y écrit pas de TVA & contrôlez l'inscription \\
+    un verrou de période qui couvre une écriture & l'aperçu ne l'annonce pas, mais la confirmation est refusée et rien n'est écrit & un administrateur lève ou recule le verrou (\S\ref{sec:verrou-periode}) \\ % R4102
+    une proposition qui a changé depuis son affichage & un règlement, une facture ou un compte a bougé & relisez l'aperçu, puis confirmez de nouveau \\ % R4094
+    le compte de TVA d'une facture, s'il n'a plus son rôle & Kesh n'y écrit plus de TVA. Le message nomme le compte et la facture & rendez-lui le rôle le temps de confirmer, puis remettez-le au compte actuel \\ % R4148
+\end{keshrefus}
+
+\Needspace{12\baselineskip}
+\noindent\textbf{Ce que Kesh refuse sur une facture reprise}
+
+\begin{keshrefus}
+    un paiement, un escompte ou une perte daté d'avant la transition & la transition a déjà compté cette part comme due & suivez la marche ci-dessous \\ % R4119
+    de dévalider la facture, de l'annuler ou de la repasser en brouillon & l'écriture de transition perdrait sa facture & contre-passez d'abord la transition de cette facture. Pour une facture client, vous pouvez aussi émettre un avoir \\ % R4130 % R4131
+    un avoir que Kesh écrirait sans code TVA & la TVA de la facture ne serait pas corrigée & vérifiez que les codes de la facture sont actifs et que le compte de TVA a son rôle. L'année doit être en méthode effective \\ % R4147
+\end{keshrefus}
+
+Pour enregistrer un paiement d'avant la transition~:
+
+\begin{itemize}
+    \item S'il solde la facture, vérifiez d'abord que sa période est ouverte. Contre-passez la transition de cette seule facture, puis enregistrez le paiement à sa vraie date. % R4120
+    \item S'il est partiel, regardez d'abord si une autre facture reprise a été réglée, soldée ou annulée par un avoir. Si oui, faites vérifier. Sinon, contre-passez toute la transition, enregistrez le paiement, puis confirmez de nouveau. % R4121
+\end{itemize}
+
+\subsection{Limites connues des contre-prestations reçues}\label{sec:recu-limites}
+
+\keshconcept
+
+Deux situations se préparent \textbf{avant le dépôt du dernier décompte}. La société quitte la TVA, ou elle passe à la TDFN ou au taux forfaitaire, avec des factures dont la TVA est en attente. Après la fin de l'assujettissement ou de la méthode effective, Kesh refuse de les régler. Les autres limites sont rares.
+
+\keshmiseenoeuvre
+
+Faites sortir la TVA en attente avant de déposer le dernier décompte en méthode effective. Le \textbf{dernier jour} est celui de l'assujettissement, ou le 31~décembre de la dernière année en méthode effective.
+
+Le règlement se fait sur un compte de bilan, sans passer par la banque. Choisissez \emph{Espèces ou autre compte} chez un client, \emph{Compte interne (caisse, carte\ldots)} chez un fournisseur.
+
+\begin{keshetapes}
+    \item Créez un compte de bilan~: une créance pour les factures clients, une dette pour les factures fournisseurs.
+    \item Sortez les factures fournisseurs de leur lot de paiement (\S\ref{sec:lot-telecharge}).
+    \item Si un client ne paiera pas tout, réglez d'abord la part attendue sur le compte de créance, au dernier jour.
+    \item Soldez ensuite le reste en escompte ou en perte, le même jour (\S\ref{sec:solder-reste}).
+    \item Réglez entièrement les autres factures en attente sur le compte de créance ou de dette, au dernier jour. % R4153
+    \item Déposez le dernier décompte.
+    \item Quand l'argent arrive ou part, passez l'écriture de banque contre ce compte, hors facture.
+    \item Rattachez la transaction bancaire à cette écriture (\S\ref{sec:rattacher-reglement}).
+\end{keshetapes}
+
+Payez les fournisseurs directement à la banque~: un lot ne prend plus ces factures.
+
+\keshregles
+
+\noindent\textbf{La fin de l'assujettissement ou de la méthode effective}
+
+\begin{itemize}
+    \item Après la fin de l'assujettissement, Kesh refuse d'encaisser ou de payer une facture dont la TVA est en attente.
+    \item Dans une année en TDFN ou au taux forfaitaire, Kesh refuse aussi de solder son reste. Le refus vaut à la fiche, au rapprochement et pour le lot de paiement entier. % R4158
+    \item Une facture prise dans un lot en sort d'abord. Annulez le lot, ou faites libérer la facture par un administrateur si le fichier a été téléchargé. % R4159
+    \item En TDFN et au taux forfaitaire, un avoir reste possible, écrit sans code TVA, sauf si une transition porte sur la facture. Une facture sans TVA se règle normalement.
+    \item La marche se ferme si un verrou de période couvre le dernier jour, si son exercice est clôturé, ou si le dernier décompte est déposé. Il faut alors lever le verrou, rouvrir l'exercice, ou rouvrir le décompte pour un rectificatif (\S\ref{sec:decompte-tva-corriger}).
+    \item Une facture ainsi réglée quitte la balance âgée. Suivez la créance sur son compte.
+    \item Si l'argent n'arrive jamais, Kesh ne corrige pas la TVA déjà déclarée. Faites vérifier ce point. % R4154
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Un règlement annulé après le retour aux contre-prestations convenues}
+
+Vous annulez un règlement d'avant la transition, ou vous validez après elle une facture de l'année en reçues. La TVA revient alors en attente, et Kesh avertit.
+
+\begin{itemize}
+    \item Cette TVA sera déclarée à la période du prochain règlement de la facture, pas avant. \keshAttention\ N'écrivez aucune correction à la main~: elle compterait une seconde fois. Si l'argent a été rendu, il n'y a rien à faire. % R4155
+    \item Si ce paiement n'a jamais eu lieu, sa TVA se déclare à la première période de la nouvelle année. Il en va de même si la facture était déjà ouverte au 1\textsuperscript{er}~janvier.
+    \item Dans ces deux cas, regardez si une facture reprise a été réglée, soldée ou annulée par un avoir. Si aucune ne l'est, contre-passez toute la transition et confirmez-la de nouveau. Sinon, faites vérifier, sans rien contre-passer. % R4156
+    \item Si la transition a été confirmée sans aucune écriture, Kesh n'avertit pas à l'annulation. La concordance signale alors que la transition est à passer. % R4157
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Des chiffres qui bougent sans changer la TVA due}
+
+\begin{itemize}
+    \item Les arrondis d'une transition peuvent déplacer quelques centimes d'une période à l'autre~; le total reste exact. % R4100
+    \item Annuler une transition vers les convenues, ou un règlement régularisé, peut changer les chiffres~200 et~235, non la TVA due. % R4104 % R4124
+    \item Une facture peut porter aussi des lignes sans impôt, comme une exportation. Un escompte ou une perte passé en charge ne corrige pas ces lignes (\S\ref{sec:solder-reste}). Une transition confirmée en retard fausse aussi les chiffres~200, 220 et~289, non la TVA due. Faites vérifier. % R4110
+    \item Après un changement de taux légal, une facture arrondie ligne par ligne peut être comptée au chiffre du nouveau taux. Vos livres sont justes, mais le fichier XML annonce alors un autre montant dû, et Kesh le signale. \keshAttention\ Ne déposez pas ce fichier et ne passez aucune écriture~: saisissez le décompte sur le portail, au chiffre de l'ancien taux. % R4140
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les cas à faire vérifier}
+
+\begin{itemize}
+    \item Un escompte, une perte ou un avoir a été écrit sans code TVA avant la confirmation. La TVA de sa régularisation reste au décompte. De convenues à reçues, la TVA due est alors trop élevée. % R4111
+    \item La facture a un autre règlement, enregistré sous une transition contre-passée depuis. Le motif d'une facture non corrigée n'en tient pas compte. % R4109
+    \item La TVA d'un même code, ou de factures ouvertes, est sur deux comptes de TVA successifs. Kesh ne sait pas confirmer la transition. % R4151
+    \item Le compte de TVA d'une facture reprise n'a plus son rôle. L'escompte, la perte ou l'avoir est refusé, ou s'écrit sans code TVA. Rendez d'abord le rôle au compte, le temps du geste. % R4152
+\end{itemize}
+
+\subsection{Lire le décompte d'une période}\label{sec:decompte-tva}
+
+\keshconcept
+
+Kesh remplit le \textbf{formulaire de décompte} de l'AFC depuis vos écritures. La page \emph{Décompte TVA} montre chaque chiffre, et les lignes du grand livre qui le composent. Tous les rôles la lisent. % R4160
+
+Seules comptent les lignes d'écriture qui portent un code TVA. Leur date doit tomber dans la période, un jour où la société est inscrite. Kesh ne reprend aucun montant des factures elles-mêmes. % R4163
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Mensuel} → \emph{Décompte TVA}.
+    \item Choisissez l'\emph{Année}, puis la \emph{Période}.
+    \item Lisez les avertissements en tête du formulaire.
+    \item Corrigez les écritures en cause.
+    \item Cliquez sur un chiffre pour voir ses lignes. % R4188
+    \item Comparez le décompte avec les livres (\S\ref{sec:decompte-tva-concordance}).
+    \item Préparez le dépôt (\S\ref{sec:depot-tva}).
+\end{keshetapes}
+
+\keshscreenshot{tva-decompte-formulaire-periode-close.png}{Décompte TVA d'un trimestre terminé : chiffre d'affaires, calcul de l'impôt par taux, impôt préalable et montant à payer.}
+
+\keshscreenshot{tva-decompte-avertissement-bloquant-et-lignes-non-comptees.png}{Un avertissement bloquant en tête, et la ligne qu'il vise dans les lignes non comptées.}
+
+\keshregles
+
+\noindent\textbf{La période}
+
+\begin{itemize}
+    \item Kesh propose la dernière période terminée. % R4176
+    \item Une période est \emph{provisoire} jusqu'à son dernier jour compris~: ses chiffres changent encore. % R4178
+    \item Une période est indisponible si son année n'est pas réglée, ou si aucun de ses jours n'est inscrit. Si c'est une erreur, corrigez-la dans \emph{Paramètres} → \emph{TVA} (\S\ref{sec:parametres-tva}). % R4180
+    \item Si aucune année n'est réglée, la page le dit et renvoie l'administrateur au même endroit. % R4181
+    \item Kesh n'établit pas le décompte au taux forfaitaire, ni celui de la TDFN en contre-prestations reçues (\S\ref{sec:tva-comprendre}). % R4182
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Le formulaire}
+
+\begin{itemize}
+    \item Il a trois sections~: le chiffre d'affaires, le calcul de l'impôt et les autres flux de fonds (900 et 910). Le calcul finit au \textbf{500}, à payer, ou au \textbf{510}, en votre faveur. % R4183
+    \item Si l'année arrondit l'impôt aux 5~centimes, le solde arrondi paraît aussi. % R4184
+    \item En méthode effective, la TVA due vient des lignes de TVA des ventes et des acquisitions. L'impôt préalable vient des achats et des acquisitions déductibles (400 ou 405), et de vos corrections. Pour la TDFN, voir la \S\ref{sec:decompte-tva-tdfn}. % R4187
+    \item Un avoir, un escompte ou une perte sur une vente imposable compte au chiffre~235 (diminutions), comme la contre-passation de cette vente. Pour une vente sans impôt, le chiffre~200 et le sien baissent. % R4167
+    \item Le chiffre~235 ne descend pas sous zéro. Le surplus va au chiffre~200, et la TVA ne change pas. % R4168
+    \item \emph{PDF} et \emph{CSV} téléchargent la période, même avec un avertissement bloquant, mais non si elle est indisponible. % R4207
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Un changement de taux, en contre-prestations reçues}
+
+Une vente d'un ancien taux payée plus tard se déclare au taux et au chiffre anciens, sans avertissement. Un cas rare y échappe (\S\ref{sec:recu-limites}).
+
+L'impôt sur les acquisitions fait exception. La facture date d'avant un changement de taux, et vous la payez après~? Kesh déclare la dette au taux et au chiffre du jour du paiement. Le journal est juste, mais le fichier XML annonce alors un montant dû faux.
+
+\keshAttention\ Ne déposez pas ce fichier~: saisissez le décompte sur le portail, avec le taux et le chiffre de la date de la facture. % R4174
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Ce qui n'entre pas au décompte}
+
+\begin{itemize}
+    \item Une ligne sans code TVA, une TVA encore en attente et la base d'un achat n'entrent à aucun chiffre. Une ligne d'un jour non inscrit non plus. Si cette dernière est une ligne de TVA, elle bloque le dépôt. % R4171
+    \item Une facture, un avoir, un escompte ou une perte sans code n'y entre pas non plus. Avant de recoder (\S\ref{sec:recodage-tva}), lisez le manuel d'administration, \emph{Les factures déjà écrites sans code TVA}. Il dit quoi recoder, quoi corriger par une écriture, et à quelle date. % R4164
+    \item \emph{Lignes codées non comptées} montre les lignes codées sans effet, et ce qui les écarte. Elle ne montre ni la TVA en attente, ni les codes d'un autre pays. % R4172
+    \item Une ligne au code TVA d'un autre pays n'entre pas au décompte suisse, et rien ne l'annonce ici. La comparaison avec les livres la montre si elle est sur un compte de TVA. % R4170
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les avertissements}
+
+\begin{itemize}
+    \item Un avertissement \textbf{bloquant} signale une ligne qui manque au décompte. Levez-en la cause avant de déposer. Le lien \emph{voir les lignes non comptées} y mène.
+    \item Bloquent~: un taux absent à la date, une TVA d'un jour non inscrit, un chiffre non résolu, une TVA sur un code sans impôt. Bloquent aussi une ligne que la méthode ne compte pas et un taux net manquant (\S\ref{sec:decompte-tva-tdfn}). % R4189
+    \item L'administrateur saisit un taux absent dans \emph{Paramètres} → \emph{Taux de TVA}. Pour une TVA d'un jour non inscrit, vérifiez la date, puis l'inscription (\S\ref{sec:parametres-tva}). Un chiffre non résolu ou une TVA sur un code sans impôt se corrige sur la ligne.
+    \item Les autres avertissements laissent la ligne comptée~: base déclarée en double, part non déductible, correction négative, taux d'une autre période. Vérifiez-la. % R4191
+    \item Un code d'achat sur un compte de produit laisse ce montant hors du chiffre~200, sans bloquer. Un code d'acquisition change en plus la base des acquisitions. Vérifiez le code. % R4192
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les factures sans code TVA}
+
+\begin{itemize}
+    \item Un avis liste les vingt premières factures écrites sans code TVA, et le nombre des suivantes. Il ne bloque rien et n'est dans aucun fichier. % R4195
+    \item Il paraît dans deux cas. En contre-prestations reçues, selon la méthode effective, la facture compte au jour de son paiement, et une TVA d'importation à la date de la facture. En TDFN, selon les contre-prestations convenues, elle compte à sa date. % R4196
+    \item Une facture que vous avez corrigée par une écriture à part reste dans la liste. Une facture annulée par un avoir n'y est pas, sauf en TDFN si l'avoir est d'une période suivante. % R4197
+    \item \keshAttention\ L'avis est incomplet. Il omet les avoirs, les escomptes et les pertes sans code, les ventes sans TVA et les acquisitions sans leur code. Il omet aussi les factures marquées payées sans règlement. Contrôlez ces factures vous-même. % R4198
+    \item En méthode effective et contre-prestations convenues, l'avis ne montre aucune facture~: comparez avec les livres (\S\ref{sec:decompte-tva-concordance}).
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les corrections de l'impôt préalable}
+
+\begin{itemize}
+    \item Les chiffres~410, 415 et 420 se remplissent par vos écritures, aux codes \texttt{DEGR}, \texttt{COR}, \texttt{CORRED} et \texttt{REDDED}. Kesh les additionne, sans rien calculer. Les chiffres 410 et 420 n'existent qu'en méthode effective. % R4199
+    \item En méthode effective, une correction est une ligne de TVA sur le compte d'impôt préalable, avec sa base déclarée. Elle va au crédit pour les chiffres 415 et 420, au débit pour le 410. Sa contrepartie reste sans code.
+    \item Le libellé de l'écriture est le motif de la correction. Écrivez-le comme une justification, par exemple «~Part privée du véhicule, art.~31 LTVA~», au chiffre~415 en méthode effective. % R4200
+    \item Le détail du chiffre et le PDF listent les corrections une par une. Un total négatif est signalé, sans bloquer. % R4201
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{La part non déductible}
+
+\begin{itemize}
+    \item En méthode effective, \emph{Part non déductible (information)} paraît si un achat de la période n'est déductible qu'en partie. Elle ne change aucun chiffre. % R4203
+    \item Kesh avertit, sans bloquer, si vous déduisez plus que la part attendue. La part non déductible n'a sans doute pas été portée à la charge (\S\ref{sec:code-tva-lignes}). % R4204
+    \item La part lue est celle du code aujourd'hui. La changer modifie cette information, jamais les chiffres passés. % R4205
+    \item Dans une écriture saisie à la main, une acquisition déductible en partie ne se partage pas toute seule. Sur une facture fournisseur, Kesh le fait. % R4206
+\end{itemize}
+
+\subsection{Lire un décompte au taux de la dette fiscale nette}\label{sec:decompte-tva-tdfn}
+
+\keshconcept
+
+En TDFN, le décompte part du chiffre d'affaires \textbf{TVA comprise}. Chaque activité a sa ligne, au chiffre~323~: son chiffre d'affaires multiplié par son taux net. L'impôt sur les acquisitions s'ajoute, au taux légal. Aucun impôt préalable ne se déduit. % R4209
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Mensuel} → \emph{Décompte TVA}, puis choisissez la période.
+    \item Contrôlez le chiffre d'affaires et le taux net de chaque activité.
+    \item Si un taux net manque, l'administrateur clique sur \emph{Saisir le taux net}.
+    \item Si une ligne n'est pas comptée, cliquez sur \emph{voir les lignes non comptées}.
+    \item Suivez le geste que donne le message, ou le tableau ci-dessous.
+\end{keshetapes}
+
+\keshscreenshot{tva-tdfn-formulaire-par-activite.png}{Décompte au taux de la dette fiscale nette~: au chiffre~323, une ligne par activité.}
+
+\keshregles
+
+\noindent\textbf{Le formulaire de la TDFN}
+
+\begin{itemize}
+    \item L'impôt de chaque activité s'affiche arrondi au centime. La somme affichée peut donc différer d'un centime du total~399. % R4450
+    \item Le chiffre~415 y a un autre sens~: la prise en charge dans la procédure de déclaration (art.~38 LTVA). Au débit, il augmente le montant à payer~; au crédit, il le réduit. Son total, au 479, se nomme \emph{Total du crédit d'impôt}. % R4210
+    \item Un taux net manquant bloque le dépôt et le fichier XML. % R4220
+    \item La concordance annuelle, en tête de page, porte sur l'année entière. Le formulaire porte sur la seule période choisie. % R4226
+\end{itemize}
+
+\Needspace{12\baselineskip}
+\noindent\textbf{Une ligne que la méthode ne compte pas}
+
+Cette ligne porte un code que la méthode de l'année n'admet pas. Le cas vient surtout d'une année dont la méthode a changé après la saisie. Vérifiez d'abord la méthode de l'année (\S\ref{sec:parametres-tva}). Si elle est mal réglée, faites-la corriger par l'administrateur, et ne touchez pas aux écritures. Tant que Kesh propose un geste, la période ne se dépose pas. % R4211
+
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\keshtableheader{La ligne} & \keshtableheader{Ce que vous faites} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+En TDFN, une vente saisie à la main & modifiez l'écriture~: TVA comprise, au code de l'activité, sans ligne de TVA. \keshAttention\ Ne lui retirez pas son code~: elle sortirait du chiffre d'affaires, sans avis \\ % R4212
+En TDFN, un achat saisi à la main & modifiez l'écriture~: TVA comprise sur la charge, sans code ni ligne d'impôt préalable \\
+En TDFN, une acquisition saisie à la main & gardez la base et son code, et retirez les lignes de TVA \\
+En méthode effective, une vente au code d'une activité & modifiez l'écriture~: base hors taxe au code de vente, et sa ligne de TVA. Ce cas bloque comme en TDFN \\ % R4258
+L'écriture d'une facture & \emph{Dévalider} la facture client, ou \emph{Repasser en brouillon} la facture fournisseur. Changez les codes de ses lignes, puis validez-la de nouveau \\ % R4213
+Une facture client retenue par un seul règlement, pour elle seule & annulez ce règlement et dévalidez. Changez les codes, revalidez, puis réglez de nouveau. Avec plusieurs règlements ou un règlement groupé, ce chemin n'existe pas \\ % R4215
+Une facture fournisseur annulée & rien, si l'achat et son annulation ont la même date et les mêmes codes~: ils se compensent \\ % R4216
+En TDFN, une correction de l'impôt préalable (410 ou 420) & si elle vient du passage à la TDFN, déclarez-la dans la dernière période en méthode effective (art.~79 al.~3 OTVA). Sinon, faites vérifier \\ % R4217
+\end{xltabular}
+
+\begin{itemize}
+    \item Le \emph{Comptable} et l'\emph{Administrateur} font ces corrections.
+    \item Un verrou de période ou un compte gelé s'annonce à côté du geste. Kesh peut alors le refuser.
+    \item Kesh ne permet pas la correction d'un avoir, d'un règlement ou d'une contre-passation. Une facture envoyée, rappelée, créditée ou mise dans un lot ne se corrige pas non plus. Il en va de même d'une facture client réglée autrement que par un seul règlement pour elle seule, et d'une facture fournisseur payée. Une écriture rapprochée, un exercice clos ou un décompte déposé l'empêchent aussi. Le message nomme l'obstacle. % R4214
+    \item Faites alors vérifier la ligne, au besoin par l'AFC. Le dépôt vous demande une confirmation. Pour une vente ou sa diminution, il dit de combien le chiffre d'affaires est faussé.
+    \item Le fichier XML demande la même confirmation, que le journal d'audit garde. Le PDF imprime ces lignes. % R4219
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Un achat d'avant la TDFN, contre-passé depuis}
+
+Son impôt préalable, déduit en méthode effective, n'entre pas au décompte. % R4218
+
+\begin{itemize}
+    \item L'achat était faux dès l'origine~: c'est une erreur de l'ancienne année. Corrigez-la par un rectificatif ou par la concordance annuelle de cette année (\S\ref{sec:decompte-tva-corriger}).
+    \item L'achat était juste, et un avoir ou une annulation est survenu depuis~: remboursez cet impôt dans la période de la correction. Demandez à l'AFC à quel chiffre.
+\end{itemize}
+
+\subsection{Comparer le décompte avec les livres}\label{sec:decompte-tva-concordance}
+
+\keshconcept
+
+La \textbf{concordance} compare l'impôt du décompte avec les comptes de TVA de la période. Elle lit les comptes qui portent les rôles \emph{TVA due} et \emph{Impôt préalable}, du premier au dernier jour de la période. % R4228
+
+Une différence veut dire qu'une TVA est dans vos livres sans être au décompte, ou l'inverse.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Sur la page \emph{Décompte TVA}, descendez à \emph{Concordance avec les comptes de TVA}.
+    \item Lisez la phrase sous le tableau~: les comptes concordent, ou des écarts sont à examiner.
+    \item Pour chaque écart, ouvrez l'écriture par son numéro.
+    \item Corrigez-la selon le tableau ci-dessous.
+\end{keshetapes}
+
+\keshscreenshot{tva-decompte-concordance-ecarts.png}{La concordance d'un trimestre : la TVA d'une facture non codée en écart, le pied égal à la différence.}
+
+\keshscreenshot{tva-concordance-comptes-differes.png}{Le bloc des comptes différés d'une période en contre-prestations reçues, et le signal d'une transition non passée.}
+
+\Needspace{14\baselineskip}
+\keshregles
+
+\noindent\textbf{Les écarts}
+
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\keshtableheader{L'écart} & \keshtableheader{Ce que vous faites} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Une TVA sans code & si c'est une facture, un avoir, un escompte ou une perte, suivez le manuel d'administration, section \emph{Les factures déjà écrites sans code TVA}. En méthode effective et contre-prestations convenues, une autre écriture saisie à la main se recode (\S\ref{sec:recodage-tva}). En contre-prestations reçues, modifiez cette écriture. En TDFN, suivez la \S\ref{sec:decompte-tva-tdfn}. \keshAttention\ Ne recodez ni une facture déjà corrigée par une écriture à part, ni un paiement à l'AFC, ni la TVA reportée par l'écriture d'ouverture. Le décompte serait faux \\ % R4239
+Une ligne codée que le décompte ne compte pas & lisez son motif~; pour une ligne que la méthode ne compte pas, voyez la \S\ref{sec:decompte-tva-tdfn}. Pour un autre motif, corrigez le code ou le compte de la ligne \\ % R4234
+Une TVA hors des comptes de TVA & rendez son rôle au compte, ou corrigez l'écriture \\
+Une TVA sur le compte de l'autre côté & corrigez le compte de la ligne~: TVA due pour une vente, impôt préalable pour un achat \\
+En méthode effective, une TVA qui s'écarte de la base multipliée par le taux & vérifiez le montant. Kesh tolère un centime par ligne de base. Cet écart ne change pas la différence \\ % R4235
+L'écriture de décompte d'une autre période & annulez la comptabilisation, puis refaites-la à une date de la période (\S\ref{sec:decompte-tva-comptabiliser}) \\ % R4236
+\end{xltabular}
+
+\begin{itemize}
+    \item Laissez ce dernier écart si la date est voulue, si la période est verrouillée ou close, ou si Kesh refuse l'annulation. Il est expliqué.
+    \item Le \emph{Comptable} et l'\emph{Administrateur} font ces corrections.
+    \item L'écriture de décompte, datée dans sa période ou annulée, n'entre pas dans la comparaison. Kesh la nomme sous la liste. % R4237
+    \item La concordance paraît partout où le décompte est établi. % R4229
+    \item En TDFN, l'impôt ne passe aux comptes qu'à l'écriture du décompte. Toute ligne sans code, ou toute ligne de TVA, y est un écart. % R4230
+    \item Kesh avertit si un compte de TVA de \emph{Administration} → \emph{Facturation} n'a pas le rôle attendu. La TVA des factures passe alors hors de la comparaison. En TDFN, l'avis ne vise que la TVA due. % R4240
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les comptes différés}
+
+\begin{itemize}
+    \item Le bloc \emph{Comptes différés} rapproche la TVA en attente des factures encore ouvertes. Il paraît en contre-prestations reçues, ou dès qu'un compte différé a un solde. % R4241
+    \item Il vérifie que chaque ligne vient d'une facture, d'un règlement ou d'une transition. Il ne recalcule pas la TVA attendue. Pour un écart, ouvrez l'écriture nommée. Si elle a été saisie à la main sur ce compte, corrigez-la. % R4242
+    \item Tant qu'une transition proposée n'est pas passée, le bloc le signale, avec le lien \emph{Voir la transition} (\S\ref{sec:recu-transition}). % R4244
+    \item Après un retour aux contre-prestations convenues, une TVA remise en attente y paraît (\S\ref{sec:recu-limites}).
+    \item La concordance annuelle n'a pas ce bloc. Lisez celui de la dernière période de l'année.
+\end{itemize}
+
+\subsection{Télécharger le fichier XML}\label{sec:decompte-tva-xml}
+
+\keshconcept
+
+Le portail de l'AFC importe un décompte au format XML. Kesh remplit ce fichier depuis le formulaire de l'écran. Il évite de recopier les chiffres à la main. % R4246
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Sur la page \emph{Décompte TVA}, choisissez la période.
+    \item Pour remplacer un décompte déjà déposé, cochez \emph{Décompte rectificatif}.
+    \item Cliquez sur \emph{XML}.
+    \item Lisez le compte rendu, sous les boutons.
+\end{keshetapes}
+
+Pour déposer, prenez plutôt le fichier du brouillon~: ses chiffres sont figés (\S\ref{sec:depot-tva}).
+
+\keshregles
+
+\noindent\textbf{Le fichier}
+
+\begin{itemize}
+    \item Il porte les jours inscrits de la période, et le numéro TVA du dernier jour inscrit. Le portail signale une période incomplète, admise au début ou à la fin de l'assujettissement. % R4247
+    \item Une période en cours se télécharge aussi. Le nom du fichier porte alors «~provisoire~», et Kesh avertit. % R4249
+    \item Un décompte rectificatif porte la période entière, tirée des livres du jour. Kesh n'en garde rien. Pour le garder, corrigez le décompte déposé (\S\ref{sec:decompte-tva-corriger}). % R4250
+    \item Si le portail refuse un rectificatif, saisissez-le à la main en suivant le PDF. La concordance annuelle se prépare à part (\S\ref{sec:concordance-tva}). % R4251
+    \item Le portail n'a qu'une ligne pour les acquisitions. À plusieurs taux, Kesh les réunit au taux le plus élevé, avec une base recalculée. Le compte rendu le signale. % R4253
+    \item En contre-prestations reçues, une acquisition payée après un changement de taux peut fausser le fichier (\S\ref{sec:decompte-tva}).
+\end{itemize}
+
+\Needspace{12\baselineskip}
+\noindent\textbf{Ce que Kesh refuse}
+
+\begin{keshrefus}
+    le fichier d'un décompte qui a un avertissement bloquant & des lignes manqueraient & levez-en d'abord la cause. Le bouton \emph{XML} est inactif d'ici là \\
+    un fichier que l'AFC refuserait & le compte rendu donne les motifs & corrigez-les, puis recommencez. Un second contrôle peut en montrer d'autres \\ % R4252
+    un chiffre qui a des fractions de centime & Kesh n'arrondit pas ce chiffre & ouvrez son détail, puis passez une écriture de correction au centime \\ % R4254
+\end{keshrefus}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les avertissements du portail et du compte rendu}
+
+\begin{itemize}
+    \item Le portail peut signaler un écart sur le chiffre~500 ou~510. Cet avertissement est connu, et il est faux. % R4256
+    \item L'AFC recalcule l'impôt~: la base multipliée par le taux. Le chiffre~500 du fichier peut donc différer de celui de vos livres. Kesh avertit, sans refuser. Si une TVA est fausse, corrigez-la, sauf si l'écart vient d'un changement de taux (\S\ref{sec:decompte-tva}). % R4257
+\end{itemize}
+
+\subsection{Déposer un décompte}\label{sec:depot-tva}
+
+\keshconcept
+
+Vous envoyez vous-même le décompte au portail de l'AFC. Kesh fige d'abord les chiffres dans un \textbf{brouillon}. Après l'envoi, vous enregistrez le dépôt, et Kesh garde le décompte tel quel. % R4264
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Mensuel} → \emph{Décompte TVA}, puis choisissez une période terminée. % R4260
+    \item Cliquez sur \emph{Préparer le dépôt}.
+    \item Dans le brouillon, cliquez sur \emph{Télécharger le XML}. % R4271
+    \item Déposez ce fichier sur le portail de l'AFC.
+    \item Dans Kesh, cliquez sur \emph{J'ai déposé ce décompte}, puis confirmez. % R4274
+    \item Si Kesh propose d'avancer le verrou, choisissez \emph{Pas maintenant} tant que ce décompte n'est pas comptabilisé.
+    \item Joignez au dépôt le fichier envoyé et le PDF du portail (\S\ref{sec:pieces-depot-tva}).
+    \item Comptabilisez le décompte (\S\ref{sec:decompte-tva-comptabiliser}).
+\end{keshetapes}
+
+\keshAttention\ Le bouton \emph{XML} du formulaire donne un aperçu tiré des livres du jour. Pour un dépôt suivi dans Kesh, ne prenez pas ce fichier-là.
+
+\keshscreenshot{tva-depot-05-confirmation-du-depot.png}{La confirmation du dépôt : ce que le dépôt gèle et ce qui reste permis.}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Si vos livres ont changé depuis le brouillon}
+
+Au dépôt, Kesh liste les écarts. Il signale aussi un nom de société ou un numéro TVA changé. % R4284
+
+\begin{itemize}
+    \item Vous n'avez rien envoyé~: refaites le brouillon.
+    \item Vous avez déjà envoyé le fichier~: cochez \emph{J'ai déposé les chiffres du brouillon}, puis enregistrez. Un écart de montant se déclare ensuite par un décompte rectificatif (\S\ref{sec:decompte-tva-corriger}). % R4285
+    \item \keshAttention\ Une écriture codée ajoutée après le brouillon est alors gelée sans être déclarée. Elle demande aussi un rectificatif. % R4286
+\end{itemize}
+
+\keshscreenshot{tva-depot-06-brouillon-perime.png}{Le brouillon devenu différent des livres : les écarts, l'avertissement et la case qui seule permet d'enregistrer le dépôt.}
+
+\keshscreenshot{tva-depot-lignes-non-comptees.png}{La confirmation du dépôt quand des lignes ne sont pas comptées~: leur liste et la case à cocher.}
+
+\keshregles
+
+\noindent\textbf{Le brouillon}
+
+\begin{itemize}
+    \item Le Comptable et l'Administrateur préparent, déposent et suppriment. Le rôle Consultation lit les statuts, les décomptes et leurs fichiers. % R4263
+    \item Le brouillon fige les chiffres, les lignes comptées, le numéro TVA et le nom de la société. % R4268
+    \item Une période n'a qu'un brouillon. Pour reprendre les chiffres des livres, supprimez-le et recréez-le. % R4267
+    \item Seul un brouillon se supprime. Un décompte déposé se conserve (art.~70 LTVA). % R4283
+    \item \emph{Dépôts de l'année} montre chaque période~: \emph{Non déposée}, \emph{Brouillon}, \emph{Déposée} ou \emph{Rouverte}. Le numéro de version paraît dès le premier rectificatif. % R4261
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Ce que le dépôt gèle}
+
+\begin{itemize}
+    \item Les écritures comptées, quelle que soit leur date. Leurs montants et leurs codes TVA ne changent plus, et elles ne se suppriment plus. % R4275
+    \item La période. Aucune ligne codée n'y entre, ne s'y modifie ni ne s'y recode. Les taux de TVA appliqués à ces écritures sont figés aussi. % R4276
+    \item Restent permis le journal, le libellé, les comptes analytiques et le lettrage. Vous pouvez aussi joindre ou effacer une pièce justificative. Pour corriger un montant, voyez la \S\ref{sec:erreur-ou-ajustement}. % R4277
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Après le dépôt}
+
+\begin{itemize}
+    \item Kesh propose une seule fois d'avancer le verrou à la fin de la période. Il ferme alors les livres à toute écriture jusqu'à ce jour, et seul l'administrateur le recule. % R4279
+    \item Vous pouvez le poser plus tard, dans \emph{Paramètres} → \emph{Verrou de période} (\S\ref{sec:verrou-periode}). Le gel du décompte tient sans lui. % R4280
+    \item Le décompte déposé se lit, sans se modifier. Le formulaire, plus bas, suit vos livres du jour et peut en différer. % R4281
+    \item Le fichier XML d'un brouillon ou d'un dépôt vient des chiffres figés. Il ne suit pas les livres. % R4272
+    \item Après une mise à jour de Kesh, ce fichier peut différer un peu de celui que vous avez envoyé. L'écran le dit~: le fichier envoyé fait foi. % R4273
+    \item Le décompte se comptabilise et se paie depuis la même page (\S\ref{sec:decompte-tva-comptabiliser}, \S\ref{sec:decompte-tva-payer}).
+\end{itemize}
+
+\Needspace{12\baselineskip}
+\noindent\textbf{Ce que Kesh refuse}
+
+\begin{keshrefus}
+    de préparer une période en cours & ses chiffres changent encore & attendez le lendemain de son dernier jour \\ % R4265
+    de préparer une période dont le formulaire manque, porte un avertissement bloquant, ou dont le fichier XML est refusé (\S\ref{sec:decompte-tva-xml}) & le décompte serait incomplet, ou l'AFC le refuserait & levez-en la cause (\S\ref{sec:decompte-tva}) \\ % R4266
+    de déposer si la méthode, la périodicité ou le mode de l'année a changé & le décompte ne correspond plus au réglage & fichier envoyé~: rétablissez le réglage. Sinon, refaites le brouillon \\ % R4289
+    de déposer sans confirmation un décompte dont des lignes ne sont pas comptées & Kesh n'a plus de geste pour les corriger & faites-les vérifier, puis cochez \emph{J'ai fait vérifier le traitement de ces lignes} \\ % R4290
+\end{keshrefus}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{En TDFN}
+
+\begin{itemize}
+    \item Le dépôt suit les mêmes étapes. Les chiffres et les écarts se lisent par activité. % R4291
+    \item Vous pouvez changer le taux net d'une année déposée. Le décompte déposé ne bouge pas, et Kesh avertit. L'écart se traite comme une erreur (\S\ref{sec:erreur-ou-ajustement}). % R4293
+    \item Une période d'avant 2025 n'a pas de fichier XML, et ne se dépose pas dans Kesh. % R4295
+    \item Une ligne au code \texttt{COR} ou \texttt{CORRED} va au chiffre~415. Au débit, elle augmente l'impôt à payer~; au crédit, elle le réduit. Si l'année repasse en méthode effective, elle ne compte plus. % R4296
+    \item Les activités aux codes \texttt{T0011} à \texttt{T0020}, aux anciens taux, vont au chiffre~323. Faites vérifier ce chiffre. % R4297
+\end{itemize}
+
+\subsection{Corriger un décompte déposé}\label{sec:decompte-tva-corriger}
+
+\keshconcept
+
+Un décompte déposé ne se modifie pas. Une erreur se corrige par un \textbf{décompte rectificatif}, qui remplace le décompte de la période. Un escompte ou un avoir n'est pas une erreur~: c'est un \textbf{ajustement}.
+
+\Needspace{12\baselineskip}
+\noindent\textbf{Erreur ou ajustement~?}\label{sec:erreur-ou-ajustement}
+
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.4\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\keshtableheader{La situation} & \keshtableheader{Ce que vous faites} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Une erreur dans un décompte déposé~: une vente oubliée, un taux faux, sauf ce qu'un avoir a déjà corrigé & un décompte rectificatif de sa période (art.~129 OTVA). Ne la reportez pas au décompte suivant \\ % R4298
+En contre-prestations reçues, méthode effective, une facture encore impayée & rien à ajuster au décompte~: sa TVA n'y est pas encore (\S\ref{sec:recu-tva}) \\
+Un ajustement~: un escompte, une perte, un avoir & rien à rouvrir. Il compte dans la période où vous le comptabilisez (art.~41 LTVA) \\
+Une période jamais déposée, ni dans Kesh ni sur le portail, ou un brouillon pas encore envoyé & corrigez l'écriture. Supprimez le brouillon, puis préparez le dépôt \\
+Un changement de mode au 1\textsuperscript{er}~janvier & la transition (\S\ref{sec:recu-transition}) \\
+Un achat d'avant la TDFN, contre-passé depuis & selon le cas (\S\ref{sec:decompte-tva-tdfn}) \\
+Une erreur trouvée en bouclant l'année & voyez avec votre fiduciaire~: rectificatif ou concordance annuelle (\S\ref{sec:concordance-tva}) \\ % R4316
+Une erreur trouvée après le dépôt de la concordance annuelle & un rectificatif, à faire vérifier~: il peut déclarer une différence deux fois \\
+\end{xltabular}
+
+Pour une facture fausse déjà déclarée, demandez à votre fiduciaire de quelle période relève la correction. Un avoir déjà émis compte à sa date~: dites-le-lui.
+
+\keshmiseenoeuvre
+
+\keshAttention\ Une réouverture ne s'annule pas. La période reste ouverte jusqu'au dépôt d'un rectificatif, ou de la concordance annuelle si elle n'est pas encore déposée. % R4344
+
+\begin{keshetapes}
+    \item L'administrateur clique sur \emph{Rouvrir…}, dans la période déposée.
+    \item Il écrit le motif et confirme.
+    \item Si Kesh le signale, il lève le verrou de période ou rouvre l'exercice. % R4302
+    \item Corrigez les écritures, à la vraie date de l'opération. % R4303
+    \item Cliquez sur \emph{Préparer le rectificatif}.
+    \item Contrôlez l'écart avec la version déposée.
+    \item Cliquez sur \emph{Télécharger le XML}, puis déposez ce fichier sur le portail.
+    \item Cliquez sur \emph{J'ai déposé ce décompte}, puis confirmez.
+    \item Si Kesh propose d'avancer le verrou, choisissez \emph{Pas maintenant}, comme au dépôt d'un décompte (\S\ref{sec:depot-tva}).
+    \item Joignez le fichier envoyé et le PDF du portail (\S\ref{sec:pieces-depot-tva}).
+    \item Comptabilisez et payez la différence (\S\ref{sec:decompte-tva-comptabiliser}).
+\end{keshetapes}
+
+\keshscreenshot{tva-rectificatif-04-periode-rouverte-avec-avertissements.png}{La période rouverte~: l'avertissement, le décompte déposé et le bouton \emph{Préparer le rectificatif}.}
+\keshscreenshot{tva-rectificatif-05-brouillon-rectificatif-et-ecart.png}{Le brouillon du rectificatif et son écart avec la version déposée.}
+
+\Needspace{10\baselineskip}
+\keshregles
+
+\noindent\textbf{Rouvrir}
+
+\begin{itemize}
+    \item Seul l'administrateur rouvre un décompte. Le motif est obligatoire, de 500~caractères au plus. Une clé API ne le permet pas. % R4299
+    \item Seule la dernière version déposée d'une période se rouvre. Une version remplacée et une concordance annuelle ne se rouvrent pas. % R4300
+    \item La réouverture dégèle les écritures de cette période seulement. Le verrou de période et la clôture restent en place. Au besoin, l'administrateur rouvre les exercices clôturés jusqu'à celui de la période, en commençant par le plus récent (\S\ref{sec:reouverture-exercice}).
+    \item Kesh signale une année finie depuis plus de cinq ans, probablement prescrite, ou de dix ans, prescrite. Il ne bloque rien (art.~42 al.~1 et 6 LTVA). % R4307
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Le rectificatif}
+
+\begin{itemize}
+    \item Le Comptable et l'Administrateur le préparent, une fois les écritures corrigées. Il reprend toute la période depuis les livres. % R4304
+    \item Son dépôt remplace la version précédente, qui reste conservée. La période est de nouveau gelée. % R4305
+    \item Si la concordance annuelle est déposée entre-temps, le brouillon du rectificatif devient sans objet. Kesh le signale et refuse son dépôt~: supprimez-le. % R4306 % R4325
+    \item \emph{Historique de la période} garde chaque version, avec le motif de sa réouverture. % R4310
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Après la concordance annuelle}
+
+Le rectificatif déclare tout l'écart avec la version remplacée, y compris ce que la concordance a déjà déclaré pour la période. Kesh avertit et rappelle ces chiffres. \keshAttention\ Ne déclarez pas deux fois la même différence. Faites vérifier le rectificatif avant de le déposer. % R4308
+
+\subsection{Établir la concordance annuelle}\label{sec:concordance-tva}
+
+\keshconcept
+
+Une fois l'année bouclée, comparez les décomptes déposés avec vos livres. La \textbf{concordance annuelle} déclare à l'AFC les différences qui restent. S'il n'y en a aucune, vous n'avez rien à déposer.
+
+Kesh compare la dernière version déposée de chaque période avec le grand livre de l'année entière. Il montre l'écart par chiffre, par période et par ligne. % R4314
+
+\keshmiseenoeuvre
+
+\keshAttention\ Une concordance déposée ne se rouvre pas et ne se corrige pas.
+
+\begin{keshetapes}
+    \item Déposez et comptabilisez le décompte de chaque période de l'année.
+    \item Clôturez les comptes de l'exercice (\S\ref{sec:cloturer-exercice}). % R4312
+    \item Dans \emph{Mensuel} → \emph{Décompte TVA}, choisissez l'année, puis lisez \emph{Différences par chiffre}.
+    \item Décidez du sort de chaque différence (\S\ref{sec:erreur-ou-ajustement}).
+    \item Cliquez sur \emph{Préparer la concordance annuelle}.
+    \item Cliquez sur \emph{Télécharger le XML}, puis déposez ce fichier sur le portail.
+    \item Cliquez sur \emph{J'ai déposé cette concordance}.
+    \item Cochez \emph{J'ai compris}, puis confirmez. % R4322
+    \item Si Kesh propose d'avancer le verrou, choisissez \emph{Pas maintenant}, comme au dépôt d'un décompte (\S\ref{sec:depot-tva}).
+    \item Joignez le fichier envoyé et le PDF du portail (\S\ref{sec:pieces-depot-tva}).
+    \item Comptabilisez et payez la différence (\S\ref{sec:decompte-tva-comptabiliser}).
+\end{keshetapes}
+
+\keshscreenshot{tva-concordance-annuelle-differences.png}{La concordance annuelle~: les différences par chiffre et le bouton \emph{Préparer la concordance annuelle}.}
+
+\keshregles
+
+\noindent\textbf{Le délai}
+
+\begin{itemize}
+    \item Kesh signale un exercice encore ouvert, sans bloquer.
+    \item Le délai court depuis la fin de l'exercice (art.~72 LTVA). La correction se déclare au plus tard dans le décompte de la période qui contient le 180\textsuperscript{e}~jour. L'AFC tient l'année pour finalisée au 240\textsuperscript{e}~jour. Kesh affiche ces dates et ne bloque rien. % R4313
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Le contenu et l'envoi}
+
+\begin{itemize}
+    \item La concordance ne porte que les différences, même négatives, sur les jours inscrits de l'année. % R4317
+    \item Aucune page de l'AFC ne confirme que le portail importe ce fichier. S'il le refuse, saisissez la colonne \emph{Différence} du tableau, que vous pouvez imprimer. La concordance n'a pas de PDF. % R4318
+    \item Si vos livres ont changé depuis la préparation, voyez la \S\ref{sec:depot-tva}.
+    \item Une période déposée hors de l'inscription à la TVA n'y compte pas. Kesh la signale. % R4345
+    \item La différence se paie avec le motif «~J~» suivi de l'année, par exemple «~J2025~». % R4328
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Ce que devient l'année}
+
+\begin{itemize}
+    \item Le dépôt gèle toute l'année, comme celui d'un décompte (\S\ref{sec:depot-tva}).
+    \item Une période encore rouverte est gelée de nouveau. La concordance déclare ses corrections. % R4309
+    \item Une période de l'année peut encore se rouvrir ensuite. La colonne \emph{Déclaré par la concordance} montre ce qui est déjà déclaré (\S\ref{sec:decompte-tva-corriger}). % R4327
+\end{itemize}
+
+\Needspace{12\baselineskip}
+\noindent\textbf{Ce qui empêche de la préparer}
+
+\begin{keshrefus}
+    une année pas encore finie & ses chiffres changent encore & attendez la fin de l'année \\
+    une période sans dépôt, ou un brouillon en attente & la comparaison serait incomplète & déposez la période, ou supprimez le brouillon \\ % R4319
+    aucune différence & il n'y a rien à déclarer & rien \\
+    une concordance déjà déposée, ou en brouillon & une année n'en a qu'une & déposez ou supprimez le brouillon. Déposée, elle est définitive \\ % R4321
+    une période déposée hors de Kesh & Kesh ne connaît pas ce dépôt & si les chiffres de Kesh sont ceux que l'AFC a reçus, enregistrez son dépôt (\S\ref{sec:depot-tva}). Sinon, voyez avec votre fiduciaire \\ % R4320
+\end{keshrefus}
+
+\subsection{Garder les pièces du dépôt}\label{sec:pieces-depot-tva}
+
+\keshconcept
+
+Un décompte déposé garde ses pièces~: le fichier XML envoyé, le PDF que rend le portail, et toute autre pièce, comme une lettre de l'AFC. % R4329
+
+\keshmiseenoeuvre
+
+\keshAttention\ Une pièce ne se supprime pas et ne se remplace pas. La loi impose de la garder dix ans, vingt pour un immeuble (art.~70 LTVA). Une pièce jointe par erreur reste~: joignez la bonne à côté. % R4335
+
+\begin{keshetapes}
+    \item Sous le décompte déposé, allez à \emph{Pièces du dépôt}. % R4338
+    \item Choisissez le genre~: \emph{XML envoyé}, \emph{PDF du portail} ou \emph{Autre pièce}.
+    \item Glissez le fichier dans la zone, ou choisissez-le.
+    \item Cliquez sur \emph{Joindre}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Une pièce se joint à un décompte déposé, rouvert ou remplacé, et à une concordance déposée. Un brouillon n'en reçoit pas. Pour une version remplacée, ouvrez-la par \emph{Historique de la période} → \emph{Lire}. % R4330
+    \item Le Comptable et l'Administrateur joignent. Tous les rôles lisent et téléchargent. % R4331
+    \item Un XML envoyé qui diffère de celui du dépôt est signalé, et gardé. C'est le fichier envoyé qui fait preuve. % R4334
+    \item Une pièce déjà jointe ne s'ajoute pas une seconde fois, même sous un autre genre. Elle garde son premier genre. % R4336
+    \item Kesh complète au besoin le nom de la pièce (\S\ref{sec:nom-du-fichier-recu}). % R4594
+\end{itemize}
+
+\Needspace{12\baselineskip}
+\begin{keshrefus}
+    un fichier dont le contenu ne correspond pas au genre & Kesh lit le contenu, pas le nom & XML envoyé~: un fichier XML. PDF du portail~: un PDF. Autre pièce~: PDF, PNG, JPEG ou XML \\ % R4332
+    un fichier vide, ou de plus de 10~Mio & une pièce vide ne prouve rien, et la taille est bornée & choisissez la pièce elle-même, ou réduisez-la \\ % R4333
+    de rendre un fichier absent ou altéré & ce n'est plus la pièce conservée & un administrateur recopie ce seul fichier depuis une sauvegarde du dossier des documents. Son nom est l'empreinte entière, au survol dans la liste, suivie de l'extension. Ne restaurez pas toute la sauvegarde \\ % R4343
+\end{keshrefus}
+
+\subsection{Comptabiliser le décompte}\label{sec:decompte-tva-comptabiliser}
+
+\keshconcept
+
+Vos comptes de TVA gardent l'impôt de la période. L'\textbf{écriture de décompte} les solde de ce que vous avez déclaré, et porte la différence au compte de décompte TVA. Un solde au crédit est à payer à l'AFC~; au débit, l'AFC vous le rembourse. % R4354
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans \emph{Mensuel} → \emph{Décompte TVA}, ouvrez le décompte déposé.
+    \item Sous \emph{Écriture de décompte}, cliquez sur \emph{Comptabiliser…}
+    \item Vérifiez les lignes et le solde. Changez au besoin la date ou le compte d'arrondi~: Kesh recalcule. % R4363
+    \item Cliquez sur \emph{Confirmer}.
+\end{keshetapes}
+
+\keshscreenshot{tva-decompte-comptabiliser-apercu.png}{Le dialogue de comptabilisation : les lignes de l'écriture de décompte proposée, le solde au compte de décompte et la date.}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Annuler la comptabilisation}
+
+\begin{keshetapes}
+    \item Si le paiement est rapproché, annulez d'abord ce rapprochement (\S\ref{sec:annuler-rapprochement}).
+    \item Sous \emph{Écriture de décompte}, cliquez sur \emph{Annuler la comptabilisation…}
+    \item Confirmez.
+    \item Si vous avez annulé un rapprochement, acceptez de nouveau le paiement (\S\ref{sec:matching-tva}). Sinon, il paraît encore dû.
+\end{keshetapes}
+
+Kesh passe l'écriture inverse, à la même date. Les deux restent au journal. Un décompte encore déposé peut alors se comptabiliser de nouveau. % R4380
+
+\keshregles
+
+\noindent\textbf{L'écriture}
+
+\begin{itemize}
+    \item Le Comptable et l'Administrateur comptabilisent et annulent. Le rôle Consultation lit l'état et l'écriture. % R4353
+    \item Le compte de décompte est celui qui porte le rôle \emph{Décompte TVA} au \emph{Plan comptable}. Le compte de décompte de \emph{Administration} → \emph{Facturation} n'y sert pas. % R4355
+    \item L'écriture va au journal des opérations diverses, sans code TVA ni compte analytique. % R4358
+    \item Elle ne se modifie, ne se supprime et ne se contre-passe pas depuis le journal. Passez par le décompte. Le lettrage reste permis. % R4378
+    \item Un écart entre les livres et ce que vous avez déclaré reste sur les comptes de TVA. La concordance le montre (\S\ref{sec:decompte-tva-concordance}). % R4357
+    \item Une TVA déclarée sur un compte sans rôle de TVA est soldée sur ce compte. Kesh avertit. % R4360
+    \item \emph{Confirmer} reste inactif tant qu'un empêchement est affiché. % R4362
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{La date et l'arrondi}
+
+\begin{itemize}
+    \item Kesh propose la fin de la période. Si ce jour est verrouillé, gelé, clos ou hors de tout exercice, il propose la première date libre et le dit. % R4369
+    \item Vous pouvez choisir une date hors de la période~: Kesh avertit. Les verrous s'appliquent comme à toute écriture. % R4372
+    \item L'écart d'un arrondi aux 5~centimes va au compte d'arrondi. Kesh propose celui de la facturation, s'il convient. Sinon, choisissez-en un. % R4366
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Un rectificatif ou une concordance annuelle}
+
+\begin{itemize}
+    \item Un rectificatif passe seulement la différence avec ce que les autres versions ont déjà passé. Une comptabilisation annulée ne compte plus. % R4373
+    \item Si aucune version antérieure n'est comptabilisée, le rectificatif passe tout, et Kesh le signale. % R4374
+    \item Une concordance annuelle passe ses propres lignes~: la différence de l'année. % R4375
+    \item \keshAttention\ Un rectificatif passé après une concordance comptabilisée n'est pas réduit de ce qu'elle a déclaré. Kesh avertit, sans donner le montant~: lisez-le dans la concordance (\S\ref{sec:concordance-tva}). Avant de confirmer, faites vérifier l'écriture par votre fiduciaire~: elle peut compter cette différence deux fois. % R4376
+\end{itemize}
+
+\Needspace{12\baselineskip}
+\noindent\textbf{Ce que Kesh refuse}
+
+\begin{keshrefus}
+    de comptabiliser un décompte rouvert ou remplacé & seul un décompte déposé se comptabilise & déposez le rectificatif, puis comptabilisez-le \\ % R4351
+    de comptabiliser sans compte de décompte & aucun compte actif et imputable n'a le rôle \emph{Décompte TVA} & donnez ce rôle à un compte, au \emph{Plan comptable} \\ % R4356
+    un écart d'arrondi sans compte & l'écriture ne serait pas équilibrée & choisissez un compte, ou faites désigner celui de la facturation par un administrateur \\ % R4367
+    un compte d'arrondi archivé, non imputable, en devise, miroir, de TVA, de décompte, ou déjà touché par l'écriture & l'écart s'y perdrait & choisissez un autre compte \\ % R4368
+    de comptabiliser sans date libre & les exercices suivants sont clos, verrouillés ou absents & ouvrez un exercice, ou choisissez une date \\ % R4370
+    une proposition qui a changé depuis son affichage & les livres ont bougé & vérifiez la nouvelle, puis confirmez \\ % R4364
+    un décompte modifié ailleurs entre-temps, aussi à l'annulation et au paiement & Kesh le relit d'abord & vérifiez, puis recommencez \\ % R4365
+    un décompte qui ne change aucun montant déjà passé & il n'y a rien à comptabiliser & rien \\ % R4377
+    d'annuler une comptabilisation dont le paiement est rapproché & le paiement perdrait sa dette & annulez d'abord le rapprochement \\ % R4381
+    d'annuler si une version plus récente est comptabilisée & elle s'appuie sur la première & annulez d'abord la plus récente \\ % R4382
+    d'annuler à une date verrouillée ou dans un exercice clôturé & la période est fermée, comme pour toute contre-passation & faites lever le verrou (\S\ref{sec:verrou-periode}) ou rouvrir l'exercice (\S\ref{sec:reouverture-exercice}) \\ % R4383
+\end{keshrefus}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{En TDFN et au taux forfaitaire}
+
+\begin{itemize}
+    \item En TDFN avec contre-prestations convenues, Kesh ne comptabilise pas le décompte. Passez l'écriture à la main, au journal. Le paiement se suit comme pour tout décompte. % R4385
+    \item Au débit~: l'impôt des ventes sur un compte de produits, et l'impôt sur les acquisitions sur la charge de l'achat. Au crédit~: le total, au compte du rôle \emph{Décompte TVA}. N'employez jamais le compte \emph{TVA due}. % R4386
+    \item Pour un rectificatif ou une concordance annuelle, passez seulement l'écart, en sens inverse si l'impôt baisse. % R4387
+    \item L'écriture porte l'impôt déclaré, non le reste à payer après les acomptes. % R4388
+    \item Au taux forfaitaire, et en TDFN avec contre-prestations reçues, Kesh n'établit pas le décompte (\S\ref{sec:tva-comprendre}). L'écriture se passe de même, et le paiement ne se suit pas dans \emph{Paiement}.
+\end{itemize}
+
+\subsection{Payer la TVA ou recevoir un remboursement}\label{sec:decompte-tva-payer}
+
+\keshconcept
+
+Le panneau \emph{Paiement}, sous le décompte déposé, dit combien vous devez, pour quand, et si c'est payé. Vous y confirmez le montant et la référence de l'AFC. Le virement se rapproche ensuite de votre relevé bancaire. % R4389
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Joignez au dépôt le PDF du portail (\S\ref{sec:pieces-depot-tva}).
+    \item Sous \emph{Paiement}, cliquez sur \emph{Saisir la référence et le montant}.
+    \item Cliquez sur \emph{Proposer depuis le PDF du portail}, ou remplissez les champs. % R4399
+    \item Vérifiez la référence RF, le sens et le montant, puis cliquez sur \emph{Enregistrer}.
+    \item Payez l'AFC depuis votre banque, avec cette référence. Pour un remboursement, attendez son virement.
+    \item À l'arrivée du relevé, acceptez le paiement proposé (\S\ref{sec:matching-tva}). Kesh passe alors l'écriture du paiement~: ne la saisissez pas. % R4408
+\end{keshetapes}
+
+\keshscreenshot{tva-decompte-paiement.png}{Le panneau \emph{Paiement} d'un décompte en retard : montant calculé, référence RF et montant confirmés, échéance et intérêt moratoire signalé.}
+
+\keshregles
+
+\noindent\textbf{La référence et le montant}
+
+\begin{itemize}
+    \item Le Comptable et l'Administrateur les saisissent. La référence est facultative~: un remboursement n'en a pas. % R4392
+    \item Le montant est positif ou nul, à deux décimales au plus (\S\ref{sec:montant-ecriture}). Le sens dit qui paie. % R4393
+    \item Kesh signale un montant différent du sien, ou une référence manquante, puis enregistre ce que vous confirmez. % R4395 % R4396
+    \item Si le PDF donne plusieurs valeurs, Kesh les liste sans choisir. S'il n'y trouve rien, il le dit. % R4400
+    \item Kesh lit les cinq premières pages des cinq derniers PDF du portail joints. Il ne propose pas un montant dans une autre monnaie que le franc. % R4401
+    \item Le paiement peut se rapprocher avant la comptabilisation. En méthode effective, Kesh avertit alors~: le compte de décompte ne se soldera qu'après elle. % R4409
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Un rectificatif}
+
+\begin{itemize}
+    \item Le montant calculé affiché est le total de la période. Vous payez seulement l'écart avec la version remplacée, ou vous le recevez s'il est négatif. Si celle-ci n'est pas encore payée, payez-la aussi. % R4390
+    \item Une version remplacée peut donc rester à payer. Sa référence et son montant se modifient encore, par \emph{Historique de la période} → \emph{Lire}. % R4391
+    \item Kesh avertit si vous saisissez le total de la période à la place de l'écart. % R4397
+    \item Kesh ne propose le sens qu'à partir du PDF. Vérifiez-le avant d'enregistrer. % R4398
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Le statut et l'échéance}
+
+\begin{itemize}
+    \item Le statut est \emph{Ouvert}, \emph{Payé}, \emph{Reçu} pour un remboursement, \emph{En retard} ou \emph{Rien à payer}. % R4402
+    \item La TVA se paie au plus tard à l'échéance de remise (\S\ref{sec:echeancier-tva}). Un remboursement est attendu dans les 60~jours du dépôt. % R4404
+    \item Un rectificatif à payer garde l'échéance de sa période. Déposé plus tard, il paraît aussitôt \emph{En retard}. % R4405
+    \item Une concordance annuelle n'a pas d'échéance dans Kesh~: l'AFC la fixe dans sa facture. % R4406
+    \item Après l'échéance, Kesh dit depuis quel jour un intérêt court. Il ne le calcule pas~: l'AFC le facture, ou vous le doit pour un remboursement. % R4407
+\end{itemize}
+
+\Needspace{12\baselineskip}
+\noindent\textbf{Ce que Kesh refuse}
+
+\begin{keshrefus}
+    une référence RF fausse & ses chiffres de contrôle ne sont pas justes & recopiez-la depuis le PDF du portail \\ % R4394
+    de changer la référence ou le montant d'un décompte payé & le paiement est rapproché & annulez d'abord le rapprochement (\S\ref{sec:annuler-rapprochement}), faites la correction, puis acceptez de nouveau le paiement \\ % R4410
+\end{keshrefus}
+
+\Needspace{12\baselineskip}
+\subsection{Suivre les échéances de la TVA}\label{sec:echeancier-tva}
+
+\keshconcept
+
+L'échéancier réunit, pour une année, toutes les dates de la TVA et leur statut du jour. Il ne modifie rien. Tous les rôles l'ouvrent. % R4411
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Mensuel} → \emph{Échéancier TVA}.
+    \item Choisissez l'\emph{Année}.
+    \item Cherchez les lignes \emph{En retard}, \emph{À déposer}, \emph{En brouillon} et \emph{Rouvert}.
+    \item Cliquez sur une période pour ouvrir son décompte.
+\end{keshetapes}
+
+\keshscreenshot{tva-echeancier.png}{L'échéancier d'une année trimestrielle passée : le premier trimestre est déposé, son paiement en retard ; les trois suivants sont en retard de remise.}
+
+\keshregles
+
+\noindent\textbf{Les décomptes}
+
+\begin{itemize}
+    \item Le décompte se remet et se paie dans les 60~jours qui suivent la période (art.~71 et 86 LTVA). Au décompte annuel, c'est le dernier jour de février de l'année suivante. % R4403
+    \item La date que l'AFC indique peut différer de celle de Kesh. % R4414
+    \item Le jour de l'échéance n'est pas en retard~; le lendemain l'est. Un brouillon ne protège pas du retard. % R4416
+    \item Kesh ne connaît pas un décompte déposé hors de Kesh~: la période paraît \emph{À déposer}, puis \emph{En retard}. Ne l'envoyez pas une seconde fois à l'AFC. Si les chiffres de Kesh sont ceux que l'AFC a reçus, enregistrez ce dépôt sans renvoyer le fichier (\S\ref{sec:depot-tva}). Sinon, voyez avec votre fiduciaire.
+    \item Le montant est celui que vous avez confirmé. Sinon, c'est le montant calculé, \emph{montant à confirmer}. Pour un rectificatif, c'est la différence avec la version remplacée. % R4417
+\end{itemize}
+
+\Needspace{12\baselineskip}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\keshtableheader{Statut} & \keshtableheader{Ce qu'il veut dire} \\
+\midrule
+\emph{À venir} & la période n'est pas terminée \\ % R4415
+\emph{À déposer} & la période est terminée, et rien n'est commencé \\
+\emph{En brouillon} & un brouillon attend son dépôt \\
+\emph{En retard} & l'échéance est passée, sans dépôt enregistré dans Kesh \\
+\emph{Déposé} & le décompte est déposé \\
+\emph{Rouvert} & un rectificatif est à déposer \\
+\emph{Non inscrit} & la société n'est inscrite aucun jour de la période \\
+\bottomrule
+\end{tabularx}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{L'année et l'exercice}
+
+\begin{itemize}
+    \item Si l'année n'est pas réglée, Kesh ne connaît pas ses périodes~; les corrections et le seuil restent affichés. L'administrateur la règle dans \emph{Paramètres} → \emph{TVA} (\S\ref{sec:parametres-tva}). % R4412
+    \item Une année sans inscription n'a aucune échéance. Seuls y restent le seuil et les acomptes déjà saisis. % R4413
+    \item Les délais de correction de l'exercice sont ceux de la concordance annuelle (\S\ref{sec:concordance-tva}). Sans exercice, Kesh suppose une fin au 31~décembre. Sans périodicité réglée, il en suppose une et le dit. % R4419
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les acomptes légaux}
+
+\begin{itemize}
+    \item Le décompte annuel demande trois acomptes d'un quart de l'impôt, aux 30~mai, 30~août et 30~novembre. En TDFN, il n'y en a qu'un, de la moitié, au 30~août (art.~86a LTVA). % R4420
+    \item Seuls figurent les acomptes dont l'échéance tombe pendant une inscription. % R4421
+    \item Un acompte légal n'est jamais \emph{En retard}~: Kesh ne sait pas si l'AFC l'a facturé. % R4422
+    \item \keshAttention\ Dès qu'un seul acompte est saisi, l'échéancier ne montre plus que les acomptes saisis. L'écran \emph{Acomptes TVA} garde les échéances légales restantes (\S\ref{sec:acomptes-tva}). % R4423
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Le seuil de libération}
+
+\begin{itemize}
+    \item L'échéancier compare le seuil de 100\,000~CHF avec un chiffre d'affaires approché, qui ne remplace pas votre calcul. Vérifiez avec votre fiduciaire si vous devez vous inscrire.
+    \item Ce chiffre vient des ventes codées. Les ventes sans code ne comptent alors pas. Si aucune vente n'a de code, il vient des comptes de produits. % R4424
+    \item Par les ventes codées, les prestations exclues ne comptent pas~; les ventes à l'étranger comptent. % R4425
+    \item Par les comptes de produits, les produits financiers et exceptionnels comptent aussi, avec la TVA si vos produits la comprennent. % R4426
+    \item Une vente codée par sa seule ligne de TVA n'est pas comptée. % R4427
+    \item Si aucune vente n'est codée et que les produits sont nuls ou négatifs, Kesh n'affiche aucun chiffre. % R4428
+    \item Société non inscrite, seuil atteint~: l'échéancier rappelle d'annoncer l'assujettissement à l'AFC dans les 30~jours. % R4429
+    \item Société inscrite, année terminée~: l'échéancier signale que vous pouvez demander la libération. Il faut que le chiffre et les comptes de produits soient tous deux sous le seuil. % R4430
+    \item Kesh ne change jamais votre inscription. Il ne calcule ni le seuil des organisations sans but lucratif, ni une prévision à douze mois. % R4431
+\end{itemize}
+
+\subsection{Saisir les acomptes du décompte annuel}\label{sec:acomptes-tva}
+
+\keshconcept
+
+Au décompte annuel, l'AFC facture des acomptes pendant l'année. Vous les saisissez depuis ses factures. Kesh les déduit ensuite de l'impôt de l'année.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans \emph{Mensuel} → \emph{Échéancier TVA}, cliquez sur \emph{Saisir les acomptes}. Si un acompte est déjà saisi, cliquez sur son numéro. % R4432
+    \item Sur une échéance légale, cliquez sur \emph{Saisir}. Sinon, cliquez sur \emph{Saisir un acompte}.
+    \item Recopiez l'échéance, le montant facturé et la référence RF de la facture.
+    \item Cliquez sur \emph{Enregistrer}.
+    \item Payez l'AFC, puis acceptez le paiement proposé au rapprochement (\S\ref{sec:matching-tva}).
+\end{keshetapes}
+
+\keshscreenshot{tva-acomptes.png}{Les acomptes d'une année au décompte annuel : un payé, un en retard avec son avertissement, un ouvert.}
+
+\keshscreenshot{tva-acomptes-decompte.png}{Le décompte annuel déposé : les acomptes facturés et payés, l'impôt annuel et le reste à payer.}
+
+\keshregles
+
+\noindent\textbf{La saisie}
+
+\begin{itemize}
+    \item Tous les rôles lisent l'écran. Le Comptable et l'Administrateur saisissent, modifient et suppriment. % R4433
+    \item Le numéro va de 1 à 3. Le montant est plus grand que zéro, à deux décimales au plus. La note compte 500~caractères au plus. % R4435
+    \item Le numéro ne se modifie pas~: supprimez l'acompte, puis saisissez-le de nouveau. % R4438
+    \item Kesh signale, sans refuser, une année sans décompte annuel, un numéro ou une échéance imprévus. Il signale aussi un montant sous 500~CHF (1\,000~CHF en TDFN), et un paiement d'un autre montant. % R4434
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Le paiement}
+
+\begin{itemize}
+    \item Le rapprochement passe l'écriture au compte de décompte TVA. L'acompte compte pour le montant réellement payé. % R4439
+    \item Une fois payé, il ne se supprime plus, et seule sa note change. Annulez d'abord le rapprochement (\S\ref{sec:annuler-rapprochement}), faites la correction, puis acceptez de nouveau le paiement. % R4440
+    \item Un acompte réglé autrement reste ouvert, puis en retard~: une écriture à la main, ou un virement pour deux acomptes. % R4441
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Au décompte annuel}
+
+\begin{itemize}
+    \item Une fois le décompte déposé, le reste à payer est l'impôt moins les acomptes rapprochés. C'est le montant calculé du panneau \emph{Paiement}. % R4442
+    \item \keshAttention\ Le montant calculé ne déduit que les acomptes rapprochés, et celui du PDF peut différer. Au total, vous devez l'impôt déclaré moins tous les acomptes déjà versés, rapprochés ou non. Confirmez ce total, même si Kesh en propose un autre. Si un acompte encore dû se paie à part, retirez-le du total.
+    \item Le rectificatif d'un décompte annuel ne déduit pas les acomptes. Vous payez l'écart avec la version remplacée (\S\ref{sec:decompte-tva-payer}). % R4443
+    \item Les acomptes ne demandent aucune écriture de plus~: leurs paiements sont déjà au compte de décompte. % R4444
+    \item Si les acomptes saisis restent sous la moitié de l'impôt (35~\% en TDFN), l'AFC peut révoquer le décompte annuel. Kesh avertit après le dépôt, si un acompte au moins est saisi. % R4445
+\end{itemize}
+
+\Needspace{8\baselineskip}
+\begin{keshrefus}
+    une référence RF fausse, ou un numéro déjà saisi pour l'année & l'acompte serait introuvable, ou en double & recopiez la référence, ou modifiez l'acompte existant \\ % R4436
+\end{keshrefus}
+
+\subsection{Tenir les codes TVA}\label{sec:codes-tva}
+
+\keshconcept
+
+Un \textbf{code TVA} dit au décompte ce qu'est une opération~: une vente, un achat, une exportation. Chaque code a un genre et, le plus souvent, un \textbf{chiffre}~: la ligne du formulaire de l'AFC où l'opération se déclare. Le code n'est pas un taux. Kesh cherche le taux de sa catégorie (normal, réduit, spécial) à la date de l'opération. % R4037
+
+\Needspace{5\baselineskip}
+\keshmiseenoeuvre
+
+\noindent\textbf{Installer les codes suisses}
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Paramètres} → \emph{Codes TVA}. Il faut le rôle \emph{Administrateur}. % R4036
+    \item Cliquez sur \emph{Installer le jeu suisse}, puis sur \emph{Installer}.
+    \item Lisez le compte rendu, puis cliquez sur \emph{Fermer}.
+\end{keshetapes}
+
+L'assistant de démarrage et la démonstration l'ont déjà fait pour vous. % R4058
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Créer un code}
+
+\begin{keshetapes}
+    \item Cliquez sur \emph{Nouveau code}.
+    \item Entrez le \emph{Code} et le \emph{Libellé}.
+    \item Choisissez le \emph{Genre}, puis le \emph{Chiffre du formulaire}.
+    \item Si la \emph{Catégorie de taux} paraît, choisissez-la.
+    \item Cochez les \emph{Méthodes de décompte}, puis cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshscreenshot{tva-codes-liste.png}{Le haut de la liste des codes TVA.}
+
+\Needspace{8\baselineskip}
+\keshregles
+
+\noindent\textbf{Les trente et un codes du jeu suisse} % R4055
+
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.12\linewidth}@{}}
+\toprule
+\keshtableheader{Opération} & \keshtableheader{Codes} & \keshtableheader{Chiffre} & \keshtableheader{Méthodes} \\
+\midrule
+\endhead
+Vente imposable, taux normal, réduit et spécial & \texttt{TVA}, \texttt{TVARED}, \texttt{TVAHEB} & selon le taux & effective \\
+Prestation exclue, imposée par option & \texttt{OPTION} & 205 & effective \\
+Rabais, escompte ou perte sur une vente & \texttt{DIMCP}, \texttt{DIMCPRED}, \texttt{DIMCPHEB} & 235 & effective \\
+Exportation, autre prestation exonérée & \texttt{EXPORT}, \texttt{EXONERE} & 220 & toutes \\
+Service à un assujetti de l'Union européenne & \texttt{PSETRUE} & 221 & toutes \\
+Autre prestation fournie à l'étranger & \texttt{PSETR} & 221 & toutes \\
+Transfert en procédure de déclaration & \texttt{TRANSF} & 225 & toutes \\
+Prestation exclue de l'impôt & \texttt{EXCLU} & 230 & toutes \\
+Autre déduction & \texttt{DIVERS} & 280 & toutes \\
+Impôt sur les acquisitions, charges & \texttt{APSETRM}, \texttt{APSETRMRED} & selon le taux, déduction au 400 & toutes \\
+Impôt sur les acquisitions, investissements & \texttt{APSETRI}, \texttt{APSETRIRED} & selon le taux, déduction au 405 & toutes \\
+Impôt préalable, matériel et prestations & \texttt{IPM}, \texttt{IPMRED}, \texttt{IPMHEB} & 400 & effective \\
+Impôt préalable, investissements et autres charges & \texttt{IPI}, \texttt{IPIRED}, \texttt{IPIHEB} & 405 & effective \\
+Achat sans TVA à déduire & \texttt{SANSIP} & aucun & toutes~; proposé en méthode effective seulement \\
+Dégrèvement ultérieur de l'impôt préalable & \texttt{DEGR} & 410 & effective \\
+Correction de l'impôt préalable, part privée & \texttt{COR}, \texttt{CORRED} & 415 & toutes \\
+Réduction de la déduction & \texttt{REDDED} & 420 & effective \\
+Subvention, taxe de séjour & \texttt{SUBV} & 900 & toutes \\
+Don, dividende, dédommagement & \texttt{DONS} & 910 & toutes \\
+\bottomrule
+\end{xltabular}
+
+\begin{itemize}
+    \item \textbf{Exonéré} (220), \textbf{exclu} (230) et \textbf{hors champ} (900, 910) sont trois régimes différents, tous sans impôt. Les chiffres 221, 225 et 280 sont aussi sans impôt. % R4040
+    \item En TDFN, vos ventes imposables portent le code de leur activité et vont toutes au chiffre~323. L'impôt sur les acquisitions est dû sans déduction. Le chiffre~415 n'y corrige pas un impôt préalable (\S\ref{sec:decompte-tva-tdfn}).
+    \item L'impôt sur les acquisitions est la TVA que vous devez vous-même, par exemple sur un service acheté à l'étranger.
+    \item L'installation ajoute les codes qui manquent, et les taux de 2018 à 2023. Ce que vous avez déjà reste tel quel, à deux exceptions près. % R4054
+    \item Première exception~: \texttt{OPTION}, si vous ne l'avez pas modifié, ne vaut plus qu'en méthode effective. Seconde exception~: les anciens codes \texttt{APSETR} et \texttt{APSETRRED} restés sans chiffre sont désactivés. Après une mise à jour de Kesh, relancez l'installation. % R4056
+    \item Le libellé et la description d'un code du jeu suivent la langue de l'interface. Le code, lui, ne change pas. % R4069
+    \item \keshAttention\ Le contenu du jeu est un réglage de départ, non un avis de droit. Faites confirmer par votre fiduciaire les méthodes de chaque code, et l'usage de \texttt{OPTION}, \texttt{PSETR}, \texttt{PSETRUE}, \texttt{TRANSF} et \texttt{DIVERS}. % R4061
+\end{itemize}
+
+% taux-2018-2023:debut
+Les taux installés sont ceux du 1\textsuperscript{er}~janvier 2018 au 31~décembre 2023~: 7,7~\% (normal), 3,7~\% (hébergement), 2,5~\% (réduit) et le taux nul. % R4060
+% taux-2018-2023:fin
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Le chiffre qui suit le taux}
+
+En méthode effective, le chiffre des ventes imposables dépend du taux à la date de l'opération. Celui des acquisitions en dépend dans toutes les méthodes. Kesh le tient lui-même~; comparez-le avec le formulaire de l'AFC. % R4038 % R4062
+
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.12\linewidth}>{\raggedright\arraybackslash}p{0.18\linewidth}@{}}
+\toprule
+\keshtableheader{Date} & \keshtableheader{Normal} & \keshtableheader{Réduit} & \keshtableheader{Spécial} & \keshtableheader{Acquisitions} \\
+\midrule
+Jusqu'au 31~décembre 2023 & 302 & 312 & 342 & 382 \\
+Dès le 1\textsuperscript{er}~janvier 2024 & 303 & 313 & 343 & 383 \\
+\bottomrule
+\end{tabularx}
+
+\begin{itemize}
+    \item En méthode effective, une vente à l'ancien taux garde le chiffre de l'ancien taux. Pour une acquisition payée après le changement, voir la \S\ref{sec:decompte-tva}.
+    \item Le décompte signale, sans bloquer, un taux qui ne correspond pas à la date (\S\ref{sec:decompte-tva}).
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Créer et modifier un code}
+
+\begin{itemize}
+    \item Le code compte 16 caractères au plus, le libellé 128. Cochez au moins une méthode. % R4042
+    \item La catégorie de taux paraît seulement quand le code en exige une. L'écran n'offre que les chiffres admis pour le genre. % R4043
+    \item \emph{Part déductible (\%)} va de 0 à 100, avec deux décimales au plus. Elle se saisit pour l'impôt préalable et les acquisitions, non pour un achat sans impôt préalable. % R4044
+    \item Une \textbf{équivalence} désigne le code à employer pour une méthode que ce code ne couvre pas. % R4047
+    \item \emph{Autoliquidation par le preneur} se coche seulement pour une vente sans taux, au chiffre 220 ou 221. % R4045
+    \item Cette case fait proposer la mention sur vos factures (\S\ref{sec:pied-mentions-pdf}). Elle ne change ni les factures validées, ni le décompte. % R4046
+    \item Un \textbf{code d'activité} est une vente au taux légal, sans chiffre. Il vaut en TDFN et au taux forfaitaire, jamais en méthode effective (\S\ref{sec:activites-tva}). % R4052
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Un code déjà employé}
+
+\begin{itemize}
+    \item Un code est employé dès qu'un autre code, un compte, une écriture ou un article le porte. Une ligne de facture, d'avoir ou de facture fournisseur compte aussi. % R4051
+    \item Son genre, son chiffre, sa catégorie, ses méthodes et son activité ne changent plus. Le reste se modifie. % R4050
+    \item \emph{Désactiver} retire le code des propositions sans l'effacer. \emph{Supprimer} n'existe que pour un code sans emploi. % R4048
+\end{itemize}
+
+\begin{keshrefus}
+    un code déjà pris & deux codes ne portent pas le même nom & choisissez un autre code \\ % R4049
+    une vente au taux légal, sans activité, valable en TDFN ou au taux forfaitaire & le décompte doit savoir quel taux net appliquer & choisissez l'\emph{Activité}, ou décochez ces méthodes \\ % R4053
+    une facture au code \texttt{OPTION} en TDFN ou au taux forfaitaire & la loi n'y admet pas l'option & prenez un autre code~; pour les quelques prestations que la loi excepte, demandez à votre fiduciaire \\ % R4057
+\end{keshrefus}
+
+\subsection{Choisir un code TVA}\label{sec:selecteur-code-tva}
+
+\keshconcept
+
+Le même champ sert partout où Kesh demande un code TVA~: sur un compte, un article, une facture ou une écriture.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Cliquez dans le champ.
+    \item Tapez un nom, un code ou un chiffre, par exemple \texttt{405}.
+    \item Choisissez le code dans la liste, ou \emph{Aucune} pour le retirer.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item La recherche lit le nom, la description, le code, le chiffre et l'activité. Elle ignore les accents et les majuscules. % R4063
+    \item En tête viennent les codes actifs qui conviennent au compte et à la méthode. Les autres codes possibles sont sous \emph{Autres codes…} % R4064
+    \item Un code enregistré, puis désactivé, reste affiché avec la mention \emph{(inactif)}. S'il ne vaut pas pour la méthode, il porte la mention \emph{(hors méthode)}. % R4065
+\end{itemize}
+
+\subsection{Lire l'écriture d'un achat codé}\label{sec:factures-fournisseur-codees}
+
+\keshconcept
+
+Quand vous validez une facture fournisseur, Kesh passe son écriture et y place la TVA. Le code de chaque ligne se choisit sur la facture (\S\ref{sec:code-tva-facture-fournisseur}). Vous voyez ici où va chaque montant.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez la facture fournisseur validée, puis son écriture.
+    \item Repérez la ligne de charge, la ligne de TVA et la ligne des créanciers.
+    \item Comparez-les avec le tableau ci-dessous.
+\end{keshetapes}
+
+\keshregles
+
+\noindent\textbf{En méthode effective et contre-prestations convenues} % R4447
+
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.3\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.24\linewidth}@{}}
+\toprule
+\keshtableheader{L'achat} & \keshtableheader{Au débit} & \keshtableheader{Au crédit} \\
+\midrule
+Facture de 1081.00~CHF, dont 81.00 de TVA déductible & 1000.00~CHF en charge et 81.00 à l'impôt préalable & 1081.00~CHF aux créanciers \\
+La même, déductible à moitié & 1040.50~CHF en charge et 40.50 à l'impôt préalable & 1081.00~CHF aux créanciers \\
+Acquisition à l'étranger de 1000.00~CHF, impôt de 81.00 déductible & 1000.00~CHF en charge et 81.00 à l'impôt préalable & 1000.00~CHF aux créanciers et 81.00 à la TVA due \\
+\bottomrule
+\end{tabularx}
+
+\begin{itemize}
+    \item L'impôt préalable va au chiffre~400 pour le matériel et les prestations, au~405 pour les investissements et les autres charges.
+    \item La part non déductible s'écrit à part, sur le compte de charge de la ligne, sans code.
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Selon le mode et la méthode}
+
+\begin{itemize}
+    \item En méthode effective et contre-prestations reçues, la TVA d'un achat en Suisse attend le paiement sur un compte différé (\S\ref{sec:recu-tva}).
+    \item En TDFN et au taux forfaitaire, en contre-prestations convenues, la charge porte le montant TVA comprise. Il n'y a pas d'impôt préalable.
+    \item À une date en TDFN ou au taux forfaitaire, si la société est assujettie, Kesh ne propose nulle part un code sans impôt préalable. % R4448
+    \item Kesh juge le taux et la déduction à la date de la facture. En contre-prestations convenues, vous recevez parfois la facture dans une autre période. Datez-la alors de sa réception. % R4449
+\end{itemize}
+
+\keshfintroisparties

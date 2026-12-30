@@ -247,14 +247,14 @@
 				<p class="mt-2 text-sm text-text-muted" data-testid="link-empty">
 					{i18nMsg(
 						'reconciliation-link-empty',
-						"Aucun règlement de facture client ni aucune écriture du compte de la banque ne correspond à cette transaction. Enregistrez d'abord le règlement depuis la fiche de la facture, ou saisissez l'écriture, puis revenez ici.",
+						"Aucun règlement de facture client ni aucune écriture du compte de la banque ne correspond à cette transaction. Avant toute écriture, vérifiez que ce mouvement n'est pas déjà dans vos livres et qu'il ne règle aucune facture encore ouverte. La marche à suivre est au manuel, « Quel geste pour quel paiement ».",
 					)}
 				</p>
 			{:else if !credit && entries.length === 0}
 				<p class="mt-2 text-sm text-text-muted" data-testid="link-entries-empty-debit">
 					{i18nMsg(
 						'reconciliation-link-entries-empty-debit',
-						"Aucune écriture du compte de la banque ne correspond à ce débit. S'il est déjà comptabilisé par un autre chemin, rejetez-le plutôt que de l'affecter.",
+						"Aucune écriture du compte de la banque ne correspond à ce débit. Avant toute écriture, vérifiez que ce mouvement n'est pas déjà dans vos livres et qu'il ne règle aucune facture encore ouverte. La marche à suivre est au manuel, « Quel geste pour quel paiement ».",
 					)}
 				</p>
 			{:else}

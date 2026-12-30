@@ -68,6 +68,13 @@ pub fn mime_for_ext(ext: &str) -> &'static str {
     }
 }
 
+/// L'inverse de [`mime_for_ext`] : l'extension d'un type MIME de la liste blanche.
+fn ext_for_mime(mime_type: &str) -> Option<&'static str> {
+    ["pdf", "png", "jpg", "xml"]
+        .into_iter()
+        .find(|ext| mime_for_ext(ext) == mime_type)
+}
+
 // ---------------------------------------------------------------------------
 // Story 84-6a (AC-3, AC-12 a) — le type d'un contenu, reconnu à ses octets
 // ---------------------------------------------------------------------------
@@ -327,6 +334,39 @@ pub(crate) fn nom_de_la_piece(brut: Option<&str>, ext: &str) -> String {
         None => format!("piece.{ext}"),
         Some(nom) if nom.rfind('.') == Some(0) => borner_le_nom(format!("piece{nom}")),
         Some(nom) => nom,
+    }
+}
+
+/// Un nom de pièce (rendu par [`nom_de_la_piece`]) qui finit par l'extension de
+/// son type, `ext` : elle s'ajoute si elle manque, sans rien remplacer
+/// (« quittance.2026 » devient « quittance.2026.pdf »). Points et espaces de fin
+/// retirés d'abord ; ni la casse ni `jpg`/`jpeg` ne font une différence.
+pub(crate) fn nom_selon_le_type(nom: &str, ext: &str) -> String {
+    let nom = nom.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
+    let nom = match nom.rfind('.') {
+        // Rien, ou une extension seule : `piece` la précède.
+        None if nom.is_empty() => "piece".to_string(),
+        Some(0) => format!("piece{nom}"),
+        _ => nom.to_string(),
+    };
+    let a_son_extension = nom.rsplit_once('.').is_some_and(|(_, e)| {
+        e.eq_ignore_ascii_case(ext) || (ext == "jpg" && e.eq_ignore_ascii_case("jpeg"))
+    });
+    borner_le_nom(if a_son_extension {
+        nom
+    } else {
+        format!("{nom}.{ext}")
+    })
+}
+
+/// Le nom d'une pièce du dépôt déjà enregistrée, tel qu'il se liste et se
+/// télécharge : nettoyé, puis complété selon son type MIME
+/// ([`nom_selon_le_type`]). Un type qui n'est pas de ceux que Kesh reconnaît
+/// n'ajoute aucune extension.
+pub(crate) fn nom_de_la_piece_enregistree(nom: &str, mime_type: &str) -> String {
+    match ext_for_mime(mime_type) {
+        Some(ext) => nom_selon_le_type(&nom_de_la_piece(Some(nom), ext), ext),
+        None => nettoyer_le_nom(nom).unwrap_or_else(|| "piece".to_string()),
     }
 }
 
@@ -1100,6 +1140,55 @@ mod tests {
         // À la borne, le nom reste entier.
         let juste = format!("{}.pdf", "n".repeat(251));
         assert_eq!(nom_de_la_piece(Some(&juste), "pdf"), juste);
+    }
+
+    /// L'extension du type s'ajoute quand elle manque, et seulement alors.
+    #[test]
+    fn nom_selon_le_type_complete_l_extension() {
+        for (nom, ext, attendu) in [
+            ("quittance.txt", "pdf", "quittance.txt.pdf"),
+            ("Décompte.PDF", "pdf", "Décompte.PDF"),
+            ("scan.jpeg", "jpg", "scan.jpeg"),
+            ("scan.JPG", "jpg", "scan.JPG"),
+            ("scan.jpeg", "png", "scan.jpeg.png"),
+            ("quittance", "pdf", "quittance.pdf"),
+            ("quittance.", "pdf", "quittance.pdf"),
+            ("quittance. ", "pdf", "quittance.pdf"),
+            ("quittance.2026", "pdf", "quittance.2026.pdf"),
+            ("x.pdf.", "pdf", "x.pdf"),
+            ("pdf", "pdf", "pdf.pdf"),
+            (". .", "pdf", "piece.pdf"),
+            (".pdf.", "pdf", "piece.pdf"),
+            ("", "xml", "piece.xml"),
+        ] {
+            assert_eq!(nom_selon_le_type(nom, ext), attendu, "{nom:?}");
+            let recu = nom_de_la_piece(Some(nom), ext);
+            assert_eq!(nom_selon_le_type(&recu, ext), attendu, "{nom:?} reçu");
+        }
+        // 255 octets au plus, l'extension du type toujours entière.
+        for long in [
+            "n".repeat(255),
+            format!("{}.txt", "n".repeat(251)),
+            format!("a.{}", "b".repeat(253)),
+        ] {
+            let nom = nom_selon_le_type(&long, "pdf");
+            assert_eq!(nom, format!("{}.pdf", &long[..251]));
+        }
+    }
+
+    #[test]
+    fn nom_de_la_piece_enregistree_suit_son_type_mime() {
+        for (nom, mime, attendu) in [
+            ("a.txt", "application/pdf", "a.txt.pdf"),
+            ("a.txt", "image/png", "a.txt.png"),
+            ("a.txt", "image/jpeg", "a.txt.jpg"),
+            ("a.txt", "application/xml", "a.txt.xml"),
+            ("a.txt", "application/octet-stream", "a.txt"),
+            ("\u{200B}", "text/plain", "piece"),
+            ("x.pdf\u{200B}", "application/pdf", "x.pdf"),
+        ] {
+            assert_eq!(nom_de_la_piece_enregistree(nom, mime), attendu, "{nom:?}");
+        }
     }
 
     /// Story 120-7a (#2284) — sans repli : `None` quand rien ne se lit ; un nom

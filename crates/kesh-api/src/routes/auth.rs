@@ -1,9 +1,7 @@
 //! Handlers HTTP pour `/api/v1/auth/*`.
 
-use std::net::SocketAddr;
-
 use axum::Json;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum_extra::extract::CookieJar;
@@ -20,6 +18,7 @@ use crate::auth::{jwt, password};
 use crate::errors::AppError;
 use crate::extractors::impl_validation_extractor;
 use crate::mail;
+use crate::middleware::adresse_client::AdresseClient;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::api_keys::ensure_not_pat;
 
@@ -359,12 +358,14 @@ async fn ouvrir_la_session_en_transaction(
 /// `POST /api/v1/auth/login`
 ///
 /// Flow (story 1.6 : rate limiter + sliding expiry + spawn_blocking Argon2) :
-/// 0. Rate limit check : si IP bloquée → 429 immédiat.
 /// 1. Validation : rejet si username/password vide (400).
-/// 2. Lookup de l'utilisateur via `users::find_by_username`.
-/// 3. Timing-attack mitigation : si user inconnu OU inactif, passer par
-///    `dummy_verify` puis retourner 401 générique.
-/// 4. Verify Argon2id (async via spawn_blocking) ; si mismatch, 401 générique.
+/// 2. Une place pour l'essai (`RateLimiter::enter`), par adresse de client
+///    ([`AdresseClient`]) : 429 si l'adresse est bloquée ou si trop d'essais y
+///    sont en cours.
+/// 3. Lookup de l'utilisateur via `users::find_by_username`.
+/// 4. Vérification (`password::verifier_avec_place`), la même que le compte
+///    existe, soit désactivé ou soit inconnu ; si mismatch, l'échec se compte et
+///    401 générique. Juste, la place se rend aussitôt.
 /// 5. **La session s'ouvre d'un bloc** (Story 113-6b, #958) : une seule
 ///    transaction lit le réglage « rester connecté », relit le compte et le
 ///    retient, crée la ligne de renouvellement (UUID v4) et encode le JWT HS256.
@@ -385,21 +386,13 @@ async fn ouvrir_la_session_en_transaction(
 /// demande n'est pas rejouée par le serveur.
 pub async fn login(
     State(state): State<AppState>,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    client: AdresseClient,
     jar: CookieJar,
     Json(req): Json<LoginRequest>,
 ) -> Result<(CookieJar, Json<LoginResponse>), AppError> {
-    // Step 0 : rate limit check
-    let ip = addr.ip();
+    let AdresseClient { adresse: ip, cle } = client;
 
-    if let Err(reject) = state.rate_limiter.check_rate_limit(ip) {
-        tracing::warn!(ip = %ip, "rate limit triggered");
-        return Err(AppError::RateLimited {
-            retry_after: reject.retry_after_secs,
-        });
-    }
-
-    // Step 0 : validation
+    // Step 1 : validation
     // Username trimé pour la comparaison (patch #8) — évite qu'un user
     // qui tape accidentellement "alice " (trailing space) reçoive un
     // 401 sans comprendre pourquoi. La collation utf8mb4_unicode_ci
@@ -422,31 +415,37 @@ pub async fn login(
         ));
     }
 
-    // Step 1 : lookup
-    let user_opt = users::find_by_username(&state.pool, username).await?;
+    // Step 2 : une place pour cet essai. Lâchée en route (erreur, demande
+    // abandonnée), elle se rend sans compter d'échec.
+    let place = state.rate_limiter.enter(cle).map_err(|reject| {
+        tracing::warn!(ip = %ip, "rate limit triggered");
+        AppError::RateLimited {
+            retry_after: reject.retry_after_secs,
+        }
+    })?;
 
-    // Step 2 : timing-attack mitigation — user inconnu ou inactif
-    // convergent vers la même branche que bad password (via dummy_verify).
-    let user = match user_opt {
-        Some(u) if u.active => u,
-        Some(_) | None => {
-            password::dummy_verify();
-            state.rate_limiter.record_failed_attempt(ip);
-            tracing::info!(ip = %ip, "rate limit: failed attempt (unknown/inactive user)");
+    // Step 3 : lookup. Un compte désactivé se traite comme un nom inconnu.
+    let compte = users::find_by_username(&state.pool, username)
+        .await?
+        .filter(|u| u.active);
+
+    // Step 4 : verify Argon2id, par le même chemin que le compte existe ou non.
+    // ⚠️ Aucun `await` entre le verdict et le compte de l'échec.
+    let empreinte = compte.as_ref().map(|u| u.password_hash.clone());
+    let (place, juste) =
+        password::verifier_avec_place(place, req.password.clone(), empreinte).await?;
+    let user = match compte {
+        Some(u) if juste => u,
+        autre => {
+            place.fail(autre.map(|u| u.id));
+            tracing::info!(ip = %ip, "rate limit: failed attempt");
             return Err(AppError::InvalidCredentials);
         }
     };
+    // La vérification est finie : la place se rend avant la transaction.
+    drop(place);
 
-    // Step 3 : verify Argon2id (async via spawn_blocking)
-    let plain = req.password.clone();
-    let phc = user.password_hash.clone();
-    if !password::verify_password_async(plain, phc).await? {
-        state.rate_limiter.record_failed_attempt(ip);
-        tracing::info!(ip = %ip, "rate limit: failed attempt (bad password)");
-        return Err(AppError::InvalidCredentials);
-    }
-
-    // Step 4 : la session, d'un bloc (Story 113-6b, #958) — réglage, compte
+    // Step 5 : la session, d'un bloc (Story 113-6b, #958) — réglage, compte
     // relu, ligne de renouvellement et jeton d'accès dans une seule transaction.
     let mut tx = state
         .pool
@@ -460,7 +459,7 @@ pub async fn login(
                 tx.rollback()
                     .await
                     .map_err(|e| AppError::Internal(format!("login tx rollback: {e}")))?;
-                state.rate_limiter.record_failed_attempt(ip);
+                state.rate_limiter.record_failure(cle, Some(user.id));
                 tracing::info!(ip = %ip, "rate limit: failed attempt (account changed)");
                 return Err(AppError::InvalidCredentials);
             }
@@ -489,8 +488,8 @@ pub async fn login(
         tracer_connexion_marquee(&state, user.id, remember_device_days).await;
     }
 
-    // Rate limiter : reset après succès
-    state.rate_limiter.reset(ip);
+    // Rate limiter : une connexion réussie efface les échecs de son compte.
+    state.rate_limiter.forget_failures_of(cle, user.id);
 
     tracing::info!(user_id = user.id, "login success");
 
@@ -1106,6 +1105,10 @@ async fn tracer_connexion_marquee(state: &AppState, user_id: i64, days: i32) {
 /// Un compte inactif, ou dont le mot de passe a changé depuis la vérification, est
 /// refusé (`401 UNAUTHENTICATED`), contrôle fait dans la transaction.
 ///
+/// Les essais du mot de passe courant ont leur propre limite, par utilisateur et
+/// par adresse (`429 RATE_LIMITED`), aux réglages de la connexion ; un mot de
+/// passe courant juste efface les échecs.
+///
 /// Story 33-7 (C-e334-27) — une clé d'API qui connaît le mot de passe courant ne le
 /// change pas : la route lui rendrait un cookie de session et un jeton neufs. Le corps
 /// s'extrait en `Result`, jugé **après** ce refus (patron d'[`activity`], #899) : une
@@ -1114,6 +1117,7 @@ async fn tracer_connexion_marquee(state: &AppState, user_id: i64, days: i32) {
 pub async fn change_password(
     State(state): State<AppState>,
     axum::Extension(current_user): axum::Extension<CurrentUser>,
+    client: AdresseClient,
     jar: CookieJar,
     body: Result<Json<ChangePasswordRequest>, axum::extract::rejection::JsonRejection>,
 ) -> axum::response::Response {
@@ -1125,7 +1129,7 @@ pub async fn change_password(
         Ok(b) => b,
         Err(rejet) => return rejet.into_response(),
     };
-    change_password_with(state, current_user, jar, req)
+    change_password_with(state, current_user, client, jar, req)
         .await
         .into_response()
 }
@@ -1134,11 +1138,26 @@ pub async fn change_password(
 async fn change_password_with(
     state: AppState,
     current_user: CurrentUser,
+    client: AdresseClient,
     jar: CookieJar,
     req: ChangePasswordRequest,
 ) -> Result<(CookieJar, Json<RefreshResponse>), AppError> {
+    let AdresseClient { adresse: ip, cle } = client;
+
     // Validation du nouveau mot de passe (politique configurable — story 1.7)
     password::validate_password(&req.new_password, state.config.password_min_length)?;
+
+    // Une place pour cet essai (même règle qu'à la connexion).
+    let cle_essais = (current_user.user_id, cle);
+    let place = state
+        .rate_limiter_password_change
+        .enter(cle_essais)
+        .map_err(|reject| {
+            tracing::warn!(user_id = current_user.user_id, ip = %ip, "change-password: rate limit triggered");
+            AppError::RateLimited {
+                retry_after: reject.retry_after_secs,
+            }
+        })?;
 
     // Charger le user pour vérifier le mot de passe courant
     let user = match users::find_by_id(&state.pool, current_user.user_id).await? {
@@ -1146,15 +1165,23 @@ async fn change_password_with(
         None => return Err(AppError::Internal("user not found after auth".into())),
     };
 
-    // Step 1 : vérifier le mot de passe courant (timing-safe)
-    // Pas de dummy_verify() ici : verify_password_async a déjà consommé
-    // ~50ms d'Argon2 — un dummy_verify en plus doublerait le temps
-    // d'erreur et créerait un timing side-channel inversé.
-    let plain = req.current_password.clone();
-    let phc = user.password_hash.clone();
-    if !password::verify_password_async(plain, phc).await? {
+    // Step 1 : vérifier le mot de passe courant (timing-safe). ⚠️ Aucun `await`
+    // entre le verdict et le compte de l'échec.
+    let (place, juste) = password::verifier_avec_place(
+        place,
+        req.current_password.clone(),
+        Some(user.password_hash.clone()),
+    )
+    .await?;
+    if !juste {
+        place.fail(Some(user.id));
         return Err(AppError::InvalidCredentials);
     }
+    // Les refus qui suivent ne sont plus des échecs de mot de passe.
+    drop(place);
+    state
+        .rate_limiter_password_change
+        .forget_failures_of(cle_essais, user.id);
 
     // Step 2 : hasher le nouveau mot de passe
     let new_hash = password::hash_password_async(req.new_password.clone()).await?;
@@ -1523,9 +1550,10 @@ impl std::fmt::Debug for ResetPasswordRequest {
 /// Sémantique always-200 du flux forgot-password : le record inconditionnel est
 /// le SEUL incrément du compteur — sans lui, le check serait inerte (catch P3
 /// Opus F1). Chaque requête recovery (succès ou non) consomme un slot ; au 5e
-/// slot dans la fenêtre, l'IP est bloquée 30 min.
-fn enforce_recovery_rate_limit(state: &AppState, ip: std::net::IpAddr) -> Result<(), AppError> {
-    if let Err(reject) = state.rate_limiter_recovery.check_and_record(ip) {
+/// slot dans la fenêtre, le client ([`AdresseClient`]) est bloqué 30 min.
+fn enforce_recovery_rate_limit(state: &AppState, client: AdresseClient) -> Result<(), AppError> {
+    let AdresseClient { adresse: ip, cle } = client;
+    if let Err(reject) = state.rate_limiter_recovery.check_and_record(cle) {
         tracing::warn!(ip = %ip, "recovery rate limit triggered");
         return Err(AppError::RateLimited {
             retry_after: reject.retry_after_secs,
@@ -1548,11 +1576,10 @@ fn enforce_recovery_rate_limit(state: &AppState, ip: std::net::IpAddr) -> Result
 /// 2. Toujours `200`.
 pub async fn forgot_password(
     State(state): State<AppState>,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    client: AdresseClient,
     Json(req): Json<ForgotPasswordRequest>,
 ) -> Result<StatusCode, AppError> {
-    let ip = addr.ip();
-    enforce_recovery_rate_limit(&state, ip)?;
+    enforce_recovery_rate_limit(&state, client)?;
 
     let identifier = req.identifier.trim().to_string();
 
@@ -1766,11 +1793,10 @@ pub struct ResetPasswordResponse {
 /// 5. `200 { "status": "ok" }`.
 pub async fn reset_password(
     State(state): State<AppState>,
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    client: AdresseClient,
     Json(req): Json<ResetPasswordRequest>,
 ) -> Result<Json<ResetPasswordResponse>, AppError> {
-    let ip = addr.ip();
-    enforce_recovery_rate_limit(&state, ip)?;
+    enforce_recovery_rate_limit(&state, client)?;
 
     // 1. Lookup par hash. Les trois cas (inconnu/expiré/utilisé) convergent vers
     // le même `400` générique (DC4). Trim (P6) : les clients mail wrappent les
