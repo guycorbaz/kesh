@@ -657,6 +657,40 @@
 				</div>
 			{/if}
 
+			<!-- #2371 : colonnes de frais que le profil ne lit pas. Avertit, sans choix. -->
+			{#if (preview.warnings.unreadFeeColumns?.length ?? 0) > 0}
+				<div
+					class="mt-4 rounded border border-warning bg-warning-soft p-3"
+					data-testid="warning-unread-fee-columns"
+				>
+					<p class="font-medium">
+						{i18nMsg(
+							'bank-import-warnings-unread-fee-columns',
+							"Le fichier semble donner des frais que le profil ne lit pas : ils ne seront pas importés. S'ils ne sont pas déjà compris dans les montants, réglez la colonne Frais du profil avant d'importer.",
+						)}
+					</p>
+					<ul class="mt-2 list-disc pl-5 text-sm">
+						{#each preview.warnings.unreadFeeColumns ?? [] as column (column.index)}
+							<li>
+								{i18nMsg('bank-import-warnings-unread-fee-column', '{ $title } (colonne { $index })', {
+									title: isolateName(column.title),
+									index: column.index,
+								})}
+							</li>
+						{/each}
+					</ul>
+					{#if preview.csvProfileMatch}
+						<a
+							class="mt-2 inline-block text-sm text-primary underline"
+							data-testid="warning-unread-fee-columns-profile"
+							href="/bank-import/profiles/{preview.csvProfileMatch.profileId}"
+						>
+							{i18nMsg('bank-import-warnings-open-profile', 'Ouvrir le profil')}
+						</a>
+					{/if}
+				</div>
+			{/if}
+
 			<!-- Story 33-2 (#915, C-e332-4) — lignes qui ressemblent à une ligne déjà
 			     importée sans en porter les textes. Informatif : elles s'importent, sans
 			     choix, et le panneau ne désactive pas « Confirmer l'import ». -->

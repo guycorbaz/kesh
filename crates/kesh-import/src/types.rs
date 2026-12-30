@@ -110,6 +110,20 @@ pub struct ImportedStatement {
     pub transactions: Vec<ImportedTransaction>,
     /// Format source et métadonnées de parsing.
     pub source_format: SourceFormat,
+    /// Colonnes d'un CSV qui ressemblent à des frais, portent un montant non nul
+    /// sur une ligne importée et que le profil ne lit pas (#2371). Toujours vide pour un CAMT.053.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread_fee_columns: Vec<UnreadColumn>,
+}
+
+/// Une colonne d'un CSV que le profil ne lit pas, alors que son titre et son
+/// contenu disent qu'elle changerait l'import.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnreadColumn {
+    /// Index 0-based, celui que le profil attend.
+    pub index: usize,
+    /// Titre de la colonne, tel que le fichier l'écrit.
+    pub title: String,
 }
 
 impl ImportedStatement {
@@ -157,6 +171,7 @@ mod tests {
             source_format: SourceFormat::Camt053 {
                 version: "001.04".to_string(),
             },
+            unread_fee_columns: Vec::new(),
         }
     }
 

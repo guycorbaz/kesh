@@ -442,6 +442,61 @@ async fn t13_la_candidate_vat_liability(pool: MySqlPool) {
     );
 }
 
+/// #2371 — les frais que l'import CSV tire d'un paiement de TVA ne se proposent
+/// jamais comme le paiement de la dette, que la référence soit dans le libellé ou
+/// dans sa colonne. Sonde : le même débit, au libellé recopié, serait proposé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_frais_d_un_paiement_de_tva_ne_le_reglent_pas(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let du = decompte_du(&m).await;
+    let profil = kesh_import::CsvProfile {
+        bank_name: "Essai".into(),
+        filename_pattern: None,
+        column_mapping: serde_json::from_value(
+            json!({ "date": 0, "amount": 1, "details": 2, "fee": 3, "reference": 4 }),
+        )
+        .unwrap(),
+        date_format: "%Y-%m-%d".into(),
+        decimal_separator: '.',
+        field_separator: ';',
+        encoding: None,
+        header_row_count: 1,
+        debit_sign: kesh_import::DebitSign::Positive,
+    };
+    let csv = "Date;Amount;Description;Fee;Reference\n\
+               2026-01-20;-81.00;Paiement TVA RF18 5390 0754 7034;1.50;\n\
+               2026-01-20;-81.00;Paiement TVA;1.70;RF18539007547034\n";
+    let releve = kesh_import::parse_csv(csv.as_bytes(), &profil).unwrap();
+    assert_eq!(releve.transactions.len(), 4);
+    let mut tx = Vec::new();
+    for t in &releve.transactions {
+        let montant = t.amount.to_string();
+        let id = transaction(&m, &montant, t.reference.as_deref(), &t.details).await;
+        sqlx::query("UPDATE bank_transactions SET transaction_id = ? WHERE id = ?")
+            .bind(&t.transaction_id)
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        tx.push(id);
+    }
+    let sonde = transaction(&m, "-1.50", None, "Fee – Paiement TVA RF18 5390 0754 7034").await;
+    let b = propositions(&m).await;
+    let proposee = |id: i64| {
+        b["proposals"].as_array().unwrap().iter().any(|p| {
+            p["bankTransactionId"] == id
+                && p["candidates"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|c| c["vatLiability"]["target"]["id"] == du)
+        })
+    };
+    assert!(proposee(tx[0]) && proposee(tx[2]), "les paiements : {b}");
+    assert!(!proposee(tx[1]) && !proposee(tx[3]), "les frais : {b}");
+    assert!(proposee(sonde), "sonde : {b}");
+}
+
 /// La candidate `vat_liability` de la transaction `tx` (la première), et le
 /// `settlementPending` du détail du décompte qu'elle vise — les deux lectures
 /// de la même règle (revue de code P2, M1).

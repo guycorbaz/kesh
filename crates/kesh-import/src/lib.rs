@@ -70,7 +70,7 @@ pub use stripe::{
     StripeCsvError, StripeLineError, StripeLineErrorCode, StripePayoutCsv, StripePayoutRow,
     parse_stripe_payout_csv,
 };
-pub use types::{ImportedStatement, ImportedTransaction, SourceFormat};
+pub use types::{ImportedStatement, ImportedTransaction, SourceFormat, UnreadColumn};
 pub use wise::{
     WiseCsv, WiseCsvError, WiseDirection, WiseLineError, WiseLineErrorCode, WiseRow, parse_wise_csv,
 };

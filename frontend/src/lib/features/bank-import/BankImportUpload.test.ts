@@ -1117,3 +1117,25 @@ describe('BankImportUpload — nom trompeur (Story 120-7a, #2284)', () => {
 		expectNomLisible(get(c, 'warning-duplicate-file-existing-link').textContent);
 	});
 });
+
+// #2371 — une colonne qui ressemble à des frais et que le profil ne lit pas.
+describe('BankImportUpload — frais non lus', () => {
+	it('le panneau nomme la colonne, mène au profil et ne bloque pas', async () => {
+		const { c } = await mount();
+		await previewWithA(c, { warnings: { unreadFeeColumns: [{ index: 6, title: NOM_TROMPEUR }] } });
+		const panel = get(c, 'warning-unread-fee-columns');
+		expect(panel.textContent).toContain('ils ne seront pas importés');
+		expect(panel.querySelector('li')!.textContent).toContain('(colonne 6)');
+		expectNomLisible(panel.querySelector('li')!.textContent!);
+		expect(get(c, 'warning-unread-fee-columns-profile').getAttribute('href')).toBe(
+			`/bank-import/profiles/${A}`,
+		);
+		expect(get<HTMLButtonElement>(c, 'bank-import-confirm').disabled).toBe(false);
+	});
+
+	it('champ omis par le serveur : aucun panneau', async () => {
+		const { c } = await mount();
+		await previewWithA(c);
+		expect(q(c, 'warning-unread-fee-columns')).toBeNull();
+	});
+});

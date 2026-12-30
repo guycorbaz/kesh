@@ -849,6 +849,7 @@ fn finalize_statement(
         source_format: SourceFormat::Camt053 {
             version: version.to_string(),
         },
+        unread_fee_columns: Vec::new(),
     })
 }
 

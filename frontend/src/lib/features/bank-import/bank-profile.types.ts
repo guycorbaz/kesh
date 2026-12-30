@@ -10,6 +10,8 @@ export type ColumnMapping = {
 	/** Index de la colonne Devise (facultatif) ; sans elle, le relevé est supposé
 	 *  en CHF et l'aperçu le dit (Story 27-2, #624). */
 	currency?: number;
+	/** #2371 — colonne Frais, donnée à part du montant. */
+	fee?: number;
 };
 
 /**

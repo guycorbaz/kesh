@@ -1691,6 +1691,9 @@ bank-import-warnings-uncertain-legacy-lines-summary-other = { $count } lignes re
 bank-import-warnings-invalid-lines-summary = lignes invalides détectées dans le CSV.
 bank-import-warnings-invalid-lines-truncated = Premières 100 erreurs affichées (cap atteint).
 bank-import-warnings-encoding-mismatch = L'encodage détecté diffère du profil.
+bank-import-warnings-unread-fee-columns = Le fichier semble donner des frais que le profil ne lit pas : ils ne seront pas importés. S'ils ne sont pas déjà compris dans les montants, réglez la colonne Frais du profil avant d'importer.
+bank-import-warnings-unread-fee-column = { $title } (colonne { $index })
+bank-import-warnings-open-profile = Ouvrir le profil
 
 # Labels UI
 bank-import-labels-page-title = Import de relevés bancaires
@@ -1920,6 +1923,8 @@ bank-import-profile-labels-column-mapping = Mapping colonnes (0-indexed)
 bank-import-profile-labels-use-debit-credit-split = Colonnes débit/crédit séparées
 bank-import-profile-labels-col-currency = devise (facultative)
 bank-import-profile-labels-col-currency-help = Colonne qui porte la devise de chaque ligne. Sans elle, le relevé est supposé en francs suisses (CHF).
+bank-import-profile-labels-col-fee = frais (facultative)
+bank-import-profile-labels-col-fee-help = Colonne des frais que la banque donne à part. Ne la réglez pas si le montant les comprend déjà. Des frais différents de zéro deviennent une transaction de plus, retranchée du compte.
 bank-import-profile-labels-create = Créer
 bank-import-profile-labels-update = Mettre à jour
 bank-import-profile-labels-edit = Éditer

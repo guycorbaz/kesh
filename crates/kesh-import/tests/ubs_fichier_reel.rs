@@ -44,6 +44,7 @@ fn ubs_profile() -> CsvProfile {
             details: Some(10),
             counterparty: None,
             currency: Some(4),
+            fee: None,
         },
         date_format: "%Y-%m-%d".to_string(),
         decimal_separator: '.',

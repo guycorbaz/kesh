@@ -209,6 +209,11 @@ pub struct PreviewWarnings {
     /// `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub informational: Vec<String>,
+    /// #2371 — colonnes du CSV qui ressemblent à des frais, portent au moins un
+    /// montant non nul et que le profil ne lit pas. Avertit, ne bloque pas ;
+    /// omis s'il n'y en a pas.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unread_fee_columns: Vec<kesh_import::UnreadColumn>,
 }
 
 #[derive(Serialize)]
@@ -2309,6 +2314,7 @@ async fn preview_csv(
         ParseCsvOutcome::HardFailure(e) => return Err(map_csv_error(e)),
     };
     warnings.invalid_lines = invalid_lines_payload;
+    warnings.unread_fee_columns = stmt.unread_fee_columns.clone();
 
     // Story 27-2 (#624) : le contrôle de devise joue enfin sur le chemin
     // CSV, sur le relevé obtenu (après le second essai `EncodingMismatch`).

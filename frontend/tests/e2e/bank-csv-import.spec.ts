@@ -693,3 +693,78 @@ test('a profile modified elsewhere after the preview is not imported: the previe
 	await expect(page.getByTestId('bank-import-preview')).toHaveCount(0);
 	expect(await importTotal(page)).toBe(before);
 });
+
+// #2371 — les frais donnés à part : l'aperçu avertit, mène au profil, et le
+// profil complété en fait une transaction. Relevé inventé, titres en anglais.
+const RELEVE_A_FRAIS = [
+	'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance',
+	'TOPUP,Current,2024-08-03 09:00:00,2024-08-03 09:00:00,Top-up,100.00,0.00,CHF,COMPLETED,100.00',
+	'ATM,Current,2024-08-05 10:00:00,2024-08-05 10:00:00,Cash withdrawal,-50.00,1.50,CHF,COMPLETED,48.50',
+	'CARD_PAYMENT,Current,2024-08-07 18:12:00,2024-08-07 18:12:00,Example shop,-10.00,0.00,CHF,COMPLETED,38.50',
+	'',
+].join('\n');
+
+async function capture(page: Page, testId: string, nom: string): Promise<void> {
+	if (!process.env.KESH_CAPTURES_DIR) return;
+	await page.getByTestId(testId).scrollIntoViewIfNeeded();
+	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/${nom}.png`, fullPage: true });
+}
+
+async function deposer(page: Page, nom: string, csv: string): Promise<void> {
+	await page.goto('/bank-import');
+	await expect(page.getByTestId('bank-import-page-title')).toBeVisible();
+	await page.getByTestId('bank-account-select').selectOption({ index: 1 });
+	await page.getByTestId('bank-import-file-input').setInputFiles({
+		name: nom,
+		mimeType: 'text/csv',
+		buffer: Buffer.from(csv, 'utf8'),
+	});
+	await expect(page.getByTestId('bank-import-preview')).toBeVisible();
+}
+
+test('warns about unread fees, then imports them from the completed profile', async ({ page }) => {
+	await login(page);
+	await ensureBankAccount(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/bank-profiles', {
+			data: {
+				bankName: 'Relevé à frais',
+				filenamePattern: '^releve_a_frais\\.csv$',
+				columnMapping: { date: 3, amount: 5, details: 4, currency: 7 },
+				dateFormat: '%Y-%m-%d %H:%M:%S',
+				decimalSeparator: '.',
+				fieldSeparator: ',',
+				encoding: null,
+				headerRowCount: 1,
+				debitSign: 'positive',
+			},
+		});
+		expect(res.ok(), `profil : ${res.status()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+
+	await deposer(page, 'releve_a_frais.csv', RELEVE_A_FRAIS);
+	await expect(page.getByTestId('preview-tx-count')).toHaveText('3');
+	await expect(page.getByTestId('warning-unread-fee-columns')).toContainText('Fee');
+	await expect(page.getByTestId('bank-import-confirm')).toBeEnabled();
+	await capture(page, 'warning-unread-fee-columns', '2371-apercu-frais-non-lus');
+
+	await page.getByTestId('warning-unread-fee-columns-profile').click();
+	await page.getByTestId('col-fee-input').fill('6');
+	await capture(page, 'col-fee-input', '2371-profil-colonne-frais');
+	const enregistre = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok());
+	await page.getByTestId('bank-import-profile-submit').click();
+	await enregistre;
+
+	await deposer(page, 'releve_a_frais.csv', RELEVE_A_FRAIS);
+	await expect(page.getByTestId('preview-tx-count')).toHaveText('4');
+	await expect(page.getByTestId('warning-unread-fee-columns')).toHaveCount(0);
+	await expect(page.getByTestId('bank-import-preview')).toContainText('Fee – Cash withdrawal');
+	await capture(page, 'bank-import-preview', '2371-apercu-avec-frais');
+	const before = await importTotal(page);
+	await page.getByTestId('bank-import-confirm').click();
+	await expect(page.getByTestId('bank-import-preview')).toBeHidden();
+	expect(await importTotal(page)).toBe(before + 1);
+});

@@ -488,6 +488,32 @@ describe('BankProfileForm — champs entiers vidés (Story 111-10, #2199)', () =
 		expect(mockApi.createBankProfile.mock.calls[0][0].columnMapping.reference).toBe(1.5);
 	});
 
+	it('la colonne Frais (#2371) : relue, renvoyée, et omise une fois vidée', async () => {
+		const existing = existingProfile({ columnMapping: { date: 3, amount: 5, details: 4, fee: 6 } });
+		const { container } = render(BankProfileForm, { props: { existing } });
+		expect((el(container, 'col-fee-input') as HTMLInputElement).value).toBe('6');
+		await submit(container);
+		expect(mockApi.updateBankProfile.mock.calls.at(-1)![1].columnMapping.fee).toBe(6);
+		await vider(container, 'col-fee-input');
+		await submit(container);
+		const req = mockApi.updateBankProfile.mock.calls.at(-1)![1];
+		expect(JSON.stringify(req)).not.toContain('"fee"');
+	});
+
+	it('la colonne Frais part aussi avec des colonnes débit et crédit', async () => {
+		const existing = existingProfile({
+			columnMapping: { date: 2, debit_credit_split: [5, 6], details: 10, fee: 7 },
+		});
+		const { container } = render(BankProfileForm, { props: { existing } });
+		await submit(container);
+		expect(mockApi.updateBankProfile.mock.calls.at(-1)![1].columnMapping).toEqual({
+			date: 2,
+			debit_credit_split: [5, 6],
+			details: 10,
+			fee: 7,
+		});
+	});
+
 	it('(k) 0 est un index valide', async () => {
 		const { container } = await monter();
 		await fireEvent.input(el(container, 'col-date-input')!, { target: { value: '0' } });

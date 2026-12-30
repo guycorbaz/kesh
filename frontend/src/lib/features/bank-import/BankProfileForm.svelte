@@ -28,6 +28,7 @@
 	 *  s'ajoute ICI. */
 	const OWNED_COLUMN_MAPPING_KEYS = [
 		'date', 'amount', 'debit_credit_split', 'reference', 'details', 'currency',
+		'fee',
 	] as const satisfies readonly (keyof ColumnMapping)[];
 
 	/** Le mapping existant privé des clés que le formulaire possède : ce qui reste (aujourd'hui `counterparty`,
@@ -67,6 +68,7 @@
 	// Story 27-2 (#624) : colonne Devise facultative ; un champ vidé rend `null`
 	// (Svelte 5), envoyé `undefined`, donc omis par `JSON.stringify`.
 	let currencyIdx = $state<number | null>(existing?.columnMapping.currency ?? null);
+	let feeIdx = $state<number | null>(existing?.columnMapping.fee ?? null);
 	// Story 26-1 (#620) : sens des débits, réglage explicite du mode séparé.
 	// État local : décocher puis recocher le mode séparé garde le choix fait.
 	let debitSign = $state<DebitSign>(existing?.debitSign ?? 'positive');
@@ -119,6 +121,7 @@
 					reference: referenceIdx ?? undefined,
 					details: detailsIdx ?? undefined,
 					currency: currencyIdx ?? undefined,
+					fee: feeIdx ?? undefined,
 				}
 			: {
 					...unowned,
@@ -127,6 +130,7 @@
 					reference: referenceIdx ?? undefined,
 					details: detailsIdx ?? undefined,
 					currency: currencyIdx ?? undefined,
+					fee: feeIdx ?? undefined,
 				};
 
 		const req: CreateOrUpdateBankProfileRequest = {
@@ -414,6 +418,25 @@
 					{i18nMsg(
 						'bank-import-profile-labels-col-currency-help',
 						'Colonne qui porte la devise de chaque ligne. Sans elle, le relevé est supposé en francs suisses (CHF).',
+					)}
+				</p>
+			</div>
+			<div>
+				<label for="col-fee-input">
+					{i18nMsg('bank-import-profile-labels-col-fee', 'frais (facultative)')}
+				</label>
+				<input
+					id="col-fee-input"
+					data-testid="col-fee-input"
+					type="number"
+					min="0"
+					aria-describedby="col-fee-help"
+					bind:value={feeIdx}
+				/>
+				<p id="col-fee-help" class="mt-1 text-xs text-text-muted">
+					{i18nMsg(
+						'bank-import-profile-labels-col-fee-help',
+						"Colonne des frais que la banque donne à part. Ne la réglez pas si le montant les comprend déjà. Des frais différents de zéro deviennent une transaction de plus, retranchée du compte.",
 					)}
 				</p>
 			</div>

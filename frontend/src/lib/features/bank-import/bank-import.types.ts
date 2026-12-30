@@ -64,6 +64,14 @@ export interface PreviewWarnings {
 	 * d'import inutilisable dès qu'on y déposait un fichier.
 	 */
 	informational?: string[];
+	/** #2371 — colonnes de frais non lues par le profil ; omis s'il n'y en a pas. */
+	unreadFeeColumns?: UnreadColumn[];
+}
+
+export interface UnreadColumn {
+	/** Numéro de colonne depuis 0, celui du profil. */
+	index: number;
+	title: string;
 }
 
 export interface BalanceMismatchPayload {

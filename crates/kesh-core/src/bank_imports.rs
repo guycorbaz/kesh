@@ -787,6 +787,7 @@ mod tests {
             source_format: SourceFormat::Camt053 {
                 version: "001.04".into(),
             },
+            unread_fee_columns: Vec::new(),
         }
     }
 

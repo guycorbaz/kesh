@@ -10,7 +10,7 @@
 //! métier avant insertion DB ou usage parser :
 //! - XOR `amount` vs `debit_credit_split` (Pass 1 H6 + M13)
 //! - Indices `column_mapping` deux à deux distincts (Pass 1 M13 collision),
-//!   colonne Devise facultative comprise (Story 27-2, #624)
+//!   colonnes Devise (Story 27-2, #624) et Frais (#2371) facultatives comprises
 //! - `date_format` chrono compilable
 //! - `field_separator` ∈ {',', ';', '\t'}
 //! - `decimal_separator` ∈ {'.', ','}
@@ -74,6 +74,12 @@ pub struct ColumnMapping {
     /// une seule devise.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub currency: Option<usize>,
+    /// Index de la colonne Frais (facultatif, #2371), pour une banque qui donne
+    /// ses frais **à part** du montant. Des frais non nuls deviennent une
+    /// seconde transaction, toujours retranchée : `1.50` rend `-1.50`, et des
+    /// frais négatifs (remboursés) rendent une entrée.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub fee: Option<usize>,
 }
 
 impl ColumnMapping {
@@ -99,6 +105,9 @@ impl ColumnMapping {
         }
         if let Some(i) = self.currency {
             out.push(("currency", i));
+        }
+        if let Some(i) = self.fee {
+            out.push(("fee", i));
         }
         out
     }
@@ -354,6 +363,7 @@ mod tests {
                 details: Some(3),
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
             date_format: "%d.%m.%Y".to_string(),
             decimal_separator: '.',
@@ -564,6 +574,7 @@ mod tests {
             details: Some(3),
             counterparty: None,
             currency: None,
+            fee: None,
         };
         let json = serde_json::to_string(&cm).unwrap();
         // amount présent, debit_credit_split + counterparty omis (skip None)
@@ -584,6 +595,7 @@ mod tests {
             details: None,
             counterparty: None,
             currency: None,
+            fee: None,
         };
         let json = serde_json::to_string(&cm).unwrap();
         assert!(json.contains("\"debit_credit_split\":[1,2]"));
