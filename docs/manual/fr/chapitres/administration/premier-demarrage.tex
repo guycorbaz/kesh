@@ -80,7 +80,7 @@ Sans elle, un administrateur réinitialise le mot de passe d'un autre utilisateu
     \item Kesh envoie l'e-mail en tâche de fond, après sa réponse. Un arrêt de Kesh à cet instant peut perdre l'envoi~: l'utilisateur refait une demande. % R1370
     \item Kesh écrit l'échec d'un envoi dans son journal, jamais à l'écran. Cherchez «~envoi email échoué~» (\S\ref{sec:ou-lire-journal}). % R1367
     \item Le manuel utilisateur, chapitre \emph{Premiers pas}, décrit le geste de l'utilisateur. Il dit aussi le même message pour tout compte, le lien de 30 minutes à usage unique et la fin des autres sessions.
-    \item Les chiffres de la limite de demandes, et son effet derrière un proxy, sont au \S\ref{sec:session-tentatives-mots-de-passe}. Les refus au démarrage sont au \S\ref{sec:refus-demarrage}.
+    \item Les chiffres de la limite de demandes sont au \S\ref{sec:session-tentatives-mots-de-passe}. Son effet derrière un proxy, déclaré ou non, est au \S\ref{sec:servir-https}. Les refus au démarrage sont au \S\ref{sec:refus-demarrage}.
     \item Le manuel utilisateur, chapitre \emph{Traçabilité (journal d'audit)}, dit quelles demandes laissent une trace.
 \end{itemize}
 
@@ -382,7 +382,7 @@ Les étapes sont au \S\ref{sec:sortir-demonstration}. L'assistant qui suit est d
     \item Sans le réglage \texttt{KESH\_PRODUCTION\_RESET}, Kesh refuse la réinitialisation, même à un administrateur. Le message l'écrit~: «~La réinitialisation n'est pas activée sur ce serveur (réglage KESH\_PRODUCTION\_RESET). Demandez à la personne qui gère le serveur~; voir le manuel d'administration, Premier démarrage.~» Un utilisateur dont le rôle a changé en cours de session lit à la place «~Seul un administrateur peut réinitialiser cette instance~». % R1211
     \item Ce que la réinitialisation fait des utilisateurs, des clés et des fichiers est au manuel utilisateur, chapitre \emph{Onboarding}. Ce qu'elle fait du serveur MCP est aux \S\ref{sec:mcp-cles}, \S\ref{sec:mcp-activer}, \S\ref{sec:mcp-envois} et \S\ref{sec:mcp-prompts}.
     \item Une installation touchée par d'anciens défauts est réparée au démarrage (\S\ref{sec:reparation-installation}).
-    \item La réinitialisation efface aussi les codes TVA~; la configuration de production qui suit réinstalle le jeu suisse et ses taux de 2018 à 2023 (manuel utilisateur, section \emph{Codes TVA}). Pour une société existante, voir \S\ref{sec:maj-0-27-0}.
+    \item La réinitialisation efface aussi les codes TVA~; la configuration de production qui suit réinstalle le jeu suisse et ses taux de 2018 à 2023 (manuel utilisateur, chapitre \emph{TVA}, section \emph{Tenir les codes TVA}). Pour une société existante, voir \S\ref{sec:maj-0-27-0}.
 \end{itemize}
 
 \subsection{Le plan comptable livré}

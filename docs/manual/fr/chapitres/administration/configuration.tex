@@ -95,9 +95,9 @@ openssl rand -hex 32
     \\
     KESH\_JWT\_SECRET & aucun & 32 octets au moins & Secret qui signe les sessions. Absent, vide, trop court ou de gabarit, Kesh refuse de démarrer. % R909
     \\
-    MARIADB\_ROOT\_PASSWORD & aucun & obligatoire avec \keshpath{docker-compose.yml} & Mot de passe du compte \texttt{root} du conteneur MariaDB. % R950
+    MARIADB\_ROOT\_PASSWORD & aucun & obligatoire avec \keshpath{docker-\allowbreak compose.yml} & Mot de passe du compte \texttt{root} du conteneur MariaDB. % R950
     \\
-    MARIADB\_PASSWORD & aucun & obligatoire avec \keshpath{docker-compose.yml} & Mot de passe de l'utilisateur de la base. Le compose le met dans \texttt{DATABASE\_URL}. % R951
+    MARIADB\_PASSWORD & aucun & obligatoire avec \keshpath{docker-\allowbreak compose.yml} & Mot de passe de l'utilisateur de la base. Le compose le met dans \texttt{DATABASE\_URL}. % R951
     \\
     MARIADB\_DATABASE & \texttt{kesh} & un nom de base & Nom de la base que le conteneur crée. % R952
     \\
@@ -164,6 +164,14 @@ docker compose logs --tail=50 kesh-api
     \\
     une variable PayPal ou Stripe fausse & Kesh ne veut pas démarrer avec une clé mal posée & Lisez le motif du message, puis corrigez la variable (\S\ref{sec:paypal-api}, \S\ref{sec:stripe-api}). % R991
     \\
+    \texttt{KESH\_TRUSTED\_PROXIES} avec un nom d'hôte, un port ou une zone & Kesh ne reconnaît un proxy qu'à son adresse & Écrivez une adresse, comme \texttt{192.168.1.5}, ou un réseau qui ne contient que des proxys, comme \texttt{10.0.5.0/28}. % R4719
+    \\
+    \texttt{KESH\_TRUSTED\_PROXIES} avec une entrée vide, entre deux virgules ou à la fin & une valeur manque peut-être & Retirez la virgule de trop. % R4719
+    \\
+    \texttt{KESH\_TRUSTED\_PROXIES} avec un réseau mal écrit, comme \texttt{172.18.0.1/16} & Kesh ne devine pas si vous visez une adresse ou un réseau & Prenez la première forme que donne le message~: l'adresse seule. % R4719
+    \\
+    \texttt{KESH\_TRUSTED\_PROXIES} avec un réseau de toutes les adresses, comme \texttt{0.0.0.0/0} & n'importe qui choisirait l'adresse que Kesh retient & Déclarez l'adresse de votre seul proxy. % R4719
+    \\
     \texttt{KESH\_DOCUMENTS\_DIR} qui désigne le dossier de \texttt{KESH\_INBOX\_DIR}, ou son sous-dossier \texttt{failed/} & l'import prendrait les documents archivés pour des dépôts et les effacerait~; \texttt{failed/} se vide à la main & Gardez \texttt{KESH\_DOCUMENTS\_DIR}, où sont vos documents, et donnez un autre dossier à \texttt{KESH\_INBOX\_DIR}. Sous Docker, contrôlez aussi les deux dossiers de l'hôte (\texttt{KESH\_INBOX\_HOST\_DIR}, \texttt{KESH\_DOCUMENTS\_HOST\_DIR}, ou les montages du compose). Un lien ou deux montages vers un même dossier comptent aussi. Hors \texttt{failed/} lui-même, l'un dans l'autre est admis.
     \\
 \end{keshrefus}
@@ -183,6 +191,9 @@ Kesh écrit chaque message mot pour mot. Le signe \texttt{N} marque un nombre, e
     \item Dossier commun~: « KESH\_DOCUMENTS\_DIR ('<dossier>') désigne le dossier de KESH\_INBOX\_DIR ('<dossier>'), ou son sous-dossier failed/ : les documents archivés y seraient effacés. Gardez KESH\_DOCUMENTS\_DIR et donnez un autre dossier à KESH\_INBOX\_DIR ; sous Docker, montez deux dossiers différents. »
     \item Récupération du mot de passe sans configuration complète~: « KESH\_FEATURE\_FORGOT\_PASSWORD=true mais la configuration SMTP/recovery est incomplète : <détail>. Renseigner toutes les vars (KESH\_SMTP\_HOST, KESH\_SMTP\_USER, KESH\_SMTP\_PASSWORD, KESH\_SMTP\_FROM, KESH\_PUBLIC\_BASE\_URL) ou désactiver le recovery par email (KESH\_FEATURE\_FORGOT\_PASSWORD=false ; le break-glass KESH\_ADMIN\_USERNAME/KESH\_ADMIN\_PASSWORD reste disponible). » Le détail liste les variables absentes. % R990
     \item Variable PayPal ou Stripe fausse~: « <variable> refusée : <motif>. » Le message nomme la variable, jamais sa valeur. % R991
+    \item Proxy de confiance faux~: « KESH\_TRUSTED\_PROXIES : entrée « <valeur> » refusée : <motif>. Donner l'adresse du proxy (192.168.1.5), ou un réseau qui ne contient que des proxys (10.0.5.0/28), les entrées séparées par des virgules. » % R4719
+
+    Le motif est l'un des quatre~: « ce n'est ni une adresse ni un réseau (un nom d'hôte, un port et une zone ne conviennent pas) », « entrée vide, une virgule est de trop », « ce n'est pas l'adresse d'un réseau ; écrire <adresse> pour cette seule adresse, ou <réseau> pour tout le réseau », « ce réseau contient toutes les adresses ». % R4719
 \end{itemize}
 
 \begin{itemize}
@@ -261,11 +272,11 @@ Deux variables peuvent créer l'administrateur au démarrage, ou remplacer son m
 
 \keshconcept
 
-Six variables règlent le rythme des sessions, le blocage après des échecs de connexion et la longueur des mots de passe. Les défauts conviennent à la plupart des installations.
+Sept variables règlent le rythme des sessions, le blocage après des échecs de connexion et la longueur des mots de passe. Les défauts conviennent à la plupart des installations.
 
 \keshmiseenoeuvre
 
-Rien à faire~: Kesh applique ces défauts seul. Changez une variable de \keshpath{.env} seulement si votre usage l'exige.
+Si un proxy sert Kesh, déclarez-le (\S\ref{sec:servir-https}). Sinon, rien à faire~: Kesh applique ces défauts seul. Changez une variable de \keshpath{.env} seulement si votre usage l'exige.
 
 \keshregles
 
@@ -280,13 +291,20 @@ Rien à faire~: Kesh applique ces défauts seul. Changez une variable de \keshpa
     \\
     KESH\_RATE\_LIMIT\_BLOCK\_MINUTES & \texttt{30} & 1 à 1440 & Durée du blocage d'une adresse IP. % R914
     \\
+    KESH\_TRUSTED\_PROXIES & aucun & adresses ou réseaux, séparés par des virgules & Votre proxy, pour que Kesh compte les essais par adresse d'utilisateur. Exemple pour un proxy sur une autre machine~: \texttt{192.168.1.5}. Avant de poser la variable, suivez \emph{Déclarer le proxy} (\S\ref{sec:servir-https}), contrôle compris. Valeur fausse, Kesh refuse de démarrer (\S\ref{sec:refus-demarrage}). % R4708 R4719
+    \\
     KESH\_PASSWORD\_MIN\_LENGTH & \texttt{12} & 8 à 128 & Longueur minimale d'un mot de passe. Hors borne, Kesh avertit et prend le défaut. % R915
     \\
 \end{keshvariables}
 
 \begin{itemize}
     \item Aucune durée absolue ne borne la session ordinaire d'un utilisateur actif ; la session « rester connecté » a la sienne, de 1 à 30 jours (\S\ref{sec:rester-connecte}). La durée d'inactivité se règle dans l'interface (\S\ref{sec:duree-inactivite}). % R1010 R1009
-    \item Derrière un proxy, tous les utilisateurs ont la même adresse IP. Le blocage touche alors tout le monde (\S\ref{sec:servir-https}). % R1011
+    \item Une connexion réussie efface les échecs de ce compte depuis cette adresse. Les autres échecs restent comptés jusqu'à la fin de la fenêtre. % R4595
+    \item Plusieurs connexions au même instant peuvent dépasser la limite~: Kesh demande alors de réessayer, sans bloquer l'adresse. % R4596
+    \item Une adresse IPv6 compte par réseau \texttt{/64} (\S\ref{sec:servir-https}). % R4709
+    \item Au démarrage, Kesh écrit au journal les proxys déclarés, ou «~aucun~». Il avertit une fois si un essai porte \texttt{X-Forwarded-For} sans venir d'un proxy déclaré. Seules comptent les demandes que limite la \S\ref{sec:servir-https}, non l'ouverture d'une page ni le serveur MCP. % R4711 R4712
+    \item Derrière un proxy non déclaré, tous les utilisateurs ont la même adresse IP. Le blocage touche alors tout le monde (\S\ref{sec:servir-https}). Les échecs de tous s'additionnent~: un nom d'utilisateur inconnu ne s'efface qu'avec le temps. % R1011
+    \item Les mêmes réglages valent pour le changement de mot de passe par l'API, compté par utilisateur et par adresse. Atteindre cette limite n'empêche pas de se connecter. % R4597
     \item Le limiteur de la récupération du mot de passe est fixe~: cinq demandes en quinze minutes, puis trente minutes de blocage. Aucune variable ne le règle (\S\ref{sec:recovery-smtp}). % R1012
     \item La longueur minimale s'applique à la création d'un utilisateur, au changement de mot de passe, à sa réinitialisation, à la récupération du mot de passe par e-mail et à l'écran \texttt{/setup}. Un mot de passe fait seulement d'espaces est refusé, quelle que soit sa longueur. % R1013
     \item Chaque écran lit cette longueur dans la réponse de \keshpath{/health} et la compte en caractères. Tant que Kesh n'a pas lu la réponse, l'écran applique 12. Cet instant dure quelques secondes après l'ouverture de l'écran~; sur une installation réglée à moins de 12, un mot de passe de 8 à 11 caractères saisi à cet instant est refusé~: attendez un instant, l'écran se met à jour dès qu'il a lu la longueur réglée, puis validez de nouveau. Sur une installation réglée à plus de 12, un mot de passe plus court que la longueur réglée mais d'au moins 12 caractères, saisi à cet instant, passe l'écran puis est refusé par Kesh avec le message de longueur~: saisissez-en un plus long. % R1285

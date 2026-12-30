@@ -34,6 +34,8 @@ L'activation est définitive. Aucun écran ne ramène ensuite la société en mo
     \item Les exercices ouverts passent en multi-devises. Les exercices clôturés ne changent pas (\S\ref{sec:multi-devises-exercices}). % R004
     \item Le journal d'audit garde l'activation et la liste des exercices passés en multi-devises (\S\ref{sec:tracabilite}). % R005
     \item La réinitialisation des données de démonstration efface les comptes, les exercices et les écritures, et remet la société en mono-devise. % R006
+    \item Les factures des clients et des fournisseurs restent en CHF. Une vente ou un achat en devise se saisit au journal (\S\ref{sec:ecritures-devise}). % R4561 % R4562
+    \item Le lettrage se fait sur les montants en CHF (\S\ref{sec:lettrage}). Deux lignes du même montant en devise, à des cours différents, gardent un écart en CHF~: elles ne forment pas un groupe à elles seules. Cet écart ne se saisit pas au journal. La réévaluation le passe quand le solde en devise du compte est nul (\S\ref{sec:reevaluation-devises}). Vous lettrez alors toutes les lignes ouvertes ensemble. % R4564
     \item Si vous quittez la page \emph{Paramètres} avec une saisie non enregistrée, Kesh demande~: \emph{Rester sur la page} ou \emph{Quitter sans enregistrer}. Une déconnexion n'est jamais retenue~: la saisie est perdue. % R007
 \end{itemize}
 
@@ -537,7 +539,7 @@ Vous changez des euros contre des dollars. Une écriture n'a qu'une devise étra
 \keshregles
 
 \begin{itemize}
-    \item Le bouton n'existe qu'en multi-devises, pour le \emph{Comptable} et l'\emph{Administrateur}. % R126
+    \item Le bouton n'existe qu'en multi-devises, pour le \emph{Comptable} et l'\emph{Administrateur}. L'adresse de l'assistant ramène la \emph{Consultation} à la liste des écritures. % R126
     \item \emph{Débit} et \emph{Crédit} sont ici ceux du relevé, non ceux du grand livre. % R127
     \item Kesh passe les deux écritures ensemble, ou aucune. % R128
     \item La différence de change va aux comptes de différence du compte qui reçoit. % R129
@@ -556,7 +558,7 @@ Vous changez des euros contre des dollars. Une écriture n'a qu'une devise étra
 \end{keshrefus}
 }
 
-Si Kesh refuse un cours à l'envoi, la colonne concernée le dit et propose des boutons~: \emph{Récupérer le mois}, \emph{Reprendre le cours attendu} ou \emph{Garder mon cours}. Relisez l'aperçu, car la différence de change peut avoir changé, puis cliquez de nouveau sur \emph{Passer les écritures}.
+Si Kesh refuse un cours à l'envoi, la colonne concernée le dit et propose des boutons~: \emph{Récupérer le mois}, \emph{Reprendre le cours attendu} ou \emph{Garder mon cours}. Relisez l'aperçu, car la différence de change peut avoir changé, puis cliquez de nouveau sur \emph{Passer les écritures}. De même, si un cours lu pendant l'attente rend la saisie incomplète, Kesh ne passe rien et le dit.
 
 Si la liste des comptes ne se charge pas, cliquez sur \emph{Réessayer}. % R138
 

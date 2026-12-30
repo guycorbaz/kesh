@@ -53,6 +53,7 @@ use sqlx::{MySql, Transaction};
 use crate::AppState;
 use crate::document_storage::{
     self, ContentKind, ReadDocumentError, detect_content_kind, nom_de_la_piece,
+    nom_de_la_piece_enregistree, nom_selon_le_type,
 };
 use crate::errors::{AppError, t};
 use crate::middleware::auth::CurrentUser;
@@ -400,8 +401,9 @@ pub async fn post_document(
     let ext = contenu
         .ext()
         .ok_or_else(|| AppError::Internal("type de pièce admis sans extension".to_string()))?;
-    // AC-5, Story 120-10 (#2284, #2287) — le nom affiché et téléchargé.
-    let nom = nom_de_la_piece(formulaire.nom.as_deref(), ext);
+    // AC-5, Story 120-10 (#2284, #2287) — le nom affiché et téléchargé ; il finit
+    // par l'extension du type reconnu.
+    let nom = nom_selon_le_type(&nom_de_la_piece(formulaire.nom.as_deref(), ext), ext);
     // (2) Lecture préalable sans verrou : un décompte inconnu, d'une autre
     // société, ou un brouillon n'écrit aucun fichier (AC-8).
     let v = vat_returns::find_by_id(&state.pool, current_user.company_id, id)
@@ -497,7 +499,7 @@ pub async fn get_document(
     Ok(document_storage::document_response(
         octets,
         &piece.mime_type,
-        &piece.original_filename,
+        &nom_de_la_piece_enregistree(&piece.original_filename, &piece.mime_type),
     ))
 }
 

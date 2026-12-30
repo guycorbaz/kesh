@@ -40,7 +40,7 @@ Répétez ces étapes pour chaque devise~:
     \item L'IBAN est facultatif. Un tel compte n'a pas de QR-IBAN et n'est jamais le compte principal. % R011
     \item Le solde d'ouverture se saisit ici pour un compte lié en CHF. En devise, passez-le par une écriture (\S\ref{sec:ecritures-devise}). % R012
     \item La liste des comptes bancaires montre une ligne comme «~PayPal · PayPal boutique · EUR~». % R013
-    \item Un compte bancaire ordinaire qui a déjà une transaction ou un lot de paiement, même annulé, ne peut pas devenir un compte de prestataire. Créez un nouveau compte bancaire. % R1476
+    \item Un compte bancaire ordinaire qui a déjà une transaction ou un lot de paiement, même annulé, ne peut pas devenir un compte de prestataire. Créez un nouveau compte bancaire. % R3708
     \item Dès la première transaction, le prestataire, le libellé et le compte lié ne changent plus. Avant, ils se changent par \emph{Modifier}. Les majuscules et les accents du libellé se corrigent toujours. % R014
     \item Gardez le compte lié d'un solde, même si vous supprimez tous ses relevés. Sur un autre compte, Kesh ne reconnaîtrait plus les écritures déjà passées. Il proposerait de nouveau leurs transactions. % R2290
     \item Le compte de frais et le compte de versement restent modifiables. % R015
@@ -55,7 +55,7 @@ Répétez ces étapes pour chaque devise~:
     \item Ils manquent à l'import bancaire, à la saisie d'un relevé et à la réconciliation bancaire. Tout passe par la page du prestataire. Une conversion ou un frais ne s'écrit ainsi pas deux fois. % R018
     \item Ils manquent aussi au règlement d'une facture client, au paiement d'une facture fournisseur et aux lots de paiement. % R019
     \item Une facture client ou fournisseur payée par un prestataire se règle en deux temps (\S\ref{sec:prestataire-une-fois}). % R020
-    \item Un compte déclaré compte de prestataire avec une version antérieure de Kesh, après avoir servi à la réconciliation bancaire, garde ses rapprochements. % R021
+    \item Si un compte de prestataire a servi à la réconciliation bancaire quand il était un compte ordinaire, il garde ses rapprochements. % R021
 \end{itemize}
 
 %%── 2 ──
@@ -101,7 +101,7 @@ Pour une ligne \emph{À examiner} qui n'a pas encore d'écriture~:
     \item La revue montre les transactions en attente datées dans l'exercice choisi. La page propose l'exercice en cours. % R023
     \item Rien n'est coché d'avance. Une proposition que vous n'acceptez pas revient à la revue suivante. % R024
     \item Kesh traite les propositions dans l'ordre des dates, par lots de 500 au plus. % R025
-    \item Un refus ne bloque pas les autres propositions. Le compte rendu désigne chaque refus (date, montant, nom, identifiant) et en donne la raison. % R026
+    \item Un refus ne bloque pas les autres propositions. Le compte rendu désigne chaque refus (date, montant, nom, identifiant) et en donne la raison. Une exception~: si un compte bancaire change sans cesse pendant l'acceptation, Kesh n'enregistre rien du lot et le dit. Relisez alors la revue, puis acceptez de nouveau. % R026
     \item L'écriture va au journal \emph{Banque}, à la date de la transaction. % R027
     \item Les comptes rendus de l'import et de l'acceptation s'effacent quand vous changez de compte ou d'exercice, et quand vous lancez une nouvelle opération. % R028
     \item Le lien \emph{Écriture manuelle} d'une ligne ouvre la liste des écritures. % R029
@@ -142,6 +142,7 @@ Une règle vers un compte en CHF vaut pour toute devise. Vers un compte en devis
     la date tombe hors d'un exercice ouvert, ou dans une période verrouillée & Kesh n'écrit rien à une telle date & un administrateur rouvre l'exercice (\S\ref{sec:exercices}) ou recule le verrou (\S\ref{sec:verrou-periode}) \\ % R041
     un compte est gelé à cette date, un décompte de TVA déposé la couvre, ou un exercice postérieur est clos & ces chiffres sont arrêtés & suivez le compte rendu~: il faut lever le gel (\S\ref{sec:gel-compte}), rouvrir le décompte (\S\ref{sec:gel-decompte-depose}), ou rouvrir l'exercice \\ % R042
     la règle désigne un compte tenu dans une autre devise que la transaction & un compte en devise ne reçoit que sa devise & choisissez dans la règle un compte en CHF, ou dans la devise de la transaction \\ % R043
+    un montant en devise vaut moins d'un demi-centime en CHF & l'écriture porterait zéro franc & la transaction reste dans la revue~: demandez à votre comptable \\ % R3707
     aucun compte de conversion ne convient & la conversion passe par lui & un administrateur le désigne (\S\ref{sec:multi-devises-comptes}) \\ % R044
 \end{keshrefus}
 }
@@ -383,7 +384,7 @@ Kesh peut lire les transactions chez PayPal, sans passer par un fichier. Un admi
     PayPal refuse les identifiants ou le droit de lecture & Kesh n'a pas accès aux données & demandez à l'administrateur de les corriger \\ % R104
     PayPal ne répond pas après six essais & le service est indisponible ou limite les demandes & relancez plus tard \\ % R105
     la réponse du prestataire est illisible, ou les transactions d'un versement Stripe n'en font pas le montant & Kesh importerait faux & relancez plus tard. Le message donne, s'il y a lieu, la période en cause \\ % R106
-    un identifiant PayPal revient dans la période avec un autre montant, d'autres frais ou une autre devise & Kesh ne sait pas quelle ligne garder. Il n'importe rien de la période & importez le fichier CSV de la période (\S\ref{sec:paypal-importer}), qui garde la première ligne de chaque devise. Contrôlez ensuite cette transaction \\ % R1480
+    un identifiant PayPal revient dans la période avec un autre montant, d'autres frais ou une autre devise & Kesh ne sait pas quelle ligne garder. Il n'importe rien de la période & importez le fichier CSV de la période (\S\ref{sec:paypal-importer}), qui garde la première ligne de chaque devise. Contrôlez ensuite cette transaction \\ % R3709
     une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez le compte (\S\ref{sec:prestataire-declarer}) \\ % R107
 \end{keshrefus}
 }
@@ -509,7 +510,7 @@ Le compte du plan d'un solde Stripe est un \textbf{compte de transit}. Vos vente
 \begin{itemize}
     \item C'est le compte où Stripe verse le solde~: une banque ou un compte Wise, dans la devise du solde. Ce n'est jamais une carte de crédit, ni un compte Stripe ou PayPal. % R143
     \item Sans lui, les versements vont \emph{À examiner}. % R144
-    \item Kesh le contrôle à chaque revue et à chaque acceptation. S'il est archivé, clos ou passé à une autre devise, le versement va \emph{À examiner}. % R145
+    \item Kesh le contrôle à chaque revue et à chaque acceptation. S'il est archivé, clos, passé à une autre devise ou devenu un compte Stripe ou PayPal, le versement va \emph{À examiner}. Il en va de même d'une carte de crédit. % R145
     \item Dans \emph{Modifier}, un compte de versement archivé ou clos reste affiché et marqué. Un compte de versement qui n'est plus admis, ou que Kesh ne trouve plus, reste proposé lui aussi. Si vous changez le compte lié, un compte de versement qui ne convient plus se vide~; remettez le compte lié d'avant, il revient. Si le compte de versement que vous venez de choisir n'est plus admis, il reste affiché et marqué~; choisissez-en un autre. % R146
 \end{itemize}
 

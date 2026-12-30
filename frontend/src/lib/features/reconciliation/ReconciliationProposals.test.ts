@@ -1615,7 +1615,10 @@ describe('ReconciliationProposals — factures fournisseur (Story 30-1b)', () =>
 			const texte = (n.textContent ?? '').toLowerCase();
 			expect(texte).not.toContain('confirm');
 			expect(texte).not.toMatch(/#\d{3,}/);
-			expect(texte).toContain('annulez le lot');
+			// fix-2348 (#2348) : une mise en garde et le manuel, sans geste.
+			expect(texte).toContain('elle serait payée deux fois');
+			expect(texte).toContain('« quel geste pour quel paiement »');
+			expect(texte).not.toContain('annul');
 		}
 		expect(view.queryAllByTestId('candidate-top-1')).toHaveLength(0);
 		expect(view.queryByText('Aucune correspondance')).toBeNull();
@@ -1660,7 +1663,7 @@ describe('ReconciliationProposals — factures fournisseur (Story 30-1b)', () =>
 				.find((l) => l.startsWith(`${cle} = `))
 				?.slice(cle.length + 3);
 			expect(valeur, cle).toBeDefined();
-			expect(source).toContain(`'${valeur}'`);
+			expect(source).toContain(valeur!.includes("'") ? `"${valeur}"` : `'${valeur}'`);
 		}
 	});
 });

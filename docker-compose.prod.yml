@@ -97,6 +97,8 @@ services:
       KESH_RATE_LIMIT_WINDOW_MINUTES: ${KESH_RATE_LIMIT_WINDOW_MINUTES:-15}
       KESH_RATE_LIMIT_MAX_ATTEMPTS: ${KESH_RATE_LIMIT_MAX_ATTEMPTS:-5}
       KESH_RATE_LIMIT_BLOCK_MINUTES: ${KESH_RATE_LIMIT_BLOCK_MINUTES:-30}
+      # Le proxy qui sert Kesh, s'il y en a un (manuel d'administration, Servir Kesh en HTTPS)
+      KESH_TRUSTED_PROXIES: ${KESH_TRUSTED_PROXIES:-}
 
       # Localisation (FR75)
       KESH_LANG: ${KESH_LANG:-fr}

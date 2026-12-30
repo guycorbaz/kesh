@@ -149,8 +149,12 @@ const MOTIF_MODULE_MCP: &str =
 
 /// Les lignes de `lib.rs` qui nomment le module (déclaration et câblage) ; et,
 /// depuis la Story 32-6c, la constante de cible `tracing` d'un test de
-/// `logging.rs`.
+/// `logging.rs` ; et, depuis #173, l'analyse d'un réseau que `config.rs` partage.
 const LIB_NOMME_MCP: &[(&str, &str)] = &[
+    // #173 : `KESH_TRUSTED_PROXIES` se lit par la même fonction pure que les réseaux
+    // du serveur MCP, pour qu'une adresse s'écrive de même aux deux réglages. Elle ne
+    // touche ni à l'état ni aux outils du serveur.
+    ("config.rs", "use crate::mcp::reseau::analyser_reseau;"),
     (
         "lib.rs",
         "build_router_avec_registre(state, static_dir, mcp::Registre::standard())",

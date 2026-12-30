@@ -1019,7 +1019,7 @@
 					>
 						{i18nMsg(
 							'reconciliation-group-held-by-batch',
-							'Le montant de ce débit est retenu par le lot de paiement n° { $batch }, en cours sur ce compte : ce débit en est peut-être le paiement. Pour régler ses factures ici, annulez d’abord le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé).',
+							"Le montant de ce débit est retenu par le lot de paiement n° { $batch }, en cours sur ce compte : ce débit en est peut-être le paiement. Tant que la banque n'a pas exécuté ce lot, vérifiez que ce débit n'a pas déjà payé une de ses factures : elle serait payée deux fois. La marche à suivre est au manuel, « Quel geste pour quel paiement ».",
 							{ batch: heldByBatch },
 						)}
 					</p>

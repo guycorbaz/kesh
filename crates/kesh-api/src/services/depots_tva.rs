@@ -2067,7 +2067,10 @@ fn piece_publique(
     PieceDuDepot {
         id: r.id,
         kind: r.kind.clone(),
-        original_filename: r.original_filename.clone(),
+        original_filename: crate::document_storage::nom_de_la_piece_enregistree(
+            &r.original_filename,
+            &r.mime_type,
+        ),
         mime_type: r.mime_type.clone(),
         size_bytes: r.size_bytes,
         sha256: r.sha256.clone(),

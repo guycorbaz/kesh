@@ -109,3 +109,24 @@ Les épreuves sont numérotées au Dev Agent Record de la fiche.
 | R098 | possédée | S15 | Le journal se lit par sudo docker compose logs kesh-api. | `docker-compose.prod.yml` |
 | R099 | possédée | S16 | Kesh n'a besoin d'aucun en-tête personnalisé. Ce que le filtre du serveur MCP voit derrière ce proxy se lit au journal (§`sec:mcp-journal-filtre`). | R040 |
 | R100 | possédée | S12 | Gardez le proxy sur la machine de Kesh : depuis une autre, il n'atteint pas un port lié à 127.0.0.1. | épreuve 2 (port lié injoignable depuis une autre adresse) |
+
+## Règles entrées par une fusion (2026-12-29, hors du décompte ci-dessus)
+
+R039, R072 et R040 sont récrites : elles valent pour un proxy non déclaré (R039, R072), et `X-Forwarded-For` se lit aussi hors du serveur MCP (R040).
+
+| R | Règle | Preuve | Sort |
+|---|---|---|---|
+| R4708 | `KESH_TRUSTED_PROXIES` nomme le proxy ; Kesh compte alors par client la connexion, le premier compte, le mot de passe oublié et le changement de mot de passe par l'API | `middleware/adresse_client.rs` ; `routes/auth.rs`, `routes/setup.rs` | écrite, S12 ; rappelée à `configuration.tex`, `depannage.tex` |
+| R4709 | Une adresse IPv6 compte par réseau `/64`, avec ou sans proxy ; le journal montre l'adresse entière | `middleware/adresse_client.rs` | écrite, S12 ; rappelée à `configuration.tex` |
+| R4710 | Proxy sur la machine de Kesh : lier d'abord le port à `127.0.0.1` | recette du 2026-12-29 | écrite, S12 |
+| R4711 | Un avertissement, une fois par démarrage, nomme l'émetteur non déclaré d'un `X-Forwarded-For` ; c'est en général la passerelle de Docker pour un proxy de l'hôte | `middleware/adresse_client.rs` ; recette | écrite, S12 ; rappelée à `configuration.tex` |
+| R4712 | La ligne de démarrage et `ip=` disent si le réglage agit | `config.rs` ; recette | écrite, S12 |
+| R4713 | Lecture de droite à gauche jusqu'au premier non-proxy ; le proxy ajoute à droite ou remplace | `middleware/adresse_client.rs` ; recette (Nginx, Caddy) | écrite, S12 |
+| R4714 | Sans client trouvé, Kesh compte la dernière adresse de proxy lue ; une adresse suivie d'un port est illisible | `middleware/adresse_client.rs` | écrite, S12 |
+| R4715 | Ne jamais déclarer le réseau des utilisateurs, ni tout un réseau Docker | conséquence de R4713 | écrite, S12 |
+| R4716 | L'adresse du proxy peut changer quand Docker recrée un réseau ou un conteneur | fonctionnement de Docker | écrite, S12 |
+| R4717 | Le serveur MCP a son propre réglage, par société | `mcp/reseau.rs` | écrite, S12 ; rappelée à `le-serveur-mcp.tex` |
+| R4718 | NAS Synology : on ne sait pas si DSM pose `X-Forwarded-For` ; suivre toutes les étapes, contrôle compris | non éprouvé sur DSM | écrite, S16 |
+| R4719 | Quatre causes de refus au démarrage pour une entrée fausse | `config.rs`, `InvalidTrustedProxies` | écrite, `configuration.tex`, `sec:refus-demarrage` |
+| R4720 | Ne déclarer qu'un proxy qui pose lui-même `X-Forwarded-For` ; un essai avec une adresse inventée le contrôle ; s'il échoue, retirer la variable | recette du 2026-12-29 (Nginx sans l'en-tête : `ip=192.0.2.1`) | écrite, S12 |
+| R4721 | La ligne de démarrage et `ip=` demandent le niveau `info` | `main.rs`, `routes/auth.rs` | écrite, S12 |

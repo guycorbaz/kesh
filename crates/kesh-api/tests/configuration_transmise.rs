@@ -1388,12 +1388,13 @@ const EMPLACEMENTS_AUTORISES: &[Autorisation] = &[
     // Ses appels littéraux. 31 → 30 : Story v0172-session (0.17.3,
     // C-v0172s-31) — l'ancienne variable de durée d'inactivité n'est plus lue.
     // 30 → 31 : story v0174-mise-a-jour (#847), KESH_SKIP_PRE_UPGRADE_BACKUP.
+    // 31 → 32 : #173, KESH_TRUSTED_PROXIES.
     autorise(
         CONFIG,
         "Config::from_env",
         "env_nonempty",
         Forme::Litteral,
-        31,
+        32,
     ),
     autorise(
         CONFIG,

@@ -120,7 +120,10 @@ jobs:
     # été annulé à 120 min, 8608 tests passés et aucun en échec, dans les
     # derniers binaires ; les runs verts de main du 2026-12-14 prenaient déjà
     # 1 h 30 à 1 h 50.
-    timeout-minutes: 180
+    #
+    # Relevée à 240 min le 2026-12-29 : à la PR de la release 0.32.0, le job a
+    # duré 2 h 39, soit 21 min de marge.
+    timeout-minutes: 240
     services:
       mariadb:
         # Story 10-1 D3 : pin 10.11 = parité prod NAS Synology Package Center DSM.

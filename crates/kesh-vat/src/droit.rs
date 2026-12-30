@@ -103,7 +103,7 @@ pub struct ConstanteAConfirmer {
 /// constante : une confirmation qui en change la valeur reprend aussi ces sites, dans les quatre
 /// catalogues (`crates/kesh-i18n/locales/*/messages.ftl`), les replis de
 /// `frontend/src/lib/features/vat-settings/vat-settings-labels.ts` et le manuel
-/// (`docs/manual/fr/user-manual.tex`, section *Paramètres TVA*) :
+/// (`docs/manual/fr/chapitres/utilisateur/tva.tex`, section *Régler la TVA de la société*) :
 /// - `PERIODES_MIN_EFFECTIVE_AVANT_TDFN` (« trois périodes ») :
 ///   `vat-settings-warning-net-tax-rate-too-early`, et la liste des exceptions du manuel.
 pub const CONSTANTES_A_CONFIRMER: &[ConstanteAConfirmer] = &[

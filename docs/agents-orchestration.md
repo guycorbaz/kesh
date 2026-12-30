@@ -73,6 +73,10 @@ Sans exception, pour tout agent :
 - **Chaîner par `&&`, jamais par `;`**, après un `cd` ou un `mkdir` : `cd X && commande`.
 - **Une commande préalable refusée** (par les permissions ou en échec) **arrête l'agent** : il ne
   poursuit pas « ailleurs », il le signale dans son rapport.
+- **Un sous-dossier de travail temporaire par agent**, au nom de sa clé (`<dossier temporaire>/<clé>/`),
+  créé au départ : scripts de mutation, extraits et sorties y vont tous, jamais à la racine du
+  dossier que les agents d'une même session partagent. *(Motif : deux collisions le 2026-12-29, dont
+  un script de mutation du même nom écrit par deux agents.)*
 - **Le dépôt principal est en lecture seule** pour tout agent ; ses fichiers non versionnés (`.env`,
   `target/`…) n'ont pas de copie.
 - **Un agent de fiche n'exécute ni `docker`, ni `docker compose`, ni `curl`** : il établit au code et

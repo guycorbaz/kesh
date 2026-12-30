@@ -88,3 +88,15 @@ async fn le_binaire_demarre_et_avertit_sur_des_numeros_fautifs(pool: MySqlPool) 
     .unwrap();
     assert_eq!(canon.as_deref(), Some("sain-1"));
 }
+
+/// #173 — `main.rs` écrit au journal l'état des proxys de confiance. La forme de la
+/// ligne se prouve dans `config.rs` ; ce test prouve qu'elle s'écrit au démarrage.
+/// Mutation : retirer l'appel de `ligne_des_proxys` dans `main.rs` le rougit.
+#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+async fn le_binaire_dit_les_proxys_de_confiance(pool: MySqlPool) {
+    let mut lance = lancer(&pool, |_| {});
+    lance.attendre_pret();
+    let texte = lance.texte();
+    let lignes = texte.matches("Proxys de confiance : aucun").count();
+    assert_eq!(lignes, 1, "{texte}");
+}

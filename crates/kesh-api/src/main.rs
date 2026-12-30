@@ -92,6 +92,7 @@ async fn main() {
             std::process::exit(1);
         }
     };
+    tracing::info!("{}", config.ligne_des_proxys());
 
     // 2-0. Story 120-7c — un dossier d'import qui est aussi celui des documents
     // archivés : l'import les effacerait. Refus avant tout.
@@ -388,6 +389,7 @@ async fn main() {
     let bind_addr = format!("{}:{}", config.host, config.port);
 
     let rate_limiter = RateLimiter::new(&config);
+    let rate_limiter_password_change = RateLimiter::new(&config);
     // Story 17-4c (DC5) — instance dédiée recovery (seuils hardcodés 5/15min/30min,
     // partagés avec les tests via `build_recovery_rate_limiter`).
     let rate_limiter_recovery = kesh_api::build_recovery_rate_limiter();
@@ -505,6 +507,7 @@ async fn main() {
         pool,
         config: Arc::new(config),
         rate_limiter: Arc::new(rate_limiter),
+        rate_limiter_password_change: Arc::new(rate_limiter_password_change),
         // Story 17-4c (DC5) — limiter recovery dédié.
         rate_limiter_recovery: Arc::new(rate_limiter_recovery),
         // Story 20-3b1 — limiter envoi de factures par e-mail (company, user).

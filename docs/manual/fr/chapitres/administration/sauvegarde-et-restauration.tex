@@ -374,7 +374,7 @@ L'import remplace tout ou ne change rien aux données.
 \noindent\textbf{Pendant l'import}
 
 \begin{itemize}
-    \item \keshAttention\ Toute saisie postérieure à la sauvegarde disparaît. Seul le journal d'audit garde ses entrées et reçoit celles du fichier (\S\ref{sec:supports-modifiables}). % R2462
+    \item \keshAttention\ Toute saisie postérieure à la sauvegarde disparaît. Seul le journal d'audit garde ses entrées et reçoit celles du fichier (\S\ref{sec:conformite-audit}). % R2462
     \item N'importez que les sauvegardes de votre propre installation. Celle d'une autre mêlerait deux journaux d'audit. % R2463
     \item Kesh vérifie d'abord tout le fichier. Il écrit ensuite une sauvegarde de l'état actuel (\S\ref{sec:sauvegarde-avant-import}), puis les pièces, puis les données. % R2464
     \item Les données se remplacent d'un bloc. En cas d'échec, la base reste celle d'avant. % R2465
@@ -929,7 +929,7 @@ Dans \keshpath{kesh-restore.cnf}, \texttt{user} et \texttt{password} sont ceux d
     \item Téléchargez les deux scripts, en session \texttt{root}~:
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.32.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.0
 curl -fsSLO "$DEPOT/scripts/synology/kesh-dump.sh"
 curl -fsSLO "$DEPOT/scripts/synology/kesh-restore.sh"
 chmod 700 kesh-dump.sh kesh-restore.sh
@@ -1208,7 +1208,7 @@ unzip -l "$COPIE/source.keshbackup" | grep -cE ' files/[^ ]+$'
     Notez le nombre de la dernière ligne~: c'est celui des pièces.
     \item Téléchargez les fichiers de Kesh. Remplacez d'abord le numéro de version par celui de la production~:
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.32.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.0
 curl -fsSL "$DEPOT/docker-compose.yml" -o "$COPIE/docker-compose.yml"
 curl -fsSL "$DEPOT/.env.example" -o "$COPIE/.env"
 grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "$COPIE/docker-compose.yml" \

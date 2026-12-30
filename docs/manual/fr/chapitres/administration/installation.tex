@@ -51,7 +51,7 @@ cd /opt/kesh
 \end{lstlisting}
     \item Téléchargez les deux fichiers~:
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.32.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.0
 curl -fsSL "$DEPOT/docker-compose.yml" -o docker-compose.yml
 curl -fsSL "$DEPOT/.env.example" -o .env
 \end{lstlisting}
@@ -235,7 +235,7 @@ Kesh répond, sur une seule ligne~:
     \item Avec les fichiers Compose, l'identifiant est \texttt{admin} si \texttt{KESH\_ADMIN\_USERNAME} manque. Sans Docker, Kesh ne crée un compte que si les deux variables sont posées. Dans tous les cas, sans \texttt{KESH\_ADMIN\_PASSWORD}, il n'en crée aucun, même si l'identifiant est posé. % R069
     \item Dès qu'un utilisateur existe, \keshpath{/setup} ne crée plus de compte, et Kesh n'en crée plus d'après \keshpath{.env}. % R059
     \item Retirez le mot de passe de \keshpath{.env} après la première connexion. Sinon, si vous le changez dans Kesh, le démarrage suivant remet celui de \keshpath{.env} et révoque les sessions. % R088
-    \item Par défaut, cinq échecs en quinze minutes bloquent pour trente minutes \keshpath{/setup} et la connexion, par adresse. Ce frein ne remplace pas la protection du premier accès. % R036
+    \item Par défaut, cinq échecs en quinze minutes bloquent pour trente minutes \keshpath{/setup} et la connexion, par adresse (\S\ref{sec:servir-https} pour l'effet d'un proxy). Ce frein ne remplace pas la protection du premier accès. % R036
     \item Au premier démarrage, Kesh prépare seul sa base. Il fait de même à chaque mise à jour qui la modifie. % R052
     \item Une modification de \keshpath{.env} s'applique par \texttt{docker compose up -d}. \texttt{docker compose restart} ne relit pas ce fichier. % R032
     \item Si la base ne répond pas, \texttt{/health} rend le code 503, avec \texttt{"status":"degraded"} et \texttt{"db":false}. % R034
@@ -264,11 +264,12 @@ Kesh ne chiffre pas lui-même ses échanges. En production, un proxy HTTPS reço
     \item Liez Kesh à \texttt{127.0.0.1:8080} (\S\ref{sec:ports-exposition}).
     \item Réglez le proxy, sur la même machine~: Nginx (\S\ref{sec:reverse-proxy}), Caddy (\S\ref{sec:caddy}) ou celui d'un NAS Synology (\S\ref{sec:synology-proxy}).
     \item Ouvrez votre adresse en \texttt{https://}, puis connectez-vous.
+    \item Déclarez le proxy à Kesh, comme le dit \emph{Déclarer le proxy}, plus bas.
 \end{keshetapes}
 
 \keshregles
 
-Gardez le proxy sur la machine de Kesh~: depuis une autre, il n'atteint pas un port lié à \texttt{127.0.0.1}. % R100
+Gardez le proxy sur la machine de Kesh~: depuis une autre, il n'atteint pas un port lié à \texttt{127.0.0.1}. Il faudrait alors ouvrir ce port au réseau, où l'échange entre le proxy et Kesh n'est pas chiffré. % R100
 
 \Needspace{4\baselineskip}
 \noindent\textbf{La session et HTTPS}
@@ -309,10 +310,82 @@ Gardez le proxy sur la machine de Kesh~: depuis une autre, il n'atteint pas un p
 \noindent\textbf{Ce que Kesh voit derrière un proxy}
 
 \begin{itemize}
-    \item \keshAttention\ Kesh compte les échecs de connexion par adresse. Derrière un proxy, tous les utilisateurs ont la même. Par défaut, cinq échecs en quinze minutes bloquent donc la connexion de tous pendant trente minutes. % R039
-    \item Le mot de passe oublié a son propre compte, où chaque demande compte, même réussie. Cinq demandes en quinze minutes le bloquent pour tous pendant trente minutes. % R072
-    \item Kesh ne lit jamais \texttt{X-Real-IP} ni \texttt{X-Forwarded-Proto}. Il ne lit \texttt{X-Forwarded-For} que pour le serveur MCP, venant d'un mandataire déclaré (\S\ref{sec:mcp-filtre}). % R040
+    \item \keshAttention\ Kesh compte les échecs de connexion par adresse. Derrière un proxy non déclaré, tous les utilisateurs ont la même. Par défaut, cinq échecs en quinze minutes bloquent donc la connexion de tous pendant trente minutes. % R039
+    \item Le mot de passe oublié a son propre compte, où chaque demande compte, même réussie. Cinq demandes en quinze minutes bloquent une adresse pendant trente minutes, donc tout le monde si le proxy n'est pas déclaré. % R072
+    \item La variable \texttt{KESH\_TRUSTED\_PROXIES} nomme votre proxy. Kesh compte alors les essais par adresse d'utilisateur~: connexion, premier compte, mot de passe oublié, changement de mot de passe par l'API. % R4708
+    \item Kesh compte une adresse IPv6 par réseau \texttt{/64}, avec ou sans proxy. Les postes d'un même réseau local IPv6 partagent donc leurs essais. Le journal montre l'adresse entière. % R4709
     \item Kesh n'exige du proxy ni limite de débit ni en-tête de sécurité. Il pose lui-même \texttt{Content-Security-Policy} sur ses pages. Les autres en-têtes des exemples sont à la charge du proxy. % R062
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Déclarer le proxy}
+
+Si la variable est déjà posée, retirez-la d'abord et appliquez.
+
+\begin{keshetapes}
+    \item Si le proxy est sur la machine de Kesh, liez d'abord le port de Kesh à \texttt{127.0.0.1} (\S\ref{sec:ports-exposition}). \keshAttention\ Sans ce lien, une autre machine pourrait passer pour le proxy. % R4710
+    \item Vérifiez que votre proxy pose lui-même l'en-tête \texttt{X-Forwarded-For}. Les exemples Nginx (\S\ref{sec:reverse-proxy}) et Caddy (\S\ref{sec:caddy}) le font. % R4713
+    \item Redémarrez Kesh par \keshcommand{docker compose restart kesh-api}. Son avertissement ne paraît qu'une fois par démarrage. % R4711
+    \item Aussitôt après, essayez dans le navigateur, par le proxy, une connexion avec un mot de passe faux.
+    \item Au journal (\S\ref{sec:ou-lire-journal}), cherchez l'avertissement «~une demande porte X-Forwarded-For~», écrit depuis ce redémarrage. Il nomme une adresse. % R4711
+    \item Vérifiez que c'est celle du proxy. S'il est installé sur la machine de Kesh, hors conteneur, c'est en général la passerelle de Docker, que donne cette commande~: % R4711
+\begin{lstlisting}[language=bash]
+docker inspect $(docker compose ps -q kesh-api) \
+  -f '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}'
+\end{lstlisting}
+    \item Posez cette adresse dans \keshpath{.env}, par exemple \texttt{KESH\_TRUSTED\_PROXIES=172.18.0.1}.
+    \item Appliquez avec \keshcommand{docker compose up -d}. Le journal doit dire «~Proxys de confiance :~», puis cette adresse. % R4712
+    \item Refaites l'essai dans le navigateur. Au journal, \texttt{ip=} doit donner l'adresse de votre poste, ou l'adresse publique de votre accès à Internet. % R4712
+    \item Depuis la machine de Kesh, envoyez un essai qui porte une adresse inventée. Remplacez \texttt{compta.exemple.ch} par votre nom de domaine~: % R4720
+\begin{lstlisting}[language=bash]
+curl -H 'X-Forwarded-For: 192.0.2.1' \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"essai","password":"faux"}' \
+  https://compta.exemple.ch/api/v1/auth/login
+\end{lstlisting}
+    La réponse doit contenir \texttt{INVALID\_CREDENTIALS}. Au journal, la nouvelle ligne \texttt{ip=} ne doit pas donner \texttt{192.0.2.1}.
+\end{keshetapes}
+
+\keshAttention\ Si une vérification échoue, ne déclarez rien. Si la variable est déjà posée, retirez-la et appliquez. La limite reste alors commune à tous, mais elle protège. Corrigez la cause, puis recommencez~: % R4720
+
+\begin{itemize}
+    \item \textbf{Aucun avertissement}~: le proxy ne pose pas l'en-tête. % R4720
+    \item \textbf{Un avertissement avec une autre adresse}~: une autre machine a envoyé l'en-tête avant votre essai. % R4711
+    \item \textbf{«~Proxys de confiance : aucun~»}~: votre fichier Compose ne transmet pas la variable. Ajoutez-y, sous \texttt{environment} du service \texttt{kesh-api}, la ligne \texttt{KESH\_TRUSTED\_PROXIES:} \texttt{\$\{KESH\_TRUSTED\_PROXIES:-\}}. Ne remplacez pas votre fichier~: vous perdriez vos réglages. % R4712
+    \item \textbf{\texttt{ip=} avec l'adresse du proxy}~: il ne pose pas l'en-tête, ou y met une valeur illisible. % R4712
+    \item \textbf{\texttt{ip=} avec une autre adresse, la même pour tous}~: le proxy ne voit pas ses clients. Dans un conteneur, il peut ne voir que la passerelle de Docker. % R4712
+    \item \textbf{\texttt{ip=192.0.2.1}}~: le proxy laisse passer l'adresse inventée. Chacun pourrait essayer des mots de passe sans limite. % R4720
+    \item \textbf{Pas de \texttt{INVALID\_CREDENTIALS}}~: l'essai n'a pas atteint Kesh et ne prouve rien. Avec un certificat auto-signé, ajoutez \texttt{-k}. Si cette machine n'atteint pas votre nom de domaine, faites l'essai d'un poste sous Linux ou macOS, jamais de la machine d'un proxy distant. % R4720
+    \item \textbf{\texttt{RATE\_LIMITED} dans la réponse}~: il y a eu trop d'essais. Redémarrez Kesh et refaites l'essai. % R4720
+    \item \textbf{Aucune ligne \texttt{ip=}}~: le journal doit être au niveau \texttt{info}, le défaut de \texttt{RUST\_LOG} (\S\ref{sec:logs-fichier}). % R4721
+\end{itemize}
+
+Si le proxy est dans un conteneur ou sur une autre machine, déclarez l'adresse seulement si vous reconnaissez celle du proxy (pour un conteneur, la ligne \texttt{IPAddress} de \keshcommand{docker inspect <nom du conteneur>}), jamais la passerelle de Docker. Un conteneur sur le réseau de l'hôte compte comme un proxy sur la machine de Kesh. Dans le doute, ne déclarez rien. % R4711
+
+Sur un NAS Synology, écrivez \texttt{sudo} devant chaque \texttt{docker} de ces commandes, y compris entre les parenthèses.
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Ce que Kesh lit du proxy}
+
+\begin{itemize}
+    \item Kesh ne lit que \texttt{X-Forwarded-For}, et seulement venant d'un proxy déclaré. Il ne lit jamais \texttt{Forwarded}, \texttt{X-Real-IP} ni \texttt{X-Forwarded-Proto}. % R040
+    \item Il lit cet en-tête de droite à gauche et retient la première adresse qui n'est pas un proxy déclaré. Il ne lit pas ce qui est plus à gauche. % R4713
+    \item Le proxy doit donc ajouter l'adresse du client à droite, ou remplacer l'en-tête. % R4713
+    \item Parfois, Kesh ne trouve aucun client~: l'en-tête manque, une entrée est illisible, ou la chaîne n'a que des proxys déclarés. Il compte alors la dernière adresse de proxy lue. Une adresse suivie d'un port est illisible. % R4714
+    \item \keshAttention\ Ne déclarez jamais le réseau de vos utilisateurs, ni tout un réseau Docker. Chaque machine de ce réseau pourrait choisir l'adresse que Kesh retient. % R4715
+    \item Le port lié à \texttt{127.0.0.1} écarte les autres machines, non les programmes de la machine de Kesh. Ceux-ci peuvent encore passer pour un proxy déclaré. % R4710
+    \item L'adresse du proxy peut changer quand Docker recrée un réseau ou un conteneur. Contrôlez alors \texttt{ip=} au journal. % R4716
+    \item Le serveur MCP a son propre réglage, par société (\S\ref{sec:mcp-filtre}). L'un ne vaut pas pour l'autre. % R4717
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Les réglages qui vont ensemble derrière un proxy}
+
+\begin{itemize}
+    \item le port de Kesh lié à \texttt{127.0.0.1}, si le proxy est sur la même machine (\S\ref{sec:ports-exposition})~;
+    \item \texttt{KESH\_COOKIE\_SECURE} laissé à son défaut, \texttt{true}~;
+    \item \texttt{KESH\_TRUSTED\_PROXIES}, l'adresse du proxy~;
+    \item \texttt{KESH\_PUBLIC\_BASE\_URL}, si le mot de passe oublié est activé (\S\ref{sec:recovery-smtp}).
 \end{itemize}
 
 %%── 13 ──
@@ -449,7 +522,7 @@ cd /volume1/docker/kesh
 \end{lstlisting}
     \item Téléchargez les deux fichiers. Le premier prend le nom \keshpath{docker-compose.yml}~:
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.32.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.0
 curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
 curl -fsSL "$DEPOT/.env.example" -o .env
 chmod 600 .env
@@ -543,7 +616,8 @@ curl https://kesh.exemple.ch/health
 \begin{itemize}
     \item Avec un certificat auto-signé, \texttt{curl} refuse la connexion. Ajoutez l'option \texttt{-k} pour ce seul contrôle. % R058
     \item Vérifiez la taille et la durée que votre version de DSM admet (\S\ref{sec:servir-https}). Ces limites ne sont pas connues de ce manuel. % R073
-    \item Kesh n'a besoin d'aucun en-tête personnalisé. Ce que le filtre du serveur MCP voit derrière ce proxy se lit au journal (\S\ref{sec:mcp-journal-filtre}). % R099
+    \item Ce manuel ne sait pas si votre version de DSM pose l'en-tête \texttt{X-Forwarded-For}. Suivez toutes les étapes de \emph{Déclarer le proxy} (\S\ref{sec:servir-https}), contrôle compris~: ce sont elles qui le disent. % R4718
+    \item Hors de celui-là, Kesh n'a besoin d'aucun en-tête personnalisé. Ce que le filtre du serveur MCP voit derrière ce proxy se lit au journal (\S\ref{sec:mcp-journal-filtre}). % R099
 \end{itemize}
 
 \fussy

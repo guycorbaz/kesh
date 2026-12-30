@@ -323,7 +323,8 @@ Derrière un mandataire~:
     \item Si un mandataire déclaré transmet une entrée qui n'est pas une adresse IP, le filtre refuse le client. % R2326
     \item Kesh ne lit jamais \texttt{Forwarded} ni \texttt{X-Real-IP}. Votre mandataire doit donc poser l'en-tête \texttt{X-Forwarded-\allowbreak For}, comme l'exemple Nginx (\S\ref{sec:reverse-proxy}). % R2326
     \item \keshAttention\ Un mandataire non déclaré a souvent une adresse privée, admise par défaut. Le filtre admet alors tous ses clients~: déclarez le mandataire. % R2329
-    \item Un port publié par Docker peut montrer à Kesh la passerelle, \texttt{172.17.0.1}, au lieu du client. \keshAttention\ Ne déclarez jamais comme mandataire une adresse par laquelle passent tous les clients, comme cette passerelle. % R2329
+    \item Un port publié par Docker peut montrer à Kesh la passerelle, \texttt{172.17.0.1}, au lieu du client. \keshAttention\ Ne déclarez cette passerelle que si le port de Kesh est lié à \texttt{127.0.0.1} (\S\ref{sec:ports-exposition}). Sinon, une autre machine pourrait choisir l'adresse que Kesh retient. Les programmes de la machine de Kesh le peuvent toujours. % R2329
+    \item Ce réglage est propre au serveur MCP. Pour la connexion, déclarez aussi le proxy selon la \S\ref{sec:servir-https}. % R4717
     \item L'adresse d'un conteneur peut changer quand Docker le recrée. Si votre mandataire est un conteneur, contrôlez l'entrée déclarée après chaque recréation. % R2329
     \item Pour le proxy inversé de DSM (\S\ref{sec:synology-proxy}), contrôlez au journal ce que Kesh voit avant de compter sur le filtre (\S\ref{sec:mcp-journal-filtre}). % R2329
 \end{itemize}

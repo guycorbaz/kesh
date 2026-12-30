@@ -424,7 +424,7 @@
 			<p class="mb-3 text-sm text-text-muted">
 				{i18nMsg(
 					'payment-batches-confirm-hint',
-					'Une fois le virement exécuté dans votre e-banking, confirmez pour comptabiliser les règlements.',
+					'Avant de confirmer, importez le relevé et regardez si la banque a débité chaque facture séparément, ou plusieurs en une seule ligne. La marche à suivre est au manuel, « Quel geste pour quel paiement ».',
 				)}
 			</p>
 			<label class="mb-3 block text-sm">

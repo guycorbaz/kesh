@@ -1058,9 +1058,8 @@ mod tests {
     }
 
     /// **G1** (Story 15-14a, #539, C-15-14-13) — le manuel utilisateur cite les
-    /// taux que Kesh pose à la création de la société, sur les **deux** lignes qui
-    /// les énumèrent (la fiche article, `\textbf{Taux TVA}`, et le rapport TVA,
-    /// `\textbf{TVA due}` — revue de code P1, A-3), et aucun des taux d'avant 2024
+    /// taux que Kesh pose à la création de la société, sur la **seule** ligne qui
+    /// les énumère (la fiche article, `\textbf{Taux TVA}`), et aucun des taux d'avant 2024
     /// (2,5 %, 3,7 %, 7,7 %) ne survit dans un manuel, **quelle que soit sa
     /// graphie** : point ou virgule, zéro final, espace ou `\%` (revue de code
     /// P1, B-5 — la première version ne reconnaissait que `X.Y\%`).
@@ -1158,20 +1157,26 @@ mod tests {
                 taux.category
             );
         }
-        for repere in ["\\textbf{Taux TVA}", "\\textbf{TVA due} : la TVA facturée"] {
-            let ligne = textes
-                .iter()
-                .filter(|(c, _)| c.starts_with(&utilisateur))
-                .flat_map(|(_, t)| t.lines())
-                .find(|l| l.contains(repere))
-                .unwrap_or_else(|| panic!("ligne « {repere} » absente du manuel utilisateur"));
-            for (categorie, _, taux) in DEFAULT_SWISS_RATES {
-                let forme = forme_latex(taux);
-                assert!(
-                    ligne.contains(&forme),
-                    "taux {categorie} ({forme}) absent de : {ligne}"
-                );
-            }
+        // Le manuel énumère les taux posés à un seul endroit (une règle s'écrit une fois).
+        let repere = "\\textbf{Taux TVA}";
+        let lignes: Vec<&str> = textes
+            .iter()
+            .filter(|(c, _)| c.starts_with(&utilisateur))
+            .flat_map(|(_, t)| t.lines())
+            .filter(|l| l.contains(repere))
+            .collect();
+        assert_eq!(
+            lignes.len(),
+            1,
+            "une seule ligne « {repere} » attendue au manuel utilisateur : {lignes:?}"
+        );
+        for (categorie, _, taux) in DEFAULT_SWISS_RATES {
+            let forme = forme_latex(taux);
+            assert!(
+                lignes[0].contains(&forme),
+                "taux {categorie} ({forme}) absent de : {}",
+                lignes[0]
+            );
         }
         // 2.5 / 2,5 / 2.50, suivi d'un `%` ou `\%`, espace (insécable `~` comprise)
         // admise ; `\b` de tête : `12.5\%` n'est pas visé.

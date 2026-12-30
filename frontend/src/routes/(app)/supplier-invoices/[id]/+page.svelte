@@ -1495,7 +1495,7 @@
 			<p class="mb-2">
 				{i18nMsg(
 					'supplier-invoices-pay-in-batch',
-					"En attente de paiement dans le lot n° { $batch } (exécution le { $date }). Pour la payer seule, annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot. Si la banque l'a exécuté, confirmez le lot.",
+					"En attente de paiement dans le lot n° { $batch } (exécution le { $date }). Pour la payer seule, annulez d'abord ce lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot. Si la banque l'a exécuté : la marche à suivre est au manuel, « Quel geste pour quel paiement ».",
 					{
 						batch: invoice.openPaymentBatch.id,
 						date: formatSwissDate(invoice.openPaymentBatch.requestedExecutionDate),

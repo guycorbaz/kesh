@@ -31,6 +31,7 @@ utilisateur/comptes-prestataires
 utilisateur/reconciliation-bancaire
 utilisateur/lettrage-et-postes-ouverts
 utilisateur/rapports-comptables
+utilisateur/tva
 utilisateur/comptabilite-analytique
 utilisateur/exports-de-souverainete
 utilisateur/tracabilite-journal-d-audit

@@ -370,6 +370,97 @@ async fn le_nom_d_une_piece_dit_sa_vraie_extension(pool: MySqlPool) {
     }
 }
 
+/// Le nom que porte l'en-tête de téléchargement d'une pièce (`filename*`), et
+/// ses octets.
+async fn telecharger(a: &App, id: i64, doc: i64) -> (String, Vec<u8>) {
+    let resp = a
+        .client
+        .get(format!(
+            "{}/api/v1/vat-returns/{id}/documents/{doc}",
+            a.base_url
+        ))
+        .bearer_auth(&a.admin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let cd = resp.headers()[reqwest::header::CONTENT_DISPOSITION]
+        .to_str()
+        .unwrap()
+        .to_string();
+    let nom = cd.split("filename*=UTF-8''").nth(1).unwrap().to_string();
+    (nom, resp.bytes().await.unwrap().to_vec())
+}
+
+/// Le nom d'une pièce finit par l'extension du type reconnu, à la réponse, en
+/// base, à la trace, à la liste et au téléchargement ; les octets ne changent
+/// pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_nom_finit_par_l_extension_du_type_reconnu(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let (id, _) = depose(&a, 1).await;
+    let (s, b) = poster(&a, id, "portal_pdf", "quittance.txt", PDF).await;
+    assert_eq!(s, 201, "{b}");
+    let attendu = "quittance.txt.pdf";
+    assert_eq!(b["document"]["originalFilename"], attendu);
+    assert_eq!(b["document"]["sha256"], sha(PDF));
+    let en_base: String = sqlx::query_scalar("SELECT original_filename FROM vat_return_documents")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(en_base, attendu);
+    assert_eq!(traces(&pool).await[0].1["original_filename"], attendu);
+    let doc = b["document"]["id"].as_i64().unwrap();
+    assert_eq!(
+        telecharger(&a, id, doc).await,
+        (attendu.to_string(), PDF.to_vec())
+    );
+}
+
+/// Une pièce enregistrée sous un autre nom se lit sous le nom complété, à la
+/// liste comme au téléchargement ; la ligne en base ne change pas. Un type
+/// inconnu n'ajoute rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_piece_deja_enregistree_se_lit_sous_le_nom_complete(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let (id, _) = depose(&a, 1).await;
+    let (s, b) = poster(&a, id, "portal_pdf", "a.pdf", PDF).await;
+    assert_eq!(s, 201, "{b}");
+    let doc = b["document"]["id"].as_i64().unwrap();
+    for (enregistre, mime, attendu) in [
+        ("quittance.txt", "application/pdf", "quittance.txt.pdf"),
+        ("x.pdf\u{200B}", "application/pdf", "x.pdf"),
+        (
+            "quittance\u{202E}fdp.txt",
+            "application/pdf",
+            "quittancefdp.txt.pdf",
+        ),
+        ("Scan.JPEG", "image/jpeg", "Scan.JPEG"),
+        ("note.txt", "application/octet-stream", "note.txt"),
+    ] {
+        sqlx::query(
+            "UPDATE vat_return_documents SET original_filename = ?, mime_type = ? WHERE id = ?",
+        )
+        .bind(enregistre)
+        .bind(mime)
+        .bind(doc)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (s, liste) =
+            get_avec(&a, &a.admin, &format!("/api/v1/vat-returns/{id}/documents")).await;
+        assert_eq!(s, 200, "{liste}");
+        assert_eq!(liste[0]["originalFilename"], attendu, "{enregistre:?}");
+        assert_eq!(telecharger(&a, id, doc).await.0, attendu, "{enregistre:?}");
+        let en_base: String =
+            sqlx::query_scalar("SELECT original_filename FROM vat_return_documents")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(en_base, enregistre);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 2. Pièce identique, décompte inconnu
 // ---------------------------------------------------------------------------
@@ -512,10 +603,12 @@ async fn types_controles_par_le_contenu(pool: MySqlPool) {
     let (s, b) = poster(&a, id, "other", "x.pdf", PNG).await;
     assert_eq!(s, 201, "{b}");
     assert_eq!(b["document"]["mimeType"], "image/png");
+    assert_eq!(b["document"]["originalFilename"], "x.pdf.png");
     assert_eq!(fichiers(a.docs.path()), vec![format!("{}.png", sha(PNG))]);
     let (s, b) = poster(&a, id, "other", "copie.pdf", b"<r>&amp;</r>").await;
     assert_eq!(s, 201, "{b}");
     assert_eq!(b["document"]["mimeType"], "application/xml");
+    assert_eq!(b["document"]["originalFilename"], "copie.pdf.xml");
 }
 
 // ---------------------------------------------------------------------------

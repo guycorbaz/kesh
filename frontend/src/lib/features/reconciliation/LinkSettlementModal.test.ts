@@ -161,7 +161,7 @@ describe('LinkSettlementModal', () => {
 		const { findByTestId, getByTestId } = mount();
 		const empty = await findByTestId('link-empty');
 		expect(empty.textContent?.trim()).toBe(
-			"Aucun règlement de facture client ni aucune écriture du compte de la banque ne correspond à cette transaction. Enregistrez d'abord le règlement depuis la fiche de la facture, ou saisissez l'écriture, puis revenez ici.",
+			"Aucun règlement de facture client ni aucune écriture du compte de la banque ne correspond à cette transaction. Avant toute écriture, vérifiez que ce mouvement n'est pas déjà dans vos livres et qu'il ne règle aucune facture encore ouverte. La marche à suivre est au manuel, « Quel geste pour quel paiement ».",
 		);
 		expect((getByTestId('link-submit') as HTMLButtonElement).disabled).toBe(true);
 	});
@@ -649,11 +649,11 @@ describe('LinkSettlementModal — écritures existantes (Story v017-3a)', () => 
 		expect(queryByTestId('link-settlements-empty')).toBeNull();
 	});
 
-	it('débit sans candidate : la consigne de rejeter, sans mention de règlement client (cas 4)', async () => {
+	it('débit sans candidate : vérifier d’abord, puis le manuel, sans mention de règlement client (cas 4)', async () => {
 		const { findByTestId, queryByTestId } = mount(vi.fn(), vi.fn(), debit());
 		const vide = await findByTestId('link-entries-empty-debit');
 		expect(vide.textContent?.trim()).toBe(
-			"Aucune écriture du compte de la banque ne correspond à ce débit. S'il est déjà comptabilisé par un autre chemin, rejetez-le plutôt que de l'affecter.",
+			"Aucune écriture du compte de la banque ne correspond à ce débit. Avant toute écriture, vérifiez que ce mouvement n'est pas déjà dans vos livres et qu'il ne règle aucune facture encore ouverte. La marche à suivre est au manuel, « Quel geste pour quel paiement ».",
 		);
 		expect(queryByTestId('link-empty')).toBeNull();
 		expect(queryByTestId('link-entries-empty')).toBeNull();

@@ -152,7 +152,7 @@ describe("fiche facture fournisseur — facture dans un lot « Créé » (96-10)
       expect(avis.textContent).toContain("lot n° 7");
       expect(avis.textContent).toContain("01.07.2026");
       expect(avis.textContent).not.toContain("2026-07-01");
-      expect(avis.textContent).toContain("Si la banque l'a exécuté, confirmez le lot.");
+      expect(avis.textContent).toContain("Si la banque l'a exécuté : la marche à suivre est au manuel, « Quel geste pour quel paiement ».");
       expect(avis.getAttribute("role")).toBe("status");
       const lien = avis.querySelector("a") as HTMLAnchorElement;
       expect(lien.getAttribute("href")).toBe("/payment-batches/7");

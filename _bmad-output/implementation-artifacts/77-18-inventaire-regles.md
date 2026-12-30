@@ -349,3 +349,11 @@ Recompté depuis `configuration.tex` (`% R###`) et les tableaux ci-dessus.
   - R1061 : écrit. L'épreuve du faux serveur n'est pas jouée (non éprouvée), mais l'application dit elle-même, au catalogue fr-CH (`messages.ftl:4957`), que le port 465 n'est pas pris en charge : le chapitre le redit, sans promettre davantage.
 - **Questions** : Q1 à Q4, recommandation acceptée par Guy le 2026-12-09 ; Q3 : écrit parce que le catalogue le dit (voir R1061), non parce que l'épreuve l'a confirmé.
 - **Messages de refus** : recopiés de `ConfigError::Display`. Le glyphe « ⚠️ » du message de `KESH_COOKIE_SECURE` s'écrit par la macro `\keshAttention` (triangle d'avertissement) : le PDF imprime un point d'exclamation dans un triangle, non l'emoji. Le PDF remplace aussi l'apostrophe droite par l'apostrophe typographique.
+
+## G. Règles entrées par une fusion (2026-12-29, hors du décompte ci-dessus)
+
+| R | Règle | Preuve | Sort |
+|---|---|---|---|
+| R4595 | Une connexion réussie efface les échecs de ce compte depuis cette adresse ; les autres restent comptés jusqu'à la fin de la fenêtre | `routes/auth.rs` (`login`) ; `middleware/rate_limit.rs` | écrite, S6 ; rappelée au manuel utilisateur, `premiers-pas.tex` |
+| R4596 | Plusieurs connexions au même instant peuvent dépasser la limite : Kesh demande de réessayer, sans bloquer l'adresse | `middleware/rate_limit.rs` (`enter`) | écrite, S6 ; rappelée au manuel utilisateur, `premiers-pas.tex` |
+| R4597 | Les mêmes réglages valent pour le changement de mot de passe par l'API, compté par utilisateur et par adresse ; cette limite n'empêche pas de se connecter | `routes/auth.rs` (`change_password`) | écrite, S6 |
