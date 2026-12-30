@@ -14,7 +14,7 @@
 //! **Duplication contrôlée** : le corps métier est dupliqué (5 lignes)
 //! entre les deux fonctions avec un commentaire `MIRROR` de part et
 //! d'autre. Le fallback HRTB générique sur `Executor` est notoirement
-//! fragile avec SQLx 0.8 — duplication préférée (cf. spec pass 2 P13).
+//! fragile avec SQLx — duplication préférée (cf. spec pass 2 P13).
 //!
 //! ⚠️ La ligne créée à la volée n'a **aucun compte** : un `GET` des réglages fait
 //! avant la fin de l'assistant (journal, comptes bancaires, factures) la laisse

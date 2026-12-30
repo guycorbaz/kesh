@@ -484,8 +484,8 @@ async fn temoin_sans_crochet_bit19_a_un_le_pool_ne_ressert_plus(pool: MySqlPool)
 
 /// Un `BEGIN` abandonné entre son envoi et la lecture de sa réponse
 /// (sqlx-mysql 0.9.1, `transaction.rs` : `transaction_depth` n'est augmenté
-/// qu'**après** `conn.execute("BEGIN").await?`) : aucun `Transaction` n'existe,
-/// sqlx ne met donc aucun `ROLLBACK` en file, alors que le serveur a ouvert la
+/// qu'**après** `conn.execute("BEGIN").await?`) : le `Transaction` lâché
+/// n'annule rien à profondeur 0 et sqlx ne met aucun `ROLLBACK` en file, alors que le serveur a ouvert la
 /// transaction. La connexion ne doit pas revenir au pool avec cette
 /// transaction : une écriture faite ensuite hors transaction y entrerait,
 /// invisible des autres connexions, et serait perdue à la fermeture de la

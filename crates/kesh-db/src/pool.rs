@@ -17,8 +17,9 @@ const COLLATION_DE_SESSION: &str = "utf8mb4_unicode_ci";
 /// lui-même (`SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci`). Depuis la 0.9, il
 /// n'envoie plus que `SET NAMES 'utf8mb4'` et laisse la collation au serveur :
 /// elle dépendrait alors de la version de MariaDB et de son réglage (#1385).
-/// Une URL qui nomme sa collation, ou un autre jeu de caractères, garde son
-/// choix.
+/// Une URL qui nomme sa collation garde son choix. Celle qui nomme un autre jeu
+/// de caractères sans collation prend celle du serveur pour ce jeu (la 0.8
+/// posait `utf8_unicode_ci` pour `utf8`).
 pub fn options_de_connexion(database_url: &str) -> Result<MySqlConnectOptions, sqlx::Error> {
     let options: MySqlConnectOptions = database_url.parse()?;
     if options.get_collation().is_none() && options.get_charset() == "utf8mb4" {
@@ -94,9 +95,11 @@ pub async fn create_pool(
 /// 1. `ROLLBACK` (#1666) — annule une transaction que le serveur tient ouverte
 ///    **à l'insu de sqlx**. Un `BEGIN` abandonné entre son envoi et la lecture
 ///    de sa réponse (sqlx-mysql 0.9.1, `transaction.rs` : la profondeur de
-///    transaction n'est augmentée qu'après `conn.execute("BEGIN").await?`) ne
-///    construit aucun `Transaction` : sqlx ne met donc aucun `ROLLBACK` en
-///    file, et la connexion revenait au pool en transaction. L'emprunteur
+///    transaction n'est augmentée qu'après `conn.execute("BEGIN").await?`)
+///    laisse cette profondeur à 0. Le `Transaction`, construit avant le
+///    `BEGIN` depuis la 0.9, est bien lâché, mais son annulation ne fait rien
+///    à profondeur 0 (`start_rollback`) : aucun `ROLLBACK` n'est mis en file,
+///    et la connexion revenait au pool en transaction. L'emprunteur
 ///    suivant qui écrivait hors transaction (`execute(&pool)`) écrivait dans
 ///    celle-ci : rien de visible des autres connexions, puis tout perdu à la
 ///    fermeture de la connexion (ou validé par le `BEGIN` suivant, qui valide
@@ -368,9 +371,16 @@ mod tests {
 
     /// #1385 : la même session que sous sqlx 0.8 — jeu de caractères, collation,
     /// fuseau, `PIPES_AS_CONCAT` posé par sqlx.
+    ///
+    /// L'URL est prise **sans** ses paramètres : celle des tests nomme déjà la
+    /// collation, et le test ne prouverait plus que Kesh la pose.
     #[sqlx::test(migrations = "./test-schema")]
     async fn la_session_est_celle_de_sqlx_0_8(pool: MySqlPool) {
-        let options = options_de_connexion(&std::env::var("DATABASE_URL").expect("DATABASE_URL"))
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+        let nue = url.split('?').next().expect("URL");
+        let sans = nue.parse::<MySqlConnectOptions>().expect("URL lisible");
+        assert_eq!(sans.get_collation(), None, "montage : URL sans collation");
+        let options = options_de_connexion(nue)
             .expect("options")
             .database(pool.connect_options().get_database().expect("base du test"));
         let p = MySqlPoolOptions::new()
