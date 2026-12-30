@@ -224,14 +224,18 @@ const REGLE_FACTURE: &str =
 /// `parent_id` et `piece_kind` (le décompte et le genre de la pièce, `NULL`
 /// hors de la sixième branche).
 ///
+/// Le texte vide d'une branche porte la collation des colonnes en face : sans
+/// elle, `CAST(NULL AS CHAR)` prend celle de la session, et l'union est refusée
+/// (« Illegal mix of collations ») quand les deux diffèrent (#1385).
+///
 /// Paramètres, par branche et dans l'ordre : la société, puis ceux du filtre
 /// ([`lier`]).
 fn union_des_rattachements(filtre: FiltreEcritures) -> String {
     let p = filtre.predicat();
-    let hors_piece = "CAST(NULL AS SIGNED) AS parent_id, CAST(NULL AS CHAR(16)) AS piece_kind";
+    let hors_piece = "CAST(NULL AS SIGNED) AS parent_id, CAST(NULL AS CHAR(16)) COLLATE utf8mb4_unicode_ci AS piece_kind";
     let colonnes_facture = format!(
         "je.id AS entry_id, CAST(0 AS SIGNED) AS kind, i.id AS doc_id, \
-         i.invoice_number AS number, CAST(NULL AS CHAR(255)) AS file_name, \
+         i.invoice_number AS number, CAST(NULL AS CHAR(255)) COLLATE utf8mb4_unicode_ci AS file_name, \
          CAST(CASE WHEN i.pdf_storage_path IS NOT NULL THEN 1 \
                    WHEN i.pdf_origin = 'external' THEN 2 ELSE 0 END AS SIGNED) AS frozen, \
          {hors_piece}"
@@ -306,7 +310,7 @@ fn union_des_rattachements(filtre: FiltreEcritures) -> String {
         // 3. L'avoir (un brouillon n'est pas une pièce comptable).
         format!(
             "SELECT je.id AS entry_id, CAST(1 AS SIGNED) AS kind, cn.id AS doc_id, \
-                    cn.credit_note_number AS number, CAST(NULL AS CHAR(255)) AS file_name, \
+                    cn.credit_note_number AS number, CAST(NULL AS CHAR(255)) COLLATE utf8mb4_unicode_ci AS file_name, \
                     CAST(NULL AS SIGNED) AS frozen, {hors_piece} \
              FROM credit_notes cn \
              JOIN journal_entries je ON je.id = cn.journal_entry_id \
@@ -321,7 +325,7 @@ fn union_des_rattachements(filtre: FiltreEcritures) -> String {
         //    (Story tva4b-2) : celles du décompte qui la désigne, tout genre.
         format!(
             "SELECT je.id AS entry_id, CAST(3 AS SIGNED) AS kind, vrd.id AS doc_id, \
-                    CAST(NULL AS CHAR(255)) AS number, vrd.original_filename AS file_name, \
+                    CAST(NULL AS CHAR(255)) COLLATE utf8mb4_unicode_ci AS number, vrd.original_filename AS file_name, \
                     CAST(NULL AS SIGNED) AS frozen, vr.id AS parent_id, \
                     vrd.kind AS piece_kind \
              FROM vat_returns vr \
@@ -335,7 +339,7 @@ fn union_des_rattachements(filtre: FiltreEcritures) -> String {
         //    rattacher (`journal_entry_id` nul) n'est jointe à aucune.
         format!(
             "SELECT je.id AS entry_id, CAST(4 AS SIGNED) AS kind, jed.id AS doc_id, \
-                    CAST(NULL AS CHAR(255)) AS number, jed.original_filename AS file_name, \
+                    CAST(NULL AS CHAR(255)) COLLATE utf8mb4_unicode_ci AS number, jed.original_filename AS file_name, \
                     CAST(NULL AS SIGNED) AS frozen, {hors_piece} \
              FROM journal_entry_documents jed \
              JOIN journal_entries je ON je.id = jed.journal_entry_id \
