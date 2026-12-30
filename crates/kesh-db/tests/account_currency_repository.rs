@@ -1492,7 +1492,7 @@ async fn les_check_du_schema_refusent_en_sql_brut(pool: MySqlPool) {
             "chk_accounts_currency_not_base",
         ),
     ] {
-        let err = sqlx::query(sql)
+        let err = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(c)
             .bind(g)
             .bind(g)
@@ -1825,7 +1825,11 @@ async fn deux_archivages_concurrents_de_comptes_differents(pool: MySqlPool) {
         "SELECT id FROM companies WHERE id = ? LOCK IN SHARE MODE",
         "SELECT company_id FROM company_invoice_settings WHERE company_id = ? LOCK IN SHARE MODE",
     ] {
-        sqlx::query(sql).bind(c).fetch_all(&mut *tx).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(c)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
     }
     sqlx::query("SELECT company_id FROM accounts WHERE id = ? FOR UPDATE")
         .bind(a)
@@ -1833,10 +1837,10 @@ async fn deux_archivages_concurrents_de_comptes_differents(pool: MySqlPool) {
         .await
         .unwrap();
     for index in ["fx_gain", "fx_loss"] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT id, number FROM accounts FORCE INDEX (idx_accounts_{index}) \
              WHERE company_id = ? AND {index}_account_id = ? ORDER BY id LIMIT 1 LOCK IN SHARE MODE"
-        ))
+        )))
         .bind(c)
         .bind(a)
         .fetch_all(&mut *tx)

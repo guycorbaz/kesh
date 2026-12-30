@@ -72,7 +72,10 @@ async fn toutes_les_marques(
 }
 
 async fn compter(pool: &MySqlPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.expect(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .expect(sql)
 }
 
 async fn audits_de_lettrage(pool: &MySqlPool) -> i64 {

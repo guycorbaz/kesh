@@ -1,7 +1,7 @@
 //! #1666 — une requête **abandonnée pendant la préparation de son
 //! instruction** ne doit pas faire perdre sa connexion au pool.
 //!
-//! Le mécanisme (sqlx-mysql 0.8.6, `connection/executor.rs`) : toute requête
+//! Le mécanisme (sqlx-mysql 0.9.1, `connection/executor.rs`) : toute requête
 //! `sqlx::query…`, même sans paramètre (la préparation dépend de la présence
 //! d'arguments, non de leur nombre ; `execute(&str)` et `raw_sql` partent en texte),
 //! envoie `COM_STMT_PREPARE` la première fois qu'une connexion la voit, puis
@@ -483,7 +483,7 @@ async fn temoin_sans_crochet_bit19_a_un_le_pool_ne_ressert_plus(pool: MySqlPool)
 }
 
 /// Un `BEGIN` abandonné entre son envoi et la lecture de sa réponse
-/// (sqlx-mysql 0.8.6, `transaction.rs` : `transaction_depth` n'est augmenté
+/// (sqlx-mysql 0.9.1, `transaction.rs` : `transaction_depth` n'est augmenté
 /// qu'**après** `conn.execute("BEGIN").await?`) : aucun `Transaction` n'existe,
 /// sqlx ne met donc aucun `ROLLBACK` en file, alors que le serveur a ouvert la
 /// transaction. La connexion ne doit pas revenir au pool avec cette

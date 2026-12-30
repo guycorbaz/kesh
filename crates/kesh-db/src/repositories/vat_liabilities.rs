@@ -363,9 +363,9 @@ pub async fn facts_of(
 ) -> Result<Option<PayableFacts>, DbError> {
     match target {
         VatLiabilityTarget::Return { vat_return_id } => {
-            let v = sqlx::query_as::<_, VatReturnRecord>(&format!(
+            let v = sqlx::query_as::<_, VatReturnRecord>(sqlx::AssertSqlSafe(format!(
                 "SELECT {COLONNES} FROM vat_returns WHERE id = ? AND company_id = ?"
-            ))
+            )))
             .bind(vat_return_id)
             .bind(company_id)
             .fetch_optional(&mut *conn)
@@ -376,10 +376,10 @@ pub async fn facts_of(
         VatLiabilityTarget::Instalment { vat_instalment_id } => {
             // Requête directe sur la connexion (et non `find_by_id`, générique
             // sur `Acquire` : le futur ne serait plus `Send` pour toute durée).
-            let a = sqlx::query_as::<_, VatInstalmentRecord>(&format!(
+            let a = sqlx::query_as::<_, VatInstalmentRecord>(sqlx::AssertSqlSafe(format!(
                 "SELECT {} FROM vat_instalments WHERE id = ? AND company_id = ?",
                 vat_instalments::COLONNES
-            ))
+            )))
             .bind(vat_instalment_id)
             .bind(company_id)
             .fetch_optional(&mut *conn)
@@ -405,12 +405,12 @@ pub async fn find_payable(
     for sorte in VatLiabilityKind::ALL {
         match sorte {
             VatLiabilityKind::Return => {
-                let lignes = sqlx::query_as::<_, VatReturnRecord>(&format!(
+                let lignes = sqlx::query_as::<_, VatReturnRecord>(sqlx::AssertSqlSafe(format!(
                     "SELECT {COLONNES} FROM vat_returns \
                      WHERE company_id = ? AND status <> ? AND amount_due IS NOT NULL \
                      AND amount_due <> 0 AND payment_entry_id IS NULL \
                      ORDER BY period_end DESC, id DESC LIMIT ?"
-                ))
+                )))
                 .bind(company_id)
                 .bind(VatReturnStatus::Draft.as_str())
                 .bind(VAT_PAYABLE_LIMIT)
@@ -432,17 +432,18 @@ pub async fn find_payable(
                 }
             }
             VatLiabilityKind::Instalment => {
-                let lignes = sqlx::query_as::<_, VatInstalmentRecord>(&format!(
-                    "SELECT {} FROM vat_instalments \
+                let lignes =
+                    sqlx::query_as::<_, VatInstalmentRecord>(sqlx::AssertSqlSafe(format!(
+                        "SELECT {} FROM vat_instalments \
                      WHERE company_id = ? AND payment_entry_id IS NULL \
                      ORDER BY due_date DESC, id DESC LIMIT ?",
-                    vat_instalments::COLONNES
-                ))
-                .bind(company_id)
-                .bind(VAT_PAYABLE_LIMIT)
-                .fetch_all(&mut *conn)
-                .await
-                .map_err(map_db_error)?;
+                        vat_instalments::COLONNES
+                    )))
+                    .bind(company_id)
+                    .bind(VAT_PAYABLE_LIMIT)
+                    .fetch_all(&mut *conn)
+                    .await
+                    .map_err(map_db_error)?;
                 for a in &lignes {
                     match eligibilite_de_l_acompte(a) {
                         Ok(p) => out.push(p),
@@ -508,10 +509,10 @@ pub async fn lock_payable_in_tx(
                 payment_date,
             )
             .await?;
-            let ligne = sqlx::query_as::<_, VatInstalmentRecord>(&format!(
+            let ligne = sqlx::query_as::<_, VatInstalmentRecord>(sqlx::AssertSqlSafe(format!(
                 "SELECT {} FROM vat_instalments WHERE id = ? AND company_id = ? FOR UPDATE",
                 vat_instalments::COLONNES
-            ))
+            )))
             .bind(vat_instalment_id)
             .bind(company_id)
             .fetch_optional(&mut **tx)

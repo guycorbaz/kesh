@@ -33,10 +33,10 @@ pub async fn list_for_activity<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, VatNetRate>(&format!(
+    sqlx::query_as::<_, VatNetRate>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_NET_RATE_COLS} FROM vat_net_rates \
          WHERE company_id = ? AND activity_id = ? ORDER BY year DESC"
-    ))
+    )))
     .bind(company_id)
     .bind(activity_id)
     .fetch_all(executor)
@@ -56,10 +56,10 @@ pub async fn find_for_activity_year<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, VatNetRate>(&format!(
+    sqlx::query_as::<_, VatNetRate>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_NET_RATE_COLS} FROM vat_net_rates \
          WHERE company_id = ? AND activity_id = ? AND year = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(activity_id)
     .bind(year)
@@ -79,10 +79,10 @@ pub async fn list_for_company_year<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, VatNetRate>(&format!(
+    sqlx::query_as::<_, VatNetRate>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_NET_RATE_COLS} FROM vat_net_rates \
          WHERE company_id = ? AND year = ? ORDER BY activity_id"
-    ))
+    )))
     .bind(company_id)
     .bind(year)
     .fetch_all(executor)
@@ -99,10 +99,10 @@ pub async fn list_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, VatNetRate>(&format!(
+    sqlx::query_as::<_, VatNetRate>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_NET_RATE_COLS} FROM vat_net_rates \
          WHERE company_id = ? ORDER BY activity_id, year DESC"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -116,10 +116,10 @@ pub(crate) async fn lock_for_activity_in_tx(
     company_id: i64,
     activity_id: i64,
 ) -> Result<Vec<VatNetRate>, DbError> {
-    sqlx::query_as::<_, VatNetRate>(&format!(
+    sqlx::query_as::<_, VatNetRate>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_NET_RATE_COLS} FROM vat_net_rates \
          WHERE company_id = ? AND activity_id = ? ORDER BY year DESC FOR UPDATE"
-    ))
+    )))
     .bind(company_id)
     .bind(activity_id)
     .fetch_all(&mut **tx)
@@ -134,10 +134,10 @@ async fn lock_one_in_tx(
     activity_id: i64,
     year: i16,
 ) -> Result<Option<VatNetRate>, DbError> {
-    sqlx::query_as::<_, VatNetRate>(&format!(
+    sqlx::query_as::<_, VatNetRate>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_NET_RATE_COLS} FROM vat_net_rates \
          WHERE company_id = ? AND activity_id = ? AND year = ? FOR UPDATE"
-    ))
+    )))
     .bind(company_id)
     .bind(activity_id)
     .bind(year)

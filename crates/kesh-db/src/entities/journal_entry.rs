@@ -85,7 +85,7 @@ impl Type<MySql> for Journal {
 impl<'q> Encode<'q, MySql> for Journal {
     fn encode_by_ref(
         &self,
-        buf: &mut <MySql as sqlx::Database>::ArgumentBuffer<'q>,
+        buf: &mut <MySql as sqlx::Database>::ArgumentBuffer,
     ) -> Result<IsNull, BoxDynError> {
         <&str as Encode<MySql>>::encode_by_ref(&self.as_str(), buf)
     }

@@ -2259,12 +2259,14 @@ async fn le_telechargement_d_un_compte_devenu_a_qr_iban_rend_le_fichier(pool: My
 /// Pose un nom par SQL : la saisie n'en admet plus de trop long, une ancienne version ou
 /// une sauvegarde a pu en laisser.
 async fn poser_nom(pool: &MySqlPool, table: &str, id: i64, nom: &str) {
-    sqlx::query(&format!("UPDATE {table} SET name = ? WHERE id = ?"))
-        .bind(nom)
-        .bind(id)
-        .execute(pool)
-        .await
-        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE {table} SET name = ? WHERE id = ?"
+    )))
+    .bind(nom)
+    .bind(id)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 /// Le fichier du lot n'est ni gardé, ni daté, ni audité.

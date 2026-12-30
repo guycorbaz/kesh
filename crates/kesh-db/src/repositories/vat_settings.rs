@@ -68,19 +68,19 @@ pub async fn load_for_company_on(
     conn: &mut MySqlConnection,
     company_id: i64,
 ) -> Result<(Vec<VatRegistration>, Vec<VatYear>), DbError> {
-    let registrations = sqlx::query_as::<_, VatRegistration>(&format!(
+    let registrations = sqlx::query_as::<_, VatRegistration>(sqlx::AssertSqlSafe(format!(
         "SELECT {REGISTRATION_COLS} FROM vat_registrations WHERE company_id = ? \
          AND {FILTRE_SUISSE} ORDER BY registered_from, id"
-    ))
+    )))
     .bind(company_id)
     .bind(JURIDICTION_SUISSE.as_str())
     .bind(REGIME_SUISSE.as_str())
     .fetch_all(&mut *conn)
     .await
     .map_err(map_db_error)?;
-    let years = sqlx::query_as::<_, VatYear>(&format!(
+    let years = sqlx::query_as::<_, VatYear>(sqlx::AssertSqlSafe(format!(
         "SELECT {YEAR_COLS} FROM vat_years WHERE company_id = ? ORDER BY year"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(conn)
     .await
@@ -149,12 +149,12 @@ pub async fn status_and_number_at_on(
     company_id: i64,
     date: NaiveDate,
 ) -> Result<(StatutTva, Option<String>), DbError> {
-    let registration = sqlx::query_as::<_, VatRegistration>(&format!(
+    let registration = sqlx::query_as::<_, VatRegistration>(sqlx::AssertSqlSafe(format!(
         "SELECT {REGISTRATION_COLS} FROM vat_registrations \
          WHERE company_id = ? AND {FILTRE_SUISSE} AND registered_from <= ? \
            AND (registered_to IS NULL OR registered_to >= ?) \
          ORDER BY registered_from LIMIT 1"
-    ))
+    )))
     .bind(company_id)
     .bind(JURIDICTION_SUISSE.as_str())
     .bind(REGIME_SUISSE.as_str())
@@ -163,9 +163,9 @@ pub async fn status_and_number_at_on(
     .fetch_optional(&mut *conn)
     .await
     .map_err(map_db_error)?;
-    let year = sqlx::query_as::<_, VatYear>(&format!(
+    let year = sqlx::query_as::<_, VatYear>(sqlx::AssertSqlSafe(format!(
         "SELECT {YEAR_COLS} FROM vat_years WHERE company_id = ? AND year = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(date.year())
     .fetch_optional(conn)
@@ -261,9 +261,9 @@ pub async fn list_all_registrations_by_company_on(
     conn: &mut MySqlConnection,
     company_id: i64,
 ) -> Result<Vec<VatRegistration>, DbError> {
-    sqlx::query_as::<_, VatRegistration>(&format!(
+    sqlx::query_as::<_, VatRegistration>(sqlx::AssertSqlSafe(format!(
         "SELECT {REGISTRATION_COLS} FROM vat_registrations WHERE company_id = ? ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(conn)
     .await
@@ -278,10 +278,10 @@ pub async fn find_registration_for_company(
     company_id: i64,
     id: i64,
 ) -> Result<Option<VatRegistration>, DbError> {
-    sqlx::query_as::<_, VatRegistration>(&format!(
+    sqlx::query_as::<_, VatRegistration>(sqlx::AssertSqlSafe(format!(
         "SELECT {REGISTRATION_COLS} FROM vat_registrations WHERE id = ? AND company_id = ? \
          AND {FILTRE_SUISSE}"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .bind(JURIDICTION_SUISSE.as_str())
@@ -327,11 +327,11 @@ pub async fn update_registration_in_tx(
     f: &VatRegistrationFields,
     expected_version: i32,
 ) -> Result<VatRegistration, DbError> {
-    let rows = sqlx::query(&format!(
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE vat_registrations SET registered_from = ?, registered_to = ?, vat_number = ?, \
             version = version + 1 WHERE id = ? AND company_id = ? AND version = ? \
             AND {FILTRE_SUISSE}"
-    ))
+    )))
     .bind(f.registered_from)
     .bind(f.registered_to)
     .bind(&f.vat_number)
@@ -370,10 +370,10 @@ pub async fn delete_registration_in_tx(
     if existing.version != expected_version {
         return Err(DbError::OptimisticLockConflict);
     }
-    let rows = sqlx::query(&format!(
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "DELETE FROM vat_registrations WHERE id = ? AND company_id = ? AND version = ? \
          AND {FILTRE_SUISSE}"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .bind(expected_version)
@@ -399,9 +399,9 @@ pub async fn find_year_for_company(
     company_id: i64,
     year: i32,
 ) -> Result<Option<VatYear>, DbError> {
-    sqlx::query_as::<_, VatYear>(&format!(
+    sqlx::query_as::<_, VatYear>(sqlx::AssertSqlSafe(format!(
         "SELECT {YEAR_COLS} FROM vat_years WHERE company_id = ? AND year = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(year)
     .fetch_optional(&mut **tx)

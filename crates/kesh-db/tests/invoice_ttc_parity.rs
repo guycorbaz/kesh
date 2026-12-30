@@ -130,9 +130,9 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
     let rust_ttc = ttc_per_line(&lines, Decimal::ZERO);
 
     // Voie 2 — forme SQL scalaire (sous-requête corrélée, alias `i` requis).
-    let sql_scalar_ttc: Decimal = sqlx::query_scalar(&format!(
+    let sql_scalar_ttc: Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT {INVOICE_TTC_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
-    ))
+    )))
     .bind(inv.id)
     .fetch_one(&pool)
     .await
@@ -173,9 +173,9 @@ async fn ttc_four_way_parity_mixed_rates_and_rounding_edges(pool: MySqlPool) {
         "débit créance ≠ helper Rust arrondi (équivalence par associativité violée ?)"
     );
     // Voie 2 rejouée sur la pièce validée : la forme scalaire porte l'arrondi figé.
-    let sql_scalar_ttc_validated: Decimal = sqlx::query_scalar(&format!(
+    let sql_scalar_ttc_validated: Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT {INVOICE_TTC_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
-    ))
+    )))
     .bind(inv.id)
     .fetch_one(&pool)
     .await
@@ -372,9 +372,9 @@ async fn ttc_four_way_parity_with_unpriced_lines(pool: MySqlPool) {
     assert_eq!(rust_ttc, dec!(12628.36));
 
     // Voie 2 — SQL scalaire.
-    let scalaire: Decimal = sqlx::query_scalar(&format!(
+    let scalaire: Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT {INVOICE_TTC_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
-    ))
+    )))
     .bind(inv.id)
     .fetch_one(&pool)
     .await
@@ -516,17 +516,17 @@ async fn parite_des_deux_regles_sur_le_generateur(pool: MySqlPool) {
             .unwrap()
             .unwrap();
         let rust = invoices::pied_de_facture(&facture, &lignes).unwrap().total;
-        let scalaire: Decimal = sqlx::query_scalar(&format!(
+        let scalaire: Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT {INVOICE_TTC_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_one(pool)
         .await
         .unwrap();
-        let jointe: Decimal = sqlx::query_scalar(&format!(
+        let jointe: Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT {INVOICE_TTC_DERIVED_SQL} FROM invoices i {INVOICE_TTC_DERIVED_JOIN_SQL} \
              WHERE i.id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_one(pool)
         .await
@@ -599,17 +599,17 @@ async fn parite_des_deux_regles_sur_le_generateur(pool: MySqlPool) {
         let pied_avoir = invoices::pied_d_avoir(&avoir.credit_note, &avoir.lines)
             .unwrap()
             .total;
-        let scalaire: Decimal = sqlx::query_scalar(&format!(
+        let scalaire: Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT {INVOICE_CREDITED_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_one(&pool)
         .await
         .unwrap();
-        let jointe: Decimal = sqlx::query_scalar(&format!(
+        let jointe: Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COALESCE(cnt.credited, 0) FROM invoices i {INVOICE_CREDITED_DERIVED_JOIN_SQL} \
              WHERE i.id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_one(&pool)
         .await
@@ -652,10 +652,10 @@ async fn parite_des_deux_regles_sur_le_generateur(pool: MySqlPool) {
     }
 
     // Reste dû : scalaire = joint, pour toutes les pièces.
-    let joints: Vec<(i64, Decimal)> = sqlx::query_as(&format!(
+    let joints: Vec<(i64, Decimal)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, {INVOICE_AMOUNT_DUE_DERIVED_SQL} FROM invoices i {} WHERE i.company_id = ?",
         amount_due_derived_joins()
-    ))
+    )))
     .bind(seeded.company_id)
     .fetch_all(&pool)
     .await

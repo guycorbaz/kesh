@@ -483,7 +483,7 @@ async fn invoice_states(
         return Ok(BTreeMap::new());
     }
     let sql = with_placeholders(&invoice_states_sql(), invoice_ids.len());
-    let mut q = sqlx::query_as::<_, (i64, bool, bool, Decimal)>(&sql);
+    let mut q = sqlx::query_as::<_, (i64, bool, bool, Decimal)>(sqlx::AssertSqlSafe(sql.as_str()));
     for id in invoice_ids {
         q = q.bind(*id);
     }

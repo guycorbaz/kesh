@@ -106,9 +106,9 @@ where
     } else {
         " AND active = TRUE"
     };
-    sqlx::query_as::<_, VatCode>(&format!(
+    sqlx::query_as::<_, VatCode>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_CODE_COLS} FROM vat_codes WHERE company_id = ?{filtre} ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -160,10 +160,10 @@ where
 pub async fn in_use_ids(pool: &MySqlPool, company_id: i64) -> Result<HashSet<i64>, DbError> {
     let mut ids = HashSet::new();
     for (table, colonne) in EMPLOIS {
-        let rows: Vec<i64> = sqlx::query_scalar(&format!(
+        let rows: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT DISTINCT t.{colonne} FROM {table} t \
              JOIN vat_codes c ON c.id = t.{colonne} WHERE c.company_id = ?"
-        ))
+        )))
         .bind(company_id)
         .fetch_all(pool)
         .await
@@ -180,9 +180,9 @@ pub async fn find_by_id_for_company(
     company_id: i64,
     id: i64,
 ) -> Result<Option<VatCode>, DbError> {
-    sqlx::query_as::<_, VatCode>(&format!(
+    sqlx::query_as::<_, VatCode>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_CODE_COLS} FROM vat_codes WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut **tx)
@@ -198,10 +198,10 @@ pub async fn active_acquisitions_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
 ) -> Result<Vec<VatCode>, DbError> {
-    sqlx::query_as::<_, VatCode>(&format!(
+    sqlx::query_as::<_, VatCode>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_CODE_COLS} FROM vat_codes \
          WHERE company_id = ? AND kind = ? AND active = TRUE ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .bind(VatCodeKind::Acquisition.as_str())
     .fetch_all(&mut **tx)
@@ -231,7 +231,8 @@ where
         "SELECT {VAT_CODE_COLS} FROM vat_codes WHERE company_id = ? AND id IN ({marques}) \
          ORDER BY id"
     );
-    let mut query = sqlx::query_as::<_, VatCode>(&sql).bind(company_id);
+    let mut query =
+        sqlx::query_as::<_, VatCode>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in ids {
         query = query.bind(*id);
     }
@@ -487,12 +488,13 @@ pub async fn references_of_in_tx(
 ) -> Result<Vec<(String, i64)>, DbError> {
     let mut emplois = Vec::new();
     for (table, colonne) in EMPLOIS {
-        let n: i64 =
-            sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table} WHERE {colonne} = ?"))
-                .bind(code_id)
-                .fetch_one(&mut **tx)
-                .await
-                .map_err(map_db_error)?;
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM {table} WHERE {colonne} = ?"
+        )))
+        .bind(code_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
         if n > 0 {
             emplois.push((format!("{table}.{colonne}"), n));
         }

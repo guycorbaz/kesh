@@ -172,7 +172,7 @@ pub async fn balances_as_of(
         d = somme_en_devise("x", Cote::Debit, None),
         c = somme_en_devise("x", Cote::Credit, None),
     );
-    let mut q = sqlx::query_as::<_, SoldeALaDate>(&sql)
+    let mut q = sqlx::query_as::<_, SoldeALaDate>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(as_of)
         .bind(company_id);

@@ -41,7 +41,7 @@ pub async fn rendre_principaux_orphelins(pool: &MySqlPool, dead_company_id: i64)
         "UPDATE api_keys SET company_id = ?",
         "UPDATE mcp_keys SET company_id = ?",
     ] {
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(dead_company_id)
             .execute(&mut conn)
             .await
@@ -82,9 +82,9 @@ pub async fn poser_declencheur_en_echec(
         Some(c) => format!("IF {c} THEN {signal}; END IF"),
         None => signal,
     };
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "CREATE TRIGGER {nom} {quand} FOR EACH ROW {corps}"
-    ))
+    )))
     .execute(pool)
     .await
     .expect("création du déclencheur");

@@ -34,7 +34,7 @@ tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 tower-http = { version = "0.6", features = ["fs", "cors", "trace"] }
 dotenvy = "0.15"
-sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "mysql"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring-webpki", "mysql", "mysql-rsa"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 # Story v011-1 — logs fichier avec rotation native (alternative à `docker logs`).

@@ -2758,7 +2758,7 @@ async fn accept_batch(
 
     for proposal in proposals {
         let savepoint = format!("sp_{}", proposal.bank_transaction_id());
-        sqlx::query(&format!("SAVEPOINT {savepoint}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("SAVEPOINT {savepoint}")))
             .execute(&mut **tx_outer)
             .await?;
 
@@ -2789,9 +2789,11 @@ async fn accept_batch(
             Ok(entry) => {
                 // Même lecture que la branche d'échec : un point de sauvegarde
                 // disparu signale une transaction annulée sous le lot.
-                if let Err(e) = sqlx::query(&format!("RELEASE SAVEPOINT {savepoint}"))
-                    .execute(&mut **tx_outer)
-                    .await
+                if let Err(e) = sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "RELEASE SAVEPOINT {savepoint}"
+                )))
+                .execute(&mut **tx_outer)
+                .await
                 {
                     if is_savepoint_lost(&e) {
                         return Err(ReconciliationError::TransactionAborted { source: e });
@@ -2805,9 +2807,11 @@ async fn accept_batch(
                 // annulé TOUTE la transaction : le point de sauvegarde n'existe
                 // plus (1305). Le signaler comme tel, pour que la route rejoue
                 // le lot au lieu de rendre un 500 opaque.
-                if let Err(e) = sqlx::query(&format!("ROLLBACK TO SAVEPOINT {savepoint}"))
-                    .execute(&mut **tx_outer)
-                    .await
+                if let Err(e) = sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "ROLLBACK TO SAVEPOINT {savepoint}"
+                )))
+                .execute(&mut **tx_outer)
+                .await
                 {
                     if is_savepoint_lost(&e) {
                         return Err(ReconciliationError::TransactionAborted { source: e });

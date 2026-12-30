@@ -478,7 +478,7 @@ async fn la_reception_d_une_autre_societe_ne_compte_pas(pool: MySqlPool) {
             .execute(&mut *tx)
             .await
             .unwrap();
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(autre)
             .bind(id)
             .execute(&mut *tx)
@@ -494,7 +494,7 @@ async fn la_reception_d_une_autre_societe_ne_compte_pas(pool: MySqlPool) {
             .execute(&mut *tx)
             .await
             .unwrap();
-        sqlx::query(retour)
+        sqlx::query(sqlx::AssertSqlSafe(retour))
             .bind(m.s.company_id)
             .bind(id)
             .execute(&mut *tx)
@@ -534,12 +534,14 @@ async fn la_reception_d_une_autre_societe_ne_compte_pas(pool: MySqlPool) {
                 .await
                 .unwrap();
             for table in &tables {
-                sqlx::query(&format!("UPDATE {table} SET company_id = ? WHERE id = ?"))
-                    .bind(societe)
-                    .bind(ligne(table))
-                    .execute(&mut *tx)
-                    .await
-                    .unwrap();
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "UPDATE {table} SET company_id = ? WHERE id = ?"
+                )))
+                .bind(societe)
+                .bind(ligne(table))
+                .execute(&mut *tx)
+                .await
+                .unwrap();
             }
             tx.commit().await.unwrap();
             assert_eq!(

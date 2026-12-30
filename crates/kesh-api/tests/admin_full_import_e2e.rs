@@ -3082,11 +3082,12 @@ async fn full_import_without_designated_account_columns_leaves_the_settings_null
     import_ok(&app, &ctx.jwt, &manifest, &data).await;
 
     for column in COLUMNS {
-        let values: Vec<Option<i64>> =
-            sqlx::query_scalar(&format!("SELECT {column} FROM company_invoice_settings"))
-                .fetch_all(&pool)
-                .await
-                .expect("lecture du réglage");
+        let values: Vec<Option<i64>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT {column} FROM company_invoice_settings"
+        )))
+        .fetch_all(&pool)
+        .await
+        .expect("lecture du réglage");
         assert!(
             !values.is_empty() && values.iter().all(Option::is_none),
             "un backup sans la colonne {column} laisse le réglage vide : {values:?}"
@@ -4144,10 +4145,11 @@ async fn ac10_la_sauvegarde_de_la_0_14_0_est_refusee(pool: MySqlPool) {
     async fn counts(pool: &MySqlPool) -> Vec<(&'static str, i64)> {
         let mut v = Vec::new();
         for &t in kesh_db::backup::TABLES_TO_TRUNCATE {
-            let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM `{t}`"))
-                .fetch_one(pool)
-                .await
-                .unwrap_or_else(|e| panic!("count {t}: {e}"));
+            let n: i64 =
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM `{t}`")))
+                    .fetch_one(pool)
+                    .await
+                    .unwrap_or_else(|e| panic!("count {t}: {e}"));
             v.push((t, n));
         }
         v
@@ -4217,10 +4219,12 @@ async fn ac3_la_sauvegarde_de_la_0_28_0_s_importe(pool: MySqlPool) {
         if table == "audit_log" || table == "onboarding_state" {
             continue;
         }
-        let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM `{table}`"))
-            .fetch_one(&pool)
-            .await
-            .unwrap_or_else(|e| panic!("count {table}: {e}"));
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM `{table}`"
+        )))
+        .fetch_one(&pool)
+        .await
+        .unwrap_or_else(|e| panic!("count {table}: {e}"));
         assert_eq!(n, meta["rowCount"].as_i64().unwrap(), "table {table}");
     }
     for piece in manifest["files"].as_array().unwrap() {
@@ -6661,10 +6665,11 @@ async fn full_import_round_trip_keeps_the_company_exchange_rates(pool: MySqlPool
     assert_eq!(b["effectiveRate"], "0.8812345678", "{b}");
     assert_eq!(b["publishedRate"], Value::Null, "{b}");
     for table in ["_kesh_fetched_exchange_rates", "_kesh_exchange_rate_fetch"] {
-        let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+        let n: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(n, 0, "{table} : aucun appel sortant, rien d'écrit");
     }
 }
@@ -6904,10 +6909,10 @@ async fn lignes_en_texte(pool: &MySqlPool, table: &str, exclues: &[&str]) -> Vec
         .map(|c| format!("COALESCE(CAST(`{c}` AS CHAR), '∅')"))
         .collect();
     assert!(!expr.is_empty(), "table {table} sans colonne");
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT CONCAT_WS('|', {}) FROM `{table}` ORDER BY id",
         expr.join(", ")
-    ))
+    )))
     .fetch_all(pool)
     .await
     .unwrap()
@@ -6929,7 +6934,7 @@ async fn full_import_round_trip_keeps_the_vat_returns(pool: MySqlPool) {
     let inserer = |sql: String| {
         let pool = pool.clone();
         async move {
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
                 .execute(&pool)
                 .await
                 .unwrap()
@@ -7005,7 +7010,7 @@ async fn full_import_round_trip_keeps_the_vat_returns(pool: MySqlPool) {
     let sauvegarde = export_backup(&app, &ctx.jwt).await;
 
     for t in ["vat_return_documents", "vat_return_lines"] {
-        sqlx::query(&format!("DELETE FROM {t}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {t}")))
             .execute(&pool)
             .await
             .unwrap();
@@ -7774,9 +7779,9 @@ const COLONNES_DOCUMENTS_CODES: &[(&str, &str, &str, &str)] = &[
 
 /// Les valeurs d'une colonne, en texte, pour la société (toutes les lignes).
 async fn valeurs_colonne(pool: &MySqlPool, table: &str, colonne: &str) -> Vec<String> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COALESCE(CAST(`{colonne}` AS CHAR), '<NULL>') FROM {table}"
-    ))
+    )))
     .fetch_all(pool)
     .await
     .unwrap()
@@ -7876,10 +7881,12 @@ async fn import_sauvegarde_sans_colonnes_tva_documents(pool: MySqlPool) {
         } else {
             format!("'{valeur}'")
         };
-        sqlx::query(&format!("UPDATE {table} SET {colonne} = {valeur}"))
-            .execute(&pool)
-            .await
-            .unwrap_or_else(|e| panic!("montage : {table}.{colonne} : {e}"));
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET {colonne} = {valeur}"
+        )))
+        .execute(&pool)
+        .await
+        .unwrap_or_else(|e| panic!("montage : {table}.{colonne} : {e}"));
     }
     let attendu = |valeur: &str| {
         if valeur == "CODE" {
@@ -8071,10 +8078,10 @@ async fn import_sauvegarde_avec_et_sans_original_externe(pool: MySqlPool) {
         .iter()
         .map(|(c, v)| format!("{c} = '{v}'"))
         .collect();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE invoices SET pdf_origin = 'external', {} WHERE id = ?",
         sets.join(", ")
-    ))
+    )))
     .bind(id)
     .execute(&pool)
     .await
@@ -8552,11 +8559,11 @@ async fn empreinte_lignes(pool: &MySqlPool) -> (Vec<String>, Vec<String>) {
         ("invoice_lines", "invoice_id"),
         ("credit_note_lines", "credit_note_id"),
     ] {
-        let rows: Vec<(String, String)> = sqlx::query_as(&format!(
+        let rows: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT CONCAT_WS('|', id, {parent}, position, description, quantity, unit_price, \
              vat_rate, line_total, COALESCE(revenue_account_id, '<NULL>'), created_at), \
              line_type FROM {table} ORDER BY id"
-        ))
+        )))
         .fetch_all(pool)
         .await
         .unwrap();
@@ -9793,7 +9800,7 @@ async fn full_import_round_trip_keeps_the_settlement_in_concordance_and_document
     let executer = |sql: String| {
         let pool = pool.clone();
         async move {
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
                 .execute(&pool)
                 .await
                 .unwrap()
@@ -9961,7 +9968,7 @@ async fn full_import_round_trip_keeps_the_vat_instalments(pool: MySqlPool) {
     let inserer = |sql: String| {
         let pool = pool.clone();
         async move {
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
                 .execute(&pool)
                 .await
                 .unwrap()

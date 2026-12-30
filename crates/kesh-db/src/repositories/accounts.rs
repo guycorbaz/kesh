@@ -39,9 +39,9 @@ use kesh_core::accounting::freezes::{self, AccountFreeze, FrozenBy};
 /// singleton, elle n'a pas de représentation Rust.
 ///
 /// `currency` se lit telle quelle (Story 37-1, choix C-37-1-1) : la colonne est
-/// en `ascii_general_ci`, non en collation binaire — une collation `_bin` est
-/// signalée `BINARY` par le serveur, et `sqlx` refuse alors de la décoder en
-/// `String` (`sqlx-mysql`, `str::compatible`). La casse reste fermée par les
+/// en `ascii_general_ci`, non en collation binaire — à la 37-1, `sqlx` 0.8
+/// refusait de décoder une colonne `_bin` en `String` ; la 0.9 l'accepte
+/// (`sqlx-mysql`, `str::compatible`). La casse reste fermée par les
 /// `CHECK … BINARY` de la migration.
 macro_rules! columns {
     () => {
@@ -607,9 +607,9 @@ pub async fn find_by_id_in_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, Account>(&format!(
+    sqlx::query_as::<_, Account>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM accounts WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(executor)
@@ -732,7 +732,9 @@ pub(crate) async fn roles_types_by_ids(
          WHERE company_id = ? AND id IN ({placeholders}) \
          ORDER BY id{verrou}"
     );
-    let mut q = sqlx::query_as::<_, (i64, Option<String>, String)>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, (i64, Option<String>, String)>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id);
     for id in ids {
         q = q.bind(id);
     }
@@ -989,9 +991,9 @@ where
     } else {
         " AND active = TRUE"
     };
-    sqlx::query_as::<_, Account>(&format!(
+    sqlx::query_as::<_, Account>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM accounts WHERE company_id = ?{filtre} ORDER BY number"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -2110,7 +2112,8 @@ pub async fn apply_groups(
         "SELECT {COLUMNS} FROM accounts FORCE INDEX (PRIMARY) \
          WHERE company_id = ? AND id IN ({placeholders}) ORDER BY id FOR UPDATE"
     );
-    let mut query = sqlx::query_as::<_, Account>(&sql).bind(company_id);
+    let mut query =
+        sqlx::query_as::<_, Account>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in owner.keys() {
         query = query.bind(*id);
     }
@@ -2513,10 +2516,10 @@ async fn find_singleton_role_holder(
     if !role.is_singleton() {
         return Ok(None);
     }
-    sqlx::query_as::<_, Account>(&format!(
+    sqlx::query_as::<_, Account>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM accounts \
          WHERE company_id = ? AND role = ? AND active = TRUE AND id <> ? LIMIT 1"
-    ))
+    )))
     .bind(company_id)
     .bind(role)
     .bind(exclude_id)
@@ -2689,13 +2692,13 @@ pub async fn reactivate(
         return Err(role_conflict(role, holder));
     }
 
-    let rows = sqlx::query(if clear_role {
+    let rows = sqlx::query(sqlx::AssertSqlSafe(if clear_role {
         "UPDATE accounts SET active = TRUE, role = NULL, version = version + 1 \
          WHERE id = ? AND version = ? AND active = FALSE"
     } else {
         "UPDATE accounts SET active = TRUE, version = version + 1 \
          WHERE id = ? AND version = ? AND active = FALSE"
-    })
+    }))
     .bind(id)
     .bind(version)
     .execute(&mut *tx)
@@ -2828,7 +2831,7 @@ pub async fn bulk_create(
         .join(",");
     let sql =
         format!("SELECT {COLUMNS} FROM accounts WHERE id IN ({placeholders}) ORDER BY number");
-    let mut query = sqlx::query_as::<_, Account>(&sql);
+    let mut query = sqlx::query_as::<_, Account>(sqlx::AssertSqlSafe(sql.as_str()));
     for id in &created_ids {
         query = query.bind(id);
     }
@@ -2966,7 +2969,7 @@ pub async fn bulk_create_from_chart_in_tx(
         .join(",");
     let sql =
         format!("SELECT {COLUMNS} FROM accounts WHERE id IN ({placeholders}) ORDER BY number");
-    let mut query = sqlx::query_as::<_, Account>(&sql);
+    let mut query = sqlx::query_as::<_, Account>(sqlx::AssertSqlSafe(sql.as_str()));
     for id in &created_ids {
         query = query.bind(id);
     }
@@ -3194,7 +3197,7 @@ pub async fn check_fx_accounts_in_tx(
     let sql = format!(
         "SELECT {COLUMNS} FROM accounts WHERE id IN ({placeholders}) ORDER BY id {lock_clause}"
     );
-    let mut query = sqlx::query_as::<_, Account>(&sql);
+    let mut query = sqlx::query_as::<_, Account>(sqlx::AssertSqlSafe(sql.as_str()));
     for id in &ids {
         query = query.bind(id);
     }
@@ -3211,7 +3214,8 @@ pub async fn check_fx_accounts_in_tx(
              WHERE company_id = ? AND default_revenue_account_id IN ({placeholders}) \
              LOCK IN SHARE MODE"
         );
-        let mut query = sqlx::query_scalar::<_, i64>(&sql).bind(company_id);
+        let mut query =
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
         for id in &revenue_ids {
             query = query.bind(id);
         }
@@ -3317,7 +3321,8 @@ pub async fn conversion_line_accounts_in_tx(
          FROM accounts WHERE company_id = ? AND id IN ({placeholders}) \
          ORDER BY id LOCK IN SHARE MODE"
     );
-    let mut query = sqlx::query_as::<_, ConversionLineAccount>(&sql).bind(company_id);
+    let mut query = sqlx::query_as::<_, ConversionLineAccount>(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(company_id);
     for id in &ids {
         query = query.bind(id);
     }
@@ -3673,7 +3678,8 @@ pub async fn refuse_foreign_currency_accounts_in_tx(
          WHERE company_id = ? AND id IN ({placeholders}) AND currency IS NOT NULL \
          ORDER BY id LIMIT 1"
     );
-    let mut q = sqlx::query_as::<_, (i64, String)>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, (i64, String)>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in &ids {
         q = q.bind(id);
     }
@@ -3872,7 +3878,7 @@ async fn refuse_foreign_parent_with_entries_in_tx(
         "SELECT a.number, a.currency FROM accounts a WHERE a.id = ? AND {}",
         super::fx_revaluation::CANDIDATE_PREDICATE
     );
-    let parent: Option<(String, String)> = sqlx::query_as(&sql)
+    let parent: Option<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(parent_id)
         .fetch_optional(&mut *conn)
         .await
@@ -4786,7 +4792,7 @@ pub(crate) async fn freeze_bounds_in_tx(
         vec!["?"; ids.len()].join(",")
     );
     type Row = (i64, String, Option<NaiveDate>, Option<NaiveDate>);
-    let mut q = sqlx::query_as::<_, Row>(&sql).bind(company_id);
+    let mut q = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in &ids {
         q = q.bind(id);
     }
@@ -5251,7 +5257,7 @@ mod tests {
             "DELETE FROM fiscal_years WHERE company_id = ?",
             "DELETE FROM companies WHERE id = ?",
         ] {
-            sqlx::query(sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind(company_id)
                 .execute(pool)
                 .await

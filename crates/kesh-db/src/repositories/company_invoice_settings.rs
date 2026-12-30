@@ -157,12 +157,12 @@ where
     // tables se lisent d'une requête (l'exécuteur n'est consommé qu'une fois), la
     // société servant de pivot — une société sans l'une des deux lignes ne désigne
     // simplement rien de ce côté.
-    let rows = sqlx::query(&format!(
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "SELECT {columns}, d.fee_income_account_id AS {DUNNING_FEE_INCOME_COLUMN} \
          FROM (SELECT ? AS company_id) c \
          LEFT JOIN company_invoice_settings s ON s.company_id = c.company_id \
          LEFT JOIN company_dunning_settings d ON d.company_id = c.company_id{lock_clause}"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -232,9 +232,9 @@ pub async fn find_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, CompanyInvoiceSettings>(&format!(
+    sqlx::query_as::<_, CompanyInvoiceSettings>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM company_invoice_settings WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .fetch_optional(executor)
     .await
@@ -257,9 +257,9 @@ pub async fn get_or_create_default(
         .await
         .map_err(map_db_error)?;
 
-    let settings = sqlx::query_as::<_, CompanyInvoiceSettings>(&format!(
+    let settings = sqlx::query_as::<_, CompanyInvoiceSettings>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM company_invoice_settings WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(&mut *tx)
     .await
@@ -289,9 +289,9 @@ pub async fn get_or_create_default_in_tx(
         .await
         .map_err(map_db_error)?;
 
-    let settings = sqlx::query_as::<_, CompanyInvoiceSettings>(&format!(
+    let settings = sqlx::query_as::<_, CompanyInvoiceSettings>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM company_invoice_settings WHERE company_id = ? FOR UPDATE"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(&mut **tx)
     .await
@@ -545,9 +545,9 @@ pub async fn update(
     // est verrouillée AVANT les comptes bancaires (ordre de
     // `claim_accounts_in_share_mode`), et un lien bancaire concurrent qui la
     // tient en S fait attendre ce PUT jusqu'à sa validation.
-    let before = sqlx::query_as::<_, CompanyInvoiceSettings>(&format!(
+    let before = sqlx::query_as::<_, CompanyInvoiceSettings>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM company_invoice_settings WHERE company_id = ? FOR UPDATE"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(&mut *tx)
     .await
@@ -677,9 +677,9 @@ pub async fn update(
         return Err(DbError::OptimisticLockConflict);
     }
 
-    let after = sqlx::query_as::<_, CompanyInvoiceSettings>(&format!(
+    let after = sqlx::query_as::<_, CompanyInvoiceSettings>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM company_invoice_settings WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(&mut *tx)
     .await
@@ -1890,9 +1890,9 @@ pub async fn complete_default_accounts_in_tx(
             == 1;
 
     // 3. La ligne sous verrou.
-    let before = sqlx::query_as::<_, CompanyInvoiceSettings>(&format!(
+    let before = sqlx::query_as::<_, CompanyInvoiceSettings>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM company_invoice_settings WHERE company_id = ? FOR UPDATE"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(&mut **tx)
     .await
@@ -2012,9 +2012,9 @@ pub async fn complete_default_accounts_in_tx(
     .await
     .map_err(map_db_error)?;
 
-    let after = sqlx::query_as::<_, CompanyInvoiceSettings>(&format!(
+    let after = sqlx::query_as::<_, CompanyInvoiceSettings>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM company_invoice_settings WHERE company_id = ? FOR UPDATE"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(&mut **tx)
     .await

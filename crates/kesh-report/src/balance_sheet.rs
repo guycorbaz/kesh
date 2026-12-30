@@ -389,7 +389,7 @@ async fn fetch_cumulative_section(
          ORDER BY a.number ASC"
     );
 
-    let rows = sqlx::query_as::<_, AccountBalance>(&sql)
+    let rows = sqlx::query_as::<_, AccountBalance>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(account_type.as_str())
         .bind(company_id)

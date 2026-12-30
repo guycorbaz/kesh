@@ -147,7 +147,8 @@ pub async fn entry_ids_in_tx(
             "SELECT id FROM journal_entries \
              WHERE company_id = ? AND reverses_entry_id IN ({placeholders})"
         );
-        let mut q = sqlx::query_scalar::<_, i64>(&sql).bind(company_id);
+        let mut q =
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
         for id in base_ids {
             q = q.bind(id);
         }
@@ -182,7 +183,8 @@ pub async fn lock_entries_and_lines_in_tx(
         "SELECT id, fiscal_year_id, entry_date FROM journal_entries \
          WHERE company_id = ? AND id IN ({placeholders}) ORDER BY id FOR UPDATE"
     );
-    let mut q = sqlx::query_as::<_, (i64, i64, NaiveDate)>(&sql).bind(company_id);
+    let mut q = sqlx::query_as::<_, (i64, i64, NaiveDate)>(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(company_id);
     for id in ids {
         q = q.bind(id);
     }
@@ -210,7 +212,9 @@ pub async fn lock_entries_and_lines_in_tx(
          FORCE INDEX (uq_jel_entry_order) \
          WHERE entry_id IN ({placeholders}) ORDER BY id FOR UPDATE"
     );
-    let mut q = sqlx::query_as::<_, (i64, i64, Option<i64>, i64, Option<i64>)>(&sql);
+    let mut q = sqlx::query_as::<_, (i64, i64, Option<i64>, i64, Option<i64>)>(
+        sqlx::AssertSqlSafe(sql.as_str()),
+    );
     for id in ids {
         q = q.bind(id);
     }
@@ -467,7 +471,8 @@ pub async fn entry_gel_facts_in_tx(
             "SELECT id, start_date FROM fiscal_years WHERE company_id = ? AND id IN ({})",
             placeholders(fy_ids.len())
         );
-        let mut q = sqlx::query_as::<_, (i64, NaiveDate)>(&sql).bind(company_id);
+        let mut q = sqlx::query_as::<_, (i64, NaiveDate)>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id);
         for id in &fy_ids {
             q = q.bind(id);
         }
@@ -643,7 +648,7 @@ pub async fn reassign_lines_in_tx(
     let placeholders = placeholders(entry_ids.len());
     let sql =
         format!("UPDATE journal_entry_lines SET project_id = ? WHERE entry_id IN ({placeholders})");
-    let mut q = sqlx::query(&sql).bind(project_id);
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(project_id);
     for id in entry_ids {
         q = q.bind(id);
     }
@@ -653,7 +658,7 @@ pub async fn reassign_lines_in_tx(
         "UPDATE journal_entries SET version = version + 1 \
          WHERE company_id = ? AND id IN ({placeholders})"
     );
-    let mut q = sqlx::query(&sql).bind(company_id);
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in entry_ids {
         q = q.bind(id);
     }

@@ -341,11 +341,11 @@ async fn lock_active_orphan_keys(
         i64,
         NaiveDateTime,
         Option<NaiveDateTime>,
-    )> = sqlx::query_as(&format!(
+    )> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT t.id, t.company_id, t.version, t.name, t.created_by_user_id, \
                     t.created_at, t.last_used_at \
              FROM {table} t WHERE t.revoked_at IS NULL AND {ORPHAN} ORDER BY t.id FOR UPDATE"
-    ))
+    )))
     .fetch_all(&mut **tx)
     .await
     .map_err(map_db_error)?;
@@ -377,9 +377,9 @@ async fn repoint_orphans(
     table: &'static str,
     target: i64,
 ) -> Result<u64, DbError> {
-    Ok(sqlx::query(&format!(
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE {table} t SET t.company_id = ? WHERE {ORPHAN}"
-    ))
+    )))
     .bind(target)
     .execute(&mut **tx)
     .await
@@ -430,9 +430,9 @@ pub async fn reattach_orphan_principals_in_tx(
     tx: &mut Transaction<'_, MySql>,
     target: Option<i64>,
 ) -> Result<OrphanPrincipals, DbError> {
-    let user_ids: Vec<i64> = sqlx::query_scalar(&format!(
+    let user_ids: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT t.id FROM users t WHERE {ORPHAN} ORDER BY t.id FOR UPDATE"
-    ))
+    )))
     .fetch_all(&mut **tx)
     .await
     .map_err(map_db_error)?;
@@ -571,9 +571,9 @@ async fn company_is_referenced(
     id: i64,
 ) -> Result<bool, DbError> {
     for (table, column) in refs {
-        let exists: bool = sqlx::query_scalar(&format!(
+        let exists: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT EXISTS(SELECT 1 FROM `{table}` WHERE `{column}` = ?)"
-        ))
+        )))
         .bind(id)
         .fetch_one(&mut **tx)
         .await
@@ -591,7 +591,7 @@ async fn savepoint_statement(
     tx: &mut Transaction<'_, MySql>,
     verb: &str,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(&format!("{verb} {REPAIR_SAVEPOINT}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("{verb} {REPAIR_SAVEPOINT}")))
         .execute(&mut **tx)
         .await
         .map(|_| ())
@@ -1034,12 +1034,13 @@ pub async fn update_currency_settings(
 
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
-    let before = sqlx::query_as::<_, Company>(&format!("{FIND_BY_ID_SQL} FOR UPDATE"))
-        .bind(company_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(map_db_error)?
-        .ok_or(DbError::NotFound)?;
+    let before =
+        sqlx::query_as::<_, Company>(sqlx::AssertSqlSafe(format!("{FIND_BY_ID_SQL} FOR UPDATE")))
+            .bind(company_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(map_db_error)?
+            .ok_or(DbError::NotFound)?;
     if before.version != version {
         return Err(DbError::OptimisticLockConflict);
     }
@@ -1123,7 +1124,7 @@ pub async fn update_currency_settings(
             "UPDATE fiscal_years SET multi_currency = TRUE \
              WHERE company_id = ? AND id IN ({placeholders})"
         );
-        let mut query = sqlx::query(&sql).bind(company_id);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
         for id in &fiscal_year_ids {
             query = query.bind(id);
         }

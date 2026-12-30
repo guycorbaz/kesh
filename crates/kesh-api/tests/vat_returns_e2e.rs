@@ -996,7 +996,7 @@ async fn reglage_change_ou_supprime(pool: MySqlPool, supprime: bool) {
             "UPDATE vat_years SET method = 'net_tax_rate', periodicity = 'half_yearly' \
              WHERE company_id = ? AND year = 2025"
         };
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(c.seeded.company_id)
             .execute(&pool)
             .await

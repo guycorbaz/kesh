@@ -285,7 +285,10 @@ impl Ctx {
     }
 
     async fn count(&self, sql: &str) -> i64 {
-        sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap()
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
     }
 
     async fn solde(&self, ledger: i64, fee: Option<i64>) -> i64 {
@@ -1930,7 +1933,7 @@ async fn rattacher_pendant_que_l_ecriture_change(
         panic!("le lot n'a jamais attendu le verrou de l'écriture : rendu {st} {b}");
     }
     for (sql, ids) in changer {
-        let mut q = sqlx::query(sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(*sql));
         for id in *ids {
             q = q.bind(id);
         }
@@ -2305,7 +2308,7 @@ async fn rejeu(
 ) -> Value {
     let capture = CaptureRejeu::installer();
     let mut lourde = transaction_lourde(&ctx.pool).await;
-    sqlx::query(tenue.0)
+    sqlx::query(sqlx::AssertSqlSafe(tenue.0))
         .bind(tenue.1)
         .fetch_all(&mut *lourde)
         .await
@@ -2328,7 +2331,7 @@ async fn rejeu(
         attendre_une_requete_en_cours(&ctx.pool, motifs, || route.is_finished()).await,
         "l'acceptation devait attendre sur {motifs:?}"
     );
-    sqlx::query(fermeture.0)
+    sqlx::query(sqlx::AssertSqlSafe(fermeture.0))
         .bind(fermeture.1)
         .fetch_all(&mut *lourde)
         .await
@@ -3793,12 +3796,12 @@ impl Ctx {
         let route = self.lancer(vec![v]);
         let vu =
             attendre_une_requete_en_cours(&self.pool, &["GET_LOCK"], || route.is_finished()).await;
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "START TRANSACTION; \
              UPDATE bank_transactions SET status = 'reconciled', matched_entry_id = {ecriture} \
              WHERE id = {depot}; \
              COMMIT; DO RELEASE_LOCK('{verrou}')"
-        ))
+        )))
         .execute(&mut *tenue)
         .await
         .unwrap();
@@ -4268,9 +4271,9 @@ async fn s1541_trois_tentatives_epuisees(pool: MySqlPool) {
         let exercice = ctx.seeded.fiscal_year_id;
         async move {
             let mut tx = pool.begin().await.unwrap();
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "SELECT /* barriere-{n} */ id FROM fiscal_years WHERE id = ? FOR UPDATE"
-            ))
+            )))
             .bind(exercice)
             .fetch_all(&mut *tx)
             .await
@@ -4382,7 +4385,7 @@ async fn s1477_cout_de_500_rattachements(pool: MySqlPool) {
     .unwrap();
     for (compte, rang, debit, credit) in [(ctx.eur, 1, "9.50", "0"), (ctx.produit, 2, "0", "9.50")]
     {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
              amount_currency, exchange_rate, rate_source) \
              SELECT id, ?, {rang}, {debit}, {credit}, {} FROM journal_entries \
@@ -4392,7 +4395,7 @@ async fn s1477_cout_de_500_rattachements(pool: MySqlPool) {
             } else {
                 "NULL, NULL, NULL"
             }
-        ))
+        )))
         .bind(compte)
         .execute(&pool)
         .await

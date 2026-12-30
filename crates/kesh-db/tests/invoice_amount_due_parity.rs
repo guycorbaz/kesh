@@ -200,9 +200,9 @@ async fn settle_then_legacy_credit(
 }
 
 async fn credited_scalar(pool: &MySqlPool, invoice_id: i64) -> Decimal {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT {INVOICE_CREDITED_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
-    ))
+    )))
     .bind(invoice_id)
     .fetch_one(pool)
     .await
@@ -318,16 +318,17 @@ async fn settled_and_credited_forms_are_at_parity(pool: MySqlPool) {
     .await
     .expect("ligne d'avoir brouillon");
 
-    let rows: Vec<(i64, Decimal, Decimal, Decimal, Decimal)> = sqlx::query_as(&format!(
-        "SELECT i.id, {INVOICE_SETTLED_SUBQUERY_SQL}, COALESCE(st.settled, 0), \
+    let rows: Vec<(i64, Decimal, Decimal, Decimal, Decimal)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT i.id, {INVOICE_SETTLED_SUBQUERY_SQL}, COALESCE(st.settled, 0), \
                 {INVOICE_CREDITED_SUBQUERY_SQL}, COALESCE(cnt.credited, 0) \
          FROM invoices i {INVOICE_SETTLED_DERIVED_JOIN_SQL} {INVOICE_CREDITED_DERIVED_JOIN_SQL} \
          WHERE i.company_id = ? ORDER BY i.id"
-    ))
-    .bind(seeded.company_id)
-    .fetch_all(&pool)
-    .await
-    .expect("parité");
+        )))
+        .bind(seeded.company_id)
+        .fetch_all(&pool)
+        .await
+        .expect("parité");
 
     // Six factures du jeu, plus la facture auxiliaire du gabarit.
     assert_eq!(rows.len(), 7, "le jeu entier est lu : {rows:?}");
@@ -347,11 +348,11 @@ async fn settled_and_credited_forms_are_at_parity(pool: MySqlPool) {
 
     // Story 25-4-b1 (AC 2) — le reste dû sous forme JOINTE, celle des listes et
     // agrégats, égale la forme scalaire facture par facture.
-    let joined: Vec<(i64, Decimal)> = sqlx::query_as(&format!(
+    let joined: Vec<(i64, Decimal)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, {INVOICE_AMOUNT_DUE_DERIVED_SQL} FROM invoices i {} \
          WHERE i.company_id = ? ORDER BY i.id",
         amount_due_derived_joins()
-    ))
+    )))
     .bind(seeded.company_id)
     .fetch_all(&pool)
     .await
@@ -756,21 +757,22 @@ async fn unpriced_lines_change_no_amount(pool: MySqlPool) {
         "anti-vacuité : 100 + 8.10 ; 33.33 + 0.87"
     );
 
-    let rows: Vec<(i64, Decimal, Decimal, Decimal, Decimal)> = sqlx::query_as(&format!(
-        "SELECT i.id, {INVOICE_SETTLED_SUBQUERY_SQL}, COALESCE(st.settled, 0), \
+    let rows: Vec<(i64, Decimal, Decimal, Decimal, Decimal)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT i.id, {INVOICE_SETTLED_SUBQUERY_SQL}, COALESCE(st.settled, 0), \
                 {INVOICE_CREDITED_SUBQUERY_SQL}, COALESCE(cnt.credited, 0) \
          FROM invoices i {INVOICE_SETTLED_DERIVED_JOIN_SQL} {INVOICE_CREDITED_DERIVED_JOIN_SQL} \
          WHERE i.company_id = ? ORDER BY i.id"
-    ))
-    .bind(seeded.company_id)
-    .fetch_all(&pool)
-    .await
-    .expect("parité");
-    let joined: Vec<(i64, Decimal)> = sqlx::query_as(&format!(
+        )))
+        .bind(seeded.company_id)
+        .fetch_all(&pool)
+        .await
+        .expect("parité");
+    let joined: Vec<(i64, Decimal)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, {INVOICE_AMOUNT_DUE_DERIVED_SQL} FROM invoices i {} \
          WHERE i.company_id = ? ORDER BY i.id",
         amount_due_derived_joins()
-    ))
+    )))
     .bind(seeded.company_id)
     .fetch_all(&pool)
     .await

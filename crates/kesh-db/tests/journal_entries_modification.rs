@@ -361,9 +361,15 @@ async fn the_inventory_guard_turns_red_on_each_mutation(pool: MySqlPool) {
         ),
     ];
     for (quoi, poser, retirer) in mutations {
-        sqlx::query(poser).execute(&pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(poser))
+            .execute(&pool)
+            .await
+            .unwrap();
         let rouge = rougit(&pool).await;
-        sqlx::query(retirer).execute(&pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(retirer))
+            .execute(&pool)
+            .await
+            .unwrap();
         assert!(rouge, "le garde-fou d'inventaire n'a pas rougi : {quoi}");
     }
     // Et il redevient vert une fois les mutations retirées.

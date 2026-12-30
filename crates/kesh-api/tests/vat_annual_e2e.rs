@@ -177,9 +177,9 @@ async fn ligne_et_lignes(pool: &MySqlPool, id: i64) -> (Vec<(String, String)>, V
         if ["status", "version", "updated_at"].contains(&col.as_str()) {
             continue;
         }
-        let val: Option<String> = sqlx::query_scalar(&format!(
+        let val: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT CAST(`{col}` AS CHAR) FROM vat_returns WHERE id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_one(pool)
         .await

@@ -488,7 +488,7 @@ async fn decider_en_base(pool: &MySqlPool, id: i64, user_id: i64, valider: bool)
         "UPDATE mcp_sends SET state = 'refused', content = NULL, summary = NULL, \
          decided_at = NOW(3), decided_by_user_id = ?, version = version + 1 WHERE id = ?"
     };
-    sqlx::query(sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(user_id)
         .bind(id)
         .execute(pool)

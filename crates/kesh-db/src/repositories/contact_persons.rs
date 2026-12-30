@@ -30,11 +30,11 @@ pub async fn list_by_contact(
     company_id: i64,
     contact_id: i64,
 ) -> Result<Vec<ContactPerson>, DbError> {
-    sqlx::query_as::<_, ContactPerson>(&format!(
+    sqlx::query_as::<_, ContactPerson>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM contact_persons \
          WHERE company_id = ? AND contact_id = ? AND active = TRUE \
          ORDER BY last_name, first_name"
-    ))
+    )))
     .bind(company_id)
     .bind(contact_id)
     .fetch_all(pool)
@@ -48,9 +48,9 @@ pub async fn find_by_id_in_company(
     id: i64,
     company_id: i64,
 ) -> Result<Option<ContactPerson>, DbError> {
-    sqlx::query_as::<_, ContactPerson>(&format!(
+    sqlx::query_as::<_, ContactPerson>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM contact_persons WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(pool)
@@ -68,9 +68,9 @@ pub async fn find_by_id_in_company_in_tx(
     id: i64,
     company_id: i64,
 ) -> Result<Option<ContactPerson>, DbError> {
-    sqlx::query_as::<_, ContactPerson>(&format!(
+    sqlx::query_as::<_, ContactPerson>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM contact_persons WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut **tx)
@@ -187,9 +187,9 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, ContactPerson>(&format!(
+    sqlx::query_as::<_, ContactPerson>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM contact_persons WHERE company_id = ? ORDER BY contact_id, id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await

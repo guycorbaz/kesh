@@ -107,10 +107,10 @@ pub struct ProductListResult {
     pub limit: i64,
 }
 
-fn push_where_clauses<'a>(
-    qb: &mut QueryBuilder<'a, sqlx::MySql>,
+fn push_where_clauses(
+    qb: &mut QueryBuilder<sqlx::MySql>,
     company_id: i64,
-    query: &'a ProductListQuery,
+    query: &ProductListQuery,
 ) {
     qb.push(" WHERE company_id = ");
     qb.push_bind(company_id);
@@ -283,7 +283,7 @@ pub async fn list_by_company_paginated(
         .map_err(map_db_error)?;
 
     let mut items_qb: QueryBuilder<sqlx::MySql> =
-        QueryBuilder::new(&format!("SELECT {COLUMNS} FROM products"));
+        QueryBuilder::new(format!("SELECT {COLUMNS} FROM products"));
     push_where_clauses(&mut items_qb, company_id, &query);
     items_qb.push(" ORDER BY ");
     items_qb.push(query.sort_by.as_sql_column());
@@ -544,11 +544,11 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, Product>(&format!(
+    sqlx::query_as::<_, Product>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM products \
          WHERE company_id = ? \
          ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await

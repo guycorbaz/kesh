@@ -1143,7 +1143,7 @@ async fn insert_with_defaults_leaves_rounding_null_when_the_account_is_gone(pool
         ),
     ] {
         let company = company_with_chart(&pool, &format!("Arrondi {label}"), OrgType::Pme).await;
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(company)
             .execute(&pool)
             .await
@@ -1373,10 +1373,10 @@ async fn update_write_off_accounts_round_trip(pool: MySqlPool) {
         };
         assert_eq!(value, Some(target), "{field} relu");
 
-        let audited: i64 = sqlx::query_scalar(&format!(
+        let audited: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM audit_log WHERE entity_type = 'company_invoice_settings' \
              AND JSON_EXTRACT(details_json, '$.after.{json_key}') = ?"
-        ))
+        )))
         .bind(target)
         .fetch_one(&pool)
         .await

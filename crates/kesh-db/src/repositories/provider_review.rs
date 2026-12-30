@@ -70,7 +70,7 @@ where
         "SELECT id FROM bank_accounts WHERE company_id = ? AND journal_account_id IN ({}) ORDER BY id",
         placeholders(ledger_ids.len())
     );
-    let mut q = sqlx::query_scalar::<_, i64>(&sql).bind(company_id);
+    let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in ledger_ids {
         q = q.bind(*id);
     }
@@ -101,7 +101,8 @@ where
          ORDER BY booking_date, id",
         placeholders(bank_account_ids.len())
     );
-    let mut q = sqlx::query_as::<_, BankTransaction>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in bank_account_ids {
         q = q.bind(*id);
     }
@@ -140,7 +141,8 @@ where
         placeholders(bank_account_ids.len()),
         k = placeholders(keys.len())
     );
-    let mut q = sqlx::query_as::<_, BankTransaction>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in bank_account_ids {
         q = q.bind(*id);
     }
@@ -170,7 +172,8 @@ where
          WHERE company_id = ? AND bank_account_id IN ({}) ORDER BY id",
         placeholders(bank_account_ids.len())
     );
-    let mut q = sqlx::query_as::<_, BankTransaction>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in bank_account_ids {
         q = q.bind(*id);
     }
@@ -201,7 +204,8 @@ pub async fn transactions_of_groups(
             placeholders(bank_account_ids.len()),
             placeholders(chunk.len())
         );
-        let mut q = sqlx::query_as::<_, BankTransaction>(&sql).bind(company_id);
+        let mut q = sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id);
         for id in bank_account_ids {
             q = q.bind(*id);
         }
@@ -245,7 +249,8 @@ where
                               AND o.bank_account_id NOT IN ({ids})) \
          ORDER BY bt.booking_date, bt.id"
     );
-    let mut q = sqlx::query_as::<_, BankTransaction>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in bank_account_ids {
         q = q.bind(*id);
     }
@@ -275,7 +280,8 @@ where
         "SELECT {BANK_TX_COLUMNS} FROM bank_transactions WHERE company_id = ? AND id IN ({})",
         placeholders(ids.len())
     );
-    let mut q = sqlx::query_as::<_, BankTransaction>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in ids {
         q = q.bind(*id);
     }
@@ -306,7 +312,8 @@ where
          WHERE company_id = ? AND matched_entry_id IN ({}) ORDER BY id",
         placeholders(entry_ids.len())
     );
-    let mut q = sqlx::query_as::<_, BankTransaction>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in entry_ids {
         q = q.bind(*id);
     }
@@ -343,7 +350,8 @@ where
         placeholders(bank_account_ids.len()),
         in_keys = placeholders(keys.len())
     );
-    let mut q = sqlx::query_as::<_, BankTransaction>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in bank_account_ids {
         q = q.bind(*id);
     }
@@ -375,7 +383,7 @@ where
         "SELECT id FROM journal_entries WHERE company_id = ? AND id IN ({}) ORDER BY id",
         placeholders(ids.len())
     );
-    let mut q = sqlx::query_scalar::<_, i64>(&sql).bind(company_id);
+    let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in ids {
         q = q.bind(*id);
     }
@@ -443,7 +451,7 @@ where
          ORDER BY e.id, l.account_id",
         placeholders(ledger_ids.len())
     );
-    let mut q = sqlx::query_as::<_, SaleEntryLine>(&sql)
+    let mut q = sqlx::query_as::<_, SaleEntryLine>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(fiscal_year_id);
     for id in ledger_ids {
@@ -480,7 +488,7 @@ where
         placeholders(entry_ids.len()),
         placeholders(ledger_ids.len())
     );
-    let mut q = sqlx::query_as::<_, (i64, i64, String)>(&sql)
+    let mut q = sqlx::query_as::<_, (i64, i64, String)>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(company_id);
     for id in entry_ids.iter().chain(ledger_ids) {
@@ -684,7 +692,8 @@ where
         placeholders(bank_account_ids.len()),
         placeholders(transaction_ids.len())
     );
-    let mut q = sqlx::query_as::<_, BankTransaction>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in bank_account_ids {
         q = q.bind(*id);
     }
@@ -731,7 +740,8 @@ where
          ORDER BY period_from, id",
         placeholders(bank_account_ids.len())
     );
-    let mut q = sqlx::query_as::<_, OpeningStatement>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, OpeningStatement>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in bank_account_ids {
         q = q.bind(*id);
     }

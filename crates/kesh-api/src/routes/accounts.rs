@@ -1483,13 +1483,13 @@ async fn apply_vat_defaults_once(
     };
     for (rang, item) in items.iter().enumerate() {
         let point = format!("sp_{rang}");
-        sqlx::query(&format!("SAVEPOINT {point}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("SAVEPOINT {point}")))
             .execute(&mut *tx)
             .await
             .map_err(map_db_error)?;
         match apply_one_vat_default(&mut tx, company_id, acteur, item).await {
             Ok(accepte) => {
-                sqlx::query(&format!("RELEASE SAVEPOINT {point}"))
+                sqlx::query(sqlx::AssertSqlSafe(format!("RELEASE SAVEPOINT {point}")))
                     .execute(&mut *tx)
                     .await
                     .map_err(map_db_error)?;
@@ -1497,10 +1497,12 @@ async fn apply_vat_defaults_once(
             }
             Err(RefusDefaut::Abort(e)) => return Err(AppError::Database(e)),
             Err(RefusDefaut::Failed(f)) => {
-                sqlx::query(&format!("ROLLBACK TO SAVEPOINT {point}"))
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(map_db_error)?;
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "ROLLBACK TO SAVEPOINT {point}"
+                )))
+                .execute(&mut *tx)
+                .await
+                .map_err(map_db_error)?;
                 reponse.failed.push(f);
             }
         }

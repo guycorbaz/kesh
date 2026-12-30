@@ -28,7 +28,7 @@ async fn executer(
     binds: &[&str],
     company_id: i64,
 ) -> Result<(), String> {
-    let mut q = sqlx::query(sql).bind(company_id);
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(company_id);
     for b in binds {
         q = q.bind(*b);
     }

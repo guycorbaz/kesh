@@ -172,7 +172,7 @@ pub async fn comptes_selectionnes(
                  WHERE company_id = ? AND id IN ({}) ORDER BY id",
                 marques(ids.len())
             );
-            let mut q = sqlx::query_as(&sql).bind(company_id);
+            let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
             for id in ids {
                 q = q.bind(id);
             }
@@ -471,7 +471,7 @@ async fn selectionner(
            AND jel.vat_code_id IS NULL AND jel.account_id IN ({comptes_in}) \
            AND {HORS_ECRITURE_DE_DECOMPTE}"
     );
-    let mut q = sqlx::query_scalar::<_, i64>(&sql)
+    let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(filtre.from)
         .bind(filtre.to);
@@ -499,7 +499,7 @@ async fn selectionner(
            AND {HORS_ECRITURE_DE_DECOMPTE} \
          ORDER BY je.entry_date, je.id LIMIT ?"
     );
-    let mut q = sqlx::query_as::<_, (i64, NaiveDate, i64)>(&sql)
+    let mut q = sqlx::query_as::<_, (i64, NaiveDate, i64)>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(filtre.from)
         .bind(filtre.to);
@@ -642,7 +642,8 @@ async fn lire_contexte(
     let sql = format!(
         "SELECT {ENTRY_COLUMNS} FROM journal_entries WHERE company_id = ? AND id IN ({in_ids})"
     );
-    let mut q = sqlx::query_as::<_, JournalEntry>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, JournalEntry>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in ids {
         q = q.bind(id);
     }
@@ -660,7 +661,7 @@ async fn lire_contexte(
          FROM journal_entry_lines jel JOIN accounts a ON a.id = jel.account_id \
          WHERE jel.entry_id IN ({in_ids}) ORDER BY jel.entry_id, jel.line_order"
     );
-    let mut q = sqlx::query_as::<_, JournalEntryLine>(&sql);
+    let mut q = sqlx::query_as::<_, JournalEntryLine>(sqlx::AssertSqlSafe(sql.as_str()));
     for id in ids {
         q = q.bind(id);
     }
@@ -685,7 +686,8 @@ async fn lire_contexte(
          WHERE company_id = ? AND id IN ({})",
         marques(comptes.len().max(1))
     );
-    let mut q = sqlx::query_as::<_, (i64, String, Option<i64>)>(&sql).bind(company_id);
+    let mut q = sqlx::query_as::<_, (i64, String, Option<i64>)>(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(company_id);
     if comptes.is_empty() {
         q = q.bind(0_i64);
     }
@@ -721,7 +723,8 @@ async fn lire_contexte(
          WHERE company_id = ? AND (id IN ({}) OR reverses_entry_id IN ({in_ids}))",
         marques(paires.len().max(1))
     );
-    let mut q = sqlx::query_as::<_, (i64, i64, Option<i64>)>(&sql).bind(company_id);
+    let mut q = sqlx::query_as::<_, (i64, i64, Option<i64>)>(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(company_id);
     if paires.is_empty() {
         q = q.bind(0_i64);
     }
@@ -1476,13 +1479,13 @@ pub async fn appliquer_lot<E: Sync, G: GesteDeLot<E>>(
     let mut sorts = Vec::with_capacity(elements.len());
     for (rang, element) in elements.iter().enumerate() {
         let point = format!("sp_{rang}");
-        sqlx::query(&format!("SAVEPOINT {point}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("SAVEPOINT {point}")))
             .execute(&mut **tx)
             .await
             .map_err(map_db_error)?;
         match geste.appliquer(tx, element).await {
             Ok(accepte) => {
-                sqlx::query(&format!("RELEASE SAVEPOINT {point}"))
+                sqlx::query(sqlx::AssertSqlSafe(format!("RELEASE SAVEPOINT {point}")))
                     .execute(&mut **tx)
                     .await
                     .map_err(map_db_error)?;
@@ -1492,10 +1495,12 @@ pub async fn appliquer_lot<E: Sync, G: GesteDeLot<E>>(
                 if crate::retry::is_deadlock_error(&e) || !refus_d_element(&e) {
                     return Err(e);
                 }
-                sqlx::query(&format!("ROLLBACK TO SAVEPOINT {point}"))
-                    .execute(&mut **tx)
-                    .await
-                    .map_err(map_db_error)?;
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "ROLLBACK TO SAVEPOINT {point}"
+                )))
+                .execute(&mut **tx)
+                .await
+                .map_err(map_db_error)?;
                 sorts.push((id(element), Err(e)));
             }
         }
@@ -1754,7 +1759,8 @@ pub(crate) async fn recalculer_appariement(
         "SELECT id, default_vat_code_id FROM accounts WHERE company_id = ? AND id IN ({})",
         marques(ids.len().max(1))
     );
-    let mut q = sqlx::query_as::<_, (i64, Option<i64>)>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, (i64, Option<i64>)>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     if ids.is_empty() {
         q = q.bind(0_i64);
     }

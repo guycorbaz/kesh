@@ -121,7 +121,7 @@ async fn brut(
          modified, expires_at, decided_at, decided_by_user_id) \
          VALUES (?, ?, ?, ?, ?, ?, ?, NOW(3) + INTERVAL ? SECOND, {decided_at}, ?)"
     );
-    match sqlx::query(&sql)
+    match sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(mcp_key_id)
         .bind(tool_name)
@@ -319,7 +319,7 @@ async fn decision_partielle_ou_incoherente_refusee(pool: MySqlPool) {
          expires_at, decided_at, decided_by_user_id) \
          VALUES (?, ?, 'outil', 'approved', 'c', FALSE, NOW(3), NULL, ?)",
     ] {
-        let q = sqlx::query(sql).bind(m.c).bind(m.k);
+        let q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(m.c).bind(m.k);
         let q = if sql.ends_with("NULL, ?)") {
             q.bind(m.u)
         } else {

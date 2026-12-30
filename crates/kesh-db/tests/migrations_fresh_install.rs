@@ -299,3 +299,98 @@ async fn migrations_kesh_version_initial_row(pool: MySqlPool) {
         err
     );
 }
+
+/// #1385 — une base montée par un Kesh sous sqlx 0.8 reste acceptée sous 0.9, et
+/// l'inverse : `_sqlx_migrations` garde la même forme et les mêmes empreintes.
+///
+/// La table est refaite ici par le texte exact de sqlx-mysql 0.8.6
+/// (`src/migrate.rs:83`), et ses empreintes sont recalculées sur les fichiers
+/// (SHA-384 du contenu, ce qu'écrivait la 0.8), sans passer par le `MIGRATOR`.
+#[sqlx::test(migrator = "kesh_db::MIGRATOR")]
+async fn une_base_montee_par_sqlx_0_8_reste_acceptee(pool: MySqlPool) {
+    use sha2::{Digest, Sha384};
+    type Ligne = (i64, String, bool, Vec<u8>);
+    const LIGNES: &str =
+        "SELECT version, description, success, checksum FROM _sqlx_migrations ORDER BY version";
+    const FORME: &str = "SELECT CAST(COLUMN_NAME AS CHAR), CAST(COLUMN_TYPE AS CHAR), \
+         CAST(IS_NULLABLE AS CHAR), CAST(COLUMN_KEY AS CHAR) FROM information_schema.COLUMNS \
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '_sqlx_migrations' \
+         ORDER BY ORDINAL_POSITION";
+
+    let ecrites: Vec<Ligne> = sqlx::query_as(LIGNES).fetch_all(&pool).await.unwrap();
+    let forme: Vec<(String, String, String, String)> =
+        sqlx::query_as(FORME).fetch_all(&pool).await.unwrap();
+
+    let dossier = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    let mut attendues: Vec<Ligne> = std::fs::read_dir(dossier)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|x| x == "sql"))
+        .map(|p| {
+            let nom = p.file_stem().unwrap().to_str().unwrap().to_owned();
+            let (version, description) = nom.split_once('_').unwrap();
+            (
+                version.parse().unwrap(),
+                description.replace('_', " "),
+                true,
+                Sha384::digest(std::fs::read(&p).unwrap()).to_vec(),
+            )
+        })
+        .collect();
+    attendues.sort();
+    assert!(attendues.len() > 100, "montage : {}", attendues.len());
+    assert_eq!(ecrites, attendues, "ce que la 0.9 écrit, la 0.8 le relit");
+
+    sqlx::query("DROP TABLE _sqlx_migrations")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "CREATE TABLE IF NOT EXISTS _sqlx_migrations (
+    version BIGINT PRIMARY KEY,
+    description TEXT NOT NULL,
+    installed_on TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    success BOOLEAN NOT NULL,
+    checksum BLOB NOT NULL,
+    execution_time BIGINT NOT NULL
+);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let forme_0_8: Vec<(String, String, String, String)> =
+        sqlx::query_as(FORME).fetch_all(&pool).await.unwrap();
+    assert_eq!(forme, forme_0_8, "même table sous 0.8 et 0.9");
+    for (version, description, success, checksum) in &attendues {
+        sqlx::query(
+            "INSERT INTO _sqlx_migrations \
+             (version, description, success, checksum, execution_time) VALUES (?, ?, ?, ?, 1)",
+        )
+        .bind(version)
+        .bind(description)
+        .bind(success)
+        .bind(checksum)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // Une migration rejouée échouerait (`CREATE TABLE` déjà là) : `Ok` et des
+    // lignes inchangées disent que rien n'a été appliqué.
+    kesh_db::MIGRATOR
+        .run(&pool)
+        .await
+        .expect("base de la 0.8 acceptée");
+    let apres: Vec<Ligne> = sqlx::query_as(LIGNES).fetch_all(&pool).await.unwrap();
+    assert_eq!(apres, attendues);
+
+    // Contre-épreuve : une empreinte changée est bien refusée.
+    sqlx::query("UPDATE _sqlx_migrations SET checksum = X'00' ORDER BY version LIMIT 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(matches!(
+        kesh_db::MIGRATOR.run(&pool).await,
+        Err(sqlx::migrate::MigrateError::VersionMismatch(_))
+    ));
+}

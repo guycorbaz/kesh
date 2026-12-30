@@ -142,7 +142,7 @@ fn has_fulltext_token(escaped: &str) -> bool {
 
 /// Ajoute la disjonction de recherche, ` AND (nom OR numéros…)`, si le terme
 /// n'est pas vide après taille.
-fn push_search(qb: &mut QueryBuilder<'_, MySql>, family: CandidateFamily, q: Option<&str>) {
+fn push_search(qb: &mut QueryBuilder<MySql>, family: CandidateFamily, q: Option<&str>) {
     let Some(trimmed) = q.map(str::trim).filter(|t| !t.is_empty()) else {
         return;
     };
@@ -174,7 +174,7 @@ fn push_search(qb: &mut QueryBuilder<'_, MySql>, family: CandidateFamily, q: Opt
 }
 
 /// Ajoute ` AND <colonne> NOT IN (…)` si `exclude` n'est pas vide.
-fn push_exclude(qb: &mut QueryBuilder<'_, MySql>, column: &str, exclude: &[i64]) {
+fn push_exclude(qb: &mut QueryBuilder<MySql>, column: &str, exclude: &[i64]) {
     if exclude.is_empty() {
         return;
     }
@@ -199,7 +199,7 @@ pub async fn find_group_candidates<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    let mut qb: QueryBuilder<'_, MySql> = QueryBuilder::new("");
+    let mut qb: QueryBuilder<MySql> = QueryBuilder::new("");
     match query.family {
         CandidateFamily::Client => {
             // Alias `i` exigé par les tables dérivées du reste dû.

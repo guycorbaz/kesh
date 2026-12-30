@@ -71,9 +71,9 @@ pub async fn insert_in_tx(
     .await
     .map_err(map_db_error)?
     .last_insert_id() as i64;
-    sqlx::query_as::<_, VatReturnDocumentRecord>(&format!(
+    sqlx::query_as::<_, VatReturnDocumentRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES_PIECES} FROM vat_return_documents WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(piece.company_id)
     .fetch_one(&mut **tx)
@@ -89,10 +89,10 @@ pub async fn find_same_in_tx(
     vat_return_id: i64,
     sha256: &str,
 ) -> Result<Option<VatReturnDocumentRecord>, DbError> {
-    sqlx::query_as::<_, VatReturnDocumentRecord>(&format!(
+    sqlx::query_as::<_, VatReturnDocumentRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES_PIECES} FROM vat_return_documents \
          WHERE company_id = ? AND vat_return_id = ? AND sha256 = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(vat_return_id)
     .bind(sha256)
@@ -112,10 +112,10 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
-    sqlx::query_as::<_, VatReturnDocumentRecord>(&format!(
+    sqlx::query_as::<_, VatReturnDocumentRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES_PIECES} FROM vat_return_documents \
          WHERE company_id = ? AND vat_return_id = ? ORDER BY uploaded_at, id"
-    ))
+    )))
     .bind(company_id)
     .bind(vat_return_id)
     .fetch_all(&mut *conn)
@@ -135,10 +135,10 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
-    sqlx::query_as::<_, VatReturnDocumentRecord>(&format!(
+    sqlx::query_as::<_, VatReturnDocumentRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES_PIECES} FROM vat_return_documents \
          WHERE company_id = ? AND vat_return_id = ? AND id = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(vat_return_id)
     .bind(id)

@@ -56,11 +56,11 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, ReconciliationRule>(&format!(
+    sqlx::query_as::<_, ReconciliationRule>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM reconciliation_rules \
          WHERE company_id = ? \
          ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -86,7 +86,7 @@ where
          WHERE company_id = ? AND active = TRUE \
          ORDER BY priority ASC, id ASC"
     );
-    sqlx::query_as::<_, ReconciliationRule>(&query)
+    sqlx::query_as::<_, ReconciliationRule>(sqlx::AssertSqlSafe(query.as_str()))
         .bind(company_id)
         .fetch_all(executor)
         .await
@@ -124,7 +124,7 @@ pub async fn list_by_company_paginated(
     let count_sql =
         format!("SELECT COUNT(*) FROM reconciliation_rules WHERE company_id = ?{where_active}");
 
-    let rules = sqlx::query_as::<_, ReconciliationRule>(&select_sql)
+    let rules = sqlx::query_as::<_, ReconciliationRule>(sqlx::AssertSqlSafe(select_sql.as_str()))
         .bind(company_id)
         .bind(per_page)
         .bind(offset)
@@ -132,7 +132,7 @@ pub async fn list_by_company_paginated(
         .await
         .map_err(map_db_error)?;
 
-    let count: i64 = sqlx::query_scalar(&count_sql)
+    let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(count_sql.as_str()))
         .bind(company_id)
         .fetch_one(pool)
         .await
@@ -155,7 +155,7 @@ where
 {
     let query =
         format!("SELECT {COLUMNS} FROM reconciliation_rules WHERE id = ? AND company_id = ?");
-    sqlx::query_as::<_, ReconciliationRule>(&query)
+    sqlx::query_as::<_, ReconciliationRule>(sqlx::AssertSqlSafe(query.as_str()))
         .bind(id)
         .bind(company_id)
         .fetch_optional(executor)
@@ -372,7 +372,7 @@ pub async fn update_in_tx(
          WHERE id = ? AND company_id = ? AND version = ?"
     );
 
-    let mut q = sqlx::query(&sql);
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
     if let Some(ref v) = patch.label {
         q = q.bind(v);
     }

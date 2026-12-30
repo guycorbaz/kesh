@@ -23,11 +23,11 @@ const NOM: &str = "t_108_1_panne";
 /// la ligne de `table` dont `colonne` vaut `valeur` (un littéral SQL, entier
 /// ou chaîne entre apostrophes).
 pub async fn poser(pool: &MySqlPool, moment: &str, table: &str, colonne: &str, valeur: &str) {
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "CREATE TRIGGER {NOM} BEFORE {moment} ON {table} FOR EACH ROW \
          BEGIN IF NEW.{colonne} = {valeur} THEN \
          SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '{TEMOIN}'; END IF; END"
-    ))
+    )))
     .execute(pool)
     .await
     .expect("poser le déclencheur de panne");
@@ -48,7 +48,7 @@ pub async fn poser_sur_transaction(pool: &MySqlPool, tx_id: i64) {
 
 /// Retire le déclencheur (avant les assertions d'état).
 pub async fn retirer(pool: &MySqlPool) {
-    sqlx::raw_sql(&format!("DROP TRIGGER {NOM}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP TRIGGER {NOM}")))
         .execute(pool)
         .await
         .expect("retirer le déclencheur de panne");

@@ -373,7 +373,10 @@ const RAPPORTS: [&str; 5] = [
 use common::sommes_de_controle::sommes_de_controle;
 
 async fn compte(pool: &MySqlPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

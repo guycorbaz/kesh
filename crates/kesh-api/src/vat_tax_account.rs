@@ -95,9 +95,9 @@ mod tests {
     }
 
     async fn designer(pool: &MySqlPool, company_id: i64, colonne: &str, id: Option<i64>) {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE company_invoice_settings SET {colonne} = ? WHERE company_id = ?"
-        ))
+        )))
         .bind(id)
         .bind(company_id)
         .execute(pool)

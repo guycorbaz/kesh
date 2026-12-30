@@ -720,11 +720,13 @@ async fn company_row(pool: &MySqlPool, company_id: i64) -> Vec<String> {
         .map(|c| format!("IFNULL(CAST(`{c}` AS CHAR), '<NULL>')"))
         .collect::<Vec<_>>()
         .join(", ");
-    let row = sqlx::query(&format!("SELECT {select} FROM companies WHERE id = ?"))
-        .bind(company_id)
-        .fetch_one(pool)
-        .await
-        .unwrap();
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {select} FROM companies WHERE id = ?"
+    )))
+    .bind(company_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
     use sqlx::Row;
     (0..cols.len()).map(|i| row.get::<String, _>(i)).collect()
 }

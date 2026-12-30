@@ -406,10 +406,14 @@ pub async fn entries_with_documents(
         "SELECT DISTINCT d.entry_id FROM ({}) AS d",
         union_des_rattachements(filtre)
     );
-    let ids: Vec<(i64,)> = lier(sqlx::query_as(&sql), company_id, filtre)
-        .fetch_all(pool)
-        .await
-        .map_err(kesh_db::errors::map_db_error)?;
+    let ids: Vec<(i64,)> = lier(
+        sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())),
+        company_id,
+        filtre,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(kesh_db::errors::map_db_error)?;
     Ok(ids.into_iter().map(|(id,)| id).collect())
 }
 
@@ -426,10 +430,14 @@ pub async fn documents_of_entry(
 ) -> Result<Vec<EntryDocument>, ReportError> {
     let filtre = FiltreEcritures::Ecriture(entry_id);
     let sql = union_des_rattachements(filtre);
-    let lignes: Vec<LigneUnion> = lier(sqlx::query_as(&sql), company_id, filtre)
-        .fetch_all(pool)
-        .await
-        .map_err(kesh_db::errors::map_db_error)?;
+    let lignes: Vec<LigneUnion> = lier(
+        sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str())),
+        company_id,
+        filtre,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(kesh_db::errors::map_db_error)?;
 
     let mut uniques: BTreeMap<(EntryDocumentKind, i64), EntryDocument> = BTreeMap::new();
     for l in lignes {

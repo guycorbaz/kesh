@@ -65,10 +65,10 @@ where
     } else {
         " AND active = TRUE"
     };
-    sqlx::query_as::<_, VatActivity>(&format!(
+    sqlx::query_as::<_, VatActivity>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_ACTIVITY_COLS} FROM vat_activities WHERE company_id = ?{filtre} \
          ORDER BY BINARY activity_number, id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -84,9 +84,9 @@ pub async fn find_by_id_for_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, VatActivity>(&format!(
+    sqlx::query_as::<_, VatActivity>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_ACTIVITY_COLS} FROM vat_activities WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(executor)
@@ -110,7 +110,7 @@ where
     }
     let places = vec!["?"; ids.len()].join(", ");
     let sql = format!("SELECT id FROM vat_activities WHERE company_id = ? AND id IN ({places})");
-    let mut q = sqlx::query_scalar::<_, i64>(&sql).bind(company_id);
+    let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in ids {
         q = q.bind(id);
     }
@@ -128,10 +128,10 @@ pub(crate) async fn lock_for_company_in_tx(
     company_id: i64,
     id: i64,
 ) -> Result<VatActivity, DbError> {
-    sqlx::query_as::<_, VatActivity>(&format!(
+    sqlx::query_as::<_, VatActivity>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_ACTIVITY_COLS} FROM vat_activities WHERE id = ? AND company_id = ? \
          FOR UPDATE"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut **tx)
@@ -285,7 +285,7 @@ pub async fn references_of_in_tx(
             ),
             None => format!("SELECT COUNT(*) FROM {table} WHERE company_id = ? AND {colonne} = ?"),
         };
-        let n: i64 = sqlx::query_scalar(&requete)
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(requete.as_str()))
             .bind(company_id)
             .bind(activity_id)
             .fetch_one(&mut **tx)

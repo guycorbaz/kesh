@@ -149,10 +149,10 @@ pub struct ContactListResult {
 /// **CRITIQUE** : cette fonction doit être appelée sur DEUX `QueryBuilder`
 /// DISTINCTS (count + items) — un `QueryBuilder` encode un état mutable et
 /// ne peut pas être réutilisé après un `build_*`.
-fn push_where_clauses<'a>(
-    qb: &mut QueryBuilder<'a, sqlx::MySql>,
+fn push_where_clauses(
+    qb: &mut QueryBuilder<sqlx::MySql>,
     company_id: i64,
-    query: &'a ContactListQuery,
+    query: &ContactListQuery,
 ) {
     qb.push(" WHERE company_id = ");
     qb.push_bind(company_id);
@@ -360,9 +360,9 @@ pub async fn find_by_id_in_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, Contact>(&format!(
+    sqlx::query_as::<_, Contact>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM contacts WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(executor)
@@ -411,7 +411,7 @@ pub async fn find_suppliers_by_invoice_iban(
         iban_sql_key("si.creditor_iban"),
         iban_sql_key("si.creditor_qr_iban"),
     );
-    sqlx::query_as::<_, Contact>(&sql)
+    sqlx::query_as::<_, Contact>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(iban)
         .bind(iban)
@@ -433,17 +433,17 @@ where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
     if include_archived {
-        sqlx::query_as::<_, Contact>(&format!(
+        sqlx::query_as::<_, Contact>(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM contacts WHERE company_id = ? ORDER BY name"
-        ))
+        )))
         .bind(company_id)
         .fetch_all(executor)
         .await
         .map_err(map_db_error)
     } else {
-        sqlx::query_as::<_, Contact>(&format!(
+        sqlx::query_as::<_, Contact>(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM contacts WHERE company_id = ? AND active = TRUE ORDER BY name"
-        ))
+        )))
         .bind(company_id)
         .fetch_all(executor)
         .await
@@ -469,7 +469,7 @@ pub async fn list_by_company_paginated(
 
     // SELECT items paginés.
     let mut items_qb: QueryBuilder<sqlx::MySql> =
-        QueryBuilder::new(&format!("SELECT {COLUMNS} FROM contacts"));
+        QueryBuilder::new(format!("SELECT {COLUMNS} FROM contacts"));
     push_where_clauses(&mut items_qb, company_id, &query);
     items_qb.push(" ORDER BY ");
     items_qb.push(query.sort_by.as_sql_column());
@@ -699,13 +699,14 @@ pub async fn ensure_client_in_tx(
     invoice_id: i64,
     acteur: Acteur,
 ) -> Result<bool, DbError> {
-    let before =
-        sqlx::query_as::<_, Contact>(&format!("{FIND_BY_ID_SQL} AND company_id = ? FOR UPDATE"))
-            .bind(contact_id)
-            .bind(company_id)
-            .fetch_optional(&mut **tx)
-            .await
-            .map_err(map_db_error)?;
+    let before = sqlx::query_as::<_, Contact>(sqlx::AssertSqlSafe(format!(
+        "{FIND_BY_ID_SQL} AND company_id = ? FOR UPDATE"
+    )))
+    .bind(contact_id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
     let Some(before) = before else {
         return Ok(false);
     };
@@ -848,13 +849,14 @@ pub async fn reactivate(
 ) -> Result<Contact, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
-    let before =
-        sqlx::query_as::<_, Contact>(&format!("{FIND_BY_ID_SQL} AND company_id = ? FOR UPDATE"))
-            .bind(id)
-            .bind(company_id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
+    let before = sqlx::query_as::<_, Contact>(sqlx::AssertSqlSafe(format!(
+        "{FIND_BY_ID_SQL} AND company_id = ? FOR UPDATE"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(map_db_error)?;
     let Some(before) = before else {
         tx.rollback().await.map_err(map_db_error)?;
         return Err(DbError::NotFound);
@@ -2805,7 +2807,11 @@ mod tests {
                 "DELETE FROM contacts WHERE company_id IN (SELECT id FROM companies WHERE name = ?)",
                 "DELETE FROM companies WHERE name = ?",
             ] {
-                sqlx::query(sql).bind(OTHER).execute(&pool).await.ok();
+                sqlx::query(sqlx::AssertSqlSafe(sql))
+                    .bind(OTHER)
+                    .execute(&pool)
+                    .await
+                    .ok();
             }
         };
         nettoie().await;

@@ -182,7 +182,7 @@ async fn colonne_posterieure(pool: &MySqlPool, poser: bool) {
     } else {
         "ALTER TABLE bank_accounts DROP COLUMN closed_on"
     };
-    sqlx::query(sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .execute(pool)
         .await
         .expect("colonne postérieure à la fenêtre");
@@ -199,7 +199,7 @@ async fn colonne_posterieure(pool: &MySqlPool, poser: bool) {
     } else {
         "ALTER TABLE bank_accounts DROP COLUMN provider"
     };
-    sqlx::query(sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .execute(pool)
         .await
         .expect("colonne du prestataire, postérieure à la fenêtre");
@@ -233,7 +233,7 @@ async fn tables_du_reglage_tva(pool: &MySqlPool, poser: bool) {
         ["DROP TABLE vat_registrations", "DROP TABLE vat_years"]
     };
     for sql in tables {
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .execute(pool)
             .await
             .expect("tables du réglage TVA, postérieures à la fenêtre");
@@ -266,7 +266,7 @@ async fn colonnes_du_reglement_groupe(pool: &MySqlPool, poser: bool) {
         ]
     };
     for sql in instructions {
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .execute(pool)
             .await
             .expect("colonnes du règlement groupé");
@@ -291,7 +291,7 @@ async fn colonnes_des_frais_de_rappel(pool: &MySqlPool, poser: bool) {
         ]
     };
     for sql in instructions {
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .execute(pool)
             .await
             .expect("colonnes des frais de rappel");
@@ -318,7 +318,7 @@ async fn colonnes_du_numero_interne(pool: &MySqlPool, poser: bool) {
         ]
     };
     for sql in instructions {
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .execute(pool)
             .await
             .expect("colonnes du numéro interne");

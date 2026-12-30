@@ -152,9 +152,9 @@ fn exactly_one(rows: u64, op: &str) -> Result<(), DbError> {
 
 /// Lit le singleton.
 pub async fn get(pool: &MySqlPool) -> Result<BackupSchedule, DbError> {
-    sqlx::query_as::<_, BackupSchedule>(&format!(
+    sqlx::query_as::<_, BackupSchedule>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM _kesh_backup_schedule WHERE id = 1"
-    ))
+    )))
     .fetch_optional(pool)
     .await
     .map_err(map_db_error)?
@@ -187,9 +187,9 @@ pub async fn update_settings(
         )));
     }
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    let before = sqlx::query_as::<_, BackupSchedule>(&format!(
+    let before = sqlx::query_as::<_, BackupSchedule>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM _kesh_backup_schedule WHERE id = 1 FOR UPDATE"
-    ))
+    )))
     .fetch_optional(&mut *tx)
     .await
     .map_err(map_db_error)?
@@ -221,9 +221,9 @@ pub async fn update_settings(
         tx.rollback().await.map_err(map_db_error)?;
         return Err(DbError::OptimisticLockConflict);
     }
-    let after = sqlx::query_as::<_, BackupSchedule>(&format!(
+    let after = sqlx::query_as::<_, BackupSchedule>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM _kesh_backup_schedule WHERE id = 1"
-    ))
+    )))
     .fetch_one(&mut *tx)
     .await
     .map_err(map_db_error)?;
@@ -368,7 +368,10 @@ mod tests {
             ),
         ] {
             assert!(
-                sqlx::query(sql).execute(&pool).await.is_err(),
+                sqlx::query(sqlx::AssertSqlSafe(sql))
+                    .execute(&pool)
+                    .await
+                    .is_err(),
                 "{quoi} doit être refusé par la base"
             );
         }

@@ -1709,7 +1709,7 @@ async fn the_head_lock_of_a_batch_scans_the_primary_key(pool: MySqlPool) {
     }
     lie = lie.replacen('?', &ctx.seeded.company_id.to_string(), 1);
     assert!(!lie.contains('?'), "un `?` reste à lier : {lie}");
-    let lignes = sqlx::query(&format!("EXPLAIN {lie}"))
+    let lignes = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN {lie}")))
         .fetch_all(&pool)
         .await
         .unwrap();

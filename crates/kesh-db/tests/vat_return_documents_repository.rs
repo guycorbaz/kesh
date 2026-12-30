@@ -116,11 +116,13 @@ async fn ligne_entiere(pool: &MySqlPool, id: i64) -> Vec<Option<String>> {
         .map(|c| format!("CAST(`{c}` AS CHAR)"))
         .collect::<Vec<_>>()
         .join(", ");
-    let ligne = sqlx::query(&format!("SELECT {liste} FROM vat_returns WHERE id = ?"))
-        .bind(id)
-        .fetch_one(pool)
-        .await
-        .unwrap();
+    let ligne = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {liste} FROM vat_returns WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
     use sqlx::Row;
     (0..colonnes.len())
         .map(|i| ligne.get::<Option<String>, _>(i))

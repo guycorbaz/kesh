@@ -288,7 +288,10 @@ async fn nombre_sur(pool: &MySqlPool, entry: i64) -> i64 {
 }
 
 async fn executer(pool: &MySqlPool, sql: &str) {
-    sqlx::raw_sql(sql).execute(pool).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 /// Un exercice 2026 de statut donné après celui du montage, ramené à 2025.
@@ -879,7 +882,7 @@ async fn sommes(pool: &MySqlPool, tables: &[&str]) -> Vec<(String, Vec<u8>)> {
     use sqlx::Row;
     let mut v = Vec::new();
     for t in tables {
-        let ligne = sqlx::raw_sql(&format!("CHECKSUM TABLE {t}"))
+        let ligne = sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CHECKSUM TABLE {t}")))
             .fetch_one(pool)
             .await
             .unwrap();
@@ -1939,7 +1942,7 @@ async fn supprimer_dans(a: &App, tx: &mut sqlx::Transaction<'static, sqlx::MySql
         "DELETE FROM journal_entry_lines WHERE entry_id = ?",
         "DELETE FROM journal_entries WHERE id = ?",
     ] {
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(entry)
             .execute(&mut **tx)
             .await

@@ -217,9 +217,9 @@ fn parse_date(valeur: Option<&str>, nom: &str) -> Result<Option<NaiveDate>, AppE
     })?;
     // ⛔ **Ce n'est pas du zèle.** `NaiveDate::from_str("-0001-01-01")` réussit ;
     // une année négative ou au-delà de 65535 ne s'encode pas
-    // (`sqlx-mysql-0.8.6/src/types/chrono.rs:263-264`, `u16::try_from`) : par
+    // (`sqlx-mysql-0.9.1/src/types/chrono.rs:264-265`, `u16::try_from`) : par
     // `QueryBuilder::push_bind`, c'est une **panique**, aucune réponse, la
-    // connexion tombe (`sqlx-core-0.8.6/src/query_builder.rs:158`) ; par
+    // connexion tombe (`sqlx-core-0.9.1/src/query_builder.rs:165`) ; par
     // `query().bind()`, une erreur, donc un 500. Relevé à l'exécution, Story
     // 33-4. `0999-12-31` se lierait sans erreur et rendrait simplement tout le
     // journal : la plage est refusée aux deux bornes.

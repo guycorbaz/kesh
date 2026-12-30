@@ -222,7 +222,7 @@ async fn aged_rows(
         },
     );
 
-    let mut query = sqlx::query_as::<_, AgedRowSql>(&sql)
+    let mut query = sqlx::query_as::<_, AgedRowSql>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(as_of)
         .bind(as_of)
         .bind(as_of)

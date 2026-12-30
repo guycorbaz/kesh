@@ -5408,7 +5408,7 @@ async fn cancel_reconciliation_roles_scope_and_head(pool: MySqlPool) {
     let mut before = Vec::new();
     for t in tables {
         before.push(
-            sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {t}"))
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {t}")))
                 .fetch_one(&pool)
                 .await
                 .unwrap(),
@@ -5417,7 +5417,7 @@ async fn cancel_reconciliation_roles_scope_and_head(pool: MySqlPool) {
     assert_eq!(cancel_reco(&app, &other.jwt, tx_id).await.0, 404);
     assert_eq!(get_reco(&app, &other.jwt, tx_id).await.0, 404);
     for (t, n) in tables.iter().zip(before) {
-        let now: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {t}"))
+        let now: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {t}")))
             .fetch_one(&pool)
             .await
             .unwrap();
@@ -9142,7 +9142,10 @@ async fn unrejected_traces_285(pool: &MySqlPool, tx_id: i64) -> Vec<(String, Val
 }
 
 async fn count_285(pool: &MySqlPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 async fn updated_at_285(pool: &MySqlPool, tx_id: i64) -> NaiveDateTime {
@@ -9714,7 +9717,7 @@ struct Etat286 {
 
 async fn etat_286(pool: &MySqlPool, company_id: i64, tx_id: i64, inv_id: i64) -> Etat286 {
     async fn count(pool: &MySqlPool, sql: &str, company_id: i64) -> i64 {
-        sqlx::query_scalar(sql)
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(company_id)
             .fetch_one(pool)
             .await
@@ -13589,9 +13592,9 @@ async fn la_reference_designee_se_lit_comme_la_notation(pool: MySqlPool) {
     for colonne in ["end_to_end_id", "transaction_id"] {
         // Une référence faite de blancs ne compte pas.
         let tx = credit_1201(&pool, &c, dec!(400.00), "  ").await;
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE bank_transactions SET {colonne} = ? WHERE id = ?"
-        ))
+        )))
         .bind(&qrr)
         .bind(tx)
         .execute(&pool)

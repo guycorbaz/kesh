@@ -368,9 +368,11 @@ impl Drop for BaseJetable {
             };
             rt.block_on(async {
                 if let Ok(mut c) = options.connect().await {
-                    let _ = sqlx::raw_sql(&format!("DROP DATABASE IF EXISTS `{nom}`"))
-                        .execute(&mut c)
-                        .await;
+                    let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                        "DROP DATABASE IF EXISTS `{nom}`"
+                    )))
+                    .execute(&mut c)
+                    .await;
                 }
             });
         })
@@ -383,7 +385,7 @@ impl Drop for BaseJetable {
 /// le garde qui la supprime.
 async fn seconde_base(pool: &MySqlPool) -> (MySqlPool, String, BaseJetable) {
     let nom = format!("_sqlx_test_v0174m_{}", uuid::Uuid::new_v4().simple());
-    sqlx::raw_sql(&format!("CREATE DATABASE `{nom}`"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE `{nom}`")))
         .execute(pool)
         .await
         .expect("création de la seconde base");
@@ -422,7 +424,7 @@ async fn lignes_brutes(pool: &MySqlPool, table: &str) -> Vec<String> {
         "SELECT CONCAT_WS('|', {}) FROM `{table}`",
         expressions.join(", ")
     );
-    let mut lignes: Vec<String> = sqlx::query(&sql)
+    let mut lignes: Vec<String> = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .fetch_all(pool)
         .await
         .unwrap_or_else(|e| panic!("lecture de {table} : {e}"))

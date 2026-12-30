@@ -62,7 +62,8 @@ async fn lire_candidats(
         Lecture::Verrouillante => format!("{base} LOCK IN SHARE MODE"),
         Lecture::Conseil => base,
     };
-    let mut q = sqlx::query_as::<_, (i64, String)>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, (i64, String)>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for r in roles {
         q = q.bind(r.as_str());
     }

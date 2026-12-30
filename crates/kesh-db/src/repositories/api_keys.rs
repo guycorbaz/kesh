@@ -64,11 +64,13 @@ pub async fn create_in_tx(
     let id = i64::try_from(last_id)
         .map_err(|_| DbError::Invariant(format!("last_insert_id {last_id} dépasse i64::MAX")))?;
 
-    sqlx::query_as::<_, ApiKey>(&format!("SELECT {COLUMNS} FROM api_keys WHERE id = ?"))
-        .bind(id)
-        .fetch_one(&mut **tx)
-        .await
-        .map_err(map_db_error)
+    sqlx::query_as::<_, ApiKey>(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM api_keys WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Liste les clés d'une company, triées `created_at DESC`.
@@ -90,7 +92,7 @@ pub async fn list_by_company(
             "SELECT {COLUMNS} FROM api_keys WHERE company_id = ? AND revoked_at IS NULL ORDER BY created_at DESC, id DESC"
         )
     };
-    sqlx::query_as::<_, ApiKey>(&sql)
+    sqlx::query_as::<_, ApiKey>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .fetch_all(pool)
         .await
@@ -104,9 +106,9 @@ pub async fn find_by_id_for_company(
     company_id: i64,
     id: i64,
 ) -> Result<Option<ApiKey>, DbError> {
-    sqlx::query_as::<_, ApiKey>(&format!(
+    sqlx::query_as::<_, ApiKey>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM api_keys WHERE company_id = ? AND id = ? LIMIT 1"
-    ))
+    )))
     .bind(company_id)
     .bind(id)
     .fetch_optional(pool)

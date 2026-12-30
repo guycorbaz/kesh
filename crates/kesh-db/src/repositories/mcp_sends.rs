@@ -47,10 +47,10 @@ pub async fn deposer_in_tx(
     duree_s: u32,
     plafond: u32,
 ) -> Result<i64, ErreurDepot> {
-    let en_attente: i64 = sqlx::query_scalar(&format!(
+    let en_attente: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM mcp_sends s \
          WHERE s.mcp_key_id = ? AND ({ETAT_DERIVE_SQL}) = 'pending'"
-    ))
+    )))
     .bind(envoi.mcp_key_id)
     .fetch_one(&mut **tx)
     .await
@@ -87,11 +87,11 @@ pub async fn deposer_in_tx(
 /// encore, en une instruction ; rend le nombre de lignes purgées. Aucune autre
 /// ligne n'est touchée.
 pub async fn purger_echus(pool: &MySqlPool, company_id: i64) -> Result<u64, DbError> {
-    Ok(sqlx::query(&format!(
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE mcp_sends s SET s.content = NULL, s.summary = NULL \
          WHERE s.company_id = ? AND ({ETAT_DERIVE_SQL}) = 'expired' \
            AND (s.content IS NOT NULL OR s.summary IS NOT NULL)"
-    ))
+    )))
     .bind(company_id)
     .execute(pool)
     .await
@@ -119,11 +119,11 @@ pub async fn lire_pour_cle(
     mcp_key_id: i64,
     id: i64,
 ) -> Result<Option<EnvoiPourCle>, DbError> {
-    let Some(row) = sqlx::query_as::<_, PourCleRow>(&format!(
+    let Some(row) = sqlx::query_as::<_, PourCleRow>(sqlx::AssertSqlSafe(format!(
         "SELECT s.id, ({ETAT_DERIVE_SQL}) AS etat, s.modified, s.content \
          FROM mcp_sends s \
          WHERE s.id = ? AND s.company_id = ? AND s.mcp_key_id = ? LIMIT 1"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .bind(mcp_key_id)
@@ -202,14 +202,14 @@ impl From<ResumeRow> for EnvoiResume {
 /// [`LISTE_MAX`] lignes : les envois en attente vivants d'abord, par échéance
 /// croissante, puis les autres par création décroissante.
 pub async fn lister(pool: &MySqlPool, company_id: i64) -> Result<Vec<EnvoiResume>, DbError> {
-    Ok(sqlx::query_as::<_, ResumeRow>(&format!(
+    Ok(sqlx::query_as::<_, ResumeRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {} {JOINTURES} WHERE s.company_id = ? \
          ORDER BY (({ETAT_DERIVE_SQL}) = 'pending') DESC, \
                   CASE WHEN ({ETAT_DERIVE_SQL}) = 'pending' THEN s.expires_at END ASC, \
                   s.created_at DESC, s.id DESC \
          LIMIT ?",
         colonnes_resume()
-    ))
+    )))
     .bind(company_id)
     .bind(LISTE_MAX)
     .fetch_all(pool)
@@ -248,11 +248,11 @@ pub async fn trouver_in_tx(
     company_id: i64,
     id: i64,
 ) -> Result<Option<EnvoiDetail>, DbError> {
-    let Some(row) = sqlx::query_as::<_, DetailRow>(&format!(
+    let Some(row) = sqlx::query_as::<_, DetailRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {}, s.summary, s.content, s.version {JOINTURES} \
          WHERE s.company_id = ? AND s.id = ? LIMIT 1",
         colonnes_resume()
-    ))
+    )))
     .bind(company_id)
     .bind(id)
     .fetch_optional(conn)

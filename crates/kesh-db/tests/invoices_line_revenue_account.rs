@@ -1410,9 +1410,9 @@ async fn set_account_usd(pool: &MySqlPool, company_id: i64, account_id: i64) {
 }
 
 async fn count_rows(pool: &MySqlPool, table: &str, company_id: i64) -> i64 {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM {table} WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(pool)
     .await

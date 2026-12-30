@@ -246,7 +246,10 @@ fn assert_validation(st: u16, body: &Value, champ: &str) {
 }
 
 async fn compter(pool: &MySqlPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 async fn compter_audit(pool: &MySqlPool, action: &str) -> i64 {

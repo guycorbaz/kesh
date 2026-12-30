@@ -488,9 +488,9 @@ pub async fn revoke_remembered_in_tx(
 pub async fn delete_clear_tokens_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
 ) -> Result<u64, DbError> {
-    let rows_affected = sqlx::query(&format!(
+    let rows_affected = sqlx::query(sqlx::AssertSqlSafe(format!(
         "DELETE FROM refresh_tokens WHERE {LEGACY_CLEAR_TOKEN_PREDICATE}"
-    ))
+    )))
     .execute(&mut **tx)
     .await
     .map_err(map_db_error)?
@@ -506,12 +506,12 @@ pub async fn delete_expired_and_revoked(
     pool: &MySqlPool,
     older_than: chrono::NaiveDateTime,
 ) -> Result<u64, DbError> {
-    let rows_affected = sqlx::query(&format!(
+    let rows_affected = sqlx::query(sqlx::AssertSqlSafe(format!(
         "DELETE FROM refresh_tokens \
          WHERE (revoked_at IS NOT NULL AND revoked_at < ?) \
             OR (expires_at < ?) \
             OR ({LEGACY_CLEAR_TOKEN_PREDICATE})"
-    ))
+    )))
     .bind(older_than)
     .bind(older_than)
     .execute(pool)

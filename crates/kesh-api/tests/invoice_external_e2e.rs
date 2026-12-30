@@ -370,7 +370,7 @@ impl App {
     }
 
     async fn sql(&self, requete: &str) {
-        sqlx::raw_sql(requete)
+        sqlx::raw_sql(sqlx::AssertSqlSafe(requete))
             .execute(self.pool())
             .await
             .unwrap_or_else(|e| panic!("{requete} : {e}"));
@@ -1665,10 +1665,12 @@ async fn la_base_refuse_un_original_partiel(pool: MySqlPool) {
             "external_request_sha256 = REPEAT('a', 64), external_total = 1, external_vat_total = 0",
         ),
     ] {
-        let e = sqlx::raw_sql(&format!("UPDATE invoices SET {champ} WHERE id = {id}"))
-            .execute(&pool)
-            .await
-            .expect_err(champ);
+        let e = sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "UPDATE invoices SET {champ} WHERE id = {id}"
+        )))
+        .execute(&pool)
+        .await
+        .expect_err(champ);
         assert!(
             e.to_string().contains("chk_invoices_external"),
             "{champ} : {e}"

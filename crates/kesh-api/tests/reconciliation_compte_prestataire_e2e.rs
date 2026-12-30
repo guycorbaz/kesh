@@ -719,7 +719,12 @@ impl Ctx {
             "SELECT COUNT(*) FROM audit_log",
             "SELECT COUNT(*) FROM supplier_invoices WHERE status = 'paid'",
         ] {
-            out.push(sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap());
+            out.push(
+                sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                    .fetch_one(&self.pool)
+                    .await
+                    .unwrap(),
+            );
         }
         out
     }

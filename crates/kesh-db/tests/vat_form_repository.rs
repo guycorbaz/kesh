@@ -195,7 +195,7 @@ async fn mesure_des_exists_correles_sur_10000_lignes(pool: MySqlPool) {
     let chiffres = "(SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 \
          UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 \
          UNION ALL SELECT 8 UNION ALL SELECT 9)";
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
          journal, description) \
          SELECT ?, ?, 100000 + k, DATE_ADD('2027-01-01', INTERVAL (k MOD 365) DAY), 'OD', \
@@ -203,7 +203,7 @@ async fn mesure_des_exists_correles_sur_10000_lignes(pool: MySqlPool) {
          FROM (SELECT a.n + 10 * b.n + 100 * c.n + 1000 * d.n AS k \
                FROM {chiffres} a, {chiffres} b, {chiffres} c, {chiffres} d) s \
          WHERE k < 5000"
-    ))
+    )))
     .bind(s.company_id)
     .bind(s.fiscal_year_id)
     .execute(&pool)
@@ -277,7 +277,7 @@ async fn mesure_des_exists_correles_sur_10000_lignes(pool: MySqlPool) {
     for _ in 0..3 {
         for (requete, meilleur) in [&avec, &sans].into_iter().zip(meilleurs.iter_mut()) {
             let t = std::time::Instant::now();
-            let lignes = sqlx::query(requete)
+            let lignes = sqlx::query(sqlx::AssertSqlSafe(requete.as_str()))
                 .bind(s.company_id)
                 .bind(du)
                 .bind(au)
@@ -321,7 +321,7 @@ async fn mesure_des_exists_correles_sur_10000_lignes(pool: MySqlPool) {
     for _ in 0..3 {
         for (requete, meilleur) in [&avec, &sans].into_iter().zip(meilleurs.iter_mut()) {
             let t = std::time::Instant::now();
-            let lignes = sqlx::query(requete)
+            let lignes = sqlx::query(sqlx::AssertSqlSafe(requete.as_str()))
                 .bind(s.company_id)
                 .bind(du)
                 .bind(au)

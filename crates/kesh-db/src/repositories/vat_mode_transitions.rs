@@ -266,7 +266,9 @@ async fn transitions_lues(
              FROM journal_entries je WHERE je.company_id = ? AND je.id IN ({})",
             vec!["?"; lot.len()].join(", ")
         );
-        let mut q = sqlx::query_as::<_, (i64, i64, NaiveDate, bool)>(&sql).bind(company_id);
+        let mut q =
+            sqlx::query_as::<_, (i64, i64, NaiveDate, bool)>(sqlx::AssertSqlSafe(sql.as_str()))
+                .bind(company_id);
         for id in lot {
             q = q.bind(*id);
         }
@@ -305,10 +307,12 @@ async fn transitions_nommees(
         sql.push_str(" AND entity_id = ?");
     }
     sql.push_str(" ORDER BY id");
-    let mut q = sqlx::query_as::<_, (i64, NaiveDateTime, String, Option<serde_json::Value>)>(&sql)
-        .bind(company_id)
-        .bind(ACTION_TRANSITION)
-        .bind(ENTITE_TRANSITION);
+    let mut q = sqlx::query_as::<_, (i64, NaiveDateTime, String, Option<serde_json::Value>)>(
+        sqlx::AssertSqlSafe(sql.as_str()),
+    )
+    .bind(company_id)
+    .bind(ACTION_TRANSITION)
+    .bind(ENTITE_TRANSITION);
     if let Some(y) = year {
         q = q.bind(i64::from(y));
     }
@@ -349,7 +353,8 @@ async fn ecritures_et_contre_passations(
              WHERE company_id = ? AND (id IN ({places}) OR reverses_entry_id IN ({places})) \
              ORDER BY id"
         );
-        let mut q = sqlx::query_as::<_, (i64, Option<i64>, i64)>(&sql).bind(company_id);
+        let mut q = sqlx::query_as::<_, (i64, Option<i64>, i64)>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id);
         for id in lot {
             q = q.bind(*id);
         }
@@ -508,7 +513,8 @@ async fn dates_des_ecritures_in(
         let sql = format!(
             "SELECT id, entry_date FROM journal_entries WHERE company_id = ? AND id IN ({places})"
         );
-        let mut q = sqlx::query_as::<_, (i64, NaiveDate)>(&sql).bind(company_id);
+        let mut q = sqlx::query_as::<_, (i64, NaiveDate)>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id);
         for id in lot {
             q = q.bind(*id);
         }
@@ -599,11 +605,11 @@ pub async fn facture_sous_transition_in(
     if vives.is_empty() {
         return Ok(None);
     }
-    let (ttc, du): (Decimal, Decimal) = sqlx::query_as(&format!(
+    let (ttc, du): (Decimal, Decimal) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ttc}, {du} FROM invoices i WHERE i.id = ? AND i.company_id = ?",
         ttc = super::invoices::INVOICE_TTC_SUBQUERY_SQL,
         du = super::invoice_settlements::amount_due_scalar_sql(),
-    ))
+    )))
     .bind(invoice_id)
     .bind(company_id)
     .fetch_one(&mut *conn)
@@ -1005,7 +1011,7 @@ pub async fn gestes_depuis_in(
          GROUP BY a.id, a.number, a.name ORDER BY a.number",
         vec!["?"; ids.len()].join(", ")
     );
-    let mut q = sqlx::query_as::<_, (String, String, Decimal)>(&sql)
+    let mut q = sqlx::query_as::<_, (String, String, Decimal)>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(VatLineRole::Tax.as_str());
     for e in &ids {
@@ -1186,7 +1192,8 @@ async fn lignes_codees_in(
              WHERE jel.entry_id IN ({places}) AND jel.vat_role IS NOT NULL \
              ORDER BY jel.entry_id, jel.line_order"
         );
-        let mut q = sqlx::query_as::<_, LigneLue>(&sql).bind(company_id);
+        let mut q =
+            sqlx::query_as::<_, LigneLue>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
         for e in lot {
             q = q.bind(*e);
         }
@@ -1564,13 +1571,13 @@ pub async fn pieces_ouvertes_in(
 
     let fin = NaiveDate::from_ymd_opt(n_moins_1, 12, 31)
         .ok_or_else(|| DbError::Invariant(format!("année {n_moins_1} hors calendrier")))?;
-    let factures: Vec<FactureLue> = sqlx::query_as(&format!(
+    let factures: Vec<FactureLue> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, i.invoice_number, i.journal_entry_id, {ttc}, {du}, i.date FROM invoices i \
              WHERE i.company_id = ? AND i.status IN ('validated', 'cancelled') AND i.date <= ? \
              ORDER BY i.id",
         ttc = super::invoices::INVOICE_TTC_SUBQUERY_SQL,
         du = super::invoice_settlements::amount_due_scalar_sql(),
-    ))
+    )))
     .bind(company_id)
     .bind(fin)
     .fetch_all(&mut *conn)
@@ -1750,13 +1757,14 @@ async fn gestes_des_factures_in(
     );
     let mut sortie: BTreeMap<i64, Vec<GesteApres>> = BTreeMap::new();
     for sql in [reglements, avoirs] {
-        let lus: Vec<(i64, i64, NaiveDate, Decimal, bool)> = sqlx::query_as(&sql)
-            .bind(company_id)
-            .bind(fin)
-            .bind(fin)
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(map_db_error)?;
+        let lus: Vec<(i64, i64, NaiveDate, Decimal, bool)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
+                .bind(company_id)
+                .bind(fin)
+                .bind(fin)
+                .fetch_all(&mut *conn)
+                .await
+                .map_err(map_db_error)?;
         for (facture, entry_id, date, montant, encaisse) in lus {
             sortie.entry(facture).or_default().push(GesteApres {
                 entry_id,
@@ -1966,7 +1974,7 @@ async fn compte_designe_conseil(
          JOIN accounts a ON a.id = s.{colonne} AND a.company_id = s.company_id \
          WHERE s.company_id = ? AND a.active = TRUE AND a.postable = TRUE"
     );
-    sqlx::query_scalar(&sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .fetch_optional(&mut *conn)
         .await
@@ -2337,7 +2345,8 @@ pub async fn numeros_des_comptes(
         let places = vec!["?"; lot.len()].join(", ");
         let sql =
             format!("SELECT id, number FROM accounts WHERE company_id = ? AND id IN ({places})");
-        let mut q = sqlx::query_as::<_, (i64, String)>(&sql).bind(company_id);
+        let mut q =
+            sqlx::query_as::<_, (i64, String)>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
         for id in lot {
             q = q.bind(*id);
         }
@@ -2426,8 +2435,10 @@ pub async fn libelles_des_pieces_in(
             .collect();
         for lot in ids.chunks(LOT_DIFFERES) {
             let sql = sql.replace("{places}", &vec!["?"; lot.len()].join(", "));
-            let mut q =
-                sqlx::query_as::<_, (i64, Option<String>, Option<String>)>(&sql).bind(company_id);
+            let mut q = sqlx::query_as::<_, (i64, Option<String>, Option<String>)>(
+                sqlx::AssertSqlSafe(sql.as_str()),
+            )
+            .bind(company_id);
             for id in lot {
                 q = q.bind(*id);
             }
@@ -2467,7 +2478,8 @@ pub async fn numeros_des_ecritures_in(
              WHERE je.company_id = ? AND je.id IN ({})",
             vec!["?"; lot.len()].join(", ")
         );
-        let mut q = sqlx::query_as::<_, (i64, i64, String)>(&sql).bind(company_id);
+        let mut q = sqlx::query_as::<_, (i64, i64, String)>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id);
         for id in lot {
             q = q.bind(*id);
         }
@@ -2537,7 +2549,8 @@ async fn paires_en_lots(
     for lot in ids.chunks(LOT_DIFFERES) {
         let places = vec!["?"; lot.len()].join(", ");
         let sql = sql.replace("{places}", &places);
-        let mut q = sqlx::query_as::<_, (i64, Option<i64>)>(&sql).bind(company_id);
+        let mut q = sqlx::query_as::<_, (i64, Option<i64>)>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id);
         for _ in 0..occurrences {
             for id in lot {
                 q = q.bind(*id);
@@ -2721,12 +2734,12 @@ async fn transition_a_reprendre_in(
                 PieceRef::Invoice(_) => ("invoices", "journal_entry_id"),
                 PieceRef::SupplierInvoice(_) => ("supplier_invoices", "purchase_journal_entry_id"),
             };
-            let codee: i64 = sqlx::query_scalar(&format!(
+            let codee: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT COUNT(*) FROM {table} p \
                  JOIN journal_entries je ON je.id = p.{colonne} AND je.company_id = p.company_id \
                  JOIN journal_entry_lines jel ON jel.entry_id = je.id AND jel.vat_code_id IS NOT NULL \
                  WHERE p.id = ? AND p.company_id = ? AND je.entry_date < ?"
-            ))
+            )))
             .bind(piece.id())
             .bind(company_id)
             .bind(premier_janvier(annee)?)
@@ -2821,7 +2834,9 @@ async fn differe_remis_apres_transition_in(
          WHERE je.company_id = ? AND jel.vat_role = 'tax_deferred' AND je.id IN ({})",
         vec!["?"; entrees.len()].join(", ")
     );
-    let mut q = sqlx::query_as::<_, (Option<String>, Decimal, Decimal)>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, (Option<String>, Decimal, Decimal)>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id);
     for e in entrees {
         q = q.bind(*e);
     }
@@ -2986,7 +3001,9 @@ pub async fn entree_des_differes(
          JOIN journal_entries je ON je.id = jel.entry_id AND je.company_id = ? \
          WHERE jel.account_id IN ({places}) AND je.entry_date <= ? ORDER BY jel.id"
     );
-    let mut q = sqlx::query_as::<_, (i64, i64, i64, Decimal, Decimal)>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, (i64, i64, i64, Decimal, Decimal)>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id);
     for id in &ids_comptes {
         q = q.bind(*id);
     }
@@ -3025,7 +3042,9 @@ pub async fn entree_des_differes(
             "SELECT id, entry_date, reverses_entry_id FROM journal_entries \
              WHERE company_id = ? AND (id IN ({places}) OR reverses_entry_id IN ({places}))"
         );
-        let mut q = sqlx::query_as::<_, (i64, NaiveDate, Option<i64>)>(&sql).bind(company_id);
+        let mut q =
+            sqlx::query_as::<_, (i64, NaiveDate, Option<i64>)>(sqlx::AssertSqlSafe(sql.as_str()))
+                .bind(company_id);
         for id in lot {
             q = q.bind(*id);
         }
@@ -3236,7 +3255,7 @@ pub async fn entree_des_differes(
              FROM invoices i WHERE i.company_id = ? AND i.id IN ({places})",
             ttc = super::invoices::INVOICE_TTC_SUBQUERY_SQL,
         );
-        let mut q = sqlx::query_as::<_, (i64, Decimal, bool)>(&sql)
+        let mut q = sqlx::query_as::<_, (i64, Decimal, bool)>(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(as_of)
             .bind(as_of)
             .bind(company_id);
@@ -3257,7 +3276,7 @@ pub async fn entree_des_differes(
                  AND je.reverses_entry_id = si.purchase_journal_entry_id AND je.entry_date <= ?) \
              FROM supplier_invoices si WHERE si.company_id = ? AND si.id IN ({places})"
         );
-        let mut q = sqlx::query_as::<_, (i64, bool, bool)>(&sql)
+        let mut q = sqlx::query_as::<_, (i64, bool, bool)>(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(as_of)
             .bind(as_of)
             .bind(company_id);

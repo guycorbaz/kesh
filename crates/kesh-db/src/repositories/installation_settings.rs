@@ -102,11 +102,13 @@ pub async fn get_shared_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
 ) -> Result<InstallationSettings, DbError> {
     Ok(
-        sqlx::query_as::<_, InstallationSettings>(&format!("{SELECT_SQL} LOCK IN SHARE MODE"))
-            .fetch_optional(&mut **tx)
-            .await
-            .map_err(map_db_error)?
-            .unwrap_or(InstallationSettings::DEFAULTS),
+        sqlx::query_as::<_, InstallationSettings>(sqlx::AssertSqlSafe(format!(
+            "{SELECT_SQL} LOCK IN SHARE MODE"
+        )))
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)?
+        .unwrap_or(InstallationSettings::DEFAULTS),
     )
 }
 
@@ -196,11 +198,13 @@ pub async fn update_settings(
         )));
     }
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    let before = sqlx::query_as::<_, InstallationSettings>(&format!("{SELECT_SQL} FOR UPDATE"))
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(map_db_error)?
-        .unwrap_or(InstallationSettings::DEFAULTS);
+    let before = sqlx::query_as::<_, InstallationSettings>(sqlx::AssertSqlSafe(format!(
+        "{SELECT_SQL} FOR UPDATE"
+    )))
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(map_db_error)?
+    .unwrap_or(InstallationSettings::DEFAULTS);
     if before.version != expected_version {
         tx.rollback().await.map_err(map_db_error)?;
         return Err(DbError::OptimisticLockConflict);
@@ -450,7 +454,10 @@ mod tests {
             "UPDATE _kesh_installation_settings SET session_idle_minutes = 1441 WHERE id = 1",
         ] {
             assert!(
-                sqlx::query(sql).execute(&pool).await.is_err(),
+                sqlx::query(sqlx::AssertSqlSafe(sql))
+                    .execute(&pool)
+                    .await
+                    .is_err(),
                 "la contrainte doit refuser : {sql}"
             );
         }

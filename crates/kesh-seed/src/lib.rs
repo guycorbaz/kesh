@@ -632,7 +632,7 @@ async fn reset_body(
     // 4. Le vidage, dérivé de la liste canonique (#279).
     let tables_cleared = reset_cleared_tables();
     for table in &tables_cleared {
-        let deleted = sqlx::query(&format!("DELETE FROM `{table}`"))
+        let deleted = sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM `{table}`")))
             .execute(&mut **tx)
             .await
             .map_err(map_db_error)?

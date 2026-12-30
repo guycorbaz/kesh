@@ -194,7 +194,7 @@ async fn backfill_is_idempotent_and_never_overwrites_a_set_value(pool: MySqlPool
         .find(|m| m.version == VERSION)
         .expect("migration 20260915000001 présente dans le MIGRATOR")
         .sql;
-    sqlx::raw_sql(sql)
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
         .execute(&pool)
         .await
         .expect("rejeu de la migration entière");

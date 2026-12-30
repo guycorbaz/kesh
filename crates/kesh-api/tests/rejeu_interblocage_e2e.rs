@@ -317,7 +317,7 @@ async fn facture_validee(pool: &MySqlPool, ctx: &Contexte, prix_ht: &str) -> i64
 }
 
 async fn compter(pool: &MySqlPool, sql: &str, id: i64) -> i64 {
-    sqlx::query_scalar(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_one(pool)
         .await
@@ -340,7 +340,7 @@ async fn victime(
         bloquee,
         "la route devait attendre sur {motifs:?} — le montage ne prouve rien sinon"
     );
-    sqlx::query(fermeture)
+    sqlx::query(sqlx::AssertSqlSafe(fermeture))
         .bind(id_ferme)
         .fetch_all(&mut *lourde)
         .await
