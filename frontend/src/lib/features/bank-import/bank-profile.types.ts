@@ -4,6 +4,8 @@ export type ColumnMapping = {
 	date: number;
 	amount?: number;
 	debit_credit_split?: [number, number];
+	/** #2372 — colonne État de l'opération. */
+	state?: number;
 	reference?: number;
 	details?: number;
 	counterparty?: number;

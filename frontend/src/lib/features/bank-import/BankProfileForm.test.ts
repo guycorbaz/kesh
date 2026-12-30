@@ -195,6 +195,20 @@ describe('BankProfileForm — colonne Devise et clés non montrées (Story 27-2)
 		expect(mockApi.updateBankProfile.mock.calls[0][1].columnMapping.currency).toBe(4);
 	});
 
+	it('la colonne État (#2372) : relue, renvoyée, et omise une fois vidée', async () => {
+		const existing = existingProfile({
+			columnMapping: { date: 2, debit_credit_split: [5, 6], details: 10, state: 8 },
+		});
+		const { container } = render(BankProfileForm, { props: { existing } });
+		const input = container.querySelector('[data-testid="col-state-input"]') as HTMLInputElement;
+		expect(input.value).toBe('8');
+		await submit(container);
+		expect(mockApi.updateBankProfile.mock.calls[0][1].columnMapping.state).toBe(8);
+		await fireEvent.input(input, { target: { value: '' } });
+		await submit(container);
+		expect(JSON.stringify(mockApi.updateBankProfile.mock.calls[1][1])).not.toContain('"state"');
+	});
+
 	it('(v5) profil existant sans devise → champ vide', () => {
 		const { container } = render(BankProfileForm, { props: { existing: existingProfile() } });
 		expect(currencyInput(container).value).toBe('');

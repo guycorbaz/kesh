@@ -248,6 +248,9 @@ pub enum CsvLineErrorCode {
     /// lettres ASCII (`Fr.`, `€`, `CH`, `CHF1`). Erreur de ligne ordinaire
     /// (rejet partiel, confirmable).
     InvalidCurrency,
+    /// État de l'opération vide ou inconnu de Kesh (#2372) : ni importée ni
+    /// écartée en silence. Erreur de ligne ordinaire.
+    UnknownState,
 }
 
 impl CsvLineErrorCode {
@@ -266,6 +269,7 @@ impl CsvLineErrorCode {
             CsvLineErrorCode::RowTooShort,
             CsvLineErrorCode::AmountSignMismatch,
             CsvLineErrorCode::InvalidCurrency,
+            CsvLineErrorCode::UnknownState,
         ]
     }
 
@@ -283,6 +287,7 @@ impl CsvLineErrorCode {
             CsvLineErrorCode::RowTooShort => "ROW_TOO_SHORT",
             CsvLineErrorCode::AmountSignMismatch => "AMOUNT_SIGN_MISMATCH",
             CsvLineErrorCode::InvalidCurrency => "INVALID_CURRENCY",
+            CsvLineErrorCode::UnknownState => "UNKNOWN_STATE",
         }
     }
 
@@ -298,6 +303,7 @@ impl CsvLineErrorCode {
             CsvLineErrorCode::RowTooShort => "bank-import-csv-errors-row-too-short",
             CsvLineErrorCode::AmountSignMismatch => "bank-import-csv-errors-amount-sign-mismatch",
             CsvLineErrorCode::InvalidCurrency => "bank-import-csv-errors-invalid-currency",
+            CsvLineErrorCode::UnknownState => "bank-import-csv-errors-unknown-state",
         }
     }
 }

@@ -92,6 +92,10 @@ pub struct ImportedStatement {
     /// Identifiant du relevé (`<Id>` CAMT.053). `None` pour les CSV qui n'en
     /// fournissent pas.
     pub statement_id: Option<String>,
+    /// Opérations d'un CSV écartées pour leur état (#2372). Toujours vide pour
+    /// un CAMT.053.
+    #[serde(default, skip_serializing_if = "crate::SetAsideRows::is_empty")]
+    pub set_aside: crate::SetAsideRows,
     /// IBAN du compte titulaire (chaîne brute, non validée).
     pub account_iban: String,
     /// Devise du compte (ISO 4217).
@@ -114,6 +118,11 @@ pub struct ImportedStatement {
     /// sur une ligne importée et que le profil ne lit pas (#2371). Toujours vide pour un CAMT.053.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unread_fee_columns: Vec<UnreadColumn>,
+    /// Colonnes d'un CSV qui ressemblent à un état, portent au moins un mot
+    /// d'annulation, de refus ou d'attente et que le profil ne lit pas comme un
+    /// état (#2372).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread_state_columns: Vec<UnreadColumn>,
 }
 
 /// Une colonne d'un CSV que le profil ne lit pas, alors que son titre et son
@@ -161,6 +170,7 @@ mod tests {
     fn sample_statement() -> ImportedStatement {
         ImportedStatement {
             statement_id: Some("STMT-2026-05".to_string()),
+            set_aside: Default::default(),
             account_iban: "CH4431999123000889012".to_string(),
             currency: "CHF".to_string(),
             opening_balance: Some(dec!(10000.00)),
@@ -172,6 +182,7 @@ mod tests {
                 version: "001.04".to_string(),
             },
             unread_fee_columns: Vec::new(),
+            unread_state_columns: Vec::new(),
         }
     }
 

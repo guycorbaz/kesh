@@ -27,6 +27,7 @@
 	 *  aujourd'hui, mais ne plus les écrire dans un mode les ferait survivre. Une clé neuve montrée par le formulaire
 	 *  s'ajoute ICI. */
 	const OWNED_COLUMN_MAPPING_KEYS = [
+		'state',
 		'date', 'amount', 'debit_credit_split', 'reference', 'details', 'currency',
 		'fee',
 	] as const satisfies readonly (keyof ColumnMapping)[];
@@ -63,6 +64,7 @@
 	let amountIdx = $state<NumberInputValue>(existing?.columnMapping.amount ?? 1);
 	let debitIdx = $state<NumberInputValue>(existing?.columnMapping.debit_credit_split?.[0] ?? 1);
 	let creditIdx = $state<NumberInputValue>(existing?.columnMapping.debit_credit_split?.[1] ?? 2);
+	let stateIdx = $state<number | null>(existing?.columnMapping.state ?? null);
 	let referenceIdx = $state<number | null>(existing?.columnMapping.reference ?? null);
 	let detailsIdx = $state<number | null>(existing?.columnMapping.details ?? null);
 	// Story 27-2 (#624) : colonne Devise facultative ; un champ vidé rend `null`
@@ -118,6 +120,7 @@
 					...unowned,
 					date: lus.date as number,
 					debit_credit_split: [lus.debit as number, lus.credit as number] as [number, number],
+					state: stateIdx ?? undefined,
 					reference: referenceIdx ?? undefined,
 					details: detailsIdx ?? undefined,
 					currency: currencyIdx ?? undefined,
@@ -127,6 +130,7 @@
 					...unowned,
 					date: lus.date as number,
 					amount: lus.amount as number,
+					state: stateIdx ?? undefined,
 					reference: referenceIdx ?? undefined,
 					details: detailsIdx ?? undefined,
 					currency: currencyIdx ?? undefined,
@@ -394,6 +398,25 @@
 					{@render avisChamp('amount', 'col-amount-error')}
 				</div>
 			{/if}
+			<div>
+				<label for="col-state-input">
+					{i18nMsg('bank-import-profile-labels-col-state', 'état (facultative)')}
+				</label>
+				<input
+					id="col-state-input"
+					data-testid="col-state-input"
+					type="number"
+					min="0"
+					aria-describedby="col-state-help"
+					bind:value={stateIdx}
+				/>
+				<p id="col-state-help" class="mt-1 text-xs text-text-muted">
+					{i18nMsg(
+						'bank-import-profile-labels-col-state-help',
+						"Colonne qui dit si l'opération est exécutée. Une opération annulée, refusée ou en attente est montrée à l'aperçu et ne s'importe pas.",
+					)}
+				</p>
+			</div>
 			<div>
 				<label for="col-reference-input">{i18nMsg('bank-import-profile-labels-col-reference', 'référence')}</label>
 				<input id="col-reference-input" data-testid="col-reference-input" type="number" min="0" bind:value={referenceIdx} />

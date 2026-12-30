@@ -56,6 +56,11 @@ pub struct ColumnMapping {
     /// crédit séparément. Pass 1 H6 : XOR avec `amount`.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub debit_credit_split: Option<(usize, usize)>,
+    /// Index de la colonne État (facultatif, #2372) : une opération annulée,
+    /// refusée ou en attente ne s'importe pas, elle est montrée
+    /// (`ImportedStatement::set_aside`). Cf. le module `state`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub state: Option<usize>,
     /// Index colonne référence (Optionnel).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub reference: Option<usize>,
@@ -93,6 +98,9 @@ impl ColumnMapping {
         if let Some((d, c)) = self.debit_credit_split {
             out.push(("debit_credit_split.0", d));
             out.push(("debit_credit_split.1", c));
+        }
+        if let Some(i) = self.state {
+            out.push(("state", i));
         }
         if let Some(i) = self.reference {
             out.push(("reference", i));
@@ -359,6 +367,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: Some(2),
                 details: Some(3),
                 counterparty: None,
@@ -570,6 +579,7 @@ mod tests {
             date: 0,
             amount: Some(1),
             debit_credit_split: None,
+            state: None,
             reference: Some(2),
             details: Some(3),
             counterparty: None,
@@ -591,6 +601,7 @@ mod tests {
             date: 0,
             amount: None,
             debit_credit_split: Some((1, 2)),
+            state: None,
             reference: None,
             details: None,
             counterparty: None,

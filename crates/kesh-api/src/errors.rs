@@ -8009,13 +8009,22 @@ impl IntoResponse for AppError {
             }
 
             AppError::BankCsvEmptyFile { reason } => {
+                // #2372 : le fichier a des opérations, aucune n'est exécutée.
+                let message = if reason == "all_rows_set_aside" {
+                    t(
+                        "bank-import-csv-errors-all-set-aside",
+                        "Rien à importer : toutes les opérations du fichier sont annulées, refusées ou en attente.",
+                    )
+                } else {
+                    t(
+                        "bank-import-csv-errors-empty-file",
+                        "Fichier CSV vide ou aucune ligne de données.",
+                    )
+                };
                 let body = serde_json::json!({
                     "error": {
                         "code": "BANK_CSV_EMPTY_FILE",
-                        "message": t(
-                            "bank-import-csv-errors-empty-file",
-                            "Fichier CSV vide ou aucune ligne de données.",
-                        ),
+                        "message": message,
                         "details": { "reason": reason }
                     }
                 });

@@ -194,6 +194,10 @@ pub struct PreviewWarnings {
     /// Story 8-3 — lignes CSV invalides (parse partial mode).
     /// Overridable via `confirmPartialImport`.
     pub invalid_lines: Option<InvalidLinesPayload>,
+    /// #2372 — opérations annulées, refusées ou en attente, que l'import
+    /// écarte ; omis s'il n'y en a pas. Informatif : aucun choix.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub set_aside_rows: Option<SetAsideRowsPayload>,
     /// Warnings informationnels CSV (`bank_csv_multiple_profile_matches`,
     /// `bank_csv_profile_auto_matched`, etc.) — non-bloquants, mappés
     /// vers i18n côté frontend.
@@ -214,6 +218,11 @@ pub struct PreviewWarnings {
     /// omis s'il n'y en a pas.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unread_fee_columns: Vec<kesh_import::UnreadColumn>,
+    /// #2372 — colonnes du CSV qui ressemblent à un état, disent au moins une
+    /// opération annulée, refusée ou en attente et que le profil ne lit pas.
+    /// Avertit, ne bloque pas ; omis s'il n'y en a pas.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unread_state_columns: Vec<kesh_import::UnreadColumn>,
 }
 
 #[derive(Serialize)]
@@ -265,6 +274,32 @@ pub struct InvalidLinesPayload {
     pub lines: Vec<crate::errors::CsvLineErrorPayload>,
     pub total_errors: usize,
     pub truncated: bool,
+}
+
+/// #2372 — cent lignes au plus ; `total` les compte toutes.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetAsideRowsPayload {
+    pub rows: Vec<SetAsideRowPayload>,
+    pub total: usize,
+    pub truncated: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetAsideRowPayload {
+    pub line: usize,
+    pub state: String,
+    /// Texte du fichier.
+    pub date: Option<String>,
+    /// La même date, si elle se lit au format du profil.
+    pub booking_date: Option<chrono::NaiveDate>,
+    pub amount: Option<Decimal>,
+    pub details: String,
+    /// L'import qui semble avoir déjà enregistré cette opération (même date, même
+    /// montant, même référence, non rejetée au rapprochement) ; omis sinon. Kesh avertit : il ne retire rien.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub existing_import_id: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -327,6 +362,11 @@ pub struct BankImportResponse {
     pub closing_balance: Option<Decimal>,
     pub transaction_count: i32,
     pub imported_at: chrono::NaiveDateTime,
+    /// #2372 — opérations écartées pour leur état. Dans la réponse à la création
+    /// d'un import CSV qui en écarte, omis partout ailleurs : non enregistré,
+    /// sauf à la trace d'audit (`rows_set_aside`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub set_aside_count: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -2194,6 +2234,7 @@ pub(crate) fn import_to_response(import: kesh_db::entities::BankImport) -> BankI
         closing_balance: import.closing_balance,
         transaction_count: import.transaction_count,
         imported_at: import.imported_at,
+        set_aside_count: None,
     }
 }
 
@@ -2234,6 +2275,95 @@ fn db_profile_to_csv_profile(
         // l'import. Valeur hors domaine → 500 `Invariant`, jamais un repli.
         debit_sign: profile.debit_sign_enum().map_err(AppError::Database)?,
     })
+}
+
+/// Les opérations écartées, et pour chacune l'import qui l'a déjà enregistrée
+/// (#2372) : un relevé importé avant que le profil lise l'état a gardé ses
+/// opérations annulées, et rien d'autre ne le dirait.
+///
+/// La recherche est celle des doublons (date, montant, référence, compte). Une
+/// opération **retenue** du fichier peut porter la même clé — un paiement refusé
+/// puis réussi, sans référence — : elle prend d'abord sa transaction, et seules
+/// celles qui restent sont rendues. Lecture seule.
+async fn set_aside_payload(
+    pool: &sqlx::MySqlPool,
+    company_id: i64,
+    bank_account_id: i64,
+    stmt: &kesh_import::ImportedStatement,
+) -> Result<Option<SetAsideRowsPayload>, AppError> {
+    let aside = &stmt.set_aside;
+    if aside.is_empty() {
+        return Ok(None);
+    }
+    let dates = || aside.rows.iter().filter_map(|r| r.booking_date);
+    let existing = match (dates().min(), dates().max()) {
+        (Some(from), Some(to)) => {
+            bank_transactions::find_in_dedup_window(pool, company_id, bank_account_id, from, to)
+                .await?
+        }
+        _ => Vec::new(),
+    };
+    let mut imports: std::collections::HashMap<DuplicateKey, Vec<i64>> =
+        std::collections::HashMap::new();
+    // Rejetée au rapprochement : l'utilisateur l'a déjà mise de côté.
+    for t in existing
+        .iter()
+        .filter(|t| t.auto_match_rejected_at.is_none())
+    {
+        let key = core_bank_imports::dedup_key_scalar(
+            t.booking_date,
+            t.amount,
+            t.reference.as_deref(),
+            t.end_to_end_id.as_deref(),
+            t.transaction_id.as_deref(),
+            bank_account_id,
+        );
+        imports.entry(key).or_default().push(t.import_id);
+    }
+    for t in &stmt.transactions {
+        let key = core_bank_imports::dedup_key_scalar(
+            t.booking_date,
+            t.amount,
+            t.reference.as_deref(),
+            t.end_to_end_id.as_deref(),
+            t.transaction_id.as_deref(),
+            bank_account_id,
+        );
+        if let Some(ids) = imports.get_mut(&key) {
+            ids.pop();
+        }
+    }
+    let rows = aside
+        .rows
+        .iter()
+        .map(|r| {
+            let existing_import_id = r.booking_date.zip(r.amount).and_then(|(date, amount)| {
+                let key = core_bank_imports::dedup_key_scalar(
+                    date,
+                    amount,
+                    r.reference.as_deref(),
+                    None,
+                    None,
+                    bank_account_id,
+                );
+                imports.get_mut(&key)?.pop()
+            });
+            SetAsideRowPayload {
+                line: r.line,
+                state: r.state.clone(),
+                date: r.date.clone(),
+                booking_date: r.booking_date,
+                amount: r.amount,
+                details: r.details.clone(),
+                existing_import_id,
+            }
+        })
+        .collect();
+    Ok(Some(SetAsideRowsPayload {
+        rows,
+        total: aside.total,
+        truncated: aside.total > aside.rows.len(),
+    }))
 }
 
 async fn preview_csv(
@@ -2313,8 +2443,11 @@ async fn preview_csv(
         }
         ParseCsvOutcome::HardFailure(e) => return Err(map_csv_error(e)),
     };
+    warnings.set_aside_rows =
+        set_aside_payload(&state.pool, company_id, fields.bank_account_id, &stmt).await?;
     warnings.invalid_lines = invalid_lines_payload;
     warnings.unread_fee_columns = stmt.unread_fee_columns.clone();
+    warnings.unread_state_columns = stmt.unread_state_columns.clone();
 
     // Story 27-2 (#624) : le contrôle de devise joue enfin sur le chemin
     // CSV, sur le relevé obtenu (après le second essai `EncodingMismatch`).
@@ -2422,24 +2555,31 @@ async fn create_csv(
     fields: &MultipartFields,
 ) -> Result<(StatusCode, Json<BankImportResponse>), AppError> {
     let pool = &state.pool;
-    create_under_account_lock(
+    let mut set_aside = 0;
+    let count = &mut set_aside;
+    let (status, Json(mut created)) = create_under_account_lock(
         &state.pool,
         current_user.company_id,
         bank_account.id,
         "import CSV",
-        async move || create_csv_under_lock(pool, current_user, bank_account, fields).await,
+        async move || create_csv_under_lock(pool, current_user, bank_account, fields, count).await,
     )
-    .await
+    .await?;
+    // Le compte rendu dit combien d'opérations ont été écartées (#2372).
+    created.set_aside_count = (set_aside > 0).then_some(set_aside);
+    Ok((status, Json(created)))
 }
 
 /// L'import CSV proprement dit, **sous le verrou du compte** (#840) : sa
 /// propre transaction, conclue avant que le verrou soit rendu. L'ordre des
-/// refus est celui d'avant la 0.17.2.
+/// refus est celui d'avant la 0.17.2. `set_aside` reçoit le nombre
+/// d'opérations écartées pour leur état (#2372).
 async fn create_csv_under_lock(
     pool: &sqlx::MySqlPool,
     current_user: &CurrentUser,
     bank_account: &kesh_db::entities::BankAccount,
     fields: &MultipartFields,
+    set_aside: &mut usize,
 ) -> Result<BankImport, AppError> {
     let mut tx = pool
         .begin()
@@ -2565,6 +2705,18 @@ async fn create_csv_under_lock(
         }
         ParseCsvOutcome::HardFailure(e) => return Err(map_csv_error(e)),
     };
+
+    // #2372 — opérations écartées pour leur état : comptées, tracées ; s'il ne
+    // reste rien, il n'y a pas d'import.
+    if stmt.transactions.is_empty() {
+        return Err(AppError::BankCsvEmptyFile {
+            reason: "all_rows_set_aside".into(),
+        });
+    }
+    *set_aside = stmt.set_aside.total;
+    if *set_aside > 0 {
+        details_extra.insert("rows_set_aside".into(), serde_json::json!(*set_aside));
+    }
 
     let imported_at = chrono::Utc::now().naive_utc();
     let (draft, tx_drafts): (BankImportDraft, Vec<BankTransactionDraft>) =

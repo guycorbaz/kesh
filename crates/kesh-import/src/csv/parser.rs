@@ -40,6 +40,9 @@
 //!    avec `total_errors` + `truncated` flag. Les erreurs de signe ont
 //!    leur **propre** compteur et leur propre vecteur, indépendants de ce
 //!    plafond général.
+//!    **État** (#2372) : si le profil règle la colonne État, il se lit avant
+//!    tout le reste ; sinon, une colonne qui ressemble à un état est signalée
+//!    (`ImportedStatement::unread_state_columns`). Cf. le module `state`.
 //! 7. Si `transactions.is_empty()` → `CsvError::EmptyFile`
 //!    (Pass 2 M'2 header-only file).
 //! 8. Si au moins une erreur de signe → `CsvError::AmountSignMismatch`
@@ -58,6 +61,7 @@ use crate::csv::by_name::LineCounter;
 use crate::csv::encoding::{decode_bytes, detect_encoding};
 use crate::csv::fees::{FeeRows, UnreadFeeWatch};
 use crate::csv::profile::{CsvProfile, DebitSign};
+use crate::csv::state::{RowState, SetAsideRows, UnreadStateWatch, row_state};
 use crate::error::{CsvError, CsvLineError, CsvLineErrorCode, MAX_CSV_LINE_ERRORS};
 use crate::types::{ImportedStatement, ImportedTransaction, SourceFormat};
 use chrono::NaiveDate;
@@ -336,10 +340,12 @@ fn parse_csv_collect_inner(
         });
     }
     let RowAccumulator {
+        set_aside,
         transactions,
         errors,
         total_errors,
         unread_fees,
+        unread_states,
         ..
     } = acc;
 
@@ -417,6 +423,7 @@ fn parse_csv_collect_inner(
             profile_name: Some(profile.bank_name.clone()),
         },
         statement_id: None,
+        set_aside,
         account_iban: String::new(),
         currency: statement_currency,
         period_from,
@@ -425,6 +432,7 @@ fn parse_csv_collect_inner(
         closing_balance: None,
         transactions,
         unread_fee_columns: unread_fees.into_columns(),
+        unread_state_columns: unread_states.into_columns(),
     };
 
     // 9. Discrimine AllValid vs PartialFailure vs EmptyFile.
@@ -440,7 +448,9 @@ fn parse_csv_collect_inner(
 
     // 0 erreurs ET 0 valides — défensif (en pratique unreachable post
     // first_record check, mais garde la sémantique 8-2 EmptyFile).
-    if stmt.transactions.is_empty() {
+    // Des opérations toutes écartées pour leur état (#2372) ne font pas un
+    // fichier vide : le relevé part, sans transaction, et l'appelant les montre.
+    if stmt.transactions.is_empty() && stmt.set_aside.is_empty() {
         return Err(CsvError::EmptyFile {
             reason: "0 valid transactions after parsing".to_string(),
         });
@@ -509,11 +519,15 @@ impl RowParse {
 /// générales plafonnées, erreurs de signe (compteur et vecteur propres,
 /// Story 26-1, R2-1) et comptes `d`/`e` de `whole_debit_column`.
 struct RowAccumulator {
+    /// Opérations écartées pour leur état (#2372).
+    set_aside: SetAsideRows,
     transactions: Vec<ImportedTransaction>,
     /// Frais déjà rencontrés, pour la référence de chacun (#2371).
     fees: FeeRows,
     /// Colonnes de frais que le profil ne lit pas (#2371).
     unread_fees: UnreadFeeWatch,
+    /// Colonnes d'état que le profil ne lit pas (#2372).
+    unread_states: UnreadStateWatch,
     errors: Vec<CsvLineError>,
     total_errors: usize,
     sign_errors: Vec<CsvLineError>,
@@ -527,9 +541,11 @@ struct RowAccumulator {
 impl RowAccumulator {
     fn new(titles: Option<&csv::StringRecord>, profile: &CsvProfile) -> Self {
         Self {
+            set_aside: SetAsideRows::default(),
             transactions: Vec::new(),
             fees: FeeRows::new(titles, profile),
             unread_fees: UnreadFeeWatch::new(titles, profile),
+            unread_states: UnreadStateWatch::new(titles, profile),
             errors: Vec::new(),
             total_errors: 0,
             sign_errors: Vec::new(),
@@ -539,14 +555,22 @@ impl RowAccumulator {
         }
     }
 
-    /// Une ligne du fichier. Les frais non lus ne se cherchent que dans les
-    /// lignes valides.
+    /// Une ligne du fichier. Son **état** se lit d'abord (#2372) : une
+    /// opération en attente peut n'avoir ni date ni montant, et une opération
+    /// écartée ne doit pas compter parmi les lignes invalides.
     fn push_record(&mut self, record: &csv::StringRecord, line: usize, profile: &CsvProfile) {
-        let row = parse_row(record, line, profile);
-        if row.result.is_ok() {
-            self.unread_fees.observe(record);
+        self.unread_states.observe(record);
+        match row_state(record, line, profile) {
+            RowState::Import => {
+                let row = parse_row(record, line, profile);
+                if row.result.is_ok() {
+                    self.unread_fees.observe(record);
+                }
+                self.push(row);
+            }
+            RowState::SetAside(row) => self.set_aside.push(row),
+            RowState::Unknown(e) => self.push_general(e),
         }
-        self.push(row);
     }
 
     fn push(&mut self, row: RowParse) {
@@ -869,7 +893,7 @@ fn normalize_currency(s: &str) -> Option<String> {
 ///
 /// **Préfixe devise** : `"CHF 1234.56"` n'est PAS supporté (rejeté
 /// `InvalidAmount`). Documenté pour éviter les rapports faux-bug.
-fn parse_amount(raw: &str, decimal_sep: char) -> Result<Decimal, ()> {
+pub(super) fn parse_amount(raw: &str, decimal_sep: char) -> Result<Decimal, ()> {
     // Strip apostrophe (séparateur milliers suisse).
     let s = raw.replace('\'', "");
     // Strip espaces ASCII et insécables (séparateurs milliers européens).
@@ -946,6 +970,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: Some(2),
                 details: Some(3),
                 counterparty: None,
@@ -980,6 +1005,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1003,6 +1029,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1025,6 +1052,7 @@ mod tests {
                 date: 0,
                 amount: None,
                 debit_credit_split: Some((1, 2)),
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1049,6 +1077,7 @@ mod tests {
                 date: 0,
                 amount: None,
                 debit_credit_split: Some((1, 2)),
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1077,6 +1106,7 @@ mod tests {
                 date: 0,
                 amount: None,
                 debit_credit_split: Some((1, 2)),
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1105,6 +1135,7 @@ mod tests {
                 date: 0,
                 amount: None,
                 debit_credit_split: Some((1, 2)),
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1135,6 +1166,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1169,6 +1201,7 @@ mod tests {
                 date: 0,
                 amount: Some(99), // OOB sur 2 colonnes
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1199,6 +1232,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1227,6 +1261,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1257,6 +1292,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1298,6 +1334,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1327,6 +1364,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: Some(2),
                 counterparty: None,
@@ -1376,6 +1414,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1400,6 +1439,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1427,6 +1467,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),                  // shouldn't be used
                 debit_credit_split: Some((1, 2)), // priority
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1469,6 +1510,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -1501,6 +1543,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: Some(2),
                 details: Some(3),
                 counterparty: None,
@@ -1684,6 +1727,7 @@ mod tests {
                 date: 2,
                 amount: None,
                 debit_credit_split: Some((5, 6)),
+                state: None,
                 reference: Some(9),
                 details: Some(10),
                 counterparty: None,
@@ -1705,6 +1749,7 @@ mod tests {
                 date: 0,
                 amount: None,
                 debit_credit_split: Some((1, 2)),
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
@@ -2013,6 +2058,7 @@ mod tests {
             date: 2,
             amount: None,
             debit_credit_split: Some((0, 1)),
+            state: None,
             reference: None,
             details: None,
             counterparty: None,
@@ -2298,6 +2344,7 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,

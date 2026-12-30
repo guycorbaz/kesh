@@ -32,6 +32,7 @@
 	import type { BankProfile } from './bank-profile.types';
 	import { listBankProfiles } from './bank-profile.api';
 	import BankProfileSelector from './BankProfileSelector.svelte';
+	import * as Table from '$lib/components/ui/table';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isolateName } from '$lib/shared/utils/isolate-name';
@@ -43,7 +44,7 @@
 	} from '$lib/features/bank-accounts/format';
 	import { withoutProviders, type ProviderSource } from '$lib/features/bank-accounts/provider';
 	import { csvLineErrorLabel } from './csv-line-error-label';
-	import type { InvalidLinesPayload } from './bank-import.types';
+	import type { InvalidLinesPayload, UnreadColumn } from './bank-import.types';
 
 	type Props = {
 		bankAccounts: Array<BankAccountOptionSource & ProviderSource & { id: number }>;
@@ -92,6 +93,8 @@
 	// Avis « le profil, le fichier ou le compte a changé » (AC9). Effacé en
 	// trois sites : `reset()`, `runPreview` hors 'stale', `handleConfirm`.
 	let showRecomputedNotice = $state(false);
+	/** #2372 — opérations écartées par l'import qui vient de réussir ; 0 = aucun avis. */
+	let setAsideDone = $state(0);
 	let errorCode = $state<string | null>(null);
 	let errorMessage = $state<string | null>(null);
 	// Story 26-1 (#620) — lignes du refus `BANK_CSV_AMOUNT_SIGN_MISMATCH`
@@ -206,6 +209,7 @@
 		// et le succès éteint déjà `isConfirming` dans son `finally` (C-27-3-38).
 		isConfirming = false;
 		showRecomputedNotice = false;
+		setAsideDone = 0;
 	}
 
 	/**
@@ -220,6 +224,7 @@
 	): Promise<void> {
 		const mySeq = ++seq;
 		previewReason = reason;
+		setAsideDone = 0;
 		if (reason !== 'stale') showRecomputedNotice = false;
 		resetConfirmations();
 		selectedFile = file;
@@ -306,6 +311,7 @@
 			});
 			onSuccess?.(result);
 			reset();
+			setAsideDone = result.setAsideCount ?? 0;
 		} catch (err) {
 			if (isApiError(err) && err.code === 'BANK_IMPORT_PREVIEW_STALE') {
 				// Le profil, le fichier ou le compte a changé : recalcul depuis
@@ -363,9 +369,44 @@
 		// côté backend (422 sans flag override). Désactiver le bouton ici
 		// évite l'aller-retour 422 et le faux affordance.
 		if (w.unsupportedCurrency) return true;
+		// #2372 — tout est écarté : rien à importer.
+		if (w.setAsideRows && p.transactions.length === 0) return true;
 		return false;
 	}
 </script>
+
+<!-- Des colonnes que le profil ne lit pas : le panneau les nomme et mène au profil. -->
+{#snippet unreadColumns(
+	testId: string,
+	message: string,
+	columns: UnreadColumn[] | undefined,
+	profileId: number | undefined,
+)}
+	{#if columns?.length}
+		<div class="mt-4 rounded border border-warning bg-warning-soft p-3" data-testid={testId}>
+			<p class="font-medium">{message}</p>
+			<ul class="mt-2 list-disc pl-5 text-sm">
+				{#each columns as column (column.index)}
+					<li>
+						{i18nMsg('bank-import-warnings-unread-fee-column', '{ $title } (colonne { $index })', {
+							title: isolateName(column.title),
+							index: column.index,
+						})}
+					</li>
+				{/each}
+			</ul>
+			{#if profileId}
+				<a
+					class="mt-2 inline-block text-sm text-primary underline"
+					data-testid="{testId}-profile"
+					href="/bank-import/profiles/{profileId}"
+				>
+					{i18nMsg('bank-import-warnings-open-profile', 'Ouvrir le profil')}
+				</a>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
 
 <section data-testid="bank-import-upload">
 	<label class="block text-sm font-medium" for="bank-account-select">
@@ -466,6 +507,27 @@
 		</p>
 	{/if}
 
+	{#if setAsideDone > 0}
+		<!-- #2372 : le compte rendu de l'import qui vient de réussir. -->
+		<p
+			class="mt-4 rounded border border-border p-3"
+			data-testid="bank-import-set-aside-done"
+			role="status"
+		>
+			{setAsideDone === 1
+				? i18nMsg(
+						'bank-import-set-aside-done-one',
+						"Import enregistré. { $count } opération annulée, refusée ou en attente n'a pas été importée.",
+						{ count: 1 },
+					)
+				: i18nMsg(
+						'bank-import-set-aside-done-other',
+						"Import enregistré. { $count } opérations annulées, refusées ou en attente n'ont pas été importées.",
+						{ count: setAsideDone },
+					)}
+		</p>
+	{/if}
+
 	{#if showRecomputedNotice}
 		<!-- Story 27-3 (AC9) : hors du bloc de l'aperçu, pour rester visible si le
 		     recalcul échoue. Neutre : l'écran ne sait pas ce qui a changé. -->
@@ -539,9 +601,14 @@
 				<dd data-testid="preview-iban">{preview.selectedStatement.accountIban ?? '—'}</dd>
 				<dt>{i18nMsg('bank-import-labels-period', 'Période')}</dt>
 				<dd>
-					{formatSwissDate(preview.selectedStatement.periodFrom)} → {formatSwissDate(
-						preview.selectedStatement.periodTo,
-					)}
+					<!-- Sans transaction lue, le serveur n'a pas de période (#2372). -->
+					{#if preview.transactions.length === 0}
+						—
+					{:else}
+						{formatSwissDate(preview.selectedStatement.periodFrom)} → {formatSwissDate(
+							preview.selectedStatement.periodTo,
+						)}
+					{/if}
 				</dd>
 				<dt>{i18nMsg('bank-import-labels-currency', 'Devise')}</dt>
 				<dd>{preview.selectedStatement.currency}</dd>
@@ -658,38 +725,26 @@
 			{/if}
 
 			<!-- #2371 : colonnes de frais que le profil ne lit pas. Avertit, sans choix. -->
-			{#if (preview.warnings.unreadFeeColumns?.length ?? 0) > 0}
-				<div
-					class="mt-4 rounded border border-warning bg-warning-soft p-3"
-					data-testid="warning-unread-fee-columns"
-				>
-					<p class="font-medium">
-						{i18nMsg(
-							'bank-import-warnings-unread-fee-columns',
-							"Le fichier semble donner des frais que le profil ne lit pas : ils ne seront pas importés. S'ils ne sont pas déjà compris dans les montants, réglez la colonne Frais du profil avant d'importer.",
-						)}
-					</p>
-					<ul class="mt-2 list-disc pl-5 text-sm">
-						{#each preview.warnings.unreadFeeColumns ?? [] as column (column.index)}
-							<li>
-								{i18nMsg('bank-import-warnings-unread-fee-column', '{ $title } (colonne { $index })', {
-									title: isolateName(column.title),
-									index: column.index,
-								})}
-							</li>
-						{/each}
-					</ul>
-					{#if preview.csvProfileMatch}
-						<a
-							class="mt-2 inline-block text-sm text-primary underline"
-							data-testid="warning-unread-fee-columns-profile"
-							href="/bank-import/profiles/{preview.csvProfileMatch.profileId}"
-						>
-							{i18nMsg('bank-import-warnings-open-profile', 'Ouvrir le profil')}
-						</a>
-					{/if}
-				</div>
-			{/if}
+			{@render unreadColumns(
+				'warning-unread-fee-columns',
+				i18nMsg(
+					'bank-import-warnings-unread-fee-columns',
+					"Le fichier semble donner des frais que le profil ne lit pas : ils ne seront pas importés. S'ils ne sont pas déjà compris dans les montants, réglez la colonne Frais du profil avant d'importer.",
+				),
+				preview.warnings.unreadFeeColumns,
+				preview.csvProfileMatch?.profileId,
+			)}
+
+			<!-- #2372 : de même pour une colonne d'état. -->
+			{@render unreadColumns(
+				'warning-unread-state-columns',
+				i18nMsg(
+					'bank-import-warnings-unread-state-columns',
+					"La colonne ci-dessous semble dire l'état des opérations, et certaines y sont annulées, refusées ou en attente. Le profil ne la lit pas comme un état : Kesh ne les écartera pas. Réglez la colonne État du profil avant d'importer.",
+				),
+				preview.warnings.unreadStateColumns,
+				preview.csvProfileMatch?.profileId,
+			)}
 
 			<!-- Story 33-2 (#915, C-e332-4) — lignes qui ressemblent à une ligne déjà
 			     importée sans en porter les textes. Informatif : elles s'importent, sans
@@ -854,6 +909,88 @@
 							"Importer malgré l'écart de solde",
 						)}
 					</label>
+				</div>
+			{/if}
+
+			<!-- #2372 : opérations non exécutées, montrées et non importées. -->
+			{#if preview.warnings.setAsideRows}
+				{@const aside = preview.warnings.setAsideRows}
+				{@const asideExisting = aside.rows.flatMap((r) => r.existingImportId ?? [])}
+				<div
+					class="mt-4 rounded border border-warning bg-warning-soft p-3"
+					data-testid="warning-set-aside-rows"
+				>
+					<p class="font-medium">
+						{aside.total === 1
+							? i18nMsg(
+									'bank-import-warnings-set-aside-one',
+									"{ $count } opération annulée, refusée ou en attente ne sera pas importée. En attente, elle s'importera d'un prochain relevé, une fois exécutée.",
+									{ count: 1 },
+								)
+							: i18nMsg(
+									'bank-import-warnings-set-aside-other',
+									"{ $count } opérations annulées, refusées ou en attente ne seront pas importées. Celles en attente s'importeront d'un prochain relevé, une fois exécutées.",
+									{ count: aside.total },
+								)}
+					</p>
+					{#if aside.truncated}
+						<p class="mt-2 text-sm text-text-muted">
+							{i18nMsg('bank-import-warnings-set-aside-truncated', 'Les { $count } premières sont affichées.', {
+								count: aside.rows.length,
+							})}
+						</p>
+					{/if}
+					{#if asideExisting.length > 0}
+						<div class="mt-2 text-sm" data-testid="warning-set-aside-existing">
+							<p>
+								{asideExisting.length === 1
+									? i18nMsg(
+											'bank-import-warnings-set-aside-existing-one',
+											"{ $count } de ces opérations semble déjà dans Kesh : même date, même montant et, s'il y en a une, même référence. Kesh ne la retire pas. Ouvrez l'import qui la contient et vérifiez que c'est bien elle. Le manuel dit comment la retirer.",
+											{ count: 1 },
+										)
+									: i18nMsg(
+											'bank-import-warnings-set-aside-existing-other',
+											"{ $count } de ces opérations semblent déjà dans Kesh : même date, même montant et, s'il y en a une, même référence. Kesh ne les retire pas. Ouvrez les imports qui les contiennent et vérifiez que ce sont bien elles. Le manuel dit comment les retirer.",
+											{ count: asideExisting.length },
+										)}
+							</p>
+							{#each new Set(asideExisting) as id (id)}
+								<a class="mr-4 text-primary underline" href="/bank-import/{id}">
+									{i18nMsg('bank-import-warnings-set-aside-existing-import', "Ouvrir l'import n° { $id }", { id })}
+								</a>
+							{/each}
+						</div>
+					{/if}
+					<div class="mt-2 max-h-64 overflow-y-auto">
+						<Table.Root>
+							<Table.Header>
+								<Table.Row>
+									<Table.Head>{i18nMsg('bank-import-labels-col-line', 'Ligne')}</Table.Head>
+									<Table.Head>{i18nMsg('bank-import-labels-col-state', 'État')}</Table.Head>
+									<Table.Head>{i18nMsg('bank-import-labels-tx-col-date', 'Date')}</Table.Head>
+									<Table.Head class="text-right">{i18nMsg('bank-import-labels-tx-col-amount', 'Montant')}</Table.Head>
+									<Table.Head>{i18nMsg('bank-import-labels-tx-col-details', 'Détails')}</Table.Head>
+								</Table.Row>
+							</Table.Header>
+							<Table.Body>
+								{#each aside.rows as row (row.line)}
+									<Table.Row data-testid="warning-set-aside-row">
+										<Table.Cell>{row.line}</Table.Cell>
+										<Table.Cell class="whitespace-normal">
+											{row.state}
+											{#if row.existingImportId}
+												({i18nMsg('bank-import-labels-set-aside-existing', 'semble déjà importée')})
+											{/if}
+										</Table.Cell>
+										<Table.Cell>{row.bookingDate ? formatSwissDate(row.bookingDate) : (row.date ?? '—')}</Table.Cell>
+										<Table.Cell class="text-right">{row.amount ?? '—'}</Table.Cell>
+										<Table.Cell class="whitespace-normal">{row.details}</Table.Cell>
+									</Table.Row>
+								{/each}
+							</Table.Body>
+						</Table.Root>
+					</div>
 				</div>
 			{/if}
 

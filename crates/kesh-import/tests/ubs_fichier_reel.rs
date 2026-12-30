@@ -40,6 +40,7 @@ fn ubs_profile() -> CsvProfile {
             date: 2,
             amount: None,
             debit_credit_split: Some((5, 6)),
+            state: None,
             reference: Some(9),
             details: Some(10),
             counterparty: None,

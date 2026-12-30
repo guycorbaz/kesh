@@ -23,6 +23,7 @@ pub(crate) mod fees;
 pub(crate) mod line_errors;
 pub mod parser;
 pub mod profile;
+pub(crate) mod state;
 pub(crate) mod unread;
 
 pub use amount::{parse_api_amount, parse_dot_decimal_amount};
@@ -34,3 +35,4 @@ pub use parser::{
     parse_csv, parse_csv_collect,
 };
 pub use profile::{ColumnMapping, CsvProfile, DebitSign, MAX_HEADER_ROW_COUNT};
+pub use state::{MAX_SET_ASIDE_ROWS, SetAsideRow, SetAsideRows};

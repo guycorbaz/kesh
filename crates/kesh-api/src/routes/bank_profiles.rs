@@ -30,6 +30,7 @@
 //! CHF et l'aperçu le dit. Il traverse la requête et la réponse sans code
 //! propre (`ColumnMapping`) ; une collision avec une autre colonne rend
 //! `422 BANK_CSV_PROFILE_INVALID`.
+//! `columnMapping.state` (#2372) : de même, pour la colonne État.
 //!
 //! `columnMapping.fee` (#2371) : index **facultatif** de la colonne Frais, pour
 //! une banque qui donne ses frais à part du montant ; mêmes règles.

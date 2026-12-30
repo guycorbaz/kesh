@@ -2375,6 +2375,232 @@ async fn delete_import_is_refused_to_every_api_key(pool: MySqlPool) {
 }
 
 // =========================================================================
+// #2372 — l'état des opérations d'un relevé CSV
+// =========================================================================
+
+/// L'aperçu montre les opérations écartées ; la création les compte, dans sa
+/// réponse et à l'audit, sans les importer ; la liste n'en dit rien. Un état
+/// inconnu demande une confirmation ; un relevé tout entier écarté est refusé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_operations_non_executees_sont_montrees_et_ecartees(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let cree = app
+        .client
+        .post(app.url("/api/v1/bank-profiles"))
+        .bearer_auth(&s.jwt)
+        .json(&serde_json::json!({
+            "bankName": "Relevé à états",
+            "filenamePattern": null,
+            "columnMapping": {"date": 0, "amount": 2, "details": 1, "state": 3},
+            "dateFormat": "%Y-%m-%d",
+            "decimalSeparator": ".",
+            "fieldSeparator": ",",
+            "encoding": null,
+            "headerRowCount": 1,
+            "debitSign": "positive"
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(cree.status(), 201);
+    let cree: Value = cree.json().await.unwrap();
+    assert_eq!(cree["columnMapping"]["state"], 3);
+    let profil = cree["id"].to_string();
+    let envoi = |lignes: &str, partiel: bool| {
+        let mut champs = vec![("bankProfileId", profil.clone())];
+        if partiel {
+            champs.push(("confirmPartialImport", "true".into()));
+        }
+        build_multipart_with_text_fields(
+            format!("Date,Description,Amount,State\n{lignes}").into_bytes(),
+            "etats.csv",
+            s.bank_account_id,
+            &champs,
+        )
+    };
+    const APERCU: &str = "/api/v1/bank-imports/preview";
+    const CREATION: &str = "/api/v1/bank-imports";
+
+    let lignes = "2026-08-03,Top-up,100.00,COMPLETED\n\
+                  2026-08-04,Shop,-20.00,REVERTED\n\
+                  ,Hotel,-80.00,PENDING\n";
+    let (status, body) = post_form(&app, &s.jwt, APERCU, envoi(lignes, false)).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["transactions"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        body["warnings"]["setAsideRows"],
+        serde_json::json!({
+            "rows": [
+                {"line": 3, "state": "REVERTED", "date": "2026-08-04", "bookingDate": "2026-08-04", "amount": "-20.00", "details": "Shop"},
+                {"line": 4, "state": "PENDING", "date": null, "bookingDate": null, "amount": "-80.00", "details": "Hotel"},
+            ],
+            "total": 2,
+            "truncated": false,
+        })
+    );
+    let (status, body) = post_form(&app, &s.jwt, CREATION, envoi(lignes, false)).await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["transactionCount"], 1);
+    assert_eq!(body["setAsideCount"], 2);
+    let id = body["id"].as_i64().unwrap();
+    let trace: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE entity_type = 'bank_imports' AND entity_id = ?",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(trace["rows_set_aside"], 2);
+    let liste: Value = app
+        .client
+        .get(app.url("/api/v1/bank-imports"))
+        .bearer_auth(&s.jwt)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(liste["items"][0].get("setAsideCount").is_none(), "{liste}");
+
+    let inconnu = "2026-09-03,A,1.00,COMPLETED\n2026-09-04,B,2.00,ON HOLD\n";
+    // L'aperçu nomme la ligne et le mot ; sans confirmation, rien n'entre.
+    let ligne = serde_json::json!({
+        "line": 3, "code": "UNKNOWN_STATE", "value": "ON HOLD",
+        "messageI18nKey": "bank-import-csv-errors-unknown-state"
+    });
+    let (status, body) = post_form(&app, &s.jwt, APERCU, envoi(inconnu, false)).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body["warnings"]["invalidLines"]["lines"],
+        serde_json::json!([ligne])
+    );
+    assert_eq!(body["warnings"]["invalidLines"]["totalErrors"], 1);
+    assert!(body["warnings"].get("setAsideRows").is_none(), "{body}");
+    let nombre = async || -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM bank_transactions")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let avant = nombre().await;
+    let (status, body) = post_form(&app, &s.jwt, CREATION, envoi(inconnu, false)).await;
+    assert_eq!(status, 422, "{body}");
+    assert_eq!(body["error"]["code"], "BANK_CSV_PARTIAL_FAILURE");
+    assert_eq!(
+        body["error"]["details"]["lines"],
+        serde_json::json!([ligne])
+    );
+    assert_eq!(nombre().await, avant, "rien sans confirmation");
+    let (status, body) = post_form(&app, &s.jwt, CREATION, envoi(inconnu, true)).await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["transactionCount"], 1);
+    assert!(body.get("setAsideCount").is_none(), "{body}");
+
+    let tout = "2026-10-04,Shop,-20.00,FAILED\n";
+    let (status, body) = post_form(&app, &s.jwt, APERCU, envoi(tout, false)).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["warnings"]["setAsideRows"]["total"], 1);
+    let (status, body) = post_form(&app, &s.jwt, CREATION, envoi(tout, false)).await;
+    assert_eq!(status, 422, "{body}");
+    assert_eq!(body["error"]["code"], "BANK_CSV_EMPTY_FILE");
+    assert_eq!(body["error"]["details"]["reason"], "all_rows_set_aside");
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(message.starts_with("Rien à importer"), "{message}");
+}
+
+/// #2372 — un relevé importé avant que le profil lise l'état : l'aperçu avertit
+/// d'abord de la colonne non lue, puis dit quelles opérations écartées sont déjà
+/// en base, et dans quel import. Un paiement refusé puis réussi, à la même clé,
+/// n'est signalé que s'il est en base une fois de trop. Rien n'est supprimé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_operation_ecartee_deja_importee_est_signalee(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let mut profils = Vec::new();
+    for (nom, mapping) in [
+        (
+            "sans état",
+            serde_json::json!({"date": 0, "amount": 2, "details": 1}),
+        ),
+        (
+            "avec état",
+            serde_json::json!({"date": 0, "amount": 2, "details": 1, "state": 3}),
+        ),
+    ] {
+        let cree = app
+            .client
+            .post(app.url("/api/v1/bank-profiles"))
+            .bearer_auth(&s.jwt)
+            .json(&serde_json::json!({
+                "bankName": nom, "filenamePattern": null, "columnMapping": mapping,
+                "dateFormat": "%Y-%m-%d", "decimalSeparator": ".", "fieldSeparator": ",",
+                "encoding": null, "headerRowCount": 1, "debitSign": "positive"
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(cree.status(), 201);
+        profils.push(cree.json::<Value>().await.unwrap()["id"].to_string());
+    }
+    let envoi = |profil: usize, lignes: &str| {
+        build_multipart_with_text_fields(
+            format!("Date,Description,Amount,State\n{lignes}").into_bytes(),
+            "etats.csv",
+            s.bank_account_id,
+            &[("bankProfileId", profils[profil].clone())],
+        )
+    };
+    const APERCU: &str = "/api/v1/bank-imports/preview";
+    let annule = "2026-08-04,Shop,-20.00,REVERTED\n";
+    let refuse = "2026-08-05,Gym,-30.00,DECLINED\n";
+    let reussi = "2026-08-05,Gym,-30.00,COMPLETED\n";
+    let premier = format!("{annule}{reussi}");
+
+    let (status, body) = post_form(&app, &s.jwt, APERCU, envoi(0, &premier)).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        body["warnings"]["unreadStateColumns"],
+        serde_json::json!([{"index": 3, "title": "State"}])
+    );
+    let (status, body) = post_form(&app, &s.jwt, "/api/v1/bank-imports", envoi(0, &premier)).await;
+    assert_eq!(status, 201, "{body}");
+    let import = body["id"].clone();
+
+    let suite = format!("{annule}{refuse}{reussi}");
+    let (status, body) = post_form(&app, &s.jwt, APERCU, envoi(1, &suite)).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(
+        body["warnings"].get("unreadStateColumns").is_none(),
+        "{body}"
+    );
+    let ecartees = &body["warnings"]["setAsideRows"]["rows"];
+    assert_eq!(ecartees[0]["existingImportId"], import, "{body}");
+    assert!(ecartees[1].get("existingImportId").is_none(), "{body}");
+
+    let seul = format!("{annule}{refuse}");
+    let (_, body) = post_form(&app, &s.jwt, APERCU, envoi(1, &seul)).await;
+    let ecartees = &body["warnings"]["setAsideRows"]["rows"];
+    assert_eq!(ecartees[1]["existingImportId"], import, "{body}");
+    let restantes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bank_transactions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(restantes, 2, "l'aperçu ne supprime rien");
+
+    // Rejetée au rapprochement : plus signalée.
+    sqlx::query("UPDATE bank_transactions SET auto_match_rejected_at = NOW() WHERE amount = -20")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, body) = post_form(&app, &s.jwt, APERCU, envoi(1, &seul)).await;
+    let ecartees = &body["warnings"]["setAsideRows"]["rows"];
+    assert!(ecartees[0].get("existingImportId").is_none(), "{body}");
+    assert_eq!(ecartees[1]["existingImportId"], import, "{body}");
+}
+
+// =========================================================================
 // Story 27-2 (#624) — la devise d'un relevé CSV est lue, le contrôle joue
 // =========================================================================
 

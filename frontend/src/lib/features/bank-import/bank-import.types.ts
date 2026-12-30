@@ -55,6 +55,8 @@ export interface PreviewWarnings {
 	 */
 	uncertainLegacyLines: UncertainLegacyLineWarning[];
 	invalidLines?: InvalidLinesPayload | null;
+	/** #2372 — opérations écartées pour leur état ; omis s'il n'y en a pas. */
+	setAsideRows?: SetAsideRowsPayload;
 	/**
 	 * ⚠️ **Optionnel, parce que le backend l'OMET quand la liste est vide** :
 	 * `#[serde(skip_serializing_if = "Vec::is_empty")]` sur
@@ -66,12 +68,34 @@ export interface PreviewWarnings {
 	informational?: string[];
 	/** #2371 — colonnes de frais non lues par le profil ; omis s'il n'y en a pas. */
 	unreadFeeColumns?: UnreadColumn[];
+	/** #2372 — colonnes d'état non lues par le profil ; omis s'il n'y en a pas. */
+	unreadStateColumns?: UnreadColumn[];
 }
 
 export interface UnreadColumn {
 	/** Numéro de colonne depuis 0, celui du profil. */
 	index: number;
 	title: string;
+}
+
+export interface SetAsideRowsPayload {
+	/** Cent au plus ; `total` les compte toutes. */
+	rows: SetAsideRow[];
+	total: number;
+	truncated: boolean;
+}
+
+export interface SetAsideRow {
+	line: number;
+	state: string;
+	/** Texte du fichier, au format de la banque ; `null` si vide. */
+	date: string | null;
+	/** La même date en ISO, si elle se lit au format du profil. */
+	bookingDate: string | null;
+	amount: string | null;
+	details: string;
+	/** L'import qui a déjà enregistré l'opération ; omis sinon. */
+	existingImportId?: number;
 }
 
 export interface BalanceMismatchPayload {
@@ -123,6 +147,8 @@ export interface BankImportResponse {
 	closingBalance: string | null;
 	transactionCount: number;
 	importedAt: string;
+	/** #2372 — à la création seulement, si l'import a écarté des opérations. */
+	setAsideCount?: number;
 }
 
 export interface BankTransactionDto {

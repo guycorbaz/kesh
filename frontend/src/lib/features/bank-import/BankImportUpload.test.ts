@@ -893,6 +893,105 @@ describe('BankImportUpload — dates de l’aperçu en forme suisse (v0172, #880
 	});
 });
 
+// #2372 — opérations annulées, refusées ou en attente.
+describe('BankImportUpload — opérations écartées', () => {
+	const aside = (n: number, truncated = false) => ({
+		setAsideRows: {
+			rows: Array.from({ length: n }, (_, i) => ({
+				line: i + 3,
+				state: 'PENDING',
+				date: null,
+				bookingDate: null,
+				amount: '-80.00',
+				details: 'Hôtel',
+			})),
+			total: truncated ? n + 5 : n,
+			truncated,
+		},
+	});
+
+	it('une opération : ligne, état, montant ; Confirmer reste actif', async () => {
+		const { c } = await mount();
+		await previewWithA(c, { warnings: aside(1) });
+		expect(get(c, 'warning-set-aside-rows').textContent).toContain('1 opération annulée');
+		const cells = [...get(c, 'warning-set-aside-row').querySelectorAll('td')].map((td) => td.textContent!.trim());
+		expect(cells).toEqual(['3', 'PENDING', '—', '-80.00', 'Hôtel']);
+		expect(get<HTMLButtonElement>(c, 'bank-import-confirm').disabled).toBe(false);
+	});
+
+	it('la date en forme suisse ; illisible, telle quelle', async () => {
+		const { c } = await mount();
+		const warnings = aside(2);
+		Object.assign(warnings.setAsideRows.rows[0], { date: '2026-08-04', bookingDate: '2026-08-04' });
+		Object.assign(warnings.setAsideRows.rows[1], { date: 'bientôt' });
+		await previewWithA(c, { warnings });
+		const rows = [...c.querySelectorAll('[data-testid="warning-set-aside-row"]')];
+		expect(rows.map((r) => r.querySelectorAll('td')[2].textContent)).toEqual(['04.08.2026', 'bientôt']);
+		expect(q(c, 'warning-set-aside-existing')).toBeNull();
+	});
+
+	it('déjà importées : le dit, mène à chaque import une fois, ne bloque pas', async () => {
+		const { c } = await mount();
+		const warnings = aside(3);
+		for (const [i, existingImportId] of [7, 7].entries())
+			Object.assign(warnings.setAsideRows.rows[i], { existingImportId });
+		await previewWithA(c, { warnings });
+		const panel = get(c, 'warning-set-aside-existing');
+		expect(panel.textContent).toContain('2 de ces opérations semblent déjà dans Kesh');
+		expect([...panel.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/bank-import/7']);
+		const marks = [...c.querySelectorAll('[data-testid="warning-set-aside-row"]')].map((r) =>
+			r.textContent!.includes('semble déjà importée'),
+		);
+		expect(marks).toEqual([true, true, false]);
+		expect(get<HTMLButtonElement>(c, 'bank-import-confirm').disabled).toBe(false);
+	});
+
+	it('une colonne d’état non lue : le panneau la nomme et ne bloque pas', async () => {
+		const { c } = await mount();
+		await previewWithA(c, { warnings: { unreadStateColumns: [{ index: 3, title: 'State' }] } });
+		const panel = get(c, 'warning-unread-state-columns');
+		expect(panel.textContent).toContain('Kesh ne les écartera pas');
+		expect(panel.querySelector('li')!.textContent).toContain('(colonne 3)');
+		expect(get(c, 'warning-unread-state-columns-profile').getAttribute('href')).toBe(
+			`/bank-import/profiles/${A}`,
+		);
+		expect(get<HTMLButtonElement>(c, 'bank-import-confirm').disabled).toBe(false);
+	});
+
+	it('liste tronquée : le total compte tout', async () => {
+		const { c } = await mount();
+		await previewWithA(c, { warnings: aside(2, true) });
+		const texte = get(c, 'warning-set-aside-rows').textContent;
+		expect(texte).toContain('7 opérations annulées');
+		expect(texte).toContain('Les 2 premières');
+	});
+
+	it('après l’import, le compte rendu dit combien ; un nouveau fichier l’efface', async () => {
+		const { c } = await mount();
+		await previewWithA(c, { warnings: aside(2) });
+		mockApi.createBankImport.mockResolvedValueOnce({ id: 9, setAsideCount: 2 } as BankImportResponse);
+		await fireEvent.click(get(c, 'bank-import-confirm'));
+		await vi.waitFor(() =>
+			expect(get(c, 'bank-import-set-aside-done').textContent).toContain('2 opérations annulées'),
+		);
+		mockApi.previewBankImport.mockResolvedValueOnce(previewResp());
+		await chooseFile(c);
+		expect(q(c, 'bank-import-set-aside-done')).toBeNull();
+	});
+
+	it('tout est écarté : Confirmer inactif, pas de période', async () => {
+		const { c } = await mount();
+		await chooseAccount(c, 1);
+		const vide = previewResp({ warnings: aside(1) });
+		vide.transactions = [];
+		vide.selectedStatement.periodFrom = '-262143-01-01';
+		mockApi.previewBankImport.mockResolvedValueOnce(vide);
+		await chooseFile(c);
+		expect(get<HTMLButtonElement>(c, 'bank-import-confirm').disabled).toBe(true);
+		expect(get(c, 'bank-import-preview').textContent).not.toContain('262143');
+	});
+});
+
 // Story 33-2 (#915, AC-F3) — le panneau des lignes incertaines : phrase au singulier
 // ou au pluriel, tableau, et aucun obstacle à la confirmation.
 describe('BankImportUpload — lignes incertaines (Story 33-2)', () => {
