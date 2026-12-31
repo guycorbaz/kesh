@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use rust_decimal::Decimal;
 
 use crate::csv::profile::CsvProfile;
-use crate::csv::unread::{UnreadColumnWatch, title_at, title_words};
+use crate::csv::unread::{UnreadColumnWatch, fold, title_at, title_words};
 use crate::types::{ImportedTransaction, UnreadColumn};
 
 /// Libellé des frais quand le fichier n'a pas de titre de colonne.
@@ -22,6 +22,9 @@ pub(super) struct FeeRows {
     title: String,
     /// Combien de fois chaque contenu a déjà paru dans ce fichier.
     seen: HashMap<String, usize>,
+    /// Combien de frais ont été lus, et combien étaient négatifs.
+    read: usize,
+    negative: usize,
 }
 
 impl FeeRows {
@@ -35,7 +38,15 @@ impl FeeRows {
         Self {
             title,
             seen: HashMap::new(),
+            read: 0,
+            negative: 0,
         }
+    }
+
+    /// Tous les frais sont négatifs. Un seul ne dit rien : ce peut être un
+    /// remboursement (même seuil que `whole_debit_column`).
+    pub(super) fn all_negative(&self) -> bool {
+        self.negative >= 2 && self.negative == self.read
     }
 
     /// La transaction des frais `fee` (signe du fichier) de l'opération `op`.
@@ -49,6 +60,8 @@ impl FeeRows {
         op: &ImportedTransaction,
         fee: Decimal,
     ) -> ImportedTransaction {
+        self.read += 1;
+        self.negative += usize::from(fee < Decimal::ZERO);
         let subject =
             subject(&op.details).or_else(|| subject(op.counterparty_name.as_deref().unwrap_or("")));
         let details = match subject {
@@ -183,11 +196,16 @@ fn is_date(cell: &str) -> bool {
 }
 
 /// Un mot de plus de trois lettres, donc pas un code de devise, puis un nombre
-/// entier.
+/// entier. « Euro 5 » est un montant.
 fn is_numbered_word(cell: &str) -> bool {
+    const CURRENCIES: [&str; 8] = [
+        "euro", "euros", "franc", "francs", "franken", "franchi", "dollar", "dollars",
+    ];
     let number = cell.trim_start_matches(|c: char| !c.is_ascii_digit());
     let word = &cell[..cell.len() - number.len()];
-    word.chars().filter(|c| c.is_alphabetic()).count() > 3
+    let word: String = word.chars().filter(|c| c.is_alphabetic()).collect();
+    word.chars().count() > 3
+        && !CURRENCIES.contains(&fold(&word).as_str())
         && number.bytes().all(|b| b.is_ascii_digit())
 }
 
@@ -195,7 +213,11 @@ fn is_numbered_word(cell: &str) -> bool {
 /// l'un de ceux que les banques emploient ; en allemand, un mot composé suffit
 /// (« Transaktionsgebühr »).
 fn looks_like_fee(title: &str) -> bool {
-    const WORDS: [&str; 14] = [
+    const WORDS: [&str; 18] = [
+        "cost",
+        "costs",
+        "cout",
+        "couts",
         "fee",
         "fees",
         "charge",
@@ -220,8 +242,15 @@ fn looks_like_fee(title: &str) -> bool {
         "kosten",
     ];
     // « Date des frais », « Centro di costo » : un nombre qui n'est pas un montant.
-    const OTHER: [&str; 5] = ["date", "datum", "data", "centre", "centro"];
-    let words = title_words(title);
+    const OTHER: [&str; 6] = ["date", "datum", "data", "centre", "center", "centro"];
+    let mut words = title_words(title);
+    // Un centre de données n'est ni une date ni un centre de coûts.
+    if let Some(i) = words
+        .windows(2)
+        .position(|w| w[0] == "data" && w[1].starts_with("cent"))
+    {
+        words.drain(i..i + 2);
+    }
     if words.iter().any(|w| OTHER.contains(&w.as_str())) {
         return false;
     }
@@ -380,6 +409,26 @@ mod tests {
         assert!(!ids[0].chars().any(|c| c.is_ascii_digit()));
     }
 
+    /// La référence de l'opération entre dans l'identifiant : deux opérations du
+    /// même jour et du même montant gardent chacune leurs frais, même dans deux
+    /// fichiers. Valeur figée, comme sans référence.
+    #[test]
+    fn the_reference_of_the_operation_is_part_of_the_identifier() {
+        let mut p = profile(Some(6));
+        p.column_mapping.reference = Some(1);
+        let id = |reference: &str| {
+            let line = row("09:00:00", "Cash", "-50.00", "1.50").replace("Current", reference);
+            let csv = format!("{TITLES}\n{line}");
+            match parse_csv_collect(csv.as_bytes(), &p) {
+                ParseCsvOutcome::AllValid(s) => ids(&s),
+                other => panic!("AllValid attendu : {other:?}"),
+            }
+        };
+        assert_eq!(id("R-1"), ["frais-dbnhemnppbdhfdpe"]);
+        assert_eq!(id("r-1"), id("R-1"), "la casse ne compte pas");
+        assert_ne!(id("R-2"), id("R-1"));
+    }
+
     /// Sans détails, le libellé nomme la contrepartie, à défaut rien ; sans ligne
     /// de titres, « Frais ».
     #[test]
@@ -440,9 +489,81 @@ mod tests {
         }
     }
 
+    /// Débit et crédit dans deux colonnes : les frais se lisent aussi.
+    #[test]
+    fn fees_are_read_next_to_separate_debit_and_credit_columns() {
+        let mut p = profile(Some(3));
+        p.column_mapping = serde_json::from_str(r#"{"date":0,"debit_credit_split":[1,2],"fee":3}"#)
+            .expect("colonnes");
+        p.date_format = "%Y-%m-%d".to_string();
+        let csv = "Date,Debit,Credit,Fee\n2026-08-05,50.00,,1.50\n2026-08-06,,20.00,0.30\n";
+        let ParseCsvOutcome::AllValid(stmt) = parse_csv_collect(csv.as_bytes(), &p) else {
+            panic!("AllValid attendu")
+        };
+        let amounts: Vec<Decimal> = stmt.transactions.iter().map(|t| t.amount).collect();
+        assert_eq!(
+            amounts,
+            [dec!(-50.00), dec!(-1.50), dec!(20.00), dec!(-0.30)]
+        );
+    }
+
+    /// Des frais sont dans la devise de leur opération.
+    #[test]
+    fn fees_take_the_currency_of_their_operation() {
+        let rows = [row("12:00:00", "Cash", "-50.00", "1.50").replace("CHF", "EUR")];
+        let stmt = read(&rows, Some(6));
+        assert_eq!(stmt.transactions[1].currency, "EUR");
+    }
+
+    /// Une ligne qui n'atteint pas la colonne Frais est trop courte : l'opération
+    /// n'entre pas sans ses frais.
+    #[test]
+    fn a_row_without_the_fee_column_is_too_short() {
+        let mut p = profile(Some(8));
+        p.column_mapping.currency = None;
+        let csv = format!(
+            "{TITLES},Extra fee\n{},1.50\n{}",
+            row("12:00:00", "Cash", "-50.00", "0").trim_end(),
+            row("12:00:00", "Shop", "-10.00", "0")
+        );
+        match parse_csv_collect(csv.as_bytes(), &p) {
+            ParseCsvOutcome::PartialFailure { valid, errors, .. } => {
+                assert_eq!(valid.transactions.len(), 2);
+                assert_eq!(errors[0].code, CsvLineErrorCode::RowTooShort);
+            }
+            other => panic!("PartialFailure attendu : {other:?}"),
+        }
+    }
+
+    /// Tous les frais non nuls négatifs, au moins deux : la banque les écrit
+    /// peut-être ainsi. Un seul peut être un remboursement.
+    #[test]
+    fn fees_that_are_all_negative_are_reported() {
+        for (fees, reported) in [
+            (&["-3.20", "-1.50"][..], true),
+            (&["-3.20", "0.00", "", "-1.50"], true),
+            (&["-3.20"], false),
+            (&["-3.20", "0.00"], false),
+            (&["-3.20", "-1.50", "0.10"], false),
+            (&["3.20", "1.50"], false),
+            (&["0.00", "0.00"], false),
+        ] {
+            let rows: Vec<String> = fees
+                .iter()
+                .map(|fee| row("12:00:00", "Cash", "-50.00", fee))
+                .collect();
+            assert_eq!(read(&rows, Some(6)).all_fees_negative, reported, "{fees:?}");
+            assert!(
+                !read(&rows, None).all_fees_negative,
+                "non réglée : {fees:?}"
+            );
+        }
+    }
+
     /// Un montant que Kesh ne sait pas lire avertit aussi ; un zéro, non.
     #[test]
     fn an_amount_is_reported_however_it_is_written() {
+        let mut wrong = Vec::new();
         for (cell, reported) in [
             ("1.50 CHF", 1),
             ("CHF 1.50", 1),
@@ -452,18 +573,29 @@ mod tests {
             ("-CHF 1.50", 1),
             ("1.50-", 1),
             ("Euro 1.50", 1),
+            ("Euro 5", 1),
+            ("-Euro 5", 1),
+            ("5 Euro", 1),
+            ("EUR 5", 1),
+            ("Franken 5", 1),
+            ("Dollars 5", 1),
             ("1.234.567", 1),
             ("0.00 CHF", 0),
             ("0.00 €", 0),
             ("n/a", 0),
             ("Type 1", 0),
+            ("Tarif 2", 0),
+            ("Niveau 3", 0),
             ("2026-08-01", 0),
             ("2026-08-01 12:00:00", 0),
             ("1.8.2026", 0),
         ] {
             let stmt = read(&[row("12:00:00", "Cash", "-50.00", cell)], None);
-            assert_eq!(stmt.unread_fee_columns.len(), reported, "{cell}");
+            if stmt.unread_fee_columns.len() != reported {
+                wrong.push(cell);
+            }
         }
+        assert!(wrong.is_empty(), "{wrong:?}");
     }
 
     /// L'avertissement : titre reconnu, montant non nul, colonne non réglée.
@@ -507,6 +639,7 @@ mod tests {
 
     #[test]
     fn fee_titles_in_four_languages() {
+        let mut wrong = Vec::new();
         for t in [
             "Fee",
             "FEES",
@@ -527,8 +660,16 @@ mod tests {
             "Costi",
             "Costo operazione",
             "TransactionFee",
+            "Cost",
+            "Total costs",
+            "Coût",
+            "Coûts de transaction",
+            "Frais du data center",
+            "Data centre fees",
         ] {
-            assert!(looks_like_fee(t), "{t}");
+            if !looks_like_fee(t) {
+                wrong.push(t);
+            }
         }
         for t in [
             "Amount",
@@ -543,8 +684,17 @@ mod tests {
             "Centro di costo",
             "Centre de frais",
             "Kostenstelle",
+            "Cost center",
+            "Cost centre code",
+            "Coût, centre",
+            "Data center",
+            "Costa",
+            "Fee date",
         ] {
-            assert!(!looks_like_fee(t), "{t}");
+            if looks_like_fee(t) {
+                wrong.push(t);
+            }
         }
+        assert!(wrong.is_empty(), "{wrong:?}");
     }
 }

@@ -1620,6 +1620,7 @@ bank-import-warnings-invalid-lines-truncated = Erste 100 Fehler angezeigt (Limit
 bank-import-warnings-encoding-mismatch = Das erkannte Encoding weicht vom Profil ab.
 bank-import-warnings-unread-fee-columns = Die Datei scheint Gebühren zu enthalten, die das Profil nicht liest: Sie werden nicht importiert. Wenn sie nicht bereits in den Beträgen enthalten sind, stellen Sie vor dem Import die Spalte Gebühren im Profil ein.
 bank-import-warnings-unread-fee-column = { $title } (Spalte { $index })
+bank-import-warnings-all-fees-negative = Alle Gebühren der Datei sind negativ: Kesh behandelt sie als Rückerstattungen, die dem Konto gutgeschrieben werden. Wenn Ihre Bank bezahlte Gebühren so schreibt, leeren Sie vor dem Import die Spalte Gebühren im Profil und erfassen Sie diese Gebühren selbst.
 bank-import-warnings-open-profile = Profil öffnen
 
 bank-import-labels-page-title = Import von Kontoauszügen
@@ -1848,7 +1849,7 @@ bank-import-profile-labels-use-debit-credit-split = Getrennte Soll-/Haben-Spalte
 bank-import-profile-labels-col-currency = Währung (optional)
 bank-import-profile-labels-col-currency-help = Spalte mit der Währung jeder Zeile. Ohne sie wird der Auszug in Schweizer Franken (CHF) angenommen.
 bank-import-profile-labels-col-fee = Gebühren (optional)
-bank-import-profile-labels-col-fee-help = Spalte mit den Gebühren, die die Bank separat angibt. Lassen Sie sie leer, wenn der Betrag sie bereits enthält. Gebühren ungleich null werden zu einer zusätzlichen Transaktion, die dem Konto belastet wird.
+bank-import-profile-labels-col-fee-help = Spalte mit den Gebühren, die die Bank separat angibt. Lassen Sie sie leer, wenn der Betrag sie bereits enthält. Gebühren ungleich null werden zu einer zusätzlichen Transaktion, die dem Konto belastet wird. Negative Gebühren gelten als Rückerstattung: Sie werden dem Konto gutgeschrieben.
 bank-import-profile-labels-create = Erstellen
 bank-import-profile-labels-update = Aktualisieren
 bank-import-profile-labels-edit = Bearbeiten

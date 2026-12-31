@@ -1620,6 +1620,7 @@ bank-import-warnings-invalid-lines-truncated = First 100 errors shown (cap reach
 bank-import-warnings-encoding-mismatch = Detected encoding differs from profile.
 bank-import-warnings-unread-fee-columns = The file seems to give fees that the profile does not read: they will not be imported. If they are not already included in the amounts, set the Fees column of the profile before importing.
 bank-import-warnings-unread-fee-column = { $title } (column { $index })
+bank-import-warnings-all-fees-negative = All the fees in the file are negative: Kesh treats them as refunds, added to the account. If your bank writes paid fees this way, clear the Fees column of the profile before importing, then enter these fees yourself.
 bank-import-warnings-open-profile = Open the profile
 
 bank-import-labels-page-title = Bank statement import
@@ -1848,7 +1849,7 @@ bank-import-profile-labels-use-debit-credit-split = Separate debit/credit column
 bank-import-profile-labels-col-currency = currency (optional)
 bank-import-profile-labels-col-currency-help = Column holding each line’s currency. Without it, the statement is assumed to be in Swiss francs (CHF).
 bank-import-profile-labels-col-fee = fees (optional)
-bank-import-profile-labels-col-fee-help = Column of the fees the bank gives separately. Leave it empty if the amount already includes them. Fees other than zero become an extra transaction, deducted from the account.
+bank-import-profile-labels-col-fee-help = Column of the fees the bank gives separately. Leave it empty if the amount already includes them. Fees other than zero become an extra transaction, deducted from the account. Negative fees are a refund: they are added to the account.
 bank-import-profile-labels-create = Create
 bank-import-profile-labels-update = Update
 bank-import-profile-labels-edit = Edit

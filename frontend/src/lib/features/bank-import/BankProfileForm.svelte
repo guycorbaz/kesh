@@ -459,7 +459,7 @@
 				<p id="col-fee-help" class="mt-1 text-xs text-text-muted">
 					{i18nMsg(
 						'bank-import-profile-labels-col-fee-help',
-						"Colonne des frais que la banque donne à part. Ne la réglez pas si le montant les comprend déjà. Des frais différents de zéro deviennent une transaction de plus, retranchée du compte.",
+						"Colonne des frais que la banque donne à part. Ne la réglez pas si le montant les comprend déjà. Des frais différents de zéro deviennent une transaction de plus, retranchée du compte. Des frais négatifs sont un remboursement : ils entrent sur le compte.",
 					)}
 				</p>
 			</div>

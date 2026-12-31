@@ -375,6 +375,18 @@
 	}
 </script>
 
+{#snippet profileLink(testId: string, profileId: number | undefined)}
+	{#if profileId}
+		<a
+			class="mt-2 inline-block text-sm text-primary underline"
+			data-testid="{testId}-profile"
+			href="/bank-import/profiles/{profileId}"
+		>
+			{i18nMsg('bank-import-warnings-open-profile', 'Ouvrir le profil')}
+		</a>
+	{/if}
+{/snippet}
+
 <!-- Des colonnes que le profil ne lit pas : le panneau les nomme et mène au profil. -->
 {#snippet unreadColumns(
 	testId: string,
@@ -395,15 +407,7 @@
 					</li>
 				{/each}
 			</ul>
-			{#if profileId}
-				<a
-					class="mt-2 inline-block text-sm text-primary underline"
-					data-testid="{testId}-profile"
-					href="/bank-import/profiles/{profileId}"
-				>
-					{i18nMsg('bank-import-warnings-open-profile', 'Ouvrir le profil')}
-				</a>
-			{/if}
+			{@render profileLink(testId, profileId)}
 		</div>
 	{/if}
 {/snippet}
@@ -735,6 +739,22 @@
 				preview.csvProfileMatch?.profileId,
 			)}
 
+			<!-- #2371 : des frais tous négatifs entrent sur le compte. Avertit, sans choix. -->
+			{#if preview.warnings.allFeesNegative}
+				<div
+					class="mt-4 rounded border border-warning bg-warning-soft p-3"
+					data-testid="warning-all-fees-negative"
+				>
+					<p class="font-medium">
+						{i18nMsg(
+							'bank-import-warnings-all-fees-negative',
+							"Tous les frais du fichier sont négatifs : Kesh les prend pour des remboursements, qui entrent sur le compte. Si votre banque écrit ainsi des frais payés, videz la colonne Frais du profil avant d'importer, puis saisissez ces frais vous-même.",
+						)}
+					</p>
+					{@render profileLink('warning-all-fees-negative', preview.csvProfileMatch?.profileId)}
+				</div>
+			{/if}
+
 			<!-- #2372 : de même pour une colonne d'état. -->
 			{@render unreadColumns(
 				'warning-unread-state-columns',
@@ -974,7 +994,7 @@
 								</Table.Row>
 							</Table.Header>
 							<Table.Body>
-								{#each aside.rows as row (row.line)}
+								{#each aside.rows as row, i (i)}
 									<Table.Row data-testid="warning-set-aside-row">
 										<Table.Cell>{row.line}</Table.Cell>
 										<Table.Cell class="whitespace-normal">

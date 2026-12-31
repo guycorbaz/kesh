@@ -71,9 +71,10 @@ pub(super) fn title_words(title: &str) -> Vec<String> {
         .collect()
 }
 
-/// Minuscules sans accents, pour les seules lettres que portent ces titres ; un
+/// Minuscules sans accents, pour les seules lettres que portent ces titres et les
+/// états ; un
 /// accent écrit à part (Unicode décomposé) est retiré.
-fn fold(s: &str) -> String {
+pub(super) fn fold(s: &str) -> String {
     s.to_lowercase()
         .chars()
         .filter(|c| !('\u{0300}'..='\u{036F}').contains(c))

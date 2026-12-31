@@ -789,6 +789,7 @@ mod tests {
                 version: "001.04".into(),
             },
             unread_fee_columns: Vec::new(),
+            all_fees_negative: false,
             unread_state_columns: Vec::new(),
         }
     }

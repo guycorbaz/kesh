@@ -851,6 +851,7 @@ fn finalize_statement(
             version: version.to_string(),
         },
         unread_fee_columns: Vec::new(),
+        all_fees_negative: false,
         unread_state_columns: Vec::new(),
     })
 }

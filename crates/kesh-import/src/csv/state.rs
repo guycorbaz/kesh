@@ -15,39 +15,51 @@ use serde::{Deserialize, Serialize};
 
 use crate::csv::parser::parse_amount;
 use crate::csv::profile::{ColumnMapping, CsvProfile};
-use crate::csv::unread::{UnreadColumnWatch, title_words};
+use crate::csv::unread::{UnreadColumnWatch, fold, title_words};
 use crate::error::{CsvLineError, CsvLineErrorCode};
 use crate::types::UnreadColumn;
 
 /// Nombre maximal de lignes écartées **listées** ; toutes sont comptées.
 pub const MAX_SET_ASIDE_ROWS: usize = 100;
 
-/// Opérations exécutées, en minuscules.
-const DONE: [&str; 20] = [
+/// Opérations exécutées, repliées par [`folded`]. Un mot douteux n'y entre pas :
+/// inconnu, il bloque la ligne.
+const DONE: [&str; 31] = [
     "completed",
     "complete",
     "booked",
     "executed",
     "settled",
-    "terminé",
-    "terminée",
-    "exécuté",
-    "exécutée",
-    "comptabilisé",
-    "comptabilisée",
+    "posted",
+    "termine",
+    "terminee",
+    "execute",
+    "executee",
+    "effectue",
+    "effectuee",
+    "valide",
+    "validee",
+    "comptabilise",
+    "comptabilisee",
     "abgeschlossen",
-    "ausgeführt",
+    "ausgefuhrt",
+    "ausgefuehrt",
+    "durchgefuhrt",
+    "durchgefuehrt",
     "gebucht",
+    "verbucht",
     "completato",
     "completata",
     "eseguito",
     "eseguita",
+    "effettuato",
+    "effettuata",
     "contabilizzato",
     "contabilizzata",
 ];
 
-/// Opérations annulées, refusées ou en attente, en minuscules.
-const NOT_DONE: [&str; 27] = [
+/// Opérations annulées, refusées, expirées ou en attente, repliées de même.
+const NOT_DONE: [&str; 33] = [
     "reverted",
     "pending",
     "declined",
@@ -55,24 +67,30 @@ const NOT_DONE: [&str; 27] = [
     "cancelled",
     "canceled",
     "rejected",
-    "annulé",
-    "annulée",
-    "refusé",
-    "refusée",
-    "rejeté",
-    "rejetée",
-    "échoué",
-    "échouée",
+    "expired",
+    "annule",
+    "annulee",
+    "refuse",
+    "refusee",
+    "rejete",
+    "rejetee",
+    "echoue",
+    "echouee",
+    "expire",
+    "expiree",
     "en attente",
     "storniert",
     "abgelehnt",
     "fehlgeschlagen",
     "ausstehend",
     "vorgemerkt",
+    "abgelaufen",
     "annullato",
     "annullata",
     "rifiutato",
     "rifiutata",
+    "scaduto",
+    "scaduta",
     "in attesa",
     "in sospeso",
 ];
@@ -135,7 +153,7 @@ pub(super) fn row_state(record: &csv::StringRecord, line: usize, profile: &CsvPr
     }
     let cell = |i: usize| record.get(i).map(str::trim).filter(|s| !s.is_empty());
     let state = cell(column);
-    match state.map(str::to_lowercase).as_deref() {
+    match state.map(folded).as_deref() {
         Some(s) if DONE.contains(&s) => RowState::Import,
         Some(s) if NOT_DONE.contains(&s) => RowState::SetAside(SetAsideRow {
             line,
@@ -154,6 +172,13 @@ pub(super) fn row_state(record: &csv::StringRecord, line: usize, profile: &CsvPr
             state.map(String::from),
         )),
     }
+}
+
+/// Une cellule d'état sans casse, sans accents, et avec une seule espace ordinaire
+/// entre deux mots.
+fn folded(cell: &str) -> String {
+    let words: Vec<String> = cell.split_whitespace().map(fold).collect();
+    words.join(" ")
 }
 
 /// Le montant à montrer, sans aucun contrôle : la ligne ne s'importe pas. Dans
@@ -191,9 +216,8 @@ impl UnreadStateWatch {
     /// Regarde une ligne du fichier, valide ou non : une opération en attente peut
     /// n'avoir ni date ni montant.
     pub(super) fn observe(&mut self, record: &csv::StringRecord) {
-        self.0.observe(record, |cell| {
-            NOT_DONE.contains(&cell.to_lowercase().as_str())
-        });
+        self.0
+            .observe(record, |cell| NOT_DONE.contains(&folded(cell).as_str()));
     }
 
     pub(super) fn into_columns(self) -> Vec<UnreadColumn> {
@@ -311,6 +335,45 @@ mod tests {
         assert_eq!(errors[0].code, CsvLineErrorCode::RowTooShort);
     }
 
+    /// Il ne lui manque que l'état : trop courte aussi, non « état inconnu », et
+    /// l'opération n'entre pas.
+    #[test]
+    fn a_row_that_only_lacks_the_state_is_too_short() {
+        let rows = "2026-08-03,A,1.00,COMPLETED\n2026-08-04,B,2.00\n";
+        let ParseCsvOutcome::PartialFailure { valid, errors, .. } = read(rows, Some(3)) else {
+            panic!("PartialFailure attendu")
+        };
+        assert_eq!(valid.transactions.len(), 1);
+        assert_eq!(errors[0].code, CsvLineErrorCode::RowTooShort);
+    }
+
+    /// Une colonne n'a qu'un rôle, l'état et les frais compris.
+    #[test]
+    fn one_column_cannot_hold_two_roles() {
+        let conflict = |p: CsvProfile| p.validate().is_err();
+        assert!(!conflict(profile(Some(3))));
+        assert!(conflict(profile(Some(2))), "état et montant");
+        let mut p = profile(Some(3));
+        p.column_mapping.fee = Some(4);
+        assert!(!conflict(p.clone()));
+        p.column_mapping.fee = Some(3);
+        assert!(conflict(p), "état et frais");
+        let mut p = profile(None);
+        p.column_mapping.fee = Some(1);
+        assert!(conflict(p), "frais et détails");
+    }
+
+    /// Colonne non lue : une opération en attente sans date, donc sur une ligne
+    /// invalide, avertit aussi.
+    #[test]
+    fn a_pending_operation_without_a_date_is_reported_too() {
+        let rows = "2026-08-03,A,1.00,COMPLETED\n,Hotel,,PENDING\n";
+        let ParseCsvOutcome::PartialFailure { valid, .. } = read(rows, None) else {
+            panic!("PartialFailure attendu")
+        };
+        assert_eq!(valid.unread_state_columns.len(), 1);
+    }
+
     /// Une date illisible se montre telle quelle ; la référence suit.
     #[test]
     fn an_unreadable_date_keeps_its_text() {
@@ -410,11 +473,71 @@ mod tests {
         assert_eq!(amounts, [Some(dec!(-20.00)), Some(dec!(5.00))]);
     }
 
-    /// Les deux listes sont en minuscules et ne se recoupent pas.
+    /// Chaque mot, tel qu'une banque peut l'écrire. La liste est recopiée ici
+    /// exprès : un mot retiré du code fait échouer l'essai.
     #[test]
-    fn the_word_lists_are_lowercase_and_disjoint() {
+    fn every_known_word_is_read() {
+        let done = "Completed Complete Booked Executed Settled Posted Terminé Terminée Exécuté \
+            Exécutée Effectué Effectuée Validé Validée Comptabilisé Comptabilisée Abgeschlossen \
+            Ausgeführt Ausgefuehrt Durchgeführt Durchgefuehrt Gebucht Verbucht Completato \
+            Completata Eseguito Eseguita Effettuato Effettuata Contabilizzato Contabilizzata";
+        let not_done = "Reverted Pending Declined Failed Cancelled Canceled Rejected Expired \
+            Annulé Annulée Refusé Refusée Rejeté Rejetée Échoué Échouée Expiré Expirée \
+            En_attente Storniert Abgelehnt Fehlgeschlagen Ausstehend Vorgemerkt Abgelaufen \
+            Annullato Annullata Rifiutato Rifiutata Scaduto Scaduta In_attesa In_sospeso";
+        let mut wrong = Vec::new();
+        for (words, import) in [(done, true), (not_done, false)] {
+            for word in words.split_whitespace().map(|w| w.replace('_', " ")) {
+                let rows = format!("2026-08-03,A,1.00,Completed\n2026-08-04,B,2.00,{word}\n");
+                let good = match read(&rows, Some(3)) {
+                    ParseCsvOutcome::AllValid(s) => s.set_aside.is_empty() == import,
+                    _ => false,
+                };
+                if !good {
+                    wrong.push(word);
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
+        let count = |words: &str| words.split_whitespace().count();
+        assert_eq!((count(done), count(not_done)), (31, 33));
+    }
+
+    /// Casse, accents et espaces insécables ne comptent pas, colonne réglée ou non.
+    #[test]
+    fn state_cells_are_folded_like_titles() {
+        let mut wrong = Vec::new();
+        for cell in [
+            "ANNULE",
+            "ANNULÉE",
+            "Annule\u{0301}",
+            "REFUSE",
+            "\u{00A0}PENDING\u{00A0}",
+            "En\u{00A0}attente",
+            "en\u{202F}attente",
+            "In  attesa",
+        ] {
+            let rows = format!("2026-08-03,A,1.00,Termine\n2026-08-04,B,2.00,{cell}\n");
+            let set_aside = matches!(
+                read(&rows, Some(3)),
+                ParseCsvOutcome::AllValid(s) if s.set_aside.total == 1
+            );
+            let reported = matches!(
+                read(&rows, None),
+                ParseCsvOutcome::AllValid(s) if s.unread_state_columns.len() == 1
+            );
+            if !set_aside || !reported {
+                wrong.push((cell, set_aside, reported));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+
+    /// Les deux listes sont repliées comme une cellule et ne se recoupent pas.
+    #[test]
+    fn the_word_lists_are_folded_and_disjoint() {
         for w in DONE.iter().chain(&NOT_DONE) {
-            assert_eq!(*w, w.to_lowercase());
+            assert_eq!(*w, folded(w));
         }
         assert!(!DONE.iter().any(|w| NOT_DONE.contains(w)));
     }

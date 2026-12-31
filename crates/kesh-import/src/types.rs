@@ -118,6 +118,11 @@ pub struct ImportedStatement {
     /// sur une ligne importée et que le profil ne lit pas (#2371). Toujours vide pour un CAMT.053.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unread_fee_columns: Vec<UnreadColumn>,
+    /// Tous les frais non nuls d'un CSV sont négatifs, et il y en a au moins deux
+    /// (#2371) : la banque écrit peut-être ainsi des frais payés, que Kesh fait
+    /// entrer sur le compte. Toujours faux pour un CAMT.053.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all_fees_negative: bool,
     /// Colonnes d'un CSV qui ressemblent à un état, portent au moins un mot
     /// d'annulation, de refus ou d'attente et que le profil ne lit pas comme un
     /// état (#2372).
@@ -182,6 +187,7 @@ mod tests {
                 version: "001.04".to_string(),
             },
             unread_fee_columns: Vec::new(),
+            all_fees_negative: false,
             unread_state_columns: Vec::new(),
         }
     }

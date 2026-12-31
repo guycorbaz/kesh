@@ -2079,7 +2079,8 @@ const ATTENDU = {
 	// #2371 : + 5 = **6766**, relevé par la garde — la colonne Frais du profil et l'avertissement de l'aperçu.
 	// #2372 : + 12 = **6778**, relevé par la garde — la colonne État, les opérations écartées et leur compte rendu.
 	// #2372, reprise : + 5 = **6783**, relevé par la garde — colonne d'état non lue, opération qui semble déjà importée.
-	sitesTotal: 6783,
+	// #2371, relecture : + 1 = **6784**, relevé par la garde — des frais tous négatifs.
+	sitesTotal: 6784,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

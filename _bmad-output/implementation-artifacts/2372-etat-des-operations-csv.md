@@ -17,6 +17,7 @@ Un relevé CSV peut lister des opérations que la banque n'a pas exécutées, av
 | vide, ou tout autre mot | ligne invalide, code `UNKNOWN_STATE` : l'aperçu et le refus de l'API nomment la ligne et le mot ; rien ne s'importe sans confirmation explicite (case à l'écran, `confirmPartialImport` par l'API), et cette ligne reste dehors |
 
 - La colonne « état » est facultative. Sans elle, rien n'est écarté, mais l'aperçu **avertit** si une colonne non lue comme un état (même lue comme détails ou référence) a un titre d'état (State, Status, Statut, État, Zustand, Stato…) **et** porte au moins un mot connu d'annulation, de refus ou d'attente. Il ne bloque pas (décision du mainteneur, revue P1).
+- La casse, les accents et les espaces insécables ne comptent pas (relecture, bas 1).
 - L'état se lit **avant** la date et le montant : une ligne en attente sans date n'est pas une ligne invalide. Une ligne qui n'atteint pas la colonne reste « trop courte ».
 - La date d'une opération écartée se montre en forme suisse si elle se lit, sinon telle quelle.
 - Une opération écartée qui **semble déjà importée** est marquée à l'aperçu, avec un lien vers son import et le geste pour la retirer. Kesh ne supprime rien. Recherche des doublons (date, montant, référence) ; une opération retenue du fichier à la même clé, un paiement refusé puis réussi par exemple, prend d'abord sa transaction. Une transaction rejetée au rapprochement n'est pas signalée.
@@ -37,6 +38,8 @@ Tranché à la revue P1 : pas de liste réglable pour l'instant, un état inconn
 ## Limites
 
 - Une banque dont le mot « exécuté » manque aux listes : toutes ses lignes sont invalides. Issue, dite au manuel : vider la colonne État (L10).
+- Une opération écartée dont la contre-passation est donnée comme exécutée laisse un écart. Le manuel demande de comparer la somme au solde de la banque après le premier import.
+- Une opération en attente importée avant le réglage, puis exécutée à une autre date ou à un autre montant, entre deux fois : Kesh ne la reconnaît pas. C'est au manuel.
 - Au-delà de cent opérations écartées, seules les cent premières sont cherchées parmi les transactions déjà importées.
 - Colonne non réglée : pas d'avertissement sans ligne de titres, ni si la colonne n'emploie que des mots inconnus. C'est au manuel.
 
@@ -78,6 +81,15 @@ Essais ciblés, les deux corrections réunies ; pas de suite complète.
 ### Essais complets, sur la 0.33.0 (2026-12-31)
 
 Les deux corrections réunies, au commit `795c37cff` : `gate-ci.sh` 11 385 passés, 0 échec, 46 ignorés ; `fmt` et `clippy` du workspace sans avertissement ; Vitest 13 096 passés ; E2E complet 985 passés, 28 ignorés, 7 échecs, ceux de la KF-029 (#97).
+
+### Relecture du mainteneur
+
+- Bas 1 : cellules d'état repliées comme les titres (« ANNULE », « REFUSE », espace insécable).
+- Bas 2 : ajoutés *Posted*, *Effectué*, *Validé*, *Verbucht*, *Durchgeführt*, *Effettuato* aux états exécutés ; *Expired*, *Expiré*, *Abgelaufen*, *Scaduto* aux états écartés. Un mot douteux (*Processed*, *Traité*) reste inconnu : il bloque.
+- Bas 3 et 9 : aux *Limites* et au manuel.
+- Bas 5 : la liste des opérations écartées a l'indice pour clé. Avec des fins de ligne CR seules, le même numéro de ligne arrêtait l'écran ; l'essai échouait avant. Les listes voisines ont l'indice ou une clé unique.
+- Bas 8 : « supprimer l'import, puis redéposer avec la colonne d'état » est joué de bout en bout (`import_csv_supprime_puis_redepose_avec_l_etat`). Le geste aboutit : le conseil reste.
+- Moyen 2 et chiffres : fiche #2371, même section.
 
 ## Notes de version
 

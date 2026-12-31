@@ -18,6 +18,7 @@ Un relevé CSV peut donner ses frais dans une colonne à part, hors du montant. 
 | Cellule | vide ou nulle : rien. Illisible : ligne invalide (`INVALID_AMOUNT`), jamais l'opération sans ses frais |
 | Doublons | identifiant dans `transaction_id`, tiré du contenu : date, montant et référence de l'opération, frais, et rang parmi les lignes qui ont ces quatre valeurs |
 | Avertissement | titre qui ressemble à des frais, colonne non réglée, un montant non nul au moins. Il ne bloque pas |
+| Sens | des frais négatifs entrent sur le compte. S'ils le sont tous, et au moins deux, l'aperçu avertit sans bloquer. Pas de réglage du sens |
 
 **Pourquoi `transaction_id` et non `reference`.** La clé de doublon prend le premier des trois identifiants non vide : `transaction_id` suffit. Les écrans montrent `reference` ; le rapprochement y cherche les numéros de facture. Y recopier celle de l'opération ferait passer les frais pour un règlement. L'identifiant n'a que des lettres : aucun numéro de facture ne peut s'y trouver par hasard. Les fichiers de réconciliation ne sont pas touchés.
 
@@ -40,19 +41,24 @@ Essayé par `reimporter_un_releve_avec_ses_frais_n_ajoute_que_les_frais` : profi
 - Un rapprochement par le **montant seul** reste possible, comme pour toute transaction : des frais de 1.50 et une facture de 1.50.
 - Une facture émise ailleurs dont la référence n'aurait **aucun chiffre** pourrait encore être citée, pour des frais remboursés seulement.
 - L'avertissement n'est qu'à l'aperçu, comme les autres avertissements de colonnes. Un client de l'API qui crée sans aperçu ne le voit pas (L7).
+- Des frais dans une autre devise que l'opération ne se reconnaissent pas : ils prennent la sienne. C'est au manuel.
+- Des frais peuvent entrer alors que leur opération est ignorée comme doublon : c'est ce qui complète un ancien relevé. C'est au manuel.
+- Une règle « Référence contient » lit aussi l'identifiant technique `frais-…`. L'exclure toucherait le moteur de rapprochement, hors de ce correctif ; c'est au manuel.
+- Un fichier qui n'a qu'un seul frais, négatif, n'avertit pas : ce peut être un remboursement.
 - Une opération de montant nul s'importe comme avant ; ses frais s'y ajoutent.
 - Kesh ne peut pas savoir si un montant comprend déjà les frais : l'aide du champ et le manuel demandent de le vérifier.
 
 ## Contrat de l'API : ajouts seulement
 
 - `columnMapping.fee` au profil bancaire (facultatif ; `deny_unknown_fields` reste) ;
-- `warnings.unreadFeeColumns` à l'aperçu, omis s'il est vide : `[{ index, title }]`.
+- `warnings.unreadFeeColumns` à l'aperçu, omis s'il est vide : `[{ index, title }]` ;
+- `warnings.allFeesNegative` à l'aperçu, `true` ou omis.
 
-Bibliothèque `kesh-import` : champ `fee` de `ColumnMapping`, champ `unread_fee_columns` d'`ImportedStatement`, type `UnreadColumn`. Ses structures n'étant pas `non_exhaustive`, un appelant qui les construit doit ajouter ces champs.
+Bibliothèque `kesh-import` : champ `fee` de `ColumnMapping`, champs `unread_fee_columns` et `all_fees_negative` d'`ImportedStatement`, type `UnreadColumn`. Ses structures n'étant pas `non_exhaustive`, un appelant qui les construit doit ajouter ces champs.
 
 ## Fichiers communs touchés
 
-Quatre catalogues (5 clés neuves chacun), `docs/api-external.md` (un paragraphe), `import-bancaire.tex` (une section), `i18n-keys.test.ts` (`sitesTotal` + 5, relevé par la garde), `kesh-api/src/routes/bank_imports.rs` et `bank_profiles.rs`.
+Quatre catalogues (6 clés neuves chacun), `docs/api-external.md` (un paragraphe), `import-bancaire.tex` (une section), `i18n-keys.test.ts` (`sitesTotal` + 6, relevé par la garde), `kesh-api/src/routes/bank_imports.rs` et `bank_profiles.rs`.
 
 ## Essais
 
@@ -77,7 +83,34 @@ Essais ciblés, les deux corrections réunies ; pas de suite complète.
 
 Les deux corrections réunies, au commit `795c37cff` : `gate-ci.sh` 11 385 passés, 0 échec, 46 ignorés ; `fmt` et `clippy` du workspace sans avertissement ; Vitest 13 096 passés ; E2E complet 985 passés, 28 ignorés, 7 échecs, ceux de la KF-029 (#97).
 
+### Relecture du mainteneur (2 moyens, 9 bas, les deux corrections réunies)
+
+- Moyen 1 : l'avertissement « tous les frais sont négatifs », et la règle dans l'aide du champ, au manuel et au guide de l'API.
+- Moyen 2 : essais ajoutés, puis chaque mutation citée rejouée ; toutes rougissent.
+
+| Mutation | Essai qui rougit |
+|---|---|
+| frais lus seulement avec une colonne de montant unique | `fees_are_read_next_to_separate_debit_and_credit_columns` |
+| state retiré de all_indices | `a_row_that_only_lacks_the_state_is_too_short`, `one_column_cannot_hold_two_roles` |
+| fee retiré de all_indices | `a_row_without_the_fee_column_is_too_short`, `an_unread_fee_column_is_reported`, `one_column_cannot_hold_two_roles` |
+| référence retirée de l'identifiant des frais | `the_reference_of_the_operation_is_part_of_the_identifier` |
+| devise des frais fixée à CHF | `fees_take_the_currency_of_their_operation` |
+| colonne d'état non lue observée seulement sur une ligne valide | `a_pending_operation_without_a_date_is_reported_too` |
+| « settled » retiré | `every_known_word_is_read` |
+| « rejected » retiré | `every_known_word_is_read` |
+| seuil de deux ramené à un | `fees_that_are_all_negative_are_reported` |
+| frais positifs ignorés | `fees_that_are_all_negative_are_reported` |
+| cellules non repliées | `every_known_word_is_read`, `state_cells_are_folded_like_titles` |
+| « data center » pris pour une date | `fee_titles_in_four_languages` |
+| noms de devise ignorés | `an_amount_is_reported_however_it_is_written` |
+
+- Bas 4 : titres `Cost`, `Coût` et « Frais du data center » reconnus ; « Euro 5 » avertit. Sur les listes d'essai, six titres et quatre cellules manquaient ; aucun n'y manque plus, et aucun titre ou cellule à ignorer n'avertit.
+- Bas 6 et 7 : aux *Limites* et au manuel.
+- Bas 8 : le geste « rattacher les frais à une écriture déjà passée » est joué de bout en bout (`frais_d_un_csv_rattaches_a_l_ecriture_deja_passee`). Il aboutit : le conseil reste.
+- Bas 1, 2, 3, 5 et 9 : fiche #2372.
+- Essais ciblés : `fmt` et `clippy` du workspace sans avertissement ; `kesh-import`, `kesh-core`, `kesh-i18n`, `bank_imports_e2e`, `bank_profiles_e2e`, `reconciliation_vat_liability_e2e`, `gestes_de_rapprochement_e2e`, `textes_coherents` : 1860 passés ; Vitest, `bank-import` et `lib/shared` : 1404 passés ; `npm run check` : 0 erreur ; `bank-csv-import.spec.ts` : 19 passés. Capture du nouvel avertissement regardée. Pas de suite complète depuis cette reprise.
+
 ## Notes de version
 
-- **Import de relevés CSV** : un profil peut lire la colonne des frais. Des frais donnés à part deviennent une transaction de plus, retranchée du compte. L'aperçu avertit quand une colonne semble contenir des frais que le profil ne lit pas. Un relevé déjà importé sans ses frais se complète en le redéposant ; si vous aviez déjà ajouté ces frais vous-même, lisez d'abord le manuel, *Régler la colonne des frais* (#2371).
+- **Import de relevés CSV** : un profil peut lire la colonne des frais. Des frais donnés à part deviennent une transaction de plus, retranchée du compte. L'aperçu avertit quand une colonne semble contenir des frais que le profil ne lit pas, et quand tous les frais sont négatifs. Un relevé déjà importé sans ses frais se complète en le redéposant ; si vous aviez déjà ajouté ces frais vous-même, lisez d'abord le manuel, *Régler la colonne des frais* (#2371).
 - ⚠️ **Avant de revenir à une version précédente**, videz la colonne Frais de tous les profils CSV. Un seul profil qui la garde rend la liste des profils illisible pour toute la société (erreur 500 sur `GET /api/v1/bank-profiles`), et les imports par ce profil sont refusés.

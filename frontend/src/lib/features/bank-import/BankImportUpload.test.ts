@@ -930,6 +930,14 @@ describe('BankImportUpload — opérations écartées', () => {
 		expect(q(c, 'warning-set-aside-existing')).toBeNull();
 	});
 
+	it('deux opérations au même numéro de ligne (fins de ligne CR seules) : les deux paraissent', async () => {
+		const { c } = await mount();
+		const warnings = aside(2);
+		for (const row of warnings.setAsideRows.rows) row.line = 1;
+		await previewWithA(c, { warnings });
+		expect(c.querySelectorAll('[data-testid="warning-set-aside-row"]')).toHaveLength(2);
+	});
+
 	it('déjà importées : le dit, mène à chaque import une fois, ne bloque pas', async () => {
 		const { c } = await mount();
 		const warnings = aside(3);
@@ -1236,5 +1244,25 @@ describe('BankImportUpload — frais non lus', () => {
 		const { c } = await mount();
 		await previewWithA(c);
 		expect(q(c, 'warning-unread-fee-columns')).toBeNull();
+	});
+});
+
+// #2371 — tous les frais du fichier sont négatifs : la banque écrit peut-être ainsi des frais payés.
+describe('BankImportUpload — frais tous négatifs', () => {
+	it('le panneau dit ce que Kesh en fait, mène au profil et ne bloque pas', async () => {
+		const { c } = await mount();
+		await previewWithA(c, { warnings: { allFeesNegative: true } });
+		const panel = get(c, 'warning-all-fees-negative');
+		expect(panel.textContent).toContain('Tous les frais du fichier sont négatifs');
+		expect(get(c, 'warning-all-fees-negative-profile').getAttribute('href')).toBe(
+			`/bank-import/profiles/${A}`,
+		);
+		expect(get<HTMLButtonElement>(c, 'bank-import-confirm').disabled).toBe(false);
+	});
+
+	it('champ omis par le serveur : aucun panneau', async () => {
+		const { c } = await mount();
+		await previewWithA(c);
+		expect(q(c, 'warning-all-fees-negative')).toBeNull();
 	});
 });

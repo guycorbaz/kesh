@@ -893,3 +893,35 @@ test('warns about unread fees, then imports them from the completed profile', as
 	await expect(page.getByTestId('bank-import-preview')).toBeHidden();
 	expect(await importTotal(page)).toBe(before + 1);
 });
+
+test('warns when every fee of the file is negative', async ({ page }) => {
+	await login(page);
+	await ensureBankAccount(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/bank-profiles', {
+			data: {
+				bankName: 'Relevé à frais négatifs',
+				filenamePattern: '^frais_negatifs\\.csv$',
+				columnMapping: { date: 0, amount: 2, details: 1, fee: 3 },
+				dateFormat: '%Y-%m-%d',
+				decimalSeparator: '.',
+				fieldSeparator: ',',
+				encoding: null,
+				headerRowCount: 1,
+				debitSign: 'positive',
+			},
+		});
+		expect(res.ok(), `profil : ${res.status()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+
+	const lignes = ['Date,Description,Amount,Fee', '2024-09-03,Top-up,100.00,-3.20', '2024-09-05,Cash withdrawal,-50.00,-1.50', ''];
+	await deposer(page, 'frais_negatifs.csv', lignes.join('\n'));
+	await expect(page.getByTestId('preview-tx-count')).toHaveText('4');
+	await expect(page.getByTestId('warning-all-fees-negative')).toContainText('Tous les frais du fichier sont négatifs');
+	await expect(page.getByTestId('warning-all-fees-negative-profile')).toBeVisible();
+	await expect(page.getByTestId('bank-import-confirm')).toBeEnabled();
+	await capture(page, 'warning-all-fees-negative', '2371-apercu-frais-tous-negatifs');
+});

@@ -344,6 +344,7 @@ fn parse_csv_collect_inner(
         transactions,
         errors,
         total_errors,
+        fees,
         unread_fees,
         unread_states,
         ..
@@ -431,6 +432,7 @@ fn parse_csv_collect_inner(
         opening_balance: None,
         closing_balance: None,
         transactions,
+        all_fees_negative: fees.all_negative(),
         unread_fee_columns: unread_fees.into_columns(),
         unread_state_columns: unread_states.into_columns(),
     };

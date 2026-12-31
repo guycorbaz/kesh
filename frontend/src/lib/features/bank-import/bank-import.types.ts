@@ -68,6 +68,8 @@ export interface PreviewWarnings {
 	informational?: string[];
 	/** #2371 — colonnes de frais non lues par le profil ; omis s'il n'y en a pas. */
 	unreadFeeColumns?: UnreadColumn[];
+	/** #2371 — tous les frais non nuls sont négatifs, au moins deux ; omis sinon. */
+	allFeesNegative?: boolean;
 	/** #2372 — colonnes d'état non lues par le profil ; omis s'il n'y en a pas. */
 	unreadStateColumns?: UnreadColumn[];
 }

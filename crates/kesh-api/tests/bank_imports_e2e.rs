@@ -5467,4 +5467,25 @@ async fn reimporter_un_releve_avec_ses_frais_n_ajoute_que_les_frais(pool: MySqlP
 
     let (_, body) = post_form(&app, &s.jwt, CREATION, envoi(true)).await;
     assert_eq!(montants(&pool).await.len(), 4, "rien de plus : {body}");
+
+    // Le même relevé, frais écrits avec un moins : un seul, rien ; deux, l'aperçu avertit.
+    for (texte, attendu) in [
+        (RELEVE_AVEC_FRAIS.replace(",1.50", ",-1.50"), Value::Null),
+        (
+            RELEVE_AVEC_FRAIS
+                .replace(",1.50", ",-1.50")
+                .replace("-10.00,0.00", "-10.00,-0.20"),
+            Value::Bool(true),
+        ),
+    ] {
+        let form = build_multipart_with_text_fields(
+            texte.into_bytes(),
+            "negatifs.csv",
+            s.bank_account_id,
+            &[("bankProfileId", profil.to_string())],
+        );
+        let (status, body) = post_form(&app, &s.jwt, APERCU, form).await;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body["warnings"]["allFeesNegative"], attendu, "{body}");
+    }
 }

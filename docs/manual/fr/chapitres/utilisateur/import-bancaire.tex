@@ -309,9 +309,13 @@ Certaines banques donnent leurs frais dans une colonne à part, hors du montant.
 \keshregles
 
 \begin{itemize}
-    \item Les frais sont toujours retranchés du compte, que l'opération soit une entrée ou une sortie. Des frais négatifs, remboursés, sont une entrée.
+    \item Les frais sont toujours retranchés du compte, que l'opération soit une entrée ou une sortie. Des frais négatifs sont un remboursement~: ils entrent sur le compte.
+    \item Si tous les frais du fichier sont négatifs, et s'il y en a au moins deux, l'aperçu avertit~: votre banque écrit peut-être ainsi des frais payés. Dans ce cas, videz la colonne \emph{frais} du profil avant d'importer, puis saisissez ces frais à la main (\S\ref{sec:releve-manuel}). Kesh n'a pas de réglage pour le sens des frais.
+    \item Kesh suppose les frais dans la devise de l'opération. S'ils sont dans une autre, ne réglez pas la colonne.
+    \item Des frais peuvent entrer alors que leur opération est ignorée comme doublon~: c'est ce qui complète un relevé déjà importé.
     \item La transaction porte la date de l'opération, le titre de la colonne et le libellé de l'opération, par exemple «~Fee – Cash withdrawal~». Si le fichier n'a pas de titres, c'est «~Frais~», dans toutes les langues.
     \item Les mots du libellé qui contiennent un chiffre n'y sont pas repris. Des frais ne se proposent donc pas comme le paiement de la facture ou de la dette que l'opération règle.
+    \item Une règle «~Référence contient~» lit aussi l'identifiant que Kesh donne aux frais, qui commence par «~frais-~». Une règle dont le texte est «~frais~» les prend donc tous.
     \item Une cellule vide ou à zéro ne crée rien. Une cellule illisible rend la ligne invalide~: l'opération n'entre pas sans ses frais.
     \item Si le profil ne lit pas la colonne, l'aperçu avertit quand un titre ressemble à des frais (\emph{Fee}, \emph{Frais}, \emph{Gebühr}, \emph{Commissione}, \emph{Spese}…) et que la colonne porte au moins un montant différent de zéro sur une opération importée. L'avertissement ne bloque pas l'import.
     \item Le titre se lit dans la dernière ligne ignorée. Si le profil n'ignore aucune ligne, Kesh ne connaît pas les titres et ne peut pas avertir.
@@ -385,12 +389,13 @@ Certains relevés contiennent des opérations que la banque n'a pas exécutées,
 \keshregles
 
 \begin{itemize}
-    \item S'importent les états exécutés~: \emph{Completed}, \emph{Complete}, \emph{Booked}, \emph{Executed}, \emph{Settled}, et leurs équivalents français, allemands et italiens, comme \emph{Terminé}, \emph{Gebucht} ou \emph{Eseguito}. Les majuscules ne comptent pas.
-    \item Sont écartés \emph{Reverted}, \emph{Pending}, \emph{Declined}, \emph{Failed}, \emph{Cancelled}, \emph{Rejected}, et leurs équivalents, comme \emph{Annulé}, \emph{En attente}, \emph{Storniert} ou \emph{In attesa}.
+    \item S'importent les états exécutés~: \emph{Completed}, \emph{Complete}, \emph{Booked}, \emph{Executed}, \emph{Settled}, \emph{Posted}, et leurs équivalents français, allemands et italiens, comme \emph{Terminé}, \emph{Gebucht} ou \emph{Eseguito}. Les majuscules et les accents ne comptent pas.
+    \item Sont écartés \emph{Reverted}, \emph{Pending}, \emph{Declined}, \emph{Failed}, \emph{Cancelled}, \emph{Rejected}, \emph{Expired}, et leurs équivalents, comme \emph{Annulé}, \emph{En attente}, \emph{Storniert} ou \emph{In attesa}.
     \item Quand la colonne est réglée, un état vide ou inconnu de Kesh rend la ligne invalide (\S\ref{sec:lignes-invalides}). L'aperçu donne le numéro de la ligne et le mot lu. Rien ne s'importe tant que vous n'avez pas confirmé l'import sans cette ligne. Si votre banque emploie un mot que Kesh ne connaît pas pour ses opérations exécutées, videz la colonne \emph{état} du profil~: tout s'importe alors, et vous contrôlez vous-même les opérations annulées.
     \item Si le profil ne lit pas la colonne comme un état, l'aperçu avertit quand un titre ressemble à un état (\emph{State}, \emph{Status}, \emph{Statut}, \emph{État}, \emph{Zustand}, \emph{Stato}…) et que la colonne contient au moins un des mots écartés ci-dessus. L'avertissement ne bloque pas l'import. Si la colonne sert déjà de \emph{détails} ou de \emph{référence}, videz d'abord ce champ~: une colonne n'a qu'un rôle.
     \item \keshAttention\ Kesh ne peut pas tout reconnaître. Il n'avertit pas si le fichier n'a pas de ligne de titres, ou si le profil n'en ignore aucune. Il n'avertit pas non plus si la colonne n'emploie que des mots qu'il ne connaît pas. Dans ces deux cas, les opérations annulées s'importent sans avertissement~: réglez vous-même la colonne.
     \item Une opération en attente peut n'avoir ni date ni montant~: elle est écartée sans gêner le reste du fichier. Une fois exécutée, elle s'importe d'un prochain relevé.
+    \item Une opération écartée peut avoir une contre-passation, que le relevé donne comme exécutée. Kesh n'importe alors que celle-ci, et le solde s'écarte. Après le premier import, comparez la somme des transactions au solde de la banque.
     \item Si toutes les opérations sont écartées, il n'y a rien à importer et \emph{Confirmer l'import} reste inactif.
 \end{itemize}
 
@@ -401,6 +406,8 @@ Certains relevés contiennent des opérations que la banque n'a pas exécutées,
     \item C'est un relevé saisi à la main~: supprimez-le de même, puis ressaisissez-le sans cette opération.
     \item C'est un fichier CAMT.053~: ne le supprimez pas pour cette raison. La banque y inscrit les opérations comptabilisées~; demandez-lui si celle-ci a été annulée.
 \end{itemize}
+
+\textbf{Une opération en attente était déjà importée}~? Avant de régler la colonne, Kesh l'importait comme les autres. Si elle s'exécute ensuite à une autre date ou à un autre montant, Kesh ne la reconnaît pas et l'importe une seconde fois. Vérifiez les opérations en attente de vos anciens relevés, et suivez la même marche.
 
 Une transaction rejetée au rapprochement n'est pas signalée. Kesh ne regarde que les cent premières opérations écartées.
 

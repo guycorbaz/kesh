@@ -218,6 +218,10 @@ pub struct PreviewWarnings {
     /// omis s'il n'y en a pas.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unread_fee_columns: Vec<kesh_import::UnreadColumn>,
+    /// #2371 — tous les frais non nuls du CSV sont négatifs, et il y en a au moins
+    /// deux : ils entreraient sur le compte. Avertit, ne bloque pas ; omis sinon.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub all_fees_negative: bool,
     /// #2372 — colonnes du CSV qui ressemblent à un état, disent au moins une
     /// opération annulée, refusée ou en attente et que le profil ne lit pas.
     /// Avertit, ne bloque pas ; omis s'il n'y en a pas.
@@ -2447,6 +2451,7 @@ async fn preview_csv(
         set_aside_payload(&state.pool, company_id, fields.bank_account_id, &stmt).await?;
     warnings.invalid_lines = invalid_lines_payload;
     warnings.unread_fee_columns = stmt.unread_fee_columns.clone();
+    warnings.all_fees_negative = stmt.all_fees_negative;
     warnings.unread_state_columns = stmt.unread_state_columns.clone();
 
     // Story 27-2 (#624) : le contrôle de devise joue enfin sur le chemin
