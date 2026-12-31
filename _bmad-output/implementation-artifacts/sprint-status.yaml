@@ -2098,7 +2098,7 @@ development_status:
   epic-121-retrospective: optional
 
   # Hors epic — montée de sqlx 0.8 à 0.9.1 (#1385, P1 sécurité ; accord de Guy), seule dans sa branche, après l'Epic 121 ; sans migration.
-  1385-sqlx-0-9: review  # 2026-12-29 développée ; revue de code P1 0/0/1/7, corrigée ; suite complète, E2E et recette de montée à jouer
+  1385-sqlx-0-9: review  # 2026-12-29 développée ; revue de code P1 0/0/1/7, corrigée ; 2026-12-31, sur la 0.33.0 : suite complète et E2E joués
 
   # Epic 120 — Bugs, vague 2 (kickoff 2026-12-28), v0.32.0, sans migration ; objectif de Guy : sous 700 issues ouvertes ;
   # deux bugs compliqués (#2092, #2273) ; fichier epic-120-bugs-vague-2.md ; branche epic/120-bugs, sur l'assemblage de la 0.32.0.
