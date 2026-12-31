@@ -397,6 +397,21 @@ mod tests {
         assert_eq!(row.reference.as_deref(), Some("R-1"));
     }
 
+    /// Une année qu'aucun relevé ne porte n'est pas rendue comme une date ; le
+    /// texte du fichier reste.
+    #[test]
+    fn an_unacceptable_year_is_not_a_date() {
+        let s = read("0026-08-04,Shop,-20.00,PENDING\n", Some(3));
+        let ParseCsvOutcome::AllValid(s) = s else {
+            panic!("AllValid attendu : {s:?}")
+        };
+        let row = &s.set_aside.rows[0];
+        assert_eq!(
+            (row.date.as_deref(), row.booking_date),
+            (Some("0026-08-04"), None)
+        );
+    }
+
     /// L'avertissement : titre d'un état, un mot connu au moins, colonne non
     /// réglée.
     #[test]

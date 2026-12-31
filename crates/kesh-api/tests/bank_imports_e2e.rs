@@ -5385,6 +5385,67 @@ async fn montants(pool: &MySqlPool) -> Vec<Decimal> {
         .unwrap()
 }
 
+/// Sans référence, une autre opération du même jour et du même montant, venue
+/// d'un autre fichier, est prise pour un doublon : ses frais entrent seuls, sauf
+/// s'ils sont égaux à ceux de la première. L'aperçu signale le doublon.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_frais_d_une_operation_prise_pour_un_doublon_entrent_seuls(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let cree = app
+        .client
+        .post(app.url("/api/v1/bank-profiles"))
+        .bearer_auth(&s.jwt)
+        .json(&profil_a_frais(Some(3)))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(cree.status(), 201);
+    let profil = cree.json::<Value>().await.unwrap()["id"].as_i64().unwrap();
+    let envoi = |ligne: &str| {
+        build_multipart_with_text_fields(
+            format!("Date,Description,Amount,Fee\n{ligne}\n").into_bytes(),
+            "releve.csv",
+            s.bank_account_id,
+            &[("bankProfileId", profil.to_string())],
+        )
+    };
+    const APERCU: &str = "/api/v1/bank-imports/preview";
+    const CREATION: &str = "/api/v1/bank-imports";
+
+    let (status, body) = post_form(
+        &app,
+        &s.jwt,
+        CREATION,
+        envoi("2026-08-05,Shop A,-50.00,1.50"),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(montants(&pool).await, [dec!(-50.00), dec!(-1.50)]);
+
+    let autre = "2026-08-05,Shop B,-50.00,2.00";
+    let (status, body) = post_form(&app, &s.jwt, APERCU, envoi(autre)).await;
+    assert_eq!(status, 200, "{body}");
+    let doublons = body["warnings"]["duplicateLines"].as_array().unwrap();
+    assert_eq!(doublons.len(), 1, "{body}");
+    assert_eq!(doublons[0]["newIndex"], 0);
+    let (status, body) = post_form(&app, &s.jwt, CREATION, envoi(autre)).await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(
+        montants(&pool).await,
+        [dec!(-50.00), dec!(-1.50), dec!(-2.00)]
+    );
+
+    let (_, body) = post_form(
+        &app,
+        &s.jwt,
+        CREATION,
+        envoi("2026-08-05,Shop C,-50.00,1.50"),
+    )
+    .await;
+    assert_eq!(montants(&pool).await.len(), 3, "rien de plus : {body}");
+}
+
 /// Le parcours de qui a déjà importé sans les frais : l'aperçu avertit, le
 /// profil est complété, le même fichier est refusé puis confirmé ; les lignes
 /// déjà là sont ignorées, les frais seuls entrent. Une fois de plus, rien.

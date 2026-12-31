@@ -268,7 +268,7 @@ mod tests {
     use super::*;
     use crate::csv::parser::{ParseCsvOutcome, parse_csv_collect};
     use crate::csv::profile::{ColumnMapping, DebitSign};
-    use crate::error::CsvLineErrorCode;
+    use crate::error::{CsvError, CsvLineErrorCode};
     use crate::types::ImportedStatement;
     use rust_decimal_macros::dec;
 
@@ -509,6 +509,32 @@ mod tests {
             amounts,
             [dec!(-50.00), dec!(-1.50), dec!(20.00), dec!(-0.30)]
         );
+    }
+
+    /// Un débit dont les frais sont illisibles compte encore parmi les débits
+    /// lus : deux débits de signe contraire sur trois ne font pas « toute la
+    /// colonne », et Kesh ne conseille pas de changer le réglage du signe.
+    #[test]
+    fn a_debit_with_an_unreadable_fee_still_counts_as_read() {
+        let mut p = profile(Some(3));
+        p.column_mapping = serde_json::from_str(r#"{"date":0,"debit_credit_split":[1,2],"fee":3}"#)
+            .expect("colonnes");
+        p.date_format = "%Y-%m-%d".to_string();
+        let whole = |fee: &str| {
+            let csv = format!(
+                "Date,Debit,Credit,Fee\n2026-08-05,-50.00,,\n\
+                 2026-08-06,-20.00,,\n2026-08-07,10.00,,{fee}\n"
+            );
+            match parse_csv_collect(csv.as_bytes(), &p) {
+                ParseCsvOutcome::HardFailure(CsvError::AmountSignMismatch {
+                    whole_debit_column,
+                    ..
+                }) => whole_debit_column,
+                other => panic!("AmountSignMismatch attendu : {other:?}"),
+            }
+        };
+        assert!(!whole("1.50"));
+        assert!(!whole("illisible"));
     }
 
     /// Des frais sont dans la devise de leur opération.

@@ -104,6 +104,8 @@ Les deux corrections réunies, au commit `795c37cff` : `gate-ci.sh` 11 385 pass�
 | cellules non repliées | `every_known_word_is_read`, `state_cells_are_folded_like_titles` |
 | « data center » pris pour une date | `fee_titles_in_four_languages` |
 | noms de devise ignorés | `an_amount_is_reported_however_it_is_written` |
+| année d'une ligne écartée non contrôlée | `an_unacceptable_year_is_not_a_date` |
+| débit non compté sur une erreur de frais | `a_debit_with_an_unreadable_fee_still_counts_as_read` |
 
 - Bas 4 : titres `Cost`, `Coût` et « Frais du data center » reconnus ; « Euro 5 » avertit. Sur les listes d'essai, six titres et quatre cellules manquaient ; aucun n'y manque plus, et aucun titre ou cellule à ignorer n'avertit.
 - Bas 6 et 7 : aux *Limites* et au manuel.
@@ -111,6 +113,13 @@ Les deux corrections réunies, au commit `795c37cff` : `gate-ci.sh` 11 385 pass�
 - Bas 1, 2, 3, 5 et 9 : fiche #2372.
 - Passe suivante (0 au-dessus de LOW) : le message des frais négatifs dit de ne pas tenir compte de l'avertissement de colonne non lue qui suit. Son conseil est joué de bout en bout (`frais_negatifs_d_un_csv_saisis_a_la_main`, solde 45.30), et la section du relevé saisi en fait l'exception. Essais ciblés rejoués : Rust 1861, Vitest 1404, `npm run check` 0 erreur, `bank-csv-import.spec.ts` 19 ; `fmt` et `clippy` sans avertissement.
 - Essais ciblés : `fmt` et `clippy` du workspace sans avertissement ; `kesh-import`, `kesh-core`, `kesh-i18n`, `bank_imports_e2e`, `bank_profiles_e2e`, `reconciliation_vat_liability_e2e`, `gestes_de_rapprochement_e2e`, `textes_coherents` : 1860 passés ; Vitest, `bank-import` et `lib/shared` : 1404 passés ; `npm run check` : 0 erreur ; `bank-csv-import.spec.ts` : 19 passés. Capture du nouvel avertissement regardée. Pas de suite complète depuis cette reprise.
+
+### Seconde relecture du mainteneur (4 bas), textes et essais seulement
+
+- Manuel : les frais d'une opération écartée ne s'importent pas et ne sont pas montrés ; quand l'avertissement des frais négatifs ne vient pas ; une autre opération prise pour un doublon, dont les frais entrent seuls.
+- Ce dernier cas est joué par `les_frais_d_une_operation_prise_pour_un_doublon_entrent_seuls`. Des frais égaux à ceux de la première opération sont ignorés aussi.
+- Les deux mutations qui n'étaient pas vues le sont : les deux dernières lignes du tableau ci-dessus.
+- Essais ciblés : `fmt` et `clippy` du workspace sans avertissement ; `kesh-import`, `bank_imports_e2e`, `textes_coherents` et `ubs_fichier_reel` : 380 passés, 1 ignoré.
 
 ## Notes de version
 
