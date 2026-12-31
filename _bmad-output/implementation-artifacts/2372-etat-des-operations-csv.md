@@ -75,6 +75,10 @@ Essais ciblés, les deux corrections réunies ; pas de suite complète.
 - Essais après la revue P2 : `kesh-import`, `kesh-i18n`, `bank_imports_e2e` et `textes_coherents`, 411 passés ; Vitest 1401 ; `npm run check` 0 erreur ; `bank-csv-import.spec.ts` 18 passés ; `fmt` et `clippy` sans avertissement.
 - Revue P3 (0 au-dessus de LOW), P3-2 : l'avertissement dit « et, s'il y en a une, même référence », en quatre langues.
 
+### Essais complets, sur la 0.33.0 (2026-12-31)
+
+Les deux corrections réunies, au commit `795c37cff` : `gate-ci.sh` 11 385 passés, 0 échec, 46 ignorés ; `fmt` et `clippy` du workspace sans avertissement ; Vitest 13 096 passés ; E2E complet 985 passés, 28 ignorés, 7 échecs, ceux de la KF-029 (#97).
+
 ## Notes de version
 
 - **Import de relevés CSV** : un profil peut lire la colonne d'état. Une opération annulée, refusée ou en attente est montrée à l'aperçu et ne s'importe pas ; le compte rendu dit combien ont été écartées. Un état inconnu est signalé, comme une colonne d'état que le profil ne lit pas. Une opération annulée qui semble déjà importée est marquée à l'aperçu ; le manuel dit comment la retirer (#2372).

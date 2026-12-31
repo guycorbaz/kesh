@@ -73,6 +73,10 @@ Essais ciblés, les deux corrections réunies ; pas de suite complète.
 - Revue P2 (0 au-dessus de LOW) : un titre de date ou de centre de coûts n'avertit plus, une cellule illisible non plus, sauf un montant écrit avec sa devise.
 - Revue P3 (0 au-dessus de LOW), P3-1 : tout montant non nul avertit de nouveau, quelle que soit son écriture (« 1.50 € », « Fr. 1.50 », « 1.50- »). Ni une date ni un mot suivi d'un numéro n'avertit. Essais : ceux de la fiche #2372, même reprise.
 
+### Essais complets, sur la 0.33.0 (2026-12-31)
+
+Les deux corrections réunies, au commit `795c37cff` : `gate-ci.sh` 11 385 passés, 0 échec, 46 ignorés ; `fmt` et `clippy` du workspace sans avertissement ; Vitest 13 096 passés ; E2E complet 985 passés, 28 ignorés, 7 échecs, ceux de la KF-029 (#97).
+
 ## Notes de version
 
 - **Import de relevés CSV** : un profil peut lire la colonne des frais. Des frais donnés à part deviennent une transaction de plus, retranchée du compte. L'aperçu avertit quand une colonne semble contenir des frais que le profil ne lit pas. Un relevé déjà importé sans ses frais se complète en le redéposant ; si vous aviez déjà ajouté ces frais vous-même, lisez d'abord le manuel, *Régler la colonne des frais* (#2371).
