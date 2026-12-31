@@ -85,7 +85,8 @@ Les deux corrections réunies, au commit `795c37cff` : `gate-ci.sh` 11 385 pass�
 ### Relecture du mainteneur
 
 - Bas 1 : cellules d'état repliées comme les titres (« ANNULE », « REFUSE », espace insécable).
-- Bas 2 : ajoutés *Posted*, *Effectué*, *Validé*, *Verbucht*, *Durchgeführt*, *Effettuato* aux états exécutés ; *Expired*, *Expiré*, *Abgelaufen*, *Scaduto* aux états écartés. Un mot douteux (*Processed*, *Traité*) reste inconnu : il bloque.
+- Bas 2 : ajoutés *Posted*, *Effectué*, *Verbucht*, *Durchgeführt*, *Effettuato* aux états exécutés ; *Expired*, *Expiré*, *Abgelaufen*, *Scaduto* aux états écartés. Un mot douteux (*Processed*, *Traité*) reste inconnu : il bloque.
+- « Validé », cité par la relecture, reste inconnu lui aussi, avec *Validated*, *Validiert* et *Convalidato* : le mot peut dire approuvé et non encore exécuté, et l'opération entrerait sans avertissement.
 - Bas 3 et 9 : aux *Limites* et au manuel.
 - Bas 5 : la liste des opérations écartées a l'indice pour clé. Avec des fins de ligne CR seules, le même numéro de ligne arrêtait l'écran ; l'essai échouait avant. Les listes voisines ont l'indice ou une clé unique.
 - Bas 8 : « supprimer l'import, puis redéposer avec la colonne d'état » est joué de bout en bout (`import_csv_supprime_puis_redepose_avec_l_etat`). Le geste aboutit : le conseil reste.

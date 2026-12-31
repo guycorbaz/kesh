@@ -1620,7 +1620,7 @@ bank-import-warnings-invalid-lines-truncated = Mostrati i primi 100 errori (limi
 bank-import-warnings-encoding-mismatch = La codifica rilevata differisce dal profilo.
 bank-import-warnings-unread-fee-columns = Il file sembra indicare delle spese che il profilo non legge: non saranno importate. Se non sono già comprese negli importi, impostate la colonna Spese del profilo prima di importare.
 bank-import-warnings-unread-fee-column = { $title } (colonna { $index })
-bank-import-warnings-all-fees-negative = Tutte le spese del file sono negative: Kesh le considera rimborsi, che entrano sul conto. Se la vostra banca scrive così le spese pagate, svuotate la colonna Spese del profilo prima di importare, poi registrate voi stessi queste spese.
+bank-import-warnings-all-fees-negative = Tutte le spese del file sono negative: Kesh le considera rimborsi, che entrano sul conto. Se la vostra banca scrive così le spese pagate, svuotate la colonna Spese del profilo prima di importare, poi registrate voi stessi queste spese. L’anteprima segnalerà allora questa colonna: non tenetene conto.
 bank-import-warnings-open-profile = Apri il profilo
 
 bank-import-labels-page-title = Importazione di estratti conto

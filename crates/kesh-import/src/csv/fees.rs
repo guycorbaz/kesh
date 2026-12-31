@@ -242,7 +242,9 @@ fn looks_like_fee(title: &str) -> bool {
         "kosten",
     ];
     // « Date des frais », « Centro di costo » : un nombre qui n'est pas un montant.
-    const OTHER: [&str; 6] = ["date", "datum", "data", "centre", "center", "centro"];
+    const OTHER: [&str; 7] = [
+        "date", "datum", "data", "centre", "center", "centro", "basis",
+    ];
     let mut words = title_words(title);
     // Un centre de données n'est ni une date ni un centre de coûts.
     if let Some(i) = words
@@ -251,7 +253,9 @@ fn looks_like_fee(title: &str) -> bool {
     {
         words.drain(i..i + 2);
     }
-    if words.iter().any(|w| OTHER.contains(&w.as_str())) {
+    // « Total cost », « Coût total » : le montant, frais compris.
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(&w.as_str()));
+    if has(&OTHER) || (has(&["total"]) && has(&["cost", "costs", "cout", "couts"])) {
         return false;
     }
     words
@@ -661,7 +665,8 @@ mod tests {
             "Costo operazione",
             "TransactionFee",
             "Cost",
-            "Total costs",
+            "Costs",
+            "Total fees",
             "Coût",
             "Coûts de transaction",
             "Frais du data center",
@@ -689,6 +694,10 @@ mod tests {
             "Coût, centre",
             "Data center",
             "Costa",
+            "Cost basis",
+            "Total cost",
+            "Total costs (CHF)",
+            "Coût total",
             "Fee date",
         ] {
             if looks_like_fee(t) {

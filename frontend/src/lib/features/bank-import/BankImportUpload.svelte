@@ -748,7 +748,7 @@
 					<p class="font-medium">
 						{i18nMsg(
 							'bank-import-warnings-all-fees-negative',
-							"Tous les frais du fichier sont négatifs : Kesh les prend pour des remboursements, qui entrent sur le compte. Si votre banque écrit ainsi des frais payés, videz la colonne Frais du profil avant d'importer, puis saisissez ces frais vous-même.",
+							"Tous les frais du fichier sont négatifs : Kesh les prend pour des remboursements, qui entrent sur le compte. Si votre banque écrit ainsi des frais payés, videz la colonne Frais du profil avant d'importer, puis saisissez ces frais vous-même. L'aperçu signalera alors cette colonne : n'en tenez pas compte.",
 						)}
 					</p>
 					{@render profileLink('warning-all-fees-negative', preview.csvProfileMatch?.profileId)}

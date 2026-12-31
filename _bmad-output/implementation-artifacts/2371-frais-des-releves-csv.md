@@ -44,7 +44,8 @@ Essayé par `reimporter_un_releve_avec_ses_frais_n_ajoute_que_les_frais` : profi
 - Des frais dans une autre devise que l'opération ne se reconnaissent pas : ils prennent la sienne. C'est au manuel.
 - Des frais peuvent entrer alors que leur opération est ignorée comme doublon : c'est ce qui complète un ancien relevé. C'est au manuel.
 - Une règle « Référence contient » lit aussi l'identifiant technique `frais-…`. L'exclure toucherait le moteur de rapprochement, hors de ce correctif ; c'est au manuel.
-- Un fichier qui n'a qu'un seul frais, négatif, n'avertit pas : ce peut être un remboursement.
+- Un fichier qui n'a qu'un seul frais, négatif, n'avertit pas : ce peut être un remboursement. Un seul frais positif parmi des négatifs fait taire aussi l'avertissement : une banque qui écrit ses frais avec un moins et rembourse une fois n'est pas reconnue, et tout entre à l'envers.
+- « Cost price », ou un autre titre de coût qui n'est pas des frais, peut avertir à tort. « Cost basis » et « Total cost » n'avertissent pas. Sans effet sur l'import.
 - Une opération de montant nul s'importe comme avant ; ses frais s'y ajoutent.
 - Kesh ne peut pas savoir si un montant comprend déjà les frais : l'aide du champ et le manuel demandent de le vérifier.
 
@@ -108,6 +109,7 @@ Les deux corrections réunies, au commit `795c37cff` : `gate-ci.sh` 11 385 pass�
 - Bas 6 et 7 : aux *Limites* et au manuel.
 - Bas 8 : le geste « rattacher les frais à une écriture déjà passée » est joué de bout en bout (`frais_d_un_csv_rattaches_a_l_ecriture_deja_passee`). Il aboutit : le conseil reste.
 - Bas 1, 2, 3, 5 et 9 : fiche #2372.
+- Passe suivante (0 au-dessus de LOW) : le message des frais négatifs dit de ne pas tenir compte de l'avertissement de colonne non lue qui suit. Son conseil est joué de bout en bout (`frais_negatifs_d_un_csv_saisis_a_la_main`, solde 45.30), et la section du relevé saisi en fait l'exception. Essais ciblés rejoués : Rust 1861, Vitest 1404, `npm run check` 0 erreur, `bank-csv-import.spec.ts` 19 ; `fmt` et `clippy` sans avertissement.
 - Essais ciblés : `fmt` et `clippy` du workspace sans avertissement ; `kesh-import`, `kesh-core`, `kesh-i18n`, `bank_imports_e2e`, `bank_profiles_e2e`, `reconciliation_vat_liability_e2e`, `gestes_de_rapprochement_e2e`, `textes_coherents` : 1860 passés ; Vitest, `bank-import` et `lib/shared` : 1404 passés ; `npm run check` : 0 erreur ; `bank-csv-import.spec.ts` : 19 passés. Capture du nouvel avertissement regardée. Pas de suite complète depuis cette reprise.
 
 ## Notes de version

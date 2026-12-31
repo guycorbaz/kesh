@@ -1620,7 +1620,7 @@ bank-import-warnings-invalid-lines-truncated = Erste 100 Fehler angezeigt (Limit
 bank-import-warnings-encoding-mismatch = Das erkannte Encoding weicht vom Profil ab.
 bank-import-warnings-unread-fee-columns = Die Datei scheint Gebühren zu enthalten, die das Profil nicht liest: Sie werden nicht importiert. Wenn sie nicht bereits in den Beträgen enthalten sind, stellen Sie vor dem Import die Spalte Gebühren im Profil ein.
 bank-import-warnings-unread-fee-column = { $title } (Spalte { $index })
-bank-import-warnings-all-fees-negative = Alle Gebühren der Datei sind negativ: Kesh behandelt sie als Rückerstattungen, die dem Konto gutgeschrieben werden. Wenn Ihre Bank bezahlte Gebühren so schreibt, leeren Sie vor dem Import die Spalte Gebühren im Profil und erfassen Sie diese Gebühren selbst.
+bank-import-warnings-all-fees-negative = Alle Gebühren der Datei sind negativ: Kesh behandelt sie als Rückerstattungen, die dem Konto gutgeschrieben werden. Wenn Ihre Bank bezahlte Gebühren so schreibt, leeren Sie vor dem Import die Spalte Gebühren im Profil und erfassen Sie diese Gebühren selbst. Die Vorschau meldet dann diese Spalte: Beachten Sie diese Meldung nicht.
 bank-import-warnings-open-profile = Profil öffnen
 
 bank-import-labels-page-title = Import von Kontoauszügen

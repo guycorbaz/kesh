@@ -310,7 +310,7 @@ Certaines banques donnent leurs frais dans une colonne à part, hors du montant.
 
 \begin{itemize}
     \item Les frais sont toujours retranchés du compte, que l'opération soit une entrée ou une sortie. Des frais négatifs sont un remboursement~: ils entrent sur le compte.
-    \item Si tous les frais du fichier sont négatifs, et s'il y en a au moins deux, l'aperçu avertit~: votre banque écrit peut-être ainsi des frais payés. Dans ce cas, videz la colonne \emph{frais} du profil avant d'importer, puis saisissez ces frais à la main (\S\ref{sec:releve-manuel}). Kesh n'a pas de réglage pour le sens des frais.
+    \item Si tous les frais du fichier sont négatifs, et s'il y en a au moins deux, l'aperçu avertit~: votre banque écrit peut-être ainsi des frais payés. Dans ce cas, videz la colonne \emph{frais} du profil avant d'importer, puis saisissez ces frais à la main, en débit (\S\ref{sec:releve-manuel}). L'aperçu signalera alors la colonne comme non lue~: n'en tenez pas compte. Kesh n'a pas de réglage pour le sens des frais.
     \item Kesh suppose les frais dans la devise de l'opération. S'ils sont dans une autre, ne réglez pas la colonne.
     \item Des frais peuvent entrer alors que leur opération est ignorée comme doublon~: c'est ce qui complète un relevé déjà importé.
     \item La transaction porte la date de l'opération, le titre de la colonne et le libellé de l'opération, par exemple «~Fee – Cash withdrawal~». Si le fichier n'a pas de titres, c'est «~Frais~», dans toutes les langues.
@@ -446,7 +446,7 @@ Kesh n'importe jamais partiellement ces fichiers. Il les refuse en entier, même
 \keshconcept
 
 Certaines banques ne fournissent, pour un compte, ni CAMT.053 ni CSV~: le relevé existe sur papier ou en PDF. Saisissez-le à la main. Il entre alors dans le circuit d'un relevé importé~: rapprochement, annulation, suppression. % R080
-N'employez cette voie que sans fichier. Si vous saisissez les soldes, ils sont confrontés aux livres (\S\ref{sec:releve-et-ecart}, \S\ref{sec:preparer-cloture}).
+N'employez cette voie que sans fichier. Une exception~: des frais payés que le fichier écrit en négatif (\S\ref{sec:frais-a-part}). Saisissez alors un relevé sans soldes, qui ne contient que ces frais. Si vous saisissez les soldes, ils sont confrontés aux livres (\S\ref{sec:releve-et-ecart}, \S\ref{sec:preparer-cloture}).
 
 \keshmiseenoeuvre
 

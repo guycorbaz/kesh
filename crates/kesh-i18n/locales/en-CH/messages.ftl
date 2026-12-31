@@ -1620,7 +1620,7 @@ bank-import-warnings-invalid-lines-truncated = First 100 errors shown (cap reach
 bank-import-warnings-encoding-mismatch = Detected encoding differs from profile.
 bank-import-warnings-unread-fee-columns = The file seems to give fees that the profile does not read: they will not be imported. If they are not already included in the amounts, set the Fees column of the profile before importing.
 bank-import-warnings-unread-fee-column = { $title } (column { $index })
-bank-import-warnings-all-fees-negative = All the fees in the file are negative: Kesh treats them as refunds, added to the account. If your bank writes paid fees this way, clear the Fees column of the profile before importing, then enter these fees yourself.
+bank-import-warnings-all-fees-negative = All the fees in the file are negative: Kesh treats them as refunds, added to the account. If your bank writes paid fees this way, clear the Fees column of the profile before importing, then enter these fees yourself. The preview will then report this column: ignore that warning.
 bank-import-warnings-open-profile = Open the profile
 
 bank-import-labels-page-title = Bank statement import

@@ -2916,10 +2916,10 @@ impl Ctx {
         b["id"].as_i64().unwrap()
     }
 
-    /// Dépose [`RELEVE_CSV`] sur la banque ; `malgre` confirme un fichier déjà importé.
-    async fn deposer_csv(&self, profil: i64, malgre: bool) -> Value {
+    /// Dépose `csv` sur la banque ; `malgre` confirme un fichier déjà importé.
+    async fn deposer_csv(&self, profil: i64, csv: &str, malgre: bool) -> Value {
         use reqwest::multipart::{Form, Part};
-        let fichier = Part::bytes(RELEVE_CSV.as_bytes().to_vec())
+        let fichier = Part::bytes(csv.as_bytes().to_vec())
             .file_name("releve.csv")
             .mime_str("text/csv")
             .unwrap();
@@ -2966,11 +2966,11 @@ impl Ctx {
 async fn frais_d_un_csv_rattaches_a_l_ecriture_deja_passee(pool: MySqlPool) {
     let c = monter(&pool).await;
     let profil = c.profil_csv(None, json!({})).await;
-    c.deposer_csv(profil, false).await;
+    c.deposer_csv(profil, RELEVE_CSV, false).await;
     let e = c.journal(c.frais, c.banque_gl, "1.50", RELEVE_LE).await;
 
     c.profil_csv(Some(profil), json!({ "fee": 3 })).await;
-    c.deposer_csv(profil, true).await;
+    c.deposer_csv(profil, RELEVE_CSV, true).await;
     let lues = c.transactions().await;
     let montants: Vec<Decimal> = lues.iter().map(|t| t.1).collect();
     assert_eq!(montants, [dec("-50.00"), dec("-20.00"), dec("-1.50")]);
@@ -2988,7 +2988,9 @@ async fn frais_d_un_csv_rattaches_a_l_ecriture_deja_passee(pool: MySqlPool) {
 async fn import_csv_supprime_puis_redepose_avec_l_etat(pool: MySqlPool) {
     let c = monter(&pool).await;
     let profil = c.profil_csv(None, json!({})).await;
-    let import = c.deposer_csv(profil, false).await["id"].as_i64().unwrap();
+    let import = c.deposer_csv(profil, RELEVE_CSV, false).await["id"]
+        .as_i64()
+        .unwrap();
     for (tx, _) in c.transactions().await {
         c.ecriture_manuelle(c.banque, tx, c.frais).await;
     }
@@ -3005,11 +3007,49 @@ async fn import_csv_supprime_puis_redepose_avec_l_etat(pool: MySqlPool) {
     c.assert_solde(c.banque_gl, "0").await;
 
     c.profil_csv(Some(profil), json!({ "state": 4 })).await;
-    let b = c.deposer_csv(profil, false).await;
+    let b = c.deposer_csv(profil, RELEVE_CSV, false).await;
     assert_eq!(b["setAsideCount"], 1, "{b}");
     let lues = c.transactions().await;
     assert_eq!(lues.len(), 1);
     assert_eq!(lues[0].1, dec("-50.00"));
     c.ecriture_manuelle(c.banque, lues[0].0, c.frais).await;
     c.assert_solde(c.banque_gl, "-50.00").await;
+}
+
+/// « Tous les frais du fichier sont négatifs », alors qu'ils sont payés : la colonne
+/// se vide au profil, le fichier s'importe sans ses frais, et un relevé saisi à la
+/// main les ajoute. Le solde rejoint celui de la banque.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn frais_negatifs_d_un_csv_saisis_a_la_main(pool: MySqlPool) {
+    let c = monter(&pool).await;
+    let csv = "Date,Description,Amount,Fee,State\n\
+        2026-06-20,Top-up,100.00,-3.20,COMPLETED\n\
+        2026-06-21,Cash withdrawal,-50.00,-1.50,COMPLETED\n";
+    let profil = c.profil_csv(None, json!({ "fee": 3 })).await;
+    c.profil_csv(Some(profil), json!({})).await;
+    c.deposer_csv(profil, csv, false).await;
+
+    let frais = |le: &str, montant: &str| json!({ "bookingDate": le, "details": "Frais", "amount": montant, "direction": "debit" });
+    let saisi = c
+        .faire(
+            "/api/v1/bank-imports/manual",
+            json!({
+                "bankAccountId": c.banque, "periodFrom": "2026-06-20", "periodTo": "2026-06-21",
+                "lines": [frais("2026-06-20", "3.20"), frais("2026-06-21", "1.50")],
+            }),
+        )
+        .await;
+    assert_eq!(saisi["transactionCount"], 2, "{saisi}");
+
+    let lues = c.transactions().await;
+    let montants: Vec<Decimal> = lues.iter().map(|t| t.1).collect();
+    assert_eq!(
+        montants,
+        [dec("100.00"), dec("-50.00"), dec("-3.20"), dec("-1.50")]
+    );
+    for (tx, _) in lues {
+        c.ecriture_manuelle(c.banque, tx, c.frais).await;
+        c.assert_statut(tx, "reconciled").await;
+    }
+    c.assert_solde(c.banque_gl, "45.30").await;
 }

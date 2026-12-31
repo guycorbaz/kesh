@@ -24,7 +24,7 @@ pub const MAX_SET_ASIDE_ROWS: usize = 100;
 
 /// Opérations exécutées, repliées par [`folded`]. Un mot douteux n'y entre pas :
 /// inconnu, il bloque la ligne.
-const DONE: [&str; 31] = [
+const DONE: [&str; 29] = [
     "completed",
     "complete",
     "booked",
@@ -37,8 +37,6 @@ const DONE: [&str; 31] = [
     "executee",
     "effectue",
     "effectuee",
-    "valide",
-    "validee",
     "comptabilise",
     "comptabilisee",
     "abgeschlossen",
@@ -303,7 +301,16 @@ mod tests {
     /// Un état inconnu ou vide : ligne invalide, montrée, jamais importée seule.
     #[test]
     fn an_unknown_or_empty_state_is_a_line_error() {
-        for (cell, value) in [("ON HOLD", Some("ON HOLD")), (" ", None)] {
+        for (cell, value) in [
+            ("ON HOLD", Some("ON HOLD")),
+            (" ", None),
+            // « Validé » : approuvé peut-être, pas encore exécuté.
+            ("Validé", Some("Validé")),
+            ("VALIDÉE", Some("VALIDÉE")),
+            ("Validated", Some("Validated")),
+            ("Validiert", Some("Validiert")),
+            ("Convalidato", Some("Convalidato")),
+        ] {
             let rows = format!("2026-08-03,A,1.00,COMPLETED\n2026-08-04,B,2.00,{cell}\n");
             let ParseCsvOutcome::PartialFailure { valid, errors, .. } = read(&rows, Some(3)) else {
                 panic!("PartialFailure attendu : {cell:?}")
@@ -478,7 +485,7 @@ mod tests {
     #[test]
     fn every_known_word_is_read() {
         let done = "Completed Complete Booked Executed Settled Posted Terminé Terminée Exécuté \
-            Exécutée Effectué Effectuée Validé Validée Comptabilisé Comptabilisée Abgeschlossen \
+            Exécutée Effectué Effectuée Comptabilisé Comptabilisée Abgeschlossen \
             Ausgeführt Ausgefuehrt Durchgeführt Durchgefuehrt Gebucht Verbucht Completato \
             Completata Eseguito Eseguita Effettuato Effettuata Contabilizzato Contabilizzata";
         let not_done = "Reverted Pending Declined Failed Cancelled Canceled Rejected Expired \
@@ -500,7 +507,7 @@ mod tests {
         }
         assert!(wrong.is_empty(), "{wrong:?}");
         let count = |words: &str| words.split_whitespace().count();
-        assert_eq!((count(done), count(not_done)), (31, 33));
+        assert_eq!((count(done), count(not_done)), (29, 33));
     }
 
     /// Casse, accents et espaces insécables ne comptent pas, colonne réglée ou non.
