@@ -113,6 +113,10 @@ pub async fn create_pool(
 ///    MariaDB 10.11, voir [`begin_read_committed`]) : sur ce pool, un tel
 ///    niveau ne survit pas à la restitution. Il vient en tête parce qu'il est
 ///    ce qui protège les données.
+///
+///    ⛔ Ne jamais ouvrir un `begin()` imbriqué (un `SAVEPOINT`) : s'il échoue,
+///    sqlx 0.9.1 annule la transaction **extérieure**, dont le `commit` rend
+///    ensuite `Ok` sans rien envoyer (sqlx-core, `transaction.rs`, `begin`).
 /// 2. `DO RELEASE_ALL_LOCKS()` — les verrous nommés sont de session, le
 ///    `ROLLBACK` ne les rend pas.
 /// 3. `SET SESSION foreign_key_checks = 1`.

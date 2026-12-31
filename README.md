@@ -214,7 +214,7 @@ Les règles de travail (branches, revues, releases) sont dans [`docs/guide-devel
 
 ```bash
 # Tests unitaires et d'intégration du backend
-DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh' \
+DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci' \
   cargo test --workspace -- --test-threads=1
 
 # Tests unitaires du frontend

@@ -174,10 +174,10 @@ Route publique. Réponse (mêmes champs dans les deux cas) :
 
 ```bash
 # Tests unitaires + intégration (nécessite MariaDB pour les tests `#[sqlx::test]`)
-DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh' cargo test -p kesh-api
+DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci' cargo test -p kesh-api
 
 # Tests E2E uniquement
-DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh' cargo test -p kesh-api --test auth_e2e
+DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci' cargo test -p kesh-api --test auth_e2e
 ```
 
 Voir `crates/kesh-db/README.md` pour les prérequis DB (privilèges `CREATE DATABASE` nécessaires pour `#[sqlx::test]`) et la section « Flakiness connue » sur les tests workspace parallèles.

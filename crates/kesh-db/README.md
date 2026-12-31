@@ -48,7 +48,7 @@ Seuls les tests qui exercent le chemin des migrations lui-même gardent
 
 3. `DATABASE_URL` configurée :
    ```bash
-   export DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh'
+   export DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci'
    ```
 
 4. Le schéma et le seed de la base partagée, **à rejouer après chaque
@@ -66,7 +66,7 @@ Seuls les tests qui exercent le chemin des migrations lui-même gardent
 ### Lancer les tests
 
 ```bash
-DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh' cargo test -p kesh-db
+DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci' cargo test -p kesh-db
 ```
 
 ### Flakiness connue — `#[sqlx::test]` en mode workspace parallèle
