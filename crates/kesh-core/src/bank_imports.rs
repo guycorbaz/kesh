@@ -774,6 +774,7 @@ mod tests {
     fn statement_fixture(opening: Option<Decimal>, closing: Option<Decimal>) -> ImportedStatement {
         ImportedStatement {
             statement_id: Some("STMT-TEST".into()),
+            set_aside: Default::default(),
             account_iban: "CH4431999123000889012".into(),
             currency: "CHF".into(),
             opening_balance: opening,
@@ -787,6 +788,9 @@ mod tests {
             source_format: SourceFormat::Camt053 {
                 version: "001.04".into(),
             },
+            unread_fee_columns: Vec::new(),
+            all_fees_negative: false,
+            unread_state_columns: Vec::new(),
         }
     }
 

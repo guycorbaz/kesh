@@ -2881,3 +2881,175 @@ async fn mouvement_sans_facture(pool: MySqlPool) {
     }
     c.assert_solde(c.banque_gl, "995.00").await;
 }
+
+// ============================================================
+// Relevé CSV : les gestes conseillés après coup (#2371, #2372)
+// ============================================================
+
+/// Date, libellé, montant, frais, état.
+const RELEVE_CSV: &str = "Date,Description,Amount,Fee,State\n\
+    2026-06-20,Cash withdrawal,-50.00,1.50,COMPLETED\n\
+    2026-06-21,Shop,-20.00,0.00,REVERTED\n";
+
+impl Ctx {
+    /// Un profil qui lit [`RELEVE_CSV`], avec les colonnes facultatives `de_plus` :
+    /// créé, ou complété si `id` le donne. Rend son id.
+    async fn profil_csv(&self, id: Option<i64>, de_plus: Value) -> i64 {
+        let mut colonnes = json!({ "date": 0, "details": 1, "amount": 2 });
+        colonnes
+            .as_object_mut()
+            .unwrap()
+            .extend(de_plus.as_object().unwrap().clone());
+        let corps = json!({
+            "bankName": "Relevé CSV", "filenamePattern": null, "columnMapping": colonnes,
+            "dateFormat": "%Y-%m-%d", "decimalSeparator": ".", "fieldSeparator": ",",
+            "encoding": null, "headerRowCount": 1, "debitSign": "positive",
+        });
+        let (methode, chemin) = match id {
+            None => (reqwest::Method::POST, "/api/v1/bank-profiles".to_string()),
+            Some(id) => (reqwest::Method::PUT, format!("/api/v1/bank-profiles/{id}")),
+        };
+        let (s, b) = self
+            .requete(&self.comptable, methode, &chemin, Some(corps))
+            .await;
+        assert!(s == 200 || s == 201, "profil : {s} {b}");
+        b["id"].as_i64().unwrap()
+    }
+
+    /// Dépose `csv` sur la banque ; `malgre` confirme un fichier déjà importé.
+    async fn deposer_csv(&self, profil: i64, csv: &str, malgre: bool) -> Value {
+        use reqwest::multipart::{Form, Part};
+        let fichier = Part::bytes(csv.as_bytes().to_vec())
+            .file_name("releve.csv")
+            .mime_str("text/csv")
+            .unwrap();
+        let mut form = Form::new()
+            .part("file", fichier)
+            .text("bankAccountId", self.banque.to_string())
+            .text("bankProfileId", profil.to_string());
+        if malgre {
+            form = form.text("confirmDuplicateFile", "true");
+        }
+        let resp = self
+            .client
+            .post(format!("{}/api/v1/bank-imports", self.base_url))
+            .bearer_auth(&self.comptable)
+            .multipart(form)
+            .send()
+            .await
+            .unwrap();
+        let s = resp.status().as_u16();
+        let b: Value = resp.json().await.unwrap();
+        assert_eq!(s, 201, "dépôt : {b}");
+        b
+    }
+
+    /// Les transactions en base : id et montant, dans l'ordre d'import.
+    async fn transactions(&self) -> Vec<(i64, Decimal)> {
+        sqlx::query_as("SELECT id, amount FROM bank_transactions ORDER BY id")
+            .fetch_all(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    async fn supprimer_import(&self, import: i64) -> (u16, Value) {
+        let chemin = format!("/api/v1/bank-imports/{import}");
+        self.requete(&self.comptable, reqwest::Method::DELETE, &chemin, None)
+            .await
+    }
+}
+
+/// « Vous aviez déjà ajouté ces frais vous-même », par une écriture : le fichier se
+/// redépose, les frais seuls entrent, et leur transaction se rattache à l'écriture.
+/// Rien n'est compté deux fois.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn frais_d_un_csv_rattaches_a_l_ecriture_deja_passee(pool: MySqlPool) {
+    let c = monter(&pool).await;
+    let profil = c.profil_csv(None, json!({})).await;
+    c.deposer_csv(profil, RELEVE_CSV, false).await;
+    let e = c.journal(c.frais, c.banque_gl, "1.50", RELEVE_LE).await;
+
+    c.profil_csv(Some(profil), json!({ "fee": 3 })).await;
+    c.deposer_csv(profil, RELEVE_CSV, true).await;
+    let lues = c.transactions().await;
+    let montants: Vec<Decimal> = lues.iter().map(|t| t.1).collect();
+    assert_eq!(montants, [dec("-50.00"), dec("-20.00"), dec("-1.50")]);
+
+    c.rattacher(lues[2].0, e).await;
+    c.assert_statut(lues[2].0, "reconciled").await;
+    c.assert_solde(c.frais, "1.50").await;
+    c.assert_solde(c.banque_gl, "-1.50").await;
+}
+
+/// « Une opération annulée semble déjà dans Kesh », import CSV : le rapprochement
+/// s'annule, l'import se supprime, et le même fichier se redépose avec la colonne
+/// d'état. L'opération annulée n'y est plus.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_csv_supprime_puis_redepose_avec_l_etat(pool: MySqlPool) {
+    let c = monter(&pool).await;
+    let profil = c.profil_csv(None, json!({})).await;
+    let import = c.deposer_csv(profil, RELEVE_CSV, false).await["id"]
+        .as_i64()
+        .unwrap();
+    for (tx, _) in c.transactions().await {
+        c.ecriture_manuelle(c.banque, tx, c.frais).await;
+    }
+    c.assert_solde(c.banque_gl, "-70.00").await;
+
+    let (s, b) = c.supprimer_import(import).await;
+    assert!(s >= 400, "rapproché, il ne se supprime pas : {s} {b}");
+    for (tx, _) in c.transactions().await {
+        let (s, b) = c.annuler_rapprochement(tx).await;
+        assert_eq!(s, 200, "{b}");
+    }
+    let (s, b) = c.supprimer_import(import).await;
+    assert!((200..300).contains(&s), "{s} {b}");
+    c.assert_solde(c.banque_gl, "0").await;
+
+    c.profil_csv(Some(profil), json!({ "state": 4 })).await;
+    let b = c.deposer_csv(profil, RELEVE_CSV, false).await;
+    assert_eq!(b["setAsideCount"], 1, "{b}");
+    let lues = c.transactions().await;
+    assert_eq!(lues.len(), 1);
+    assert_eq!(lues[0].1, dec("-50.00"));
+    c.ecriture_manuelle(c.banque, lues[0].0, c.frais).await;
+    c.assert_solde(c.banque_gl, "-50.00").await;
+}
+
+/// « Tous les frais du fichier sont négatifs », alors qu'ils sont payés : la colonne
+/// se vide au profil, le fichier s'importe sans ses frais, et un relevé saisi à la
+/// main les ajoute. Le solde rejoint celui de la banque.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn frais_negatifs_d_un_csv_saisis_a_la_main(pool: MySqlPool) {
+    let c = monter(&pool).await;
+    let csv = "Date,Description,Amount,Fee,State\n\
+        2026-06-20,Top-up,100.00,-3.20,COMPLETED\n\
+        2026-06-21,Cash withdrawal,-50.00,-1.50,COMPLETED\n";
+    let profil = c.profil_csv(None, json!({ "fee": 3 })).await;
+    c.profil_csv(Some(profil), json!({})).await;
+    c.deposer_csv(profil, csv, false).await;
+
+    let frais = |le: &str, montant: &str| json!({ "bookingDate": le, "details": "Frais", "amount": montant, "direction": "debit" });
+    let saisi = c
+        .faire(
+            "/api/v1/bank-imports/manual",
+            json!({
+                "bankAccountId": c.banque, "periodFrom": "2026-06-20", "periodTo": "2026-06-21",
+                "lines": [frais("2026-06-20", "3.20"), frais("2026-06-21", "1.50")],
+            }),
+        )
+        .await;
+    assert_eq!(saisi["transactionCount"], 2, "{saisi}");
+
+    let lues = c.transactions().await;
+    let montants: Vec<Decimal> = lues.iter().map(|t| t.1).collect();
+    assert_eq!(
+        montants,
+        [dec("100.00"), dec("-50.00"), dec("-3.20"), dec("-1.50")]
+    );
+    for (tx, _) in lues {
+        c.ecriture_manuelle(c.banque, tx, c.frais).await;
+        c.assert_statut(tx, "reconciled").await;
+    }
+    c.assert_solde(c.banque_gl, "45.30").await;
+}

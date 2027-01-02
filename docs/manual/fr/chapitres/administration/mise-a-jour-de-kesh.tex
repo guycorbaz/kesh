@@ -138,6 +138,7 @@ sudo ls -l backup/pre-upgrade/
 \noindent\textbf{Aucune version franchie ne porte de migration}
 
 \begin{keshetapes}
+    \item Un profil CSV qui lit la colonne \emph{frais} ou la colonne \emph{état} est illisible pour une version de Kesh qui ne connaît pas cette colonne. Un seul suffit~: aucun profil de la société ne s'affiche plus, et les imports par ce profil sont refusés. Avant de revenir à une telle version, videz ces colonnes dans tous les profils (\emph{Administration → Profils bancaires}).
     \item Dans \keshpath{docker-compose.yml}, remettez l'ancien numéro de version.
     \item Démarrez l'ancienne version. Ce que vous avez saisi depuis la mise à jour reste. % R2568
 \begin{lstlisting}[language=bash]

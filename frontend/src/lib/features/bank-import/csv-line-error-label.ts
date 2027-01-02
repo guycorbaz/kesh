@@ -35,6 +35,11 @@ export const CSV_LINE_ERROR_LABELS: Record<string, [string, string]> = {
 		'invalid-currency',
 		'Devise illisible dans une ligne CSV (trois lettres attendues, par exemple CHF).',
 	],
+	// #2372 — état de l'opération vide ou inconnu.
+	UNKNOWN_STATE: [
+		'unknown-state',
+		"État vide ou inconnu : Kesh ne sait pas si l'opération est exécutée.",
+	],
 };
 
 /** Libellé traduit d'un code d'erreur de ligne CSV ; code brut si inconnu. */

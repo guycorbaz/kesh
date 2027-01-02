@@ -106,6 +106,7 @@ Le libellé n'en fait pas partie. Kesh ne les écarte jamais en silence~: l'aper
 \begin{itemize}
     \item La référence de l'empreinte est la référence bancaire. À défaut, c'est l'identifiant de bout en bout, puis l'identifiant de transaction. Seul le CAMT.053 porte ces deux identifiants. % R100
     \item Sans référence, deux paiements du même jour et du même montant se confondent. % R071
+    \item Des frais lus à part (\S\ref{sec:frais-a-part}) ont leur propre identifiant~: dans un même fichier, deux frais égaux le même jour ne se confondent pas.
     \item Un fichier déjà importé en entier est signalé à part. Il ne s'importe qu'après confirmation. % R101
     \item Kesh reconnaît un fichier déjà importé à son contenu, pour la société, quel que soit son nom. % R107
     \item Une ligne qui ressemble à une ligne déjà importée, sans l'être, est importée et signalée. Vérifiez-la dans la liste des transactions du compte. % R104
@@ -228,7 +229,7 @@ Un CSV n'a pas de format commun~: chaque banque choisit ses colonnes, ses sépar
     \item Kesh refuse deux profils du même nom dans la société, une expression régulière invalide et un format de date invalide. % R046 % R047
     \item Deux colonnes ne portent pas le même numéro. % R054
     \item Une colonne hors du fichier refuse le fichier dès la première ligne. % R054
-    \item Un nombre de lignes à ignorer ou un numéro de colonne obligatoire (date, montant, débit, crédit) laissé vide est refusé par l'écran, qui l'indique sous chaque champ fautif~; une colonne facultative (référence, détails, devise) se laisse vide. % R1886
+    \item Un nombre de lignes à ignorer ou un numéro de colonne obligatoire (date, montant, débit, crédit) laissé vide est refusé par l'écran, qui l'indique sous chaque champ fautif~; une colonne facultative (référence, détails, devise, frais, état) se laisse vide. % R1886
     \item Le Comptable et l'Administrateur créent, modifient et suppriment un profil. % R067
     \item Le rôle \emph{Consultation} lit la liste et chaque profil, dont les champs sont grisés, sans pouvoir le modifier. Il ne voit ni \emph{Nouveau profil}, ni \emph{Mettre à jour}, ni \emph{Supprimer}~; l'adresse de création le renvoie à la liste. % R1752
 \end{itemize}
@@ -244,8 +245,9 @@ Un CSV n'a pas de format commun~: chaque banque choisit ses colonnes, ses sépar
     \emph{Séparateur décimal} & point ou virgule~; il diffère du séparateur de champs \\ % R049 % R050
     \emph{Encodage (optionnel)} & UTF-8, ISO-8859-1 ou détection automatique \\ % R051
     \emph{Lignes à ignorer avant les données (0-20)} & de 0 à 20, ligne de titres comprise~; une ligne vide ne compte pas \\ % R052
-    \emph{Mapping colonnes (0-indexed)} & colonnes numérotées depuis 0~: date, montant (ou débit et crédit), référence, détails, devise facultative \\ % R053
+    \emph{Mapping colonnes (0-indexed)} & colonnes numérotées depuis 0~: date, montant (ou débit et crédit), référence, détails, devise et frais facultatifs \\ % R053
     \emph{Colonnes débit/crédit séparées} & deux colonnes au lieu d'un montant signé (\S\ref{sec:sens-montants}) \\ % R055
+    \emph{état (facultative)} & colonne qui dit si l'opération est exécutée (\S\ref{sec:etat-des-operations}) \\
     \bottomrule
 \end{tabularx}
 
@@ -289,6 +291,50 @@ Kesh refuse tout le fichier si une seule ligne a un signe contraire à sa colonn
     \item Kesh ne lit que les années à quatre chiffres, sans zéro en tête. % R066
 \end{itemize}
 
+%%── B7-bis ──
+\subsection{Régler la colonne des frais}\label{sec:frais-a-part}
+
+\keshconcept
+
+Certaines banques donnent leurs frais dans une colonne à part, hors du montant. Sans réglage, ces frais manquent dans Kesh et le solde ne rejoint pas celui de la banque. Avec la colonne Frais du profil, des frais différents de zéro deviennent une transaction de plus, juste après leur opération.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Vérifiez sur le relevé que le montant ne comprend pas déjà les frais~: l'écart entre deux soldes successifs vaut alors le montant moins les frais.
+    \item Dans le profil, indiquez le numéro de la colonne dans \emph{frais (facultative)}.
+    \item Déposez le fichier et contrôlez les transactions de frais dans l'aperçu.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Les frais sont toujours retranchés du compte, que l'opération soit une entrée ou une sortie. Des frais négatifs sont un remboursement~: ils entrent sur le compte.
+    \item Si tous les frais du fichier sont négatifs, et s'il y en a au moins deux, l'aperçu avertit~: votre banque écrit peut-être ainsi des frais payés. Dans ce cas, videz la colonne \emph{frais} du profil avant d'importer, puis saisissez ces frais à la main, en débit (\S\ref{sec:releve-manuel}). L'aperçu signalera alors la colonne comme non lue~: n'en tenez pas compte. Kesh n'a pas de réglage pour le sens des frais.
+    \item \keshAttention\ Cet avertissement ne vient pas si le fichier n'a qu'un seul frais, comme un relevé mensuel peut en avoir. Il ne vient pas non plus si les frais payés sont écrits en négatif et que le fichier contient aussi un remboursement~: un seul suffit. Au premier import, contrôlez donc le signe des frais dans l'aperçu~: des frais payés doivent y être des sorties.
+    \item Kesh suppose les frais dans la devise de l'opération. S'ils sont dans une autre, ne réglez pas la colonne.
+    \item Des frais peuvent entrer alors que leur opération est ignorée comme doublon~: c'est ce qui complète un relevé déjà importé.
+    \item \keshAttention\ L'autre cas est une erreur. Sans référence, une autre opération du même jour et du même montant, venue d'un autre fichier, est prise pour un doublon. Elle est ignorée et ses frais entrent seuls~; s'ils sont égaux à ceux de la première, ils sont ignorés aussi. Contrôlez les doublons signalés à l'aperçu (\S\ref{sec:doublons-kesh}), et réglez la colonne de référence dès le premier import si le relevé en a une.
+    \item La transaction porte la date de l'opération, le titre de la colonne et le libellé de l'opération, par exemple «~Fee – Cash withdrawal~». Si le fichier n'a pas de titres, c'est «~Frais~», dans toutes les langues.
+    \item Les mots du libellé qui contiennent un chiffre n'y sont pas repris. Des frais ne se proposent donc pas comme le paiement de la facture ou de la dette que l'opération règle.
+    \item Une règle «~Référence contient~» lit aussi l'identifiant que Kesh donne aux frais, qui commence par «~frais-~». Une règle dont le texte est «~frais~» les prend donc tous.
+    \item Une cellule vide ou à zéro ne crée rien. Une cellule illisible rend la ligne invalide~: l'opération n'entre pas sans ses frais.
+    \item Si le profil ne lit pas la colonne, l'aperçu avertit quand un titre ressemble à des frais (\emph{Fee}, \emph{Frais}, \emph{Gebühr}, \emph{Commissione}, \emph{Spese}…) et que la colonne porte au moins un montant différent de zéro sur une opération importée. L'avertissement ne bloque pas l'import.
+    \item Le titre se lit dans la dernière ligne ignorée. Si le profil n'ignore aucune ligne, Kesh ne connaît pas les titres et ne peut pas avertir.
+\end{itemize}
+
+\textbf{Un relevé est déjà importé sans ses frais}~? Réglez la colonne dans le profil, puis redéposez le même fichier. Kesh signale un fichier déjà importé~: cochez \emph{Importer malgré le fichier déjà importé}. Il signale aussi les opérations déjà là~: gardez \emph{Ignorer les doublons (par défaut)}. Seuls les frais entrent.
+
+\textbf{Vous aviez déjà ajouté ces frais vous-même}~? Kesh ne le voit pas et les compterait deux fois. Selon ce que vous aviez fait~:
+
+\begin{itemize}
+    \item Une écriture comptable~: redéposez le fichier, puis rattachez la transaction de frais à cette écriture.
+    \item Un relevé saisi à la main~: supprimez ce relevé avant de redéposer le fichier (\S\ref{sec:supprimer-import}). S'il contient d'autres lignes, ressaisissez-les ensuite sans les frais.
+    \item Un montant corrigé dans le fichier~: supprimez l'import du fichier corrigé, puis déposez le fichier d'origine de la banque.
+\end{itemize}
+
+Un import ou un relevé ne se supprime que si aucune de ses transactions n'est rapprochée.
+
 %%── B8 ──
 \subsection{Importer un CSV avec un profil}\label{sec:import-csv-profil}
 
@@ -327,6 +373,47 @@ L'aperçu est toujours celui du profil choisi. Changer de profil le recalcule, s
     \item Kesh ne contrôle le mélange des devises que sur les lignes retenues. Une ligne écartée pour sa date ou son montant ne révèle pas sa devise. % R063
 \end{itemize}
 
+%%── B8-bis ──
+\subsection{Les opérations annulées ou en attente}\label{sec:etat-des-operations}
+
+\keshconcept
+
+Certains relevés contiennent des opérations que la banque n'a pas exécutées, et le disent dans une colonne d'état. Si le profil lit cette colonne, Kesh les montre à l'aperçu et ne les importe pas. Sans ce réglage, il les importe comme les autres et vous avertit s'il reconnaît la colonne.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans le profil, indiquez le numéro de la colonne dans \emph{état (facultative)}.
+    \item Déposez le fichier et lisez, dans l'aperçu, la liste des opérations écartées avec leur état.
+    \item Confirmez l'import. Le compte rendu dit combien d'opérations ont été écartées.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item S'importent les états exécutés~: \emph{Completed}, \emph{Complete}, \emph{Booked}, \emph{Executed}, \emph{Settled}, \emph{Posted}, et leurs équivalents français, allemands et italiens, comme \emph{Terminé}, \emph{Gebucht} ou \emph{Eseguito}. Les majuscules et les accents ne comptent pas.
+    \item Sont écartés \emph{Reverted}, \emph{Pending}, \emph{Declined}, \emph{Failed}, \emph{Cancelled}, \emph{Rejected}, \emph{Expired}, et leurs équivalents, comme \emph{Annulé}, \emph{En attente}, \emph{Storniert} ou \emph{In attesa}.
+    \item Quand la colonne est réglée, un état vide ou inconnu de Kesh rend la ligne invalide (\S\ref{sec:lignes-invalides}). L'aperçu donne le numéro de la ligne et le mot lu. Rien ne s'importe tant que vous n'avez pas confirmé l'import sans cette ligne. Si votre banque emploie un mot que Kesh ne connaît pas pour ses opérations exécutées, videz la colonne \emph{état} du profil~: tout s'importe alors, et vous contrôlez vous-même les opérations annulées.
+    \item Si le profil ne lit pas la colonne comme un état, l'aperçu avertit quand un titre ressemble à un état (\emph{State}, \emph{Status}, \emph{Statut}, \emph{État}, \emph{Zustand}, \emph{Stato}…) et que la colonne contient au moins un des mots écartés ci-dessus. L'avertissement ne bloque pas l'import. Si la colonne sert déjà de \emph{détails} ou de \emph{référence}, videz d'abord ce champ~: une colonne n'a qu'un rôle.
+    \item \keshAttention\ Kesh ne peut pas tout reconnaître. Il n'avertit pas si le fichier n'a pas de ligne de titres, ou si le profil n'en ignore aucune. Il n'avertit pas non plus si la colonne n'emploie que des mots qu'il ne connaît pas. Dans ces deux cas, les opérations annulées s'importent sans avertissement~: réglez vous-même la colonne.
+    \item Une opération en attente peut n'avoir ni date ni montant~: elle est écartée sans gêner le reste du fichier. Une fois exécutée, elle s'importe d'un prochain relevé.
+    \item Les frais d'une opération écartée ne sont pas importés non plus, et la liste ne les montre pas. Exemple~: une opération de -30.00 avec 5.00 de frais, à l'état \emph{Declined}. Si la banque prélève quand même ces frais, saisissez-les à la main, en débit (\S\ref{sec:releve-manuel}).
+    \item Une opération écartée peut avoir une contre-passation, que le relevé donne comme exécutée. Kesh n'importe alors que celle-ci, et le solde s'écarte. Après le premier import, comparez la somme des transactions au solde de la banque.
+    \item Si toutes les opérations sont écartées, il n'y a rien à importer et \emph{Confirmer l'import} reste inactif.
+\end{itemize}
+
+\textbf{Une opération annulée semble déjà dans Kesh}~? C'est le cas si vous aviez importé le relevé avant de régler la colonne. L'aperçu la marque «~semble déjà importée~» et donne un lien vers son import. Kesh la reconnaît à sa date, son montant et sa référence~: sans référence, ce peut être un autre paiement du même jour et du même montant. Ouvrez l'import et vérifiez. Kesh ne retire rien de lui-même~:
+
+\begin{itemize}
+    \item L'import est un fichier CSV~: annulez les rapprochements de ses transactions (\S\ref{sec:annuler-rapprochement}), supprimez-le (\S\ref{sec:supprimer-import}), puis redéposez son fichier avec le profil complété.
+    \item C'est un relevé saisi à la main~: supprimez-le de même, puis ressaisissez-le sans cette opération.
+    \item C'est un fichier CAMT.053~: ne le supprimez pas pour cette raison. La banque y inscrit les opérations comptabilisées~; demandez-lui si celle-ci a été annulée.
+\end{itemize}
+
+\textbf{Une opération en attente était déjà importée}~? Avant de régler la colonne, Kesh l'importait comme les autres. Si elle s'exécute ensuite à une autre date ou à un autre montant, Kesh ne la reconnaît pas et l'importe une seconde fois. Vérifiez les opérations en attente de vos anciens relevés, et suivez la même marche.
+
+Une transaction rejetée au rapprochement n'est pas signalée. Kesh ne regarde que les cent premières opérations écartées.
+
 %%── B9 ──
 \subsection{Les lignes invalides}\label{sec:lignes-invalides}
 
@@ -362,7 +449,7 @@ Kesh n'importe jamais partiellement ces fichiers. Il les refuse en entier, même
 \keshconcept
 
 Certaines banques ne fournissent, pour un compte, ni CAMT.053 ni CSV~: le relevé existe sur papier ou en PDF. Saisissez-le à la main. Il entre alors dans le circuit d'un relevé importé~: rapprochement, annulation, suppression. % R080
-N'employez cette voie que sans fichier. Si vous saisissez les soldes, ils sont confrontés aux livres (\S\ref{sec:releve-et-ecart}, \S\ref{sec:preparer-cloture}).
+N'employez cette voie que sans fichier. Deux exceptions~: des frais payés que le fichier écrit en négatif (\S\ref{sec:frais-a-part}), et les frais prélevés sur une opération écartée (\S\ref{sec:etat-des-operations}). Saisissez alors un relevé sans soldes, qui ne contient que ces frais. Si vous saisissez les soldes, ils sont confrontés aux livres (\S\ref{sec:releve-et-ecart}, \S\ref{sec:preparer-cloture}).
 
 \keshmiseenoeuvre
 
@@ -401,7 +488,7 @@ N'employez cette voie que sans fichier. Si vous saisissez les soldes, ils sont c
     \item La piste de contrôle garde \emph{Relevé bancaire saisi à la main} et \emph{Import bancaire supprimé}. % R097
     \item Une ligne saisie n'est reconnue dans un fichier CAMT.053 que si sa date, son montant et sa référence égalent ceux d'une ligne du fichier. Or une ligne CAMT porte presque toujours un autre identifiant~: la ligne saisie entre alors deux fois. % R098
     \item Importez donc les fichiers à partir du lendemain de la dernière période saisie. À défaut, supprimez le relevé saisi avant d'importer la même période. % R098
-    \item Un CSV sans colonne d'identifiant reconnaît une ligne saisie sans référence. % R098
+    \item Un CSV sans colonne d'identifiant reconnaît une ligne saisie sans référence, sauf des frais lus à part (\S\ref{sec:frais-a-part}). % R098
     \item L'import ne signale pas une période déjà saisie à la main. % R098
     \item Les montants se saisissent en francs suisses. Un compte bancaire se lie à un compte comptable en francs suisses (\S\ref{sec:multi-devises}), sauf un compte PayPal, Stripe ou Wise. % R099
     \item Kesh compare le solde de départ au relevé précédent qui porte un solde et finit avant la période. Un relevé sans soldes est sauté. % R099

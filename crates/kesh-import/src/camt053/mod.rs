@@ -839,6 +839,7 @@ fn finalize_statement(
 
     Ok(ImportedStatement {
         statement_id: b.statement_id,
+        set_aside: Default::default(),
         account_iban,
         currency,
         opening_balance: b.opening_balance,
@@ -849,6 +850,9 @@ fn finalize_statement(
         source_format: SourceFormat::Camt053 {
             version: version.to_string(),
         },
+        unread_fee_columns: Vec::new(),
+        all_fees_negative: false,
+        unread_state_columns: Vec::new(),
     })
 }
 

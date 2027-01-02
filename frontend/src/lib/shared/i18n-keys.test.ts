@@ -2076,7 +2076,11 @@ const ATTENDU = {
 	// Reprise de la 0.32.0 dans l'Epic 121 : les deux côtés gardés ; **6759**, relevé par la garde (« expected 6759 to be 1 »), soit 6734 + 25.
 	// + 1, le conflit de version à l'acceptation d'une revue (#1541) = **6760**.
 	// Reprise de la 120-10 dans l'Epic 121 : les deux côtés gardés, 6760 + 1 = **6761**, relevé par la garde.
-	sitesTotal: 6761,
+	// #2371 : + 5 = **6766**, relevé par la garde — la colonne Frais du profil et l'avertissement de l'aperçu.
+	// #2372 : + 12 = **6778**, relevé par la garde — la colonne État, les opérations écartées et leur compte rendu.
+	// #2372, reprise : + 5 = **6783**, relevé par la garde — colonne d'état non lue, opération qui semble déjà importée.
+	// #2371, relecture : + 1 = **6784**, relevé par la garde — des frais tous négatifs.
+	sitesTotal: 6784,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2236,7 +2240,9 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'invalid-date', 'invalid-amount', 'ambiguous-debit-credit', 'empty-mandatory-field',
 		'row-too-short', 'amount-sign-mismatch',
 		// Story 27-2 (#624) — cellule Devise illisible.
-		'invalid-currency'
+		'invalid-currency',
+		// #2372 — état de l'opération vide ou inconnu.
+		'unknown-state'
 	],
 	// Story v016-2b (#816, AC-24) — `lib/features/bank-import/manual-statement-reason-label.ts`.
 	'bank-import-manual-reason-': [

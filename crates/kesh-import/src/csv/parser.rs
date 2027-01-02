@@ -32,10 +32,17 @@
 //!    vide → `EMPTY_MANDATORY_FIELD` (`currency`), autre chose que trois
 //!    lettres ASCII → `INVALID_CURRENCY`, casse normalisée (`chf` → `CHF`) ;
 //!    sinon, la devise est [`DEFAULT_CSV_CURRENCY`], supposée et nommée.
+//!    **Frais** (#2371) : si le profil règle la colonne Frais, des frais non
+//!    nuls ajoutent une seconde transaction juste après l'opération ; sinon,
+//!    une colonne qui ressemble à des frais est signalée
+//!    (`ImportedStatement::unread_fee_columns`). Cf. le module `fees`.
 //! 6. Cap collection à `MAX_CSV_LINE_ERRORS = 100` (Pass 2 H'1)
 //!    avec `total_errors` + `truncated` flag. Les erreurs de signe ont
 //!    leur **propre** compteur et leur propre vecteur, indépendants de ce
 //!    plafond général.
+//!    **État** (#2372) : si le profil règle la colonne État, il se lit avant
+//!    tout le reste ; sinon, une colonne qui ressemble à un état est signalée
+//!    (`ImportedStatement::unread_state_columns`). Cf. le module `state`.
 //! 7. Si `transactions.is_empty()` → `CsvError::EmptyFile`
 //!    (Pass 2 M'2 header-only file).
 //! 8. Si au moins une erreur de signe → `CsvError::AmountSignMismatch`
@@ -52,7 +59,9 @@
 
 use crate::csv::by_name::LineCounter;
 use crate::csv::encoding::{decode_bytes, detect_encoding};
+use crate::csv::fees::{FeeRows, UnreadFeeWatch};
 use crate::csv::profile::{CsvProfile, DebitSign};
+use crate::csv::state::{RowState, SetAsideRows, UnreadStateWatch, row_state};
 use crate::error::{CsvError, CsvLineError, CsvLineErrorCode, MAX_CSV_LINE_ERRORS};
 use crate::types::{ImportedStatement, ImportedTransaction, SourceFormat};
 use chrono::NaiveDate;
@@ -293,16 +302,16 @@ fn parse_csv_collect_inner(
     }
 
     // 7. Itérer sur tous les records (1er + suite)
-    let mut acc = RowAccumulator::default();
+    let mut acc = RowAccumulator::new(last_skipped.as_ref(), profile);
 
     let first_line = lines.line_of(first_record.position());
-    acc.push(parse_row(&first_record, first_line, profile));
+    acc.push_record(&first_record, first_line, profile);
 
     for result in iter {
         match result {
             Ok(record) => {
                 let line = lines.line_of(record.position());
-                acc.push(parse_row(&record, line, profile));
+                acc.push_record(&record, line, profile);
             }
             Err(e) => {
                 // Pass 1 review G1 H2 : la ligne vient de la position que
@@ -331,9 +340,13 @@ fn parse_csv_collect_inner(
         });
     }
     let RowAccumulator {
+        set_aside,
         transactions,
         errors,
         total_errors,
+        fees,
+        unread_fees,
+        unread_states,
         ..
     } = acc;
 
@@ -411,6 +424,7 @@ fn parse_csv_collect_inner(
             profile_name: Some(profile.bank_name.clone()),
         },
         statement_id: None,
+        set_aside,
         account_iban: String::new(),
         currency: statement_currency,
         period_from,
@@ -418,6 +432,9 @@ fn parse_csv_collect_inner(
         opening_balance: None,
         closing_balance: None,
         transactions,
+        all_fees_negative: fees.all_negative(),
+        unread_fee_columns: unread_fees.into_columns(),
+        unread_state_columns: unread_states.into_columns(),
     };
 
     // 9. Discrimine AllValid vs PartialFailure vs EmptyFile.
@@ -433,7 +450,9 @@ fn parse_csv_collect_inner(
 
     // 0 erreurs ET 0 valides — défensif (en pratique unreachable post
     // first_record check, mais garde la sémantique 8-2 EmptyFile).
-    if stmt.transactions.is_empty() {
+    // Des opérations toutes écartées pour leur état (#2372) ne font pas un
+    // fichier vide : le relevé part, sans transaction, et l'appelant les montre.
+    if stmt.transactions.is_empty() && stmt.set_aside.is_empty() {
         return Err(CsvError::EmptyFile {
             reason: "0 valid transactions after parsing".to_string(),
         });
@@ -478,12 +497,14 @@ enum DebitObservation {
     SignMismatch,
 }
 
-/// Issue de [`parse_row`] : la ligne (transaction ou erreur) et
-/// l'observation sur sa colonne Débit.
+/// Issue de [`parse_row`] : la ligne (transaction ou erreur),
+/// l'observation sur sa colonne Débit et ses frais (#2371).
 #[derive(Debug)]
 struct RowParse {
     result: Result<ImportedTransaction, CsvLineError>,
     debit: DebitObservation,
+    /// Frais lus, non nuls, au signe du fichier ; `None` sinon.
+    fee: Option<Decimal>,
 }
 
 impl RowParse {
@@ -491,6 +512,7 @@ impl RowParse {
         Self {
             result: Err(e),
             debit: DebitObservation::NotRead,
+            fee: None,
         }
     }
 }
@@ -498,9 +520,16 @@ impl RowParse {
 /// Accumulateur de la boucle des lignes : transactions valides, erreurs
 /// générales plafonnées, erreurs de signe (compteur et vecteur propres,
 /// Story 26-1, R2-1) et comptes `d`/`e` de `whole_debit_column`.
-#[derive(Default)]
 struct RowAccumulator {
+    /// Opérations écartées pour leur état (#2372).
+    set_aside: SetAsideRows,
     transactions: Vec<ImportedTransaction>,
+    /// Frais déjà rencontrés, pour la référence de chacun (#2371).
+    fees: FeeRows,
+    /// Colonnes de frais que le profil ne lit pas (#2371).
+    unread_fees: UnreadFeeWatch,
+    /// Colonnes d'état que le profil ne lit pas (#2372).
+    unread_states: UnreadStateWatch,
     errors: Vec<CsvLineError>,
     total_errors: usize,
     sign_errors: Vec<CsvLineError>,
@@ -512,6 +541,40 @@ struct RowAccumulator {
 }
 
 impl RowAccumulator {
+    fn new(titles: Option<&csv::StringRecord>, profile: &CsvProfile) -> Self {
+        Self {
+            set_aside: SetAsideRows::default(),
+            transactions: Vec::new(),
+            fees: FeeRows::new(titles, profile),
+            unread_fees: UnreadFeeWatch::new(titles, profile),
+            unread_states: UnreadStateWatch::new(titles, profile),
+            errors: Vec::new(),
+            total_errors: 0,
+            sign_errors: Vec::new(),
+            sign_total: 0,
+            debits_read: 0,
+            debits_mismatched: 0,
+        }
+    }
+
+    /// Une ligne du fichier. Son **état** se lit d'abord (#2372) : une
+    /// opération en attente peut n'avoir ni date ni montant, et une opération
+    /// écartée ne doit pas compter parmi les lignes invalides.
+    fn push_record(&mut self, record: &csv::StringRecord, line: usize, profile: &CsvProfile) {
+        self.unread_states.observe(record);
+        match row_state(record, line, profile) {
+            RowState::Import => {
+                let row = parse_row(record, line, profile);
+                if row.result.is_ok() {
+                    self.unread_fees.observe(record);
+                }
+                self.push(row);
+            }
+            RowState::SetAside(row) => self.set_aside.push(row),
+            RowState::Unknown(e) => self.push_general(e),
+        }
+    }
+
     fn push(&mut self, row: RowParse) {
         match row.debit {
             DebitObservation::Consistent => self.debits_read += 1,
@@ -522,7 +585,11 @@ impl RowAccumulator {
             DebitObservation::NotRead | DebitObservation::Zero => {}
         }
         match row.result {
-            Ok(tx) => self.transactions.push(tx),
+            Ok(tx) => {
+                let fee = row.fee.map(|fee| self.fees.transaction(&tx, fee));
+                self.transactions.push(tx);
+                self.transactions.extend(fee);
+            }
             Err(e) if e.code == CsvLineErrorCode::AmountSignMismatch => {
                 // Compteur et vecteur propres, alimentés quel que soit
                 // l'état du plafond général.
@@ -556,7 +623,7 @@ impl RowAccumulator {
 /// Ordre des contrôles : longueur de la ligne, **date**, montant, puis
 /// **devise** (Story 27-2) — une date illisible rend `INVALID_DATE` et le
 /// signe de la ligne n'est pas examiné ; un montant illisible ou de signe
-/// contraire masque la devise de la ligne. Une erreur de devise garde
+/// contraire masque la devise de la ligne. Les frais (#2371) se lisent après. Une erreur de devise garde
 /// l'observation de débit faite au stade du montant (jamais
 /// [`RowParse::err`]), sans quoi un débit cohérent sortirait du
 /// dénominateur de `whole_debit_column`.
@@ -655,6 +722,7 @@ fn parse_row(record: &csv::StringRecord, line: usize, profile: &CsvProfile) -> R
                     return RowParse {
                         result: Err(sign_mismatch(debit_raw)),
                         debit: DebitObservation::SignMismatch,
+                        fee: None,
                     };
                 }
                 debit = if parsed == Decimal::ZERO {
@@ -730,6 +798,7 @@ fn parse_row(record: &csv::StringRecord, line: usize, profile: &CsvProfile) -> R
                             Some(s.to_string()),
                         )),
                         debit,
+                        fee: None,
                     };
                 }
             },
@@ -741,6 +810,23 @@ fn parse_row(record: &csv::StringRecord, line: usize, profile: &CsvProfile) -> R
                         Some("currency".to_string()),
                     )),
                     debit,
+                    fee: None,
+                };
+            }
+        },
+    };
+
+    // Frais (#2371), facultatifs : cellule vide ou nulle → aucun ; illisible →
+    // erreur de ligne, jamais un montant importé sans ses frais.
+    let fee = match cm.fee.and_then(get_cell).filter(|s| !s.is_empty()) {
+        None => None,
+        Some(raw) => match parse_amount(raw, profile.decimal_separator) {
+            Ok(f) => (f != Decimal::ZERO).then_some(f),
+            Err(()) => {
+                return RowParse {
+                    result: Err(invalid_amount(raw)),
+                    debit,
+                    fee: None,
                 };
             }
         },
@@ -777,6 +863,7 @@ fn parse_row(record: &csv::StringRecord, line: usize, profile: &CsvProfile) -> R
             counterparty_name,
         }),
         debit,
+        fee,
     }
 }
 
@@ -808,7 +895,7 @@ fn normalize_currency(s: &str) -> Option<String> {
 ///
 /// **Préfixe devise** : `"CHF 1234.56"` n'est PAS supporté (rejeté
 /// `InvalidAmount`). Documenté pour éviter les rapports faux-bug.
-fn parse_amount(raw: &str, decimal_sep: char) -> Result<Decimal, ()> {
+pub(super) fn parse_amount(raw: &str, decimal_sep: char) -> Result<Decimal, ()> {
     // Strip apostrophe (séparateur milliers suisse).
     let s = raw.replace('\'', "");
     // Strip espaces ASCII et insécables (séparateurs milliers européens).
@@ -885,10 +972,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: Some(2),
                 details: Some(3),
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let stmt = parse_csv(csv.as_bytes(), &profile).unwrap();
@@ -918,10 +1007,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let stmt = parse_csv(csv.as_bytes(), &profile).unwrap();
@@ -940,10 +1031,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let stmt = parse_csv(csv.as_bytes(), &profile).unwrap();
@@ -961,10 +1054,12 @@ mod tests {
                 date: 0,
                 amount: None,
                 debit_credit_split: Some((1, 2)),
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let stmt = parse_csv(csv.as_bytes(), &profile).unwrap();
@@ -984,10 +1079,12 @@ mod tests {
                 date: 0,
                 amount: None,
                 debit_credit_split: Some((1, 2)),
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let err = parse_csv(csv.as_bytes(), &profile).unwrap_err();
@@ -1011,10 +1108,12 @@ mod tests {
                 date: 0,
                 amount: None,
                 debit_credit_split: Some((1, 2)),
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let err = parse_csv(csv.as_bytes(), &profile).unwrap_err();
@@ -1038,10 +1137,12 @@ mod tests {
                 date: 0,
                 amount: None,
                 debit_credit_split: Some((1, 2)),
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         // Note : ici decimal_separator = ',' donc "0.00" devient "0.00" → "0.00" (pas de remplacement),
@@ -1067,10 +1168,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let err = parse_csv(csv.as_bytes(), &profile).unwrap_err();
@@ -1100,10 +1203,12 @@ mod tests {
                 date: 0,
                 amount: Some(99), // OOB sur 2 colonnes
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let err = parse_csv(csv.as_bytes(), &profile).unwrap_err();
@@ -1129,10 +1234,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let err = parse_csv(csv.as_bytes(), &profile).unwrap_err();
@@ -1156,10 +1263,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let stmt = parse_csv(csv.as_bytes(), &profile).unwrap();
@@ -1185,10 +1294,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         profile.encoding = Some("ISO-8859-1".to_string());
@@ -1225,10 +1336,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let err = parse_csv(csv.as_bytes(), &profile).unwrap_err();
@@ -1253,10 +1366,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: Some(2),
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let stmt = parse_csv(csv.as_bytes(), &profile).unwrap();
@@ -1301,10 +1416,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let stmt = parse_csv(csv.as_bytes(), &profile).unwrap();
@@ -1324,10 +1441,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let stmt = parse_csv(csv.as_bytes(), &profile).unwrap();
@@ -1350,10 +1469,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),                  // shouldn't be used
                 debit_credit_split: Some((1, 2)), // priority
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
             date_format: "%Y-%m-%d".to_string(),
             decimal_separator: '.',
@@ -1391,10 +1512,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let err = parse_csv(csv.as_bytes(), &profile).unwrap_err();
@@ -1422,10 +1545,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: Some(2),
                 details: Some(3),
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         )
     }
@@ -1604,10 +1729,12 @@ mod tests {
                 date: 2,
                 amount: None,
                 debit_credit_split: Some((5, 6)),
+                state: None,
                 reference: Some(9),
                 details: Some(10),
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         p.debit_sign = sign;
@@ -1624,10 +1751,12 @@ mod tests {
                 date: 0,
                 amount: None,
                 debit_credit_split: Some((1, 2)),
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         p.debit_sign = sign;
@@ -1931,10 +2060,12 @@ mod tests {
             date: 2,
             amount: None,
             debit_credit_split: Some((0, 1)),
+            state: None,
             reference: None,
             details: None,
             counterparty: None,
             currency: None,
+            fee: None,
         };
         // Ligne 2 à 2 champs (= date) : muette, même si ses cellules sont datées.
         let short = "titre\n2026-01-01;2026-01-01\n-1.00;;2026-01-05\n";
@@ -2215,10 +2346,12 @@ mod tests {
                 date: 0,
                 amount: Some(1),
                 debit_credit_split: None,
+                state: None,
                 reference: None,
                 details: None,
                 counterparty: None,
                 currency: None,
+                fee: None,
             },
         );
         let stmt = parse_csv(csv.as_bytes(), &profile).unwrap();

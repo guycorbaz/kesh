@@ -92,6 +92,10 @@ pub struct ImportedStatement {
     /// Identifiant du relevé (`<Id>` CAMT.053). `None` pour les CSV qui n'en
     /// fournissent pas.
     pub statement_id: Option<String>,
+    /// Opérations d'un CSV écartées pour leur état (#2372). Toujours vide pour
+    /// un CAMT.053.
+    #[serde(default, skip_serializing_if = "crate::SetAsideRows::is_empty")]
+    pub set_aside: crate::SetAsideRows,
     /// IBAN du compte titulaire (chaîne brute, non validée).
     pub account_iban: String,
     /// Devise du compte (ISO 4217).
@@ -110,6 +114,30 @@ pub struct ImportedStatement {
     pub transactions: Vec<ImportedTransaction>,
     /// Format source et métadonnées de parsing.
     pub source_format: SourceFormat,
+    /// Colonnes d'un CSV qui ressemblent à des frais, portent un montant non nul
+    /// sur une ligne importée et que le profil ne lit pas (#2371). Toujours vide pour un CAMT.053.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread_fee_columns: Vec<UnreadColumn>,
+    /// Tous les frais non nuls d'un CSV sont négatifs, et il y en a au moins deux
+    /// (#2371) : la banque écrit peut-être ainsi des frais payés, que Kesh fait
+    /// entrer sur le compte. Toujours faux pour un CAMT.053.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub all_fees_negative: bool,
+    /// Colonnes d'un CSV qui ressemblent à un état, portent au moins un mot
+    /// d'annulation, de refus ou d'attente et que le profil ne lit pas comme un
+    /// état (#2372).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread_state_columns: Vec<UnreadColumn>,
+}
+
+/// Une colonne d'un CSV que le profil ne lit pas, alors que son titre et son
+/// contenu disent qu'elle changerait l'import.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnreadColumn {
+    /// Index 0-based, celui que le profil attend.
+    pub index: usize,
+    /// Titre de la colonne, tel que le fichier l'écrit.
+    pub title: String,
 }
 
 impl ImportedStatement {
@@ -147,6 +175,7 @@ mod tests {
     fn sample_statement() -> ImportedStatement {
         ImportedStatement {
             statement_id: Some("STMT-2026-05".to_string()),
+            set_aside: Default::default(),
             account_iban: "CH4431999123000889012".to_string(),
             currency: "CHF".to_string(),
             opening_balance: Some(dec!(10000.00)),
@@ -157,6 +186,9 @@ mod tests {
             source_format: SourceFormat::Camt053 {
                 version: "001.04".to_string(),
             },
+            unread_fee_columns: Vec::new(),
+            all_fees_negative: false,
+            unread_state_columns: Vec::new(),
         }
     }
 

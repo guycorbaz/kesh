@@ -361,6 +361,131 @@ test('imports the UBS CSV as is with a « minus sign » profile (Story 26-1)', a
 });
 
 // ===========================================================================
+// #2372 — les opérations annulées ou en attente
+// ===========================================================================
+
+const RELEVE_A_ETATS = [
+	'Completed Date;Description;Amount;State',
+	'2023-08-03;Top-up;100.00;COMPLETED',
+	'2023-08-05;Example shop;-20.00;REVERTED',
+	';Example hotel;-80.00;PENDING',
+	'',
+].join('\n');
+
+/** Dépose le relevé à états par l'écran, sur le premier compte. */
+async function deposerEtats(page: Page, csv: string): Promise<void> {
+	await page.goto('/bank-import');
+	await expect(page.getByTestId('bank-import-page-title')).toBeVisible();
+	await page.getByTestId('bank-account-select').selectOption({ index: 1 });
+	await page.getByTestId('bank-import-file-input').setInputFiles({
+		name: 'releve_deja_importe.csv',
+		mimeType: 'text/csv',
+		buffer: Buffer.from(csv, 'utf8'),
+	});
+	await expect(page.getByTestId('bank-import-preview')).toBeVisible();
+}
+
+test('warns about an unread state column, then about an operation already imported', async ({ page }) => {
+	const csv = [
+		'Completed Date;Description;Amount;State',
+		'2022-03-03;Top-up;100.00;COMPLETED',
+		'2022-03-05;Example shop;-20.00;REVERTED',
+		'',
+	].join('\n');
+	await login(page);
+	await ensureBankAccount(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/bank-profiles', {
+			data: {
+				bankName: 'Relevé déjà importé',
+				filenamePattern: '^releve_deja_importe\\.csv$',
+				columnMapping: { date: 0, amount: 2, details: 1 },
+				dateFormat: '%Y-%m-%d',
+				decimalSeparator: '.',
+				fieldSeparator: ';',
+				encoding: null,
+				headerRowCount: 1,
+				debitSign: 'positive',
+			},
+		});
+		expect(res.ok(), `profil : ${res.status()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	await deposerEtats(page, csv);
+	await expect(page.getByTestId('warning-unread-state-columns')).toContainText('State');
+	await capture(page, 'warning-unread-state-columns', '2372-apercu-etat-non-lu');
+	await page.getByTestId('bank-import-confirm').click();
+	await expect(page.getByTestId('bank-import-preview')).toBeHidden();
+
+	await deposerEtats(page, csv);
+	await page.getByTestId('warning-unread-state-columns-profile').click();
+	await page.getByTestId('col-state-input').fill('3');
+	const enregistre = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok());
+	await page.getByTestId('bank-import-profile-submit').click();
+	await enregistre;
+
+	await deposerEtats(page, csv);
+	await expect(page.getByTestId('warning-set-aside-row')).toContainText('05.03.2022');
+	await expect(page.getByTestId('warning-set-aside-row')).toContainText('semble déjà importée');
+	await capture(page, 'warning-set-aside-rows', '2372-apercu-operation-deja-importee');
+	await page.getByTestId('warning-set-aside-existing').getByRole('link').click();
+	await expect(page).toHaveURL(/\/bank-import\/\d+$/);
+	await expect(page.getByText('Example shop')).toBeVisible();
+
+	// Un mot inconnu : la ligne et le mot sont nommés, et rien ne part sans la case.
+	const inconnu = csv.replaceAll('2022-03', '2022-04').replace('REVERTED', 'ON HOLD');
+	await deposerEtats(page, inconnu);
+	const ligne = page.getByTestId('warning-invalid-lines-row');
+	await expect(ligne.getByRole('cell').first()).toHaveText('3');
+	await expect(ligne.getByRole('cell').last()).toHaveText('ON HOLD');
+	await expect(page.getByTestId('bank-import-confirm')).toBeDisabled();
+	await capture(page, 'warning-invalid-lines', '2372-apercu-etat-inconnu');
+	await page.getByTestId('confirm-partial-import').check();
+	await expect(page.getByTestId('bank-import-confirm')).toBeEnabled();
+});
+
+test('shows the operations not carried out and does not import them', async ({ page }) => {
+	const capturer = async (testId: string, nom: string) => {
+		if (!process.env.KESH_CAPTURES_DIR) return;
+		await page.getByTestId(testId).scrollIntoViewIfNeeded();
+		await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/${nom}.png`, fullPage: true });
+	};
+	await login(page);
+	await ensureBankAccount(page);
+	await createProfileViaUi(page, {
+		name: 'Relevé à états',
+		pattern: '^releve_a_etats\\.csv$',
+		split: false,
+		headerRows: '1',
+		dateFormat: '%Y-%m-%d',
+		columns: {
+			'col-date-input': '0',
+			'col-amount-input': '2',
+			'col-details-input': '1',
+			'col-state-input': '3',
+		},
+	});
+
+	await page.goto('/bank-import');
+	await expect(page.getByTestId('bank-import-page-title')).toBeVisible();
+	await page.getByTestId('bank-account-select').selectOption({ index: 1 });
+	await page.getByTestId('bank-import-file-input').setInputFiles({
+		name: 'releve_a_etats.csv',
+		mimeType: 'text/csv',
+		buffer: Buffer.from(RELEVE_A_ETATS, 'utf8'),
+	});
+	await expect(page.getByTestId('preview-tx-count')).toHaveText('1');
+	await expect(page.getByTestId('warning-set-aside-row')).toHaveCount(2);
+	await expect(page.getByTestId('warning-set-aside-rows')).toContainText('PENDING');
+	await capturer('warning-set-aside-rows', '2372-apercu-operations-ecartees');
+	await page.getByTestId('bank-import-confirm').click();
+	await expect(page.getByTestId('bank-import-set-aside-done')).toContainText('2 opérations');
+	await capturer('bank-import-set-aside-done', '2372-compte-rendu');
+});
+
+// ===========================================================================
 // Story 27-2 (#624) — la colonne Devise du relevé UBS
 // ===========================================================================
 
@@ -692,4 +817,111 @@ test('a profile modified elsewhere after the preview is not imported: the previe
 	);
 	await expect(page.getByTestId('bank-import-preview')).toHaveCount(0);
 	expect(await importTotal(page)).toBe(before);
+});
+
+// #2371 — les frais donnés à part : l'aperçu avertit, mène au profil, et le
+// profil complété en fait une transaction. Relevé inventé, titres en anglais.
+const RELEVE_A_FRAIS = [
+	'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance',
+	'TOPUP,Current,2024-08-03 09:00:00,2024-08-03 09:00:00,Top-up,100.00,0.00,CHF,COMPLETED,100.00',
+	'ATM,Current,2024-08-05 10:00:00,2024-08-05 10:00:00,Cash withdrawal,-50.00,1.50,CHF,COMPLETED,48.50',
+	'CARD_PAYMENT,Current,2024-08-07 18:12:00,2024-08-07 18:12:00,Example shop,-10.00,0.00,CHF,COMPLETED,38.50',
+	'',
+].join('\n');
+
+async function capture(page: Page, testId: string, nom: string): Promise<void> {
+	if (!process.env.KESH_CAPTURES_DIR) return;
+	await page.getByTestId(testId).scrollIntoViewIfNeeded();
+	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/${nom}.png`, fullPage: true });
+}
+
+async function deposer(page: Page, nom: string, csv: string): Promise<void> {
+	await page.goto('/bank-import');
+	await expect(page.getByTestId('bank-import-page-title')).toBeVisible();
+	await page.getByTestId('bank-account-select').selectOption({ index: 1 });
+	await page.getByTestId('bank-import-file-input').setInputFiles({
+		name: nom,
+		mimeType: 'text/csv',
+		buffer: Buffer.from(csv, 'utf8'),
+	});
+	await expect(page.getByTestId('bank-import-preview')).toBeVisible();
+}
+
+test('warns about unread fees, then imports them from the completed profile', async ({ page }) => {
+	await login(page);
+	await ensureBankAccount(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/bank-profiles', {
+			data: {
+				bankName: 'Relevé à frais',
+				filenamePattern: '^releve_a_frais\\.csv$',
+				columnMapping: { date: 3, amount: 5, details: 4, currency: 7 },
+				dateFormat: '%Y-%m-%d %H:%M:%S',
+				decimalSeparator: '.',
+				fieldSeparator: ',',
+				encoding: null,
+				headerRowCount: 1,
+				debitSign: 'positive',
+			},
+		});
+		expect(res.ok(), `profil : ${res.status()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+
+	await deposer(page, 'releve_a_frais.csv', RELEVE_A_FRAIS);
+	await expect(page.getByTestId('preview-tx-count')).toHaveText('3');
+	await expect(page.getByTestId('warning-unread-fee-columns')).toContainText('Fee');
+	await expect(page.getByTestId('bank-import-confirm')).toBeEnabled();
+	await capture(page, 'warning-unread-fee-columns', '2371-apercu-frais-non-lus');
+
+	await page.getByTestId('warning-unread-fee-columns-profile').click();
+	await page.getByTestId('col-fee-input').fill('6');
+	await capture(page, 'col-fee-input', '2371-profil-colonne-frais');
+	const enregistre = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok());
+	await page.getByTestId('bank-import-profile-submit').click();
+	await enregistre;
+
+	await deposer(page, 'releve_a_frais.csv', RELEVE_A_FRAIS);
+	await expect(page.getByTestId('preview-tx-count')).toHaveText('4');
+	await expect(page.getByTestId('warning-unread-fee-columns')).toHaveCount(0);
+	await expect(page.getByTestId('bank-import-preview')).toContainText('Fee – Cash withdrawal');
+	await capture(page, 'bank-import-preview', '2371-apercu-avec-frais');
+	const before = await importTotal(page);
+	await page.getByTestId('bank-import-confirm').click();
+	await expect(page.getByTestId('bank-import-preview')).toBeHidden();
+	expect(await importTotal(page)).toBe(before + 1);
+});
+
+test('warns when every fee of the file is negative', async ({ page }) => {
+	await login(page);
+	await ensureBankAccount(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.post('/api/v1/bank-profiles', {
+			data: {
+				bankName: 'Relevé à frais négatifs',
+				filenamePattern: '^frais_negatifs\\.csv$',
+				columnMapping: { date: 0, amount: 2, details: 1, fee: 3 },
+				dateFormat: '%Y-%m-%d',
+				decimalSeparator: '.',
+				fieldSeparator: ',',
+				encoding: null,
+				headerRowCount: 1,
+				debitSign: 'positive',
+			},
+		});
+		expect(res.ok(), `profil : ${res.status()}`).toBeTruthy();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+
+	const lignes = ['Date,Description,Amount,Fee', '2024-09-03,Top-up,100.00,-3.20', '2024-09-05,Cash withdrawal,-50.00,-1.50', ''];
+	await deposer(page, 'frais_negatifs.csv', lignes.join('\n'));
+	await expect(page.getByTestId('preview-tx-count')).toHaveText('4');
+	await expect(page.getByTestId('warning-all-fees-negative')).toContainText('Tous les frais du fichier sont négatifs');
+	await expect(page.getByTestId('warning-all-fees-negative-profile')).toBeVisible();
+	await expect(page.getByTestId('bank-import-confirm')).toBeEnabled();
+	await capture(page, 'warning-all-fees-negative', '2371-apercu-frais-tous-negatifs');
 });

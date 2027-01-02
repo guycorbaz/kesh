@@ -54,9 +54,9 @@ pub(crate) fn annee_recevable(date: chrono::NaiveDate) -> bool {
 pub use camt053::parse as parse_camt053;
 pub use csv::{
     ColumnMapping, ColumnsByName, CsvProfile, DEFAULT_CSV_CURRENCY, DebitSign, DetectedEncoding,
-    HeaderByNameError, MAX_HEADER_ROW_COUNT, MAX_REPORTED_CURRENCIES, ParseCsvOutcome,
-    empty_valid_sentinel_date, parse_api_amount, parse_csv, parse_csv_collect,
-    parse_dot_decimal_amount,
+    HeaderByNameError, MAX_HEADER_ROW_COUNT, MAX_REPORTED_CURRENCIES, MAX_SET_ASIDE_ROWS,
+    ParseCsvOutcome, SetAsideRow, SetAsideRows, empty_valid_sentinel_date, parse_api_amount,
+    parse_csv, parse_csv_collect, parse_dot_decimal_amount,
 };
 pub use error::{
     CamtError, CsvError, CsvLineError, CsvLineErrorCode, ImportError,
@@ -70,7 +70,7 @@ pub use stripe::{
     StripeCsvError, StripeLineError, StripeLineErrorCode, StripePayoutCsv, StripePayoutRow,
     parse_stripe_payout_csv,
 };
-pub use types::{ImportedStatement, ImportedTransaction, SourceFormat};
+pub use types::{ImportedStatement, ImportedTransaction, SourceFormat, UnreadColumn};
 pub use wise::{
     WiseCsv, WiseCsvError, WiseDirection, WiseLineError, WiseLineErrorCode, WiseRow, parse_wise_csv,
 };
