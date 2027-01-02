@@ -94,6 +94,7 @@ function societe(bank: boolean): CompanyCurrentResponse {
 			fxGainAccountId: null,
 			fxLossAccountId: null,
 			fxTransitAccountId: null,
+			managesLeases: false,
 			baseCurrency: 'CHF',
 		},
 		bankAccounts: bank

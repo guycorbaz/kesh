@@ -74,6 +74,25 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "credit_notes", // Story 12.1 — enfant de invoices/journal_entries/contacts (RESTRICT) → avant eux.
     "payment_batches", // Story 12.3 — enfant de companies + bank_accounts (RESTRICT) → avant eux.
     "invoices",
+    // Story 80-1a (#223) — l'historique daté des montants (Story 80-4b) : enfant de `leases`
+    // (RESTRICT), sans enfant propre ; vidé avant sa fiche. Absence admise
+    // (`ABSENCES_ADMISES_EPIC_37`) : une sauvegarde antérieure s'importe sans.
+    "lease_amounts",
+    // Story 116-3 (#223) — les personnes du bail : enfant de `leases` et de `contacts`
+    // (RESTRICT), sans enfant propre ; vidée avant sa fiche. Absence admise.
+    "lease_parties",
+    // Story 80-1a (#223) — la fiche de bail : enfant de companies, contacts,
+    // building_units (Story 80-4b), accounts et vat_codes (RESTRICT) → avant
+    // eux ; **après `invoices`**, qui cite `leases`
+    // (`invoices.lease_id`, Story 80-5a). Vidée à la remise à zéro
+    // (absente de `RESET_PRESERVED_TABLES`). Absence admise, comme
+    // `lease_amounts`.
+    "leases",
+    // Story 80-4a (#223) — les objets, enfants de `buildings` (RESTRICT), puis
+    // les immeubles, enfants de companies (RESTRICT) ; **après `leases`**, qui
+    // cite un objet. Absences admises, comme les baux.
+    "building_units",
+    "buildings",
     "invoice_number_sequences",
     "credit_note_number_sequences", // Story 12.1 — enfant de companies + fiscal_years (RESTRICT).
     // Story 25-2-c (#381) — enfant de companies + fiscal_years (RESTRICT), sans
@@ -127,12 +146,18 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     // `fee_income_account_id` référence `accounts` (RESTRICT) : avant `accounts`.
     "company_dunning_settings",
     "accounts", // FK self-ref via parent_id
+    // Story 70-1a (#1832) — l'historique daté des prix des articles : enfant de
+    // `products` (RESTRICT), sans enfant propre ; vidé AVANT lui. Vidé à la
+    // remise à zéro (absent de `RESET_PRESERVED_TABLES`) : un prix est une
+    // donnée de la société. Inscrite à `ABSENCES_ADMISES_EPIC_37` : une
+    // sauvegarde antérieure, sans elle, se réimporte (rejeu de classe A).
+    "product_prices",
     "products",
     "contact_persons", // #213 — enfant de contacts + companies (CASCADE) ; avant `contacts`.
     "contacts",
     "fiscal_years",
     "vat_code_equivalences", // Story tva1-1a (#394) — enfant de vat_codes (CASCADE source, RESTRICT cible) ; avant `vat_codes`.
-    "vat_codes", // Story tva1-1a (#394) — enfant de companies (RESTRICT), référencée par vat_code_equivalences, journal_entry_lines et accounts (Story 81-4a).
+    "vat_codes", // Story tva1-1a (#394) — enfant de companies (RESTRICT), référencée par vat_code_equivalences, journal_entry_lines et accounts (Story 81-4a), et par leases (Story 80-1c).
     "vat_net_rates", // Story 86-1a — enfant de vat_activities et companies (RESTRICT), aucune table ne la référence ; avant `vat_activities`.
     "vat_activities", // Story 86-1a — enfant de companies (RESTRICT), référencée par vat_codes (code d'activité), vat_net_rates et journal_entry_lines (Story 86-3b, activité d'une exportation) : après elles.
     "vat_years", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
@@ -168,19 +193,23 @@ pub struct AbsenceAdmise {
 }
 
 /// **Liste close** des absences qu'admet l'import d'une sauvegarde antérieure
-/// à l'Epic 37 (multi-devises ; Story 37-1, AC-6, R1) : une telle sauvegarde est
-/// forcément mono-devise, ses tables et colonnes manquantes prennent leur état
-/// vide ou leur défaut. Toute autre absence de table reste refusée (400), et la
-/// fenêtre d'import ne bouge pas (`post_restore::creates_application_table`
-/// ignore les tables de cette liste).
+/// à la migration qui ajoute la table ou la colonne : d'abord celles de
+/// l'Epic 37 (multi-devises ; Story 37-1, AC-6, R1), une sauvegarde antérieure
+/// étant alors mono-devise ; puis les baux (Story 80-1a), une sauvegarde
+/// antérieure étant alors sans bail, et les prix datés des articles (Story
+/// 70-1a). Les tables et colonnes manquantes prennent
+/// leur état vide ou leur défaut. Toute autre absence de table reste refusée
+/// (400), et la fenêtre d'import ne bouge pas
+/// (`post_restore::creates_application_table` ignore les tables de cette
+/// liste). Le nom de la constante reste celui de sa première story.
 ///
 /// Les **colonnes** sont déjà tolérées par la règle générique
 /// (`missing_required_columns` ne refuse qu'une colonne
 /// [`ColumnConstraint::is_required`]) : elles figurent ici pour être **gardées**
 /// — un test vérifie que chacune existe au schéma et n'est pas obligatoire,
 /// que chaque table listée est dans [`TABLES_TO_TRUNCATE`], et que chaque entrée
-/// est ajoutée par une migration de l'Epic 37 (≥ `20261114000001`) dont le SQL la
-/// crée. Les stories suivantes de l'epic y inscrivent leurs tables et colonnes.
+/// est ajoutée par une migration postérieure ou égale à la première de
+/// l'Epic 37 (≥ `20261114000001`) dont le SQL la crée.
 pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     // Story 37-1 — `20261114000001_multi_currency_settings`.
     AbsenceAdmise {
@@ -459,11 +488,88 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         absence: Absence::Colonne("invoices", "external_payment_reference"),
         migration: 20270111000001,
     },
+    // Story 80-1a (#223) — `20261224000002_leases` : la fiche de bail et
+    // l'historique de son loyer. Une sauvegarde antérieure est sans bail : les
+    // deux tables restent vides après l'import.
+    AbsenceAdmise {
+        absence: Absence::Table("leases"),
+        migration: 20261224000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("lease_amounts"),
+        migration: 20261224000002,
+    },
+    // Story 80-4a — la même migration, récrite avant publication, crée aussi les
+    // immeubles et leurs objets.
+    AbsenceAdmise {
+        absence: Absence::Table("buildings"),
+        migration: 20261224000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("building_units"),
+        migration: 20261224000002,
+    },
+    // Story 80-5a — `20261226000001_invoice_lease_link` : le lien d'une facture à
+    // son bail. Une sauvegarde antérieure s'importe, ces colonnes à `NULL` ; la
+    // colonne engendrée `lease_rent_key` n'est ni sauvegardée ni attendue.
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "lease_id"),
+        migration: 20261226000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "lease_kind"),
+        migration: 20261226000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "lease_period_start"),
+        migration: 20261226000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "lease_period_end"),
+        migration: 20261226000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoice_lines", "lease_nature"),
+        migration: 20261226000001,
+    },
+    // Story 80-6 — `20261227000001_company_manages_leases` : le réglage « Gérer des
+    // loyers et des baux ». Une sauvegarde antérieure se réimporte, la case décochée.
+    AbsenceAdmise {
+        absence: Absence::Colonne("companies", "manages_leases"),
+        migration: 20261227000001,
+    },
+    // Story 116-3 — `20261227000002_lease_parties` : les personnes du bail et deux
+    // aide-mémoire. Une sauvegarde antérieure se réimporte, ses fiches sans personne,
+    // le logement de la famille non coché et la solidarité non renseignée.
+    AbsenceAdmise {
+        absence: Absence::Table("lease_parties"),
+        migration: 20261227000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("leases", "family_home"),
+        migration: 20261227000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("leases", "joint_liability"),
+        migration: 20261227000002,
+    },
+    // Story 70-1a (#1832) — `20261224000001_product_prices` : l'historique daté
+    // des prix des articles. Une sauvegarde antérieure n'a pas la table : elle
+    // reste vide au chargement, puis le rejeu de classe A
+    // (`post_restore::POST_RESTORE_BACKFILLS`) donne à chaque article une entrée,
+    // à son prix, datée de son `created_at`. Sans cette inscription, la table
+    // refermerait la fenêtre d'import (`registry_entries_are_within_import_window`).
+    // Pas d'`Absence::Colonne` pour `products.product_type` : `NOT NULL DEFAULT`,
+    // la règle générique tolère déjà son absence.
+    AbsenceAdmise {
+        absence: Absence::Table("product_prices"),
+        migration: 20261224000001,
+    },
 ];
 
 /// Première migration de l'Epic 37 : toute entrée de
-/// [`ABSENCES_ADMISES_EPIC_37`] est ajoutée par une migration de version
-/// supérieure ou égale.
+/// [`ABSENCES_ADMISES_EPIC_37`] (Epic 37, puis TVA, baux, immeubles et factures de bail) est
+/// ajoutée par une migration de version supérieure ou égale.
 pub const PREMIERE_MIGRATION_EPIC_37: i64 = 20261114000001;
 
 /// Vrai si `table` peut manquer à une sauvegarde importée
@@ -1632,16 +1738,18 @@ mod tests {
     /// chaque colonne existe au schéma et n'est **pas** obligatoire (une
     /// modification future en `NOT NULL` sans défaut rougit ici), chaque table
     /// est dans [`TABLES_TO_TRUNCATE`], et chaque entrée est ajoutée par une
-    /// migration de l'Epic 37 (≥ [`PREMIERE_MIGRATION_EPIC_37`], au `MIGRATOR`)
-    /// dont le SQL crée la table ou ajoute la colonne — la liste ne peut pas
-    /// servir à excuser autre chose.
+    /// migration postérieure ou égale à la première de l'Epic 37
+    /// (≥ [`PREMIERE_MIGRATION_EPIC_37`], au `MIGRATOR` ; Epic 37, puis baux de
+    /// la Story 80-1a) dont le SQL crée la table ou ajoute la colonne — la liste
+    /// ne peut pas servir à excuser autre chose.
     #[sqlx::test(migrations = "./test-schema")]
     async fn absences_admises_epic_37_sont_gardees(pool: MySqlPool) {
         assert!(!ABSENCES_ADMISES_EPIC_37.is_empty());
         for entree in ABSENCES_ADMISES_EPIC_37 {
             assert!(
                 entree.migration >= PREMIERE_MIGRATION_EPIC_37,
-                "{entree:?} : migration antérieure à l'Epic 37"
+                "{entree:?} : migration antérieure à la première de l'Epic 37 \
+                 (seules les absences ajoutées depuis sont admises)"
             );
             let migration = crate::MIGRATOR
                 .migrations
@@ -1692,7 +1800,8 @@ mod tests {
 
     /// [`table_absente_admise`] ne vaut que pour une table de la liste :
     /// `exchange_rates` depuis la Story 37-2 (37-1 n'y inscrivait que des
-    /// colonnes).
+    /// colonnes), `leases` et `lease_amounts` depuis l'Epic 80, `buildings` et
+    /// `building_units` depuis la Story 80-4a, `lease_parties` depuis la Story 116-3.
     #[test]
     fn table_absente_admise_ne_vaut_que_pour_la_liste() {
         for t in TABLES_TO_TRUNCATE {
@@ -1702,6 +1811,11 @@ mod tests {
             assert_eq!(table_absente_admise(t), listee, "{t}");
         }
         assert!(table_absente_admise("exchange_rates"));
+        assert!(table_absente_admise("leases"));
+        assert!(table_absente_admise("lease_amounts"));
+        assert!(table_absente_admise("lease_parties"));
+        assert!(table_absente_admise("buildings"));
+        assert!(table_absente_admise("building_units"));
         assert!(!table_absente_admise("companies"));
         assert!(!table_absente_admise("table_inconnue"));
     }

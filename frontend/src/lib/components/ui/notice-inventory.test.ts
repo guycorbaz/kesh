@@ -49,8 +49,9 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/supplier-invoices/import/+page.svelte': 1,
 	// Story 105-5 (#2125, #2128, #2126) : l'import a deux avis (comptes, imports précédents).
 	'routes/(app)/reconciliation/+page.svelte': 1,
-	// Story 120-6a (#2279) : la lecture en échec, et le geste (*Accepter*, *Rejeter*) en échec.
-	'lib/features/reconciliation/ReconciliationProposals.svelte': 2,
+	// Story 120-6a (#2279) : la lecture en échec, et le geste (*Accepter*, *Rejeter*) en échec ;
+	// Story 116-4b (#2278) : la transaction déjà comptabilisée (ton `attention`).
+	'lib/features/reconciliation/ReconciliationProposals.svelte': 3,
 	'routes/(app)/bank-import/+page.svelte': 2,
 	'routes/(app)/settings/+page.svelte': 1,
 	// Story 87-3b : le panneau de transition TVA — refus du geste (gardé jusqu'à fermeture), lecture en
@@ -66,8 +67,25 @@ const EMPLOIS: Record<string, number> = {
 	'lib/features/journal-entries/AttachPieceDialog.svelte': 2,
 	// Story 115-4 (#1609) : une correction détache le PDF d'origine (ton `attention`).
 	'lib/features/invoices/ExternalInvoiceDraft.svelte': 1,
-	// Story 120-3 (#2138) : les comptes de la contrepartie n'ont pas pu être lus.
-	'lib/features/invoices/SettleInvoiceDialog.svelte': 1,
+	// Story 80-1d (#2219, charte TA7, ME4) : l'erreur de chargement de la liste des baux, et le refus
+	// général de la fiche (création et modification), qui remplace le bandeau écrit à la main.
+	'routes/(app)/leases/+page.svelte': 2,
+	'routes/(app)/leases/[id]/+page.svelte': 2,
+	// Story 80-5c : l'état du mois illisible, un geste refusé, un PDF refusé.
+	'routes/(app)/leases/invoices/+page.svelte': 3,
+	'routes/(app)/leases/new/+page.svelte': 1,
+	// Story 80-4c (#223) : les immeubles. L'erreur de lecture de la liste ; celle de la fiche et son
+	// avis (refus hors d'un formulaire) ; l'avis des deux formulaires ; le refus d'une suppression.
+	'routes/(app)/leases/buildings/+page.svelte': 1,
+	'routes/(app)/leases/buildings/[id]/+page.svelte': 2,
+	'lib/features/buildings/FormAlert.svelte': 1,
+	'lib/features/buildings/DeleteDialog.svelte': 1,
+	// Story 80-4c-bis : la lecture des objets en échec, au formulaire du bail et aux filtres de la liste.
+	// Story 80-3 (#2242) : l'avis du code TVA du bail (ton `attention`).
+	'lib/features/leases/LeaseForm.svelte': 2,
+	// Story 120-3 (#2138) : les comptes de la contrepartie n'ont pas pu être lus ; Story 116-4a (#2277) :
+	// le refus du serveur.
+	'lib/features/invoices/SettleInvoicePanel.svelte': 2,
 };
 
 function fichiersSvelte(dir: string): string[] {

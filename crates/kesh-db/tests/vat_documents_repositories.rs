@@ -144,9 +144,11 @@ async fn articles_aller_retour(pool: MySqlPool) {
             unit_price: dec!(150),
             vat_rate: dec!(8.10),
             default_revenue_account_id: None,
+            product_type: "other".into(),
             vat_code_id: Some(code),
             price_type: PriceType::Gross,
         },
+        d(2026, 12, 24),
     )
     .await
     .unwrap();
@@ -169,6 +171,7 @@ async fn articles_aller_retour(pool: MySqlPool) {
         description: p.description.clone(),
         unit_price: p.unit_price,
         vat_rate: p.vat_rate,
+        product_type: None,
         default_revenue_account_id: p.default_revenue_account_id,
         vat_code_id,
         price_type,
@@ -181,6 +184,8 @@ async fn articles_aller_retour(pool: MySqlPool) {
         p.version,
         Acteur::utilisateur(s.admin_user_id),
         maj(Some(code), PriceType::Net),
+        d(2026, 12, 24),
+        true,
     )
     .await
     .unwrap();
@@ -194,6 +199,8 @@ async fn articles_aller_retour(pool: MySqlPool) {
         apres.version,
         Acteur::utilisateur(s.admin_user_id),
         maj(None, PriceType::Net),
+        d(2026, 12, 24),
+        true,
     )
     .await
     .unwrap();

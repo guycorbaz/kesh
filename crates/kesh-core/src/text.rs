@@ -189,6 +189,17 @@ pub fn canonical_key(s: &str) -> String {
         .to_lowercase()
 }
 
+/// `s` sans ses accents : décomposition NFD, puis retrait des marques
+/// combinantes. « Müller » et « Mu◌̈ller » rendent « Muller » ; la casse et les
+/// lettres sans décomposition (`ß`, `œ`, `ø`) restent telles quelles.
+///
+/// Partagée (Story 116-6) par le nom du payeur
+/// (`kesh-reconciliation::matching`) et le libellé d'un compte de prestataire
+/// (`kesh-api::provider_env::account_label_key`).
+pub fn strip_accents(s: &str) -> String {
+    s.nfd().filter(|c| !is_combining_mark(*c)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +219,18 @@ mod tests {
         }
         assert_ne!(repli_de_la_base("F-1"), repli_de_la_base("F–1"));
         assert_ne!(repli_de_la_base("F 1"), repli_de_la_base("F1"));
+    }
+
+    #[test]
+    fn strip_accents_retire_les_marques_composees_ou_non() {
+        assert_eq!(
+            strip_accents("Müller, Mu\u{0308}ller, Sàrl, É"),
+            "Muller, Muller, Sarl, E"
+        );
+        assert_eq!(
+            strip_accents("Strauß Cœur Sørensen"),
+            "Strauß Cœur Sørensen"
+        );
     }
 
     /// Tests de table d'AC1 — chaque ligne est `(gauche, droite, attendu)` où

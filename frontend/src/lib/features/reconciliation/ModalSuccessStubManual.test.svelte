@@ -4,14 +4,17 @@
 -->
 <script lang="ts">
 	import ModalSuccessStub from './ModalSuccessStub.test.svelte';
+	import type { ReconciliationProposal } from './reconciliation.types';
 
 	type Props = {
 		open: boolean;
 		onSuccess: () => void;
 		onOpenChange?: (v: boolean) => void;
+		onStale?: () => void;
+		proposal?: ReconciliationProposal | null;
 		bankLedgerAccountId?: number | null;
 	};
-	let { open, onSuccess, onOpenChange, bankLedgerAccountId }: Props = $props();
+	let { open, onSuccess, onOpenChange, onStale, proposal, bankLedgerAccountId }: Props = $props();
 </script>
 
-<ModalSuccessStub {open} {onSuccess} {onOpenChange} {bankLedgerAccountId} modal="manual" />
+<ModalSuccessStub {open} {onSuccess} {onOpenChange} {onStale} {proposal} {bankLedgerAccountId} modal="manual" />

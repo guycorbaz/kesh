@@ -35,10 +35,12 @@
     \keshterme{Exercice}{Période sur laquelle s'établissent les comptes annuels.}{}
     \keshterme{Export de souveraineté}{Archive ZIP des données comptables de la société en CSV, avec un manifeste. Un Comptable ou un Administrateur la télécharge dans \emph{Administration} → \emph{Export global} (\S\ref{sec:exports}).}{} %% R4526
     \keshterme{Facture}{Document qui réclame à un client le prix d'une vente ou d'une prestation. Une facture validée crée une créance.}{note d'honoraires}
+    \keshterme{Fiche de bail}{Fiche qui tient, pour un locataire et un objet d'un immeuble, le loyer et ses conditions. Kesh en prépare les factures de loyer (\S\ref{sec:bail-creer}).}{contrat de location; dossier de location} %% R4731
     \keshterme{Frais de rappel}{Frais qu'un rappel réclame en plus du reste dû (\S\ref{sec:frais-de-rappel}).}{frais de relance} %% R4516
     \keshterme{Gel}{Ce qui fige une écriture, en partie ou en entier (\S\ref{sec:ecriture-lecture-seule}).}{} %% R4540
     \keshterme{Grand livre}{Ensemble des comptes, chacun avec toutes les écritures qui le concernent.}{}
     \keshterme{IDE}{Numéro d'identification des entreprises, au format CHE-XXX.XXX.XXX. L'écran le nomme \emph{Numéro IDE}.}{} %% R4527
+    \keshterme{Immeuble}{Bâtiment qui réunit les objets partageant les mêmes factures de charges (\S\ref{sec:immeubles-objets}).}{} %% R4732
     \keshterme{Impôt préalable}{TVA payée sur vos achats, que la méthode effective vous laisse déduire (\S\ref{sec:codes-tva}).}{}
     \keshterme{Installation}{Un Kesh et sa base de données, qui portent une seule société.}{} %% R4528
     \keshterme{Journal}{Liste chronologique de toutes les écritures. C'est aussi le champ d'une écriture qui la classe~: \emph{Achats}, \emph{Ventes}, \emph{Banque}, \emph{Caisse} ou \emph{OD}.}{} %% R4522
@@ -47,6 +49,7 @@
     \keshterme{Liquidités}{Avoirs immédiatement disponibles~: caisse, comptes bancaires et postaux.}{}
     \keshterme{Mise en demeure}{Demande formelle de payer dans un délai, qui a des effets juridiques. Le dernier niveau de rappel de Kesh n'en tient pas lieu.}{} %% R4517
     \keshterme{Numéro de client}{Référence sous laquelle vous identifiez un client, saisie sur sa fiche. Elle s'imprime sur ses factures.}{code client; référence client} %% R4529
+    \keshterme{Objet}{Ce que vous louez, prêtez ou occupez dans un immeuble~: un appartement, un garage, une cave, un local.}{} %% R4733
     \keshterme{Partie double}{Principe~: toute opération s'enregistre sur deux comptes au moins, et les débits égalent les crédits.}{}
     \keshterme{Passif}{Origine des ressources de l'entreprise~: ses dettes et ses capitaux propres. Classe 2. Au bilan de Kesh, la section \emph{Passifs} ne porte que les dettes~; les \emph{Capitaux propres} ont la leur.}{}
     \keshterme{PDF figé}{PDF d'une facture conservé tel qu'il a été produit, au premier téléchargement ou envoi (\S\ref{sec:pdf-fige}). Une facture émise ailleurs garde son PDF d'origine.}{document gelé; PDF archivé} %% R4530
@@ -81,6 +84,16 @@
 Ce manuel décrit la dernière version de Kesh. Si votre installation est plus ancienne, cette annexe dit ce qui a changé et à partir de quelle version.
 Le reste du manuel dit la règle d'aujourd'hui.
 L'annexe porte au plus les quinze dernières versions. Pour le reste, lisez les notes de version publiées sur GitHub.
+
+\paragraph{Version 0.34.0.}
+Kesh tient vos immeubles et vos baux, prépare et valide les loyers du mois, et les réunit en un PDF (\S\ref{sec:factures-recurrentes}). Un administrateur affiche ce menu par une case (\S\ref{sec:loyers-afficher-menu}).
+Un loyer sans TVA se paie jusqu'à un mois avant la date de sa facture (\S\ref{sec:loyer-paye-avance}). Payé en moins, il est proposé en paiement partiel (\S\ref{sec:loyer-paye-en-moins}).
+Au rapprochement, Kesh reconnaît le numéro complet d'une facture dans la communication~; un morceau de numéro ne suffit plus. S'il hésite sur le payeur ou sur la facture, il vous le demande (\S\ref{sec:ligne-en-attente}).
+Kesh revérifie aussi, au moment d'enregistrer, qu'une écriture semblable n'est pas apparue entre-temps (\S\ref{sec:deja-comptabilisee}).
+Une écriture vers un autre de vos comptes bancaires attend que ce compte soit libre~: les deux côtés d'un virement ne s'enregistrent plus en même temps (\S\ref{sec:deja-comptabilisee}).
+Un article a un type et des prix datés. Son prix se change dans la fenêtre \emph{Prix}, et non plus sur sa fiche~; celui du jour s'y remplace (\S\ref{sec:prix-dates-article}).
+\emph{Enregistrer un règlement} s'ouvre dans la page, et non plus dans une fenêtre (\S\ref{sec:reglement-client}).
+Le rôle \emph{Consultation} ne voit plus \emph{Nouvelle écriture}, et \keshkey{Ctrl+N} n'y fait rien (\S\ref{sec:raccourcis-clavier}).
 
 \paragraph{Version 0.33.0.}
 Plusieurs messages de la réconciliation conseillaient une écriture manuelle, ou un rejet, sans dire quand c'était juste. Ils disent maintenant ce qui se passe et renvoient à un tableau (\S\ref{sec:quel-geste}).
@@ -191,9 +204,9 @@ Après la mise à jour, faites désigner le compte de produit des frais de rappe
     \toprule
     \keshtableheader{Raccourci} & \leavevmode\keshtableheader{Action} \\
     \midrule
-    \keshkey{Ctrl+S} & Dans la saisie d'une écriture, l'enregistre, comme \emph{Valider}. Ailleurs, rien. % R4547
+    \keshkey{Ctrl+S} & Dans la saisie d'une écriture, l'enregistre, comme \emph{Valider}. Sur la fiche d'un bail, vaut un clic sur \emph{Enregistrer} ou \emph{Créer le bail}. Rien si le bail est archivé, avec le rôle \emph{Consultation} ou sous une fenêtre ouverte. Ailleurs, rien. % R4547 R3371
     \\
-    \keshkey{Ctrl+N} & Ouvre la page des écritures ou la saisie d'une écriture, selon l'écran et le mode (\S\ref{sec:choisir-point-de-depart}). % R4548
+    \keshkey{Ctrl+N} & Ouvre la page des écritures ou la saisie d'une écriture, selon l'écran et le mode (\S\ref{sec:choisir-point-de-depart}). Rien avec le rôle \emph{Consultation}. % R4548
     \\
     \keshkey{Entrée} & Dans le dernier champ \emph{Crédit} d'une écriture, ajoute une ligne. % R4550
     \\
@@ -215,6 +228,7 @@ Sur Mac, la touche Commande vaut \keshkey{Ctrl}. % R4549
     Une transaction règle plusieurs factures en francs suisses seulement. & \S\ref{sec:reglement-groupe} \\ % R4565
     Pas de décompte au taux forfaitaire, ni en TDFN selon les contre-prestations reçues. Pas d'écriture du décompte en TDFN. & \S\ref{sec:tva-comprendre}, \S\ref{sec:decompte-tva} \\ % R4566
     Pas d'avoir partiel, ni d'avoir sur une facture réglée, même en partie. & \S\ref{sec:avoirs} \\ % R4567
+    Loyers~: pas de facture des charges, ni de calcul d'un mois partiel. & \S\ref{sec:bail-limites} \\ % R4734
     Kesh ne signe pas ses exports. Ses PDF ne sont pas au format d'archivage PDF/A. & \S\ref{sec:exports} \\ % R4568 % R4569
     \bottomrule
 \end{tabularx}

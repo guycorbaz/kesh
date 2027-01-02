@@ -11,9 +11,12 @@
  *
  * Rien n'est rattaché ni rejeté d'office (règle « un appariement automatique propose, il ne crée
  * jamais ») : l'avertissement renvoie au bouton *Rattacher à une écriture existante* de la ligne —
- * pour le second côté d'un virement aussi (Story 34-11b). Une ligne signalée n'est refusée par le
- * serveur que dans un cas, celui de la Story 74-2 ci-dessous ; partout ailleurs, la confirmation
- * suffit.
+ * pour le second côté d'un virement aussi (Story 34-11b).
+ *
+ * **#2370** : au moment d'écrire, le serveur cherche de nouveau les écritures semblables et refuse
+ * s'il en trouve une que la demande ne nomme pas (`RECONCILIATION_POSSIBLY_ALREADY_BOOKED`) ; l'écran
+ * nomme donc celles que la ligne a montrées ([`seenEntryIds`], [`acknowledgment`]). Ailleurs, la
+ * confirmation suffit — sauf dans le cas de la Story 74-2 ci-dessous, toujours refusé.
  *
  * **Story 74-2 (#1596, D6)** : la réception d'un versement de prestataire déjà comptabilisée —
  * `providerPostedCount > 0`, l'écriture du versement (Stripe, PayPal, Wise) passée par la revue de
@@ -51,7 +54,7 @@ export function isPostedByProvider(p: ReconciliationProposal): boolean {
 
 /**
  * Story 74-2 (#1596, D6) — la phrase « versement » seule, ou `null` si la ligne n'est pas
- * [`isPostedByProvider`] : la fin de l'avertissement, et le `title` des boutons désactivés. Au
+ * [`isPostedByProvider`] : la fin de l'avertissement, que désignent les boutons désactivés (`aria-describedby`). Au
  * pluriel quand `providerPostedCount ≥ 2` (clé `-provider-other`, sans sélecteur Fluent).
  */
 export function postedByProviderNotice(p: ReconciliationProposal): string | null {
@@ -166,6 +169,21 @@ export function alreadyBookedWarning(p: ReconciliationProposal): string | null {
  */
 export function isAlreadyBooked(p: ReconciliationProposal): boolean {
 	return alreadyBookedWarning(p) !== null;
+}
+
+/**
+ * #2370 (D2) — les écritures semblables que la ligne a montrées : celles que l'utilisateur a pu voir
+ * avant de confirmer. Rien pour un versement de prestataire ([`isPostedByProvider`]) : cette ligne
+ * n'entre pas dans la confirmation d'*Accepter*, et le serveur la refuse de toute façon.
+ */
+export function seenEntryIds(p: ReconciliationProposal): number[] {
+	return isPostedByProvider(p) ? [] : (p.alreadyBooked?.journalEntryIds ?? []);
+}
+
+/** #2370 (D2) — le champ à joindre au corps d'une proposition, omis quand la ligne n'a rien montré. */
+export function acknowledgment(p: ReconciliationProposal): { acknowledgedEntryIds?: number[] } {
+	const seen = seenEntryIds(p);
+	return seen.length > 0 ? { acknowledgedEntryIds: seen } : {};
 }
 
 /**

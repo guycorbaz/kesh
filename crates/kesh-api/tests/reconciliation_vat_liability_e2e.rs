@@ -1599,3 +1599,50 @@ async fn une_panne_de_base_n_est_pas_recopiee_dans_la_reponse(pool: MySqlPool) {
     assert_eq!(acceptees, vec![frais], "{b}");
     assert_eq!(paiement(&pool, du).await, None, "rien de payé");
 }
+
+// ---------------------------------------------------------------------------
+// #2370 — « déjà comptabilisée » se revérifie à l'acceptation, septième type
+// (fiche `fix-2370-deja-comptabilisee.md`)
+// ---------------------------------------------------------------------------
+
+/// AC-1, AC-3 — le paiement de la TVA déjà saisi au journal : l'acceptation est
+/// refusée, rien d'écrit ; la liste du refus, renvoyée, l'accepte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac1_un_paiement_de_tva_deja_saisi(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let du = decompte_du(&m).await;
+    let tx = transaction(&m, "-81.00", Some(RF_A), "").await;
+    let deja = proposition_de(&propositions(&m).await, tx)["alreadyBooked"].clone();
+    assert_eq!(deja["entryCount"], 0, "rien à la lecture : {deja}");
+    let (s, b) = post(
+        &m.c,
+        "/api/v1/journal-entries",
+        json!({
+            "entryDate": "2026-01-19",
+            "journal": "Banque",
+            "description": "Paiement TVA",
+            "lines": [
+                { "accountId": m.decompte, "debit": "81.00", "credit": "0" },
+                { "accountId": m.grand_livre, "debit": "0", "credit": "81.00" },
+            ],
+        }),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    let semblable = b["id"].as_i64().unwrap();
+    let avant = empreinte(&pool).await;
+    let b = accepter(&m, json!([vat(tx, du)])).await;
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit : {b}");
+    assert_eq!(paiement(&pool, du).await, None, "rien de payé");
+    assert_eq!(
+        b["failed"],
+        json!([{ "bankTransactionId": tx,
+                 "errorCode": "RECONCILIATION_POSSIBLY_ALREADY_BOOKED",
+                 "details": { "journalEntryIds": [semblable] } }])
+    );
+    let mut confirmee = vat(tx, du);
+    confirmee["acknowledgedEntryIds"] = json!([semblable]);
+    let b = accepter(&m, json!([confirmee])).await;
+    assert_eq!(b["failed"], json!([]), "{b}");
+    assert!(paiement(&pool, du).await.is_some());
+}

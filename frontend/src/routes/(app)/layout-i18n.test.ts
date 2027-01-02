@@ -41,7 +41,7 @@ vi.mock('$lib/features/onboarding/onboarding-screens', () => ({
 	showIncompleteBanner: () => false,
 }));
 vi.mock('$lib/app/stores/company-identity.svelte', () => ({
-	companyIdentity: { name: '', load: vi.fn(), clear: vi.fn() },
+	companyIdentity: { name: '', managesLeases: true, load: vi.fn(), clear: vi.fn() },
 }));
 vi.mock('$lib/shared/utils/tab-title', () => ({ watchTabTitle: vi.fn() }));
 vi.mock('$lib/features/admin-backup/backup-schedule.svelte', () => ({

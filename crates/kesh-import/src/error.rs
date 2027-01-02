@@ -41,6 +41,11 @@ pub enum CamtError {
     /// parsée. Le message contient la valeur brute incriminée.
     #[error("Date invalide : {0}")]
     InvalidDate(String),
+
+    /// Le fichier compte plus de lignes que le maximum, que porte la variante
+    /// ([`MAX_CAMT_LINES`](crate::camt053::MAX_CAMT_LINES)).
+    #[error("Relevé de plus de {0} lignes")]
+    TooManyLines(usize),
 }
 
 /// Cap anti-DoS sur le Vec d'erreurs ligne (Pass 2 H'1) : au-delà

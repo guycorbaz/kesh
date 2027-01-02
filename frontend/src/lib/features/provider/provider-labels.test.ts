@@ -116,12 +116,14 @@ describe('provider-labels — les refus du moteur commun', () => {
 		// `fx_failed_proposal` renvoie les refus du contrôle des devises.
 		// Story 108-1 : `DATABASE_ERROR` ne s'écrit plus dans `provider_accept.rs` mais dans le
 		// constructeur commun `database_error_failed_proposal`, que `db_refusal` appelle (appel
-		// vérifié ici, puis corps relu : le code reste un code du moteur, donc libellé).
+		// vérifié ici, puis corps relu : le code reste un code du moteur, donc libellé). Story 80-5a :
+		// ce constructeur prend le littéral de `database_error_de_lot`, partagé avec le lot des loyers.
 		expect(horsTests).toContain('super::reconciliation::database_error_failed_proposal(');
 		const autres =
-			[...importees, 'database_error_failed_proposal'].map((n) => corps(reco, n)).join('\n') +
+			[...importees, 'database_error_failed_proposal', 'database_error_de_lot'].map((n) => corps(reco, n)).join('\n') +
 			corps(erreurs, 'fx_db_refusal');
 		expect(corps(reco, 'fx_failed_proposal')).toContain('fx_db_refusal(');
+		expect(corps(reco, 'database_error_failed_proposal')).toContain('database_error_de_lot(');
 		// Trois codes ne sont pas des littéraux de ces corps : ils sortent de `DbError::error_code()`
 		// (`non_postable_failed_proposal`, et `fx_failed_proposal` pour les deux variantes qu'elle
 		// traite elle-même). Écrits en dur, et cherchés dans la table de `kesh-db`.

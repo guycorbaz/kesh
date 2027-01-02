@@ -45,12 +45,14 @@ vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchSessionSettings: (...a: unknown[]) => fetchSessionSettingsMock(...a),
 	updateSessionSettings: (...a: unknown[]) => updateSessionSettingsMock(...a),
 	updateCurrencySettings: (...a: unknown[]) => updateCurrencySettingsMock(...a),
+	updateLeasesSettings: (...a: unknown[]) => updateLeasesSettingsMock(...a),
 	sendTestEmail: (...a: unknown[]) => sendTestEmailMock(...a),
 }));
 const sendTestEmailMock = vi.fn();
 // Story 37-1 (AC-7) : le bloc multi-devises lit le plan comptable pour ses sélecteurs
 // (une liste vide ici ; ses cas sont dans `CurrencySettingsSection.test.ts`).
 const updateCurrencySettingsMock = vi.fn();
+const updateLeasesSettingsMock = vi.fn();
 vi.mock('$lib/features/accounts/accounts.api', () => ({
 	fetchAccounts: () => Promise.resolve([]),
 }));
@@ -1805,6 +1807,33 @@ describe('page Paramètres — nom de la société (Story v0190-nom-societe)', (
 		await vi.waitFor(() => expect(queryByTestId('settings-company-name-save')).not.toBeNull());
 		await new Promise((r) => setTimeout(r, 30));
 		expect(companyIdentity.name).toBe('Démo SA');
+		companyIdentity.clear();
+	});
+
+	// Story 80-6, lot B (AC-14) — le menu suit la société, sans rechargement.
+	it('la lecture initiale met le menu à jour : la case et le menu disent la même chose', async () => {
+		companyIdentity.clear();
+		connecter('Comptable');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ managesLeases: true }));
+		const { findByTestId } = render(Page);
+		expect(((await findByTestId('settings-leases-enabled')) as HTMLInputElement).checked).toBe(true);
+		expect(companyIdentity.managesLeases).toBe(true);
+		companyIdentity.clear();
+	});
+
+	it('la société adoptée met le menu à jour', async () => {
+		companyIdentity.clear();
+		connecter('Admin');
+		fetchCompanyCurrentMock.mockResolvedValueOnce(societe({ managesLeases: false }));
+		updateLeasesSettingsMock.mockResolvedValueOnce(societe({ managesLeases: true, version: 2 }).company);
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('settings-leases-enabled'));
+		expect(companyIdentity.managesLeases, 'cocher ne suffit pas').toBe(false);
+		await fireEvent.click(getByTestId('settings-leases-save'));
+		await vi.waitFor(() => expect(companyIdentity.managesLeases).toBe(true));
+		await vi.waitFor(() =>
+			expect((getByTestId('settings-leases-save') as HTMLButtonElement).disabled).toBe(true),
+		);
 		companyIdentity.clear();
 	});
 

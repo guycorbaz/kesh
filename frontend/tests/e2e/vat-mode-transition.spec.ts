@@ -2,6 +2,7 @@ import path from 'node:path';
 import { test, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 import { createManualCreditStatementViaApi, todayInZurich, wiredBankAccountViaApi } from './helpers/api-fixtures';
+import { reglerParCompte } from './helpers/reglement';
 import { codesDeRecette, compteDeRole, creerCompte, fileVatReturnViaApi, type CodeTva, type Compte } from './helpers/vat-form-fixtures';
 
 /**
@@ -526,8 +527,7 @@ test('paiement daté d’avant la transition : refusé à l’encaissement et au
 	await page.goto(`/invoices/${e.facture}`);
 	await page.getByTestId('settle-open').click();
 	await page.locator('#settle-date').fill(`${annee - 1}-12-20`);
-	await page.getByTestId('settle-type').selectOption('internal_account');
-	await page.getByTestId('settle-account').selectOption({ index: 1 });
+	await reglerParCompte(page);
 	await page.getByTestId('settle-confirm').click();
 	await expect(page.getByTestId('settle-error')).toContainText(texte);
 	await capture(page, testInfo, '40-refus-a-l-encaissement');

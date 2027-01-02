@@ -449,6 +449,110 @@ async fn idor_products_cross_company_returns_404(pool: MySqlPool) {
         .expect("get should succeed");
 
     assert_eq!(own_access.status(), 200, "User A can access own product");
+
+    // Story 70-1a (#1832, mutation M10) — les routes de prix datés : l'article
+    // d'une autre société est introuvable sur chacune, et rien n'est écrit.
+    let prices_a: Vec<serde_json::Value> = app
+        .client
+        .get(app.url(&format!("/api/v1/products/{product_a_id}/prices")))
+        .header("Authorization", format!("Bearer {token_a}"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(prices_a.len(), 1);
+    let price_a_id = prices_a[0]["id"].as_i64().unwrap();
+
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/products/{product_a_id}/prices")))
+        .header("Authorization", format!("Bearer {token_b}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 404, "B ne lit pas l'historique de A");
+    let resp = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/products/{product_a_id}?priceDate=2027-01-01"
+        )))
+        .header("Authorization", format!("Bearer {token_b}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 404, "B ne lit pas le prix de A à une date");
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/products/{product_a_id}/prices")))
+        .header("Authorization", format!("Bearer {token_b}"))
+        .json(&json!({ "validFrom": "2027-01-01", "unitPrice": "1.00", "version": 1 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status(),
+        404,
+        "B n'ajoute pas de prix à l'article de A"
+    );
+    // Story 70-1b-4 (G1) : le remplacement du prix du jour est ouvert au Comptable ;
+    // Bob reçoit donc 404, non 403, sur l'article de A.
+    let resp = app
+        .client
+        .put(app.url(&format!(
+            "/api/v1/products/{product_a_id}/prices/{price_a_id}"
+        )))
+        .header("Authorization", format!("Bearer {token_b}"))
+        .json(&json!({ "unitPrice": "1.00", "version": 1 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 404, "B ne remplace pas le prix de A");
+    let body: serde_json::Value = resp.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "NOT_FOUND");
+    // Story 70-1c (F1, DP18) : le retrait d'un prix est réservé à l'Administrateur.
+    // Bob (Comptable) reçoit 403 avant toute lecture ; la couverture anti-IDOR du
+    // `DELETE` se joue donc avec un **Administrateur de la société B**, qui reçoit 404.
+    let resp = app
+        .client
+        .delete(app.url(&format!(
+            "/api/v1/products/{product_a_id}/prices/{price_a_id}?version=1"
+        )))
+        .header("Authorization", format!("Bearer {token_b}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 403, "bob (Comptable) ne retire aucun prix");
+    create_company_user_with_role(&pool, company_b_id, "bobadmin", "password123", Role::Admin)
+        .await;
+    let token_b_admin = login(&app, "bobadmin", "password123").await;
+    let resp = app
+        .client
+        .delete(app.url(&format!(
+            "/api/v1/products/{product_a_id}/prices/{price_a_id}?version=1"
+        )))
+        .header("Authorization", format!("Bearer {token_b_admin}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status(),
+        404,
+        "B (Administrateur) ne retire pas le prix de A"
+    );
+    let entries: Vec<String> = sqlx::query_scalar(
+        "SELECT CAST(unit_price AS CHAR) FROM product_prices WHERE product_id = ?",
+    )
+    .bind(product_a_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        entries,
+        vec![prices_a[0]["unitPrice"].as_str().unwrap()],
+        "l'historique de A est intact"
+    );
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

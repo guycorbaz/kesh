@@ -1441,12 +1441,17 @@ async fn l_original_gagne_contre_un_rendu_en_cours(pool: MySqlPool) {
     let rendu = IssuedPdf {
         bytes: b"%PDF-1.7 rendu de Kesh".to_vec(),
         filename_base: "x".into(),
+        origin: PdfOrigin::Kesh,
     };
     match issued_invoice_pdf::pose(&ctx, id, version, rendu, Language::Fr, Usage::Download)
         .await
         .unwrap()
     {
-        PoseOutcome::Adopted(pdf) => assert_eq!(pdf.bytes, ORIGINAL),
+        // L'origine servie est celle de ses octets : le PDF des loyers du mois en dépend.
+        PoseOutcome::Adopted(pdf) => {
+            assert_eq!(pdf.bytes, ORIGINAL);
+            assert_eq!(pdf.origin, PdfOrigin::External);
+        }
         autre => panic!("attendu Adopted, obtenu {autre:?}"),
     }
     let f = a.facture(id).await;

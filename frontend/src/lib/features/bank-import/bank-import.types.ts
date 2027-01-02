@@ -50,8 +50,8 @@ export interface PreviewWarnings {
 	duplicateFile?: DuplicateFilePayload | null;
 	duplicateLines: DuplicateLineWarning[];
 	/**
-	 * Story 33-2 (#915) — lignes CAMT.053 qui ressemblent à une ligne déjà importée
-	 * sans en porter les textes. Toujours présent ; informatif : elles s'importent.
+	 * Story 33-2 (#915) — lignes qui ressemblent à une ligne déjà importée, sans qu'on
+	 * puisse dire si c'est la même. Toujours présent ; informatif : elles s'importent.
 	 */
 	uncertainLegacyLines: UncertainLegacyLineWarning[];
 	invalidLines?: InvalidLinesPayload | null;
@@ -81,14 +81,16 @@ export interface UnreadColumn {
 }
 
 export interface SetAsideRowsPayload {
-	/** Cent au plus ; `total` les compte toutes. */
+	/** Cent lignes au plus ; `total` compte les opérations, un groupe de CAMT.053 pour une. */
 	rows: SetAsideRow[];
 	total: number;
 	truncated: boolean;
 }
 
 export interface SetAsideRow {
+	/** Ligne du CSV ; rang de l'écriture dans un CAMT.053. */
 	line: number;
+	/** Le mot du CSV ; en CAMT.053, `PDNG`, `INFO`, `FUTR` ou un mot propre à la banque. */
 	state: string;
 	/** Texte du fichier, au format de la banque ; `null` si vide. */
 	date: string | null;
@@ -116,12 +118,18 @@ export interface DuplicateFilePayload {
 export interface DuplicateLineWarning {
 	newIndex: number;
 	existingTransactionId: number;
+	/** L'import où se trouve la ligne existante. */
+	existingImportId?: number;
 	key: string;
+	/** L'opération est en base avec un autre montant ou un autre découpage, lue par une version antérieure ; omis sinon. */
+	previousReading?: { lineCount: number; amount: string };
 }
 
 export interface UncertainLegacyLineWarning {
 	newIndex: number;
 	existingTransactionId: number;
+	/** L'import où se trouve la ligne existante. */
+	existingImportId?: number;
 }
 
 export interface InvalidLinesPayload {

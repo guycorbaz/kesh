@@ -51,7 +51,7 @@ cd /opt/kesh
 \end{lstlisting}
     \item Téléchargez les deux fichiers~:
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.34.0
 curl -fsSL "$DEPOT/docker-compose.yml" -o docker-compose.yml
 curl -fsSL "$DEPOT/.env.example" -o .env
 \end{lstlisting}
@@ -324,7 +324,7 @@ Si la variable est déjà posée, retirez-la d'abord et appliquez.
 
 \begin{keshetapes}
     \item Si le proxy est sur la machine de Kesh, liez d'abord le port de Kesh à \texttt{127.0.0.1} (\S\ref{sec:ports-exposition}). \keshAttention\ Sans ce lien, une autre machine pourrait passer pour le proxy. % R4710
-    \item Vérifiez que votre proxy pose lui-même l'en-tête \texttt{X-Forwarded-For}. Les exemples Nginx (\S\ref{sec:reverse-proxy}) et Caddy (\S\ref{sec:caddy}) le font. % R4713
+    \item Vérifiez que votre proxy pose lui-même l'en-tête \texttt{X-Forwarded-For}. Les exemples Nginx (\S\ref{sec:reverse-proxy}) et Caddy (\S\ref{sec:caddy}) le font. Traefik le fait aussi, tant que son option \texttt{notAppend\allowbreak XForwardedFor} reste à \texttt{false}, son défaut. % R4713
     \item Redémarrez Kesh par \keshcommand{docker compose restart kesh-api}. Son avertissement ne paraît qu'une fois par démarrage. % R4711
     \item Aussitôt après, essayez dans le navigateur, par le proxy, une connexion avec un mot de passe faux.
     \item Au journal (\S\ref{sec:ou-lire-journal}), cherchez l'avertissement «~une demande porte X-Forwarded-For~», écrit depuis ce redémarrage. Il nomme une adresse. % R4711
@@ -522,7 +522,7 @@ cd /volume1/docker/kesh
 \end{lstlisting}
     \item Téléchargez les deux fichiers. Le premier prend le nom \keshpath{docker-compose.yml}~:
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.34.0
 curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
 curl -fsSL "$DEPOT/.env.example" -o .env
 chmod 600 .env

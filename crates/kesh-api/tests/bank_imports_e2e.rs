@@ -2272,8 +2272,8 @@ async fn delete_import_refuses_when_a_transaction_is_reconciled(pool: MySqlPool)
     );
     assert_eq!(
         body["error"]["message"],
-        "2 transaction(s) de cet import sont rapprochées : annulez d'abord leur \
-         rapprochement pour pouvoir le supprimer.",
+        "2 transaction(s) de cet import sont rapprochées : il ne peut pas être supprimé. \
+         Avant d'annuler un rapprochement, lisez le manuel, « Supprimer un import ».",
         "message du catalogue fr-CH, nombre interpolé, sans marques d'isolation"
     );
     assert_eq!(import_rows(&pool, id).await, (1, lines), "import intact");
@@ -4685,6 +4685,35 @@ async fn camt_truncated_reference_is_not_a_false_duplicate_915(pool: MySqlPool) 
     .await;
 }
 
+/// Le même exemple, l'identifiant dans un détail.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_un_detail_a_reference_tronquee_n_est_pas_ecarte(pool: MySqlPool) {
+    let detail = |e2e: &str, libelle: &str| {
+        let suite = format!(
+            "<NtryDtls><TxDtls><Refs><EndToEndId>{e2e}</EndToEndId></Refs><RmtInf><Ustrd>{libelle}</Ustrd></RmtInf></TxDtls></NtryDtls>"
+        );
+        ecriture_y2("100.00", "CRDT", &suite)
+    };
+    assert_uncertain_not_duplicate_915(
+        pool,
+        &detail("1", "Libelle A"),
+        &detail("REF &amp; Co &lt;1&gt;", "Libelle B"),
+    )
+    .await;
+}
+
+/// Un paiement `NOTPROVIDED` dont seule la référence de la banque a changé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_notprovided_sous_une_autre_reference_de_banque_se_signale(pool: MySqlPool) {
+    let paiement = |banque: &str| {
+        let suite = format!(
+            "<NtryDtls><TxDtls><Refs><EndToEndId>NOTPROVIDED</EndToEndId><AcctSvcrRef>{banque}</AcctSvcrRef></Refs><RmtInf><Ustrd>Don</Ustrd></RmtInf></TxDtls></NtryDtls>"
+        );
+        ecriture_y2("100.00", "CRDT", &suite)
+    };
+    assert_uncertain_not_duplicate_915(pool, &paiement("B-1"), &paiement("B-2")).await;
+}
+
 /// AC-F2 — second commentaire de #915 : référence en CDATA, ligne existante sans
 /// référence ni même libellé, même jour et même montant.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -5549,4 +5578,1651 @@ async fn reimporter_un_releve_avec_ses_frais_n_ajoute_que_les_frais(pool: MySqlP
         assert_eq!(status, 200, "{body}");
         assert_eq!(body["warnings"]["allFeesNegative"], attendu, "{body}");
     }
+}
+
+// =========================================================================
+// Une ligne comptabilisée hors de la période annoncée de son relevé, et
+// un versement groupé sans montant de détail.
+// =========================================================================
+
+/// La période d'un relevé du lundi ne couvre pas une ligne comptabilisée le samedi :
+/// déjà importée par un relevé plus long, elle entrait une seconde fois sans signal.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_une_ligne_hors_periode_deja_importee_est_un_doublon(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let mois = camt_819("STMT-Y2-A", IBAN_819, "1050.00", &[LINE3_819]);
+    let (st, body) = post_819(&app, &s, "/api/v1/bank-imports", mois, &[]).await;
+    assert_eq!(st, 201, "{body}");
+
+    let jour = String::from_utf8(camt_819("STMT-Y2-B", IBAN_819, "1050.00", &[LINE3_819]))
+        .unwrap()
+        .replace("2026-10-01T00:00:00", "2026-10-14T00:00:00")
+        .replace("2026-10-31T23:59:59", "2026-10-14T23:59:59")
+        .into_bytes();
+    let (st, preview) = post_819(&app, &s, "/api/v1/bank-imports/preview", jour.clone(), &[]).await;
+    assert_eq!(st, 200, "{preview}");
+    assert_eq!(duplicate_indexes_819(&preview), vec![0]);
+    let (st, created) = post_819(&app, &s, "/api/v1/bank-imports", jour, &[]).await;
+    assert_eq!(st, 201, "{created}");
+    assert_eq!(
+        tx_count_of_import_819(&pool, created["id"].as_i64().unwrap()).await,
+        0
+    );
+}
+
+/// Un versement groupé de deux détails sans montant : une ligne de 300, soldes justes,
+/// et la relecture de la 0.17.3 ne refuse pas le relevé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_un_groupe_sans_montant_de_detail_s_importe_au_total(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    const GROUPE: &str = r#"<Ntry><Amt Ccy="CHF">300.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><BookgDt><Dt>2026-10-10</Dt></BookgDt><NtryRef>LOT &amp; 1</NtryRef><NtryDtls><TxDtls><RmtInf><Ustrd>A</Ustrd></RmtInf></TxDtls><TxDtls><RmtInf><Ustrd>B</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>"#;
+    let file = camt_819("STMT-Y2-C", IBAN_819, "1300.00", &[GROUPE]);
+    let (st, preview) = post_819(&app, &s, "/api/v1/bank-imports/preview", file.clone(), &[]).await;
+    assert_eq!(st, 200, "{preview}");
+    assert!(
+        preview["warnings"]["balanceMismatch"].is_null(),
+        "{preview}"
+    );
+    assert_eq!(preview["transactions"].as_array().unwrap().len(), 1);
+    let (st, created) = post_819(&app, &s, "/api/v1/bank-imports", file, &[]).await;
+    assert_eq!(st, 201, "{created}");
+}
+
+/// Une écriture du 10 octobre : montant, sens, puis ses détails.
+fn ecriture_y2(montant: &str, sens: &str, suite: &str) -> String {
+    format!(
+        r#"<Ntry><Amt Ccy="CHF">{montant}</Amt><CdtDbtInd>{sens}</CdtDbtInd><BookgDt><Dt>2026-10-10</Dt></BookgDt>{suite}</Ntry>"#
+    )
+}
+
+/// Un détail d'écriture : son identifiant, et son montant s'il en a un.
+fn detail_y2(e2e: &str, montant: &str) -> String {
+    format!("<TxDtls><Refs><EndToEndId>{e2e}</EndToEndId></Refs>{montant}</TxDtls>")
+}
+
+/// Une opération que la 0.33.0 a enregistrée avec un autre montant ou un autre
+/// découpage, reprise par un autre fichier : l'aperçu la dit déjà importée, avec ce que
+/// la base en porte, et elle n'entre pas d'office. Un cas par forme. Le premier fichier
+/// donne à la base, à la main, les lignes que la 0.33.0 écrivait.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_une_operation_lue_autrement_par_la_0330_est_reconnue(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let details = |d: &[String]| format!("<NtryDtls>{}</NtryDtls>", d.concat());
+    let chf = |m: &str| format!(r#"<Amt Ccy="CHF">{m}</Amt>"#);
+    // (en base : montant et identifiants ; l'écriture reprise ; lignes et somme en base)
+    let cas = [
+        (
+            "devise étrangère",
+            ("56.00", "DBIT", &["DEV-1"][..]),
+            ecriture_y2(
+                "54.20",
+                "DBIT",
+                &details(&[detail_y2("DEV-1", r#"<Amt Ccy="EUR">56.00</Amt>"#)]),
+            ),
+            (1, "-56.00"),
+        ),
+        (
+            "groupe sans montant",
+            ("300.00", "DBIT", &["LOT-A", "LOT-B", "LOT-C"][..]),
+            ecriture_y2(
+                "300.00",
+                "DBIT",
+                &details(&["LOT-A", "LOT-B", "LOT-C"].map(|e| detail_y2(e, ""))),
+            ),
+            (3, "-900.00"),
+        ),
+        (
+            "somme fausse",
+            ("100.00", "CRDT", &["SOM-A", "SOM-B"][..]),
+            ecriture_y2(
+                "195.00",
+                "CRDT",
+                &details(&["SOM-A", "SOM-B"].map(|e| detail_y2(e, &chf("100.00")))),
+            ),
+            (2, "200.00"),
+        ),
+        // La colonne garde deux décimales : la base a arrondi le montant d'origine.
+        (
+            "trois décimales, débit",
+            ("12.345", "DBIT", &["KWD-1"][..]),
+            ecriture_y2(
+                "36.20",
+                "DBIT",
+                &details(&[detail_y2("KWD-1", r#"<Amt Ccy="KWD">12.345</Amt>"#)]),
+            ),
+            (1, "-12.35"),
+        ),
+        (
+            "trois décimales, crédit",
+            ("12.345", "CRDT", &["KWD-2"][..]),
+            ecriture_y2(
+                "36.20",
+                "CRDT",
+                &details(&[detail_y2("KWD-2", r#"<Amt Ccy="KWD">12.345</Amt>"#)]),
+            ),
+            (1, "12.35"),
+        ),
+    ];
+    let soldes_a_part = [("confirmBalanceMismatch", "true".to_string())];
+    for (i, (nom, (montant, sens, ids), reprise, (lignes, somme))) in cas.iter().enumerate() {
+        let en_base: Vec<String> = ids
+            .iter()
+            .map(|e| ecriture_y2(montant, sens, &details(&[detail_y2(e, &chf(montant))])))
+            .collect();
+        let en_base: Vec<&str> = en_base.iter().map(String::as_str).collect();
+        let ancien = camt_819(&format!("STMT-Y2-V{i}"), IBAN_819, "1000.00", &en_base);
+        let creation = "/api/v1/bank-imports";
+        let (st, cree) = post_819(&app, &s, creation, ancien, &soldes_a_part).await;
+        assert_eq!(st, 201, "{nom} : {cree}");
+        let premiere = tx_ids_of_import_922(&pool, cree["id"].as_i64().unwrap()).await[0];
+
+        // Une opération neuve du même jour entre, elle.
+        let neuve = ecriture_y2("7.00", "CRDT", &format!("<NtryRef>NEUVE-{i}</NtryRef>"));
+        let autre = |id: &str| camt_819(id, IBAN_819, "1000.00", &[reprise, &neuve]);
+        let (st, apercu) = post_819(
+            &app,
+            &s,
+            "/api/v1/bank-imports/preview",
+            autre("STMT-Y2-N"),
+            &[],
+        )
+        .await;
+        assert_eq!(st, 200, "{nom} : {apercu}");
+        assert_eq!(
+            pairs_922(&apercu, "duplicateLines"),
+            vec![(0, premiere)],
+            "{nom}"
+        );
+        assert_eq!(
+            apercu["warnings"]["duplicateLines"][0]["previousReading"],
+            serde_json::json!({"lineCount": lignes, "amount": somme}),
+            "{nom}"
+        );
+        let fichier = autre(&format!("STMT-Y2-N{i}"));
+        let (st, cree) = post_819(&app, &s, creation, fichier, &soldes_a_part).await;
+        assert_eq!(st, 201, "{nom} : {cree}");
+        assert_eq!(cree["transactionCount"], 1, "{nom} : la neuve seule");
+    }
+}
+
+/// Un CSV porte deux paiements égaux et la base un seul : un est écarté, l'autre entre
+/// et l'aperçu le signale.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn csv_une_ligne_en_base_n_ecarte_qu_une_ligne_neuve(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let profil = create_test_bank_profile_csv(&pool, s.company_id, s.user_id).await;
+    let app = spawn_app(pool.clone()).await;
+    let envoi = |n: usize| {
+        let lignes = "2026-05-04;50.00;REF-1;Don\n".repeat(n);
+        let csv = format!("date;amount;ref;details\n{lignes}").into_bytes();
+        build_csv_multipart(csv, "egaux.csv", s.bank_account_id, profil, &[])
+    };
+    let (st, body) = post_form(&app, &s.jwt, "/api/v1/bank-imports", envoi(1)).await;
+    assert_eq!(st, 201, "{body}");
+    let (st, apercu) = post_form(&app, &s.jwt, "/api/v1/bank-imports/preview", envoi(2)).await;
+    assert_eq!(st, 200, "{apercu}");
+    assert_eq!(duplicate_indexes_819(&apercu), vec![0]);
+    assert_eq!(pairs_922(&apercu, "uncertainLegacyLines")[0].0, 1);
+    let (st, body) = post_form(&app, &s.jwt, "/api/v1/bank-imports", envoi(2)).await;
+    assert_eq!(st, 201, "{body}");
+    assert_eq!(body["transactionCount"], 1);
+}
+
+/// Une écriture en attente ne s'importe pas : l'aperçu la montre, le solde se contrôle sans
+/// elle, et il dit l'import où une version antérieure l'a déjà enregistrée. Comptabilisée
+/// ensuite sous la même date et la même référence, elle est reconnue.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_une_ecriture_en_attente_est_ecartee_et_montree(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let ecriture = |montant: &str, reference: &str, sts: &str| {
+        ecriture_y2(
+            montant,
+            "CRDT",
+            &format!("{sts}<AcctSvcrRef>{reference}</AcctSvcrRef>"),
+        )
+    };
+    let (ferme, attente) = (
+        ecriture("50.00", "B-1", "<Sts>BOOK</Sts>"),
+        ecriture("30.00", "B-2", "<Sts>PDNG</Sts>"),
+    );
+    let fichier = |id: &str| camt_819(id, IBAN_819, "1050.00", &[&ferme, &attente]);
+    let (st, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", fichier("A"), &[]).await;
+    assert_eq!(st, 200, "{p}");
+    assert!(p["warnings"]["balanceMismatch"].is_null(), "{p}");
+    assert_eq!(p["transactions"].as_array().unwrap().len(), 1, "{p}");
+    let aside = &p["warnings"]["setAsideRows"];
+    assert_eq!(aside["total"], 1, "{p}");
+    assert_eq!(aside["rows"][0]["state"], "PDNG");
+    assert_eq!(aside["rows"][0]["line"], 2);
+    assert!(aside["rows"][0]["existingImportId"].is_null(), "{p}");
+    let (st, c) = post_819(&app, &s, "/api/v1/bank-imports", fichier("A"), &[]).await;
+    assert_eq!(st, 201, "{c}");
+    assert_eq!(
+        (&c["setAsideCount"], &c["transactionCount"]),
+        (&1.into(), &1.into()),
+        "{c}"
+    );
+    let trace: String = sqlx::query_scalar(
+        "SELECT CAST(details_json AS CHAR) FROM audit_log WHERE action = 'bank_import.created' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(trace.contains("rows_set_aside"), "{trace}");
+
+    // Un groupe de trois détails chiffrés : une écriture, à la réponse et à la trace.
+    let details: String = ["P-1", "P-2", "P-3"]
+        .map(|id| detail_y2(id, r#"<Amt Ccy="CHF">10.00</Amt>"#))
+        .concat();
+    let suite = format!("<Sts>PDNG</Sts><NtryDtls>{details}</NtryDtls>");
+    let groupe = ecriture_y2("30.00", "CRDT", &suite);
+    let groupe = || camt_819("G", IBAN_819, "1000.00", &[&groupe]);
+    let (_, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", groupe(), &[]).await;
+    let aside = &p["warnings"]["setAsideRows"];
+    assert_eq!(
+        (&aside["total"], &aside["truncated"]),
+        (&1.into(), &false.into())
+    );
+    assert_eq!(aside["rows"].as_array().unwrap().len(), 3, "{p}");
+    let (st, c) = post_819(&app, &s, "/api/v1/bank-imports", groupe(), &[]).await;
+    assert_eq!((st, &c["setAsideCount"]), (201, &1.into()), "{c}");
+    let compte: i64 = sqlx::query_scalar(
+        "SELECT CAST(JSON_VALUE(details_json, '$.rows_set_aside') AS SIGNED) FROM audit_log WHERE action = 'bank_import.created' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(compte, 1);
+
+    // Une version antérieure l'aurait enregistrée, comme si elle était comptabilisée.
+    let avant = ecriture("30.00", "B-2", "");
+    let autre = camt_819("B", IBAN_819, "1030.00", &[&avant]);
+    let (st, b) = post_819(&app, &s, "/api/v1/bank-imports", autre, &[]).await;
+    assert_eq!(st, 201, "{b}");
+    let (_, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", fichier("C"), &[]).await;
+    assert_eq!(
+        p["warnings"]["setAsideRows"]["rows"][0]["existingImportId"], b["id"],
+        "{p}"
+    );
+    let suite = ecriture("30.00", "B-2", "<Sts>BOOK</Sts>");
+    let suite = camt_819("D", IBAN_819, "1030.00", &[&suite]);
+    let (_, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", suite, &[]).await;
+    assert_eq!(duplicate_indexes_819(&p), vec![0], "{p}");
+
+    // Un relevé dont rien n'est comptabilisé s'importe, avec ses soldes.
+    let seule = camt_819("E", IBAN_819, "1000.00", &[&attente]);
+    let (st, c) = post_819(&app, &s, "/api/v1/bank-imports", seule, &[]).await;
+    assert_eq!((st, &c["setAsideCount"]), (201, &1.into()), "{c}");
+}
+
+/// Une écriture en attente que la 0.33.0 a importée (relevé A), puis comptabilisée
+/// (relevé B) : pourquoi supprimer et refaire le seul import de A ne suffit pas, et ce qui
+/// répare si c'est déjà fait.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_supprimer_l_import_d_une_attente_peut_perdre_l_operation(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let (creation, apercu) = ("/api/v1/bank-imports", "/api/v1/bank-imports/preview");
+    let ecriture = |sts: &str| {
+        let suite = format!("{sts}<AcctSvcrRef>B-2</AcctSvcrRef>");
+        ecriture_y2("30.00", "CRDT", &suite)
+    };
+    let (sans_etat, attente, ferme) = (
+        ecriture(""),
+        ecriture("<Sts>PDNG</Sts>"),
+        ecriture("<Sts>BOOK</Sts>"),
+    );
+    let fichier_b = || camt_819("B", IBAN_819, "1030.00", &[&ferme]);
+    let lignes = async || {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM bank_transactions")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+
+    // La 0.33.0 ne lisait pas l'état : sans lui, la même ligne entre.
+    let ancien = camt_819("A0", IBAN_819, "1030.00", &[&sans_etat]);
+    let (st, a) = post_819(&app, &s, creation, ancien, &[]).await;
+    assert_eq!(st, 201, "{a}");
+    // Comptabilisée à la même date : un doublon, que B n'enregistre pas.
+    let (st, b) = post_819(&app, &s, creation, fichier_b(), &[]).await;
+    assert_eq!((st, &b["transactionCount"]), (201, &0.into()), "{b}");
+    assert_eq!(lignes().await, 1);
+
+    // A déposé de nouveau : marquée, alors qu'elle n'est pas en double.
+    let fichier_a = || camt_819("A", IBAN_819, "1000.00", &[&attente]);
+    let (_, p) = post_819(&app, &s, apercu, fichier_a(), &[]).await;
+    let marque = |p: &Value| p["warnings"]["setAsideRows"]["rows"][0]["existingImportId"].clone();
+    assert_eq!(marque(&p), a["id"], "{p}");
+
+    // Supprimer l'import de A et le refaire perd l'opération.
+    let r = delete_import(&app, &s.jwt, a["id"].as_i64().unwrap()).await;
+    assert_eq!(r.status(), 204);
+    let (st, c) = post_819(&app, &s, creation, fichier_a(), &[]).await;
+    assert_eq!((st, &c["transactionCount"]), (201, &0.into()), "{c}");
+    assert_eq!(lignes().await, 0);
+
+    // B déposé de nouveau la rend ; une fois de plus, rien n'entre.
+    let malgre = [("confirmDuplicateFile", "true".to_string())];
+    for attendu in [1, 0] {
+        let (st, b2) = post_819(&app, &s, creation, fichier_b(), &malgre).await;
+        assert_eq!(
+            (st, &b2["transactionCount"]),
+            (201, &attendu.into()),
+            "{b2}"
+        );
+        assert_eq!(lignes().await, 1);
+        // La marque mène alors au relevé B : il n'y a rien à supprimer.
+        let (_, p) = post_819(&app, &s, apercu, fichier_a(), &[]).await;
+        assert_ne!(marque(&p), a["id"], "{p}");
+        assert!(marque(&p).is_i64(), "{p}");
+    }
+
+    // Comptabilisée dans un groupe de 195.00 (frais retenus), dont la 0.33.0 a fait deux
+    // lignes de 100.00 et écarté la première, en double.
+    let cent = |id: &str, sts: &str| {
+        let detail = detail_y2(id, r#"<Amt Ccy="CHF">100.00</Amt>"#);
+        let suite = format!("{sts}<NtryDtls>{detail}</NtryDtls>");
+        ecriture_y2("100.00", "CRDT", &suite)
+    };
+    let details = ["R-1", "R-2"].map(|id| detail_y2(id, r#"<Amt Ccy="CHF">100.00</Amt>"#));
+    let suite = format!("<NtryDtls>{}</NtryDtls>", details.concat());
+    let groupe = ecriture_y2("195.00", "CRDT", &suite);
+    let (r1, r2, attente) = (
+        cent("R-1", ""),
+        cent("R-2", ""),
+        cent("R-1", "<Sts>PDNG</Sts>"),
+    );
+    let fichier_c = || camt_819("C", IBAN_819, "1000.00", &[&attente]);
+    let fichier_d = || camt_819("D", IBAN_819, "1195.00", &[&groupe]);
+    let somme = async || {
+        sqlx::query_scalar::<_, Option<Decimal>>(
+            "SELECT SUM(amount) FROM bank_transactions WHERE amount <> 30",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        .unwrap_or_default()
+    };
+    let importer = async |fichier: Vec<u8>| {
+        let (st, i) = post_819(&app, &s, creation, fichier, &malgre).await;
+        assert_eq!(st, 201, "{i}");
+        i["id"].as_i64().unwrap()
+    };
+    let supprimer = async |id: i64| {
+        assert_eq!(delete_import(&app, &s.jwt, id).await.status(), 204);
+    };
+    let c = importer(camt_819("C0", IBAN_819, "1100.00", &[&r1])).await;
+    let d = importer(camt_819("D0", IBAN_819, "1200.00", &[&r1, &r2])).await;
+    assert_eq!(somme().await, dec!(200));
+    supprimer(c).await;
+    importer(fichier_c()).await;
+    assert_eq!(somme().await, dec!(100), "R-1 n'y est plus");
+
+    // D redéposé seul : le groupe entre en entier, à côté de son ancienne ligne. Dit.
+    let (_, p) = post_819(&app, &s, apercu, fichier_d(), &[]).await;
+    let signalees = p["warnings"]["uncertainLegacyLines"].as_array().unwrap();
+    assert_eq!(signalees.len(), 1, "{p}");
+    let d2 = importer(fichier_d()).await;
+    assert_eq!(somme().await, dec!(295), "compté en trop");
+
+    // La marche du manuel : supprimer aussi le relevé suivant, puis tout refaire dans
+    // l'ordre. Les redéposer encore n'ajoute rien.
+    supprimer(d).await;
+    supprimer(d2).await;
+    for _ in 0..2 {
+        importer(fichier_c()).await;
+        importer(fichier_d()).await;
+        assert_eq!(somme().await, dec!(195));
+    }
+}
+
+/// Le même cas par un CSV, dont le profil ne lisait pas encore la colonne d'état.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn csv_supprimer_l_import_d_une_attente_peut_perdre_l_operation(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let mut profils = Vec::new();
+    for (nom, mapping) in [
+        (
+            "sans",
+            serde_json::json!({"date": 0, "amount": 2, "details": 1}),
+        ),
+        (
+            "avec",
+            serde_json::json!({"date": 0, "amount": 2, "details": 1, "state": 3}),
+        ),
+    ] {
+        let r = app
+            .client
+            .post(app.url("/api/v1/bank-profiles"))
+            .bearer_auth(&s.jwt)
+            .json(&serde_json::json!({
+                "bankName": nom, "filenamePattern": null, "columnMapping": mapping,
+                "dateFormat": "%Y-%m-%d", "decimalSeparator": ".", "fieldSeparator": ",",
+                "encoding": null, "headerRowCount": 1, "debitSign": "positive"
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 201);
+        profils.push(r.json::<Value>().await.unwrap()["id"].to_string());
+    }
+    let importer = async |profil: usize, lignes: &str| {
+        let form = build_multipart_with_text_fields(
+            format!("Date,Description,Amount,State\n{lignes}").into_bytes(),
+            "etats.csv",
+            s.bank_account_id,
+            &[
+                ("bankProfileId", profils[profil].clone()),
+                ("confirmDuplicateFile", "true".into()),
+            ],
+        );
+        let (st, b) = post_form(&app, &s.jwt, "/api/v1/bank-imports", form).await;
+        assert_eq!(st, 201, "{b}");
+        (
+            b["id"].as_i64().unwrap(),
+            b["transactionCount"].as_i64().unwrap(),
+        )
+    };
+    let a = "2026-08-04,Shop,-20.00,COMPLETED\n2026-08-05,Gym,-30.00,PENDING\n";
+    let b = "2026-08-05,Gym,-30.00,COMPLETED\n2026-08-06,Bar,-5.00,COMPLETED\n";
+    let (premier, n) = importer(0, a).await;
+    assert_eq!(n, 2);
+    assert_eq!(
+        importer(1, b).await.1,
+        1,
+        "l'opération exécutée est un doublon"
+    );
+    let r = delete_import(&app, &s.jwt, premier).await;
+    assert_eq!(r.status(), 204);
+    assert_eq!(
+        importer(1, a).await.1,
+        1,
+        "l'opération en attente est écartée"
+    );
+    assert_eq!(importer(1, b).await.1, 1, "B la rend, et elle seule");
+    assert_eq!(importer(1, b).await.1, 0);
+
+    // Un paiement refusé, importé autrefois puis rejeté, et réussi le même jour : la ligne
+    // rejetée l'écarte encore, et il manque.
+    let (refuse, _) = importer(0, "2026-08-07,Taxi,-12.00,DECLINED\n").await;
+    assert_eq!(rejeter(&app, &s, ligne_de(&pool, refuse).await).await, None);
+    let avant = somme_non_rejetee(&pool).await;
+    let suite = "2026-08-07,Taxi,-12.00,COMPLETED\n2026-08-08,Bus,-3.00,COMPLETED\n";
+    assert_eq!(importer(1, suite).await.1, 1);
+    assert_eq!(somme_non_rejetee(&pool).await, avant - dec!(3), "il manque");
+}
+
+// =========================================================================
+// Une opération en trop se rejette ; un montant faux se corrige en supprimant puis en
+// refaisant les imports. Les deux seuls gestes du manuel, et ce qui les borne.
+// =========================================================================
+
+/// Un `POST` JSON, et sa réponse.
+async fn poster_json(app: &TestApp, s: &TestSetup, path: &str, corps: Value) -> (u16, Value) {
+    let r = app
+        .client
+        .post(app.url(path))
+        .bearer_auth(&s.jwt)
+        .json(&corps)
+        .send()
+        .await
+        .unwrap();
+    let st = r.status().as_u16();
+    // L'annulation d'un rejet rend un corps vide.
+    (st, r.json().await.unwrap_or(Value::Null))
+}
+
+/// Importe un relevé, même déjà importé : son identifiant et son nombre de lignes.
+async fn importer_releve(app: &TestApp, s: &TestSetup, fichier: Vec<u8>) -> (i64, i64) {
+    let malgre = [("confirmDuplicateFile", "true".to_string())];
+    let (st, i) = post_819(app, s, "/api/v1/bank-imports", fichier, &malgre).await;
+    assert_eq!(st, 201, "{i}");
+    (
+        i["id"].as_i64().unwrap(),
+        i["transactionCount"].as_i64().unwrap(),
+    )
+}
+
+/// Rejette une ligne : `None`, ou le code du refus.
+async fn rejeter(app: &TestApp, s: &TestSetup, id: i64) -> Option<String> {
+    let corps = serde_json::json!({"bankAccountId": s.bank_account_id, "bankTransactionIds": [id]});
+    let (st, r) = poster_json(app, s, "/api/v1/reconciliation/reject", corps).await;
+    assert_eq!(st, 200, "{r}");
+    let refus = r["failed"][0]["errorCode"].as_str().map(str::to_owned);
+    assert_eq!(
+        r["rejected"].as_array().unwrap().is_empty(),
+        refus.is_some()
+    );
+    refus
+}
+
+/// La seule ligne d'un import.
+async fn ligne_de(pool: &MySqlPool, import: i64) -> i64 {
+    sqlx::query_scalar("SELECT id FROM bank_transactions WHERE import_id = ?")
+        .bind(import)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// La somme des lignes, sans les lignes rejetées : ce que le compte a reçu.
+async fn somme_non_rejetee(pool: &MySqlPool) -> Decimal {
+    sqlx::query_scalar::<_, Option<Decimal>>(
+        "SELECT SUM(amount) FROM bank_transactions WHERE auto_match_rejected_at IS NULL",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+    .unwrap_or_default()
+}
+
+/// Une opération reçue, de référence `B-2` : sa date, son montant et son état.
+fn operation_b2(date: &str, montant: &str, sts: &str) -> String {
+    let suite = format!("{sts}<AcctSvcrRef>B-2</AcctSvcrRef>");
+    ecriture_y2(montant, "CRDT", &suite).replace("2026-10-10", date)
+}
+
+const EN_ATTENTE: &str = "<Sts>PDNG</Sts>";
+const COMPTABILISEE: &str = "<Sts>BOOK</Sts>";
+
+/// En attente dans un ancien import (sans état : la 0.33.0 ne le lisait pas), puis
+/// comptabilisée deux jours plus tard : elle est là deux fois. Rejeter l'ancienne ligne
+/// suffit, et aucun des deux fichiers, déposé de nouveau, ne la fait revenir.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn rejeter_la_ligne_en_trop_laisse_une_seule_operation(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let ancienne = operation_b2("2026-10-10", "30.00", "");
+    let attente = operation_b2("2026-10-10", "30.00", EN_ATTENTE);
+    let ferme = operation_b2("2026-10-12", "30.00", COMPTABILISEE);
+    let (a, _) = importer_releve(&app, &s, camt_819("A0", IBAN_819, "1030.00", &[&ancienne])).await;
+    let b = || camt_819("B", IBAN_819, "1030.00", &[&ferme]);
+    assert_eq!(importer_releve(&app, &s, b()).await.1, 1);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(60), "deux fois");
+
+    assert_eq!(rejeter(&app, &s, ligne_de(&pool, a).await).await, None);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(30));
+
+    let fichier_a = || camt_819("A", IBAN_819, "1000.00", &[&attente]);
+    let (_, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", fichier_a(), &[]).await;
+    let ecartee = &p["warnings"]["setAsideRows"]["rows"][0];
+    assert!(ecartee["existingImportId"].is_null(), "plus marquée : {p}");
+    for fichier in [fichier_a(), b()] {
+        assert_eq!(importer_releve(&app, &s, fichier).await.1, 0);
+    }
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(30));
+}
+
+/// Un exercice 2026 ouvert, et le compte bancaire relié au grand livre. Rend les comptes
+/// 1020 (banque) et 3000 (contrepartie).
+async fn ouvrir_les_livres(pool: &MySqlPool, s: &TestSetup) -> [i64; 2] {
+    use kesh_db::entities::NewAccount;
+    use kesh_db::entities::account::AccountType;
+    let mut comptes = [0; 2];
+    let plan = [("1020", AccountType::Asset), ("3000", AccountType::Revenue)];
+    for (place, (numero, account_type)) in comptes.iter_mut().zip(plan) {
+        let compte = NewAccount {
+            company_id: s.company_id,
+            number: numero.into(),
+            name: numero.into(),
+            account_type,
+            parent_id: None,
+            role: None,
+            postable: true,
+            currency: None,
+            own_fx_accounts: None,
+            mirror_account_id: None,
+            default_vat_code_id: None,
+        };
+        let cree =
+            kesh_db::repositories::accounts::create(pool, Acteur::utilisateur(s.user_id), compte);
+        *place = cree.await.unwrap().id;
+    }
+    sqlx::query("UPDATE bank_accounts SET journal_account_id = ? WHERE id = ?")
+        .bind(comptes[0])
+        .bind(s.bank_account_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status, created_at, \
+         updated_at) VALUES (?, '2026', '2026-01-01', '2026-12-31', 'Open', NOW(3), NOW(3))",
+    )
+    .bind(s.company_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    comptes
+}
+
+/// Rapproche une ligne par une écriture manuelle, contre le compte donné.
+async fn rapprocher_a_la_main(app: &TestApp, s: &TestSetup, id: i64, contrepartie: i64) {
+    let corps = serde_json::json!({
+        "bankAccountId": s.bank_account_id, "bankTransactionId": id,
+        "counterpartyAccountId": contrepartie, "description": "Mouvement",
+    });
+    let (st, r) = poster_json(app, s, "/api/v1/reconciliation/manual", corps).await;
+    assert_eq!(st, 200, "{r}");
+}
+
+/// Le solde d'un compte du grand livre, débit moins crédit.
+async fn solde_du_grand_livre(pool: &MySqlPool, compte: i64) -> Decimal {
+    sqlx::query_scalar::<_, Option<Decimal>>(
+        "SELECT SUM(debit - credit) FROM journal_entry_lines WHERE account_id = ?",
+    )
+    .bind(compte)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+    .unwrap_or_default()
+}
+
+/// Le même cas, l'ancienne ligne étant déjà rapprochée : elle ne se rejette pas. Au même
+/// montant, on rejette la nouvelle. À un autre montant, on annule d'abord le
+/// rapprochement, et les livres prennent le montant de la banque.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_ligne_en_trop_deja_rapprochee_ne_se_rejette_pas(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let comptes = ouvrir_les_livres(&pool, &s).await;
+    let rapprocher = async |id: i64| rapprocher_a_la_main(&app, &s, id, comptes[1]).await;
+    let banque = async || solde_du_grand_livre(&pool, comptes[0]).await;
+    let importer = async |id: &str, date: &str, montant: &str, sts: &str| {
+        let ligne = operation_b2(date, montant, sts);
+        let fichier = camt_819(id, IBAN_819, "1000.00", &[&ligne]);
+        let fichier = String::from_utf8(fichier).unwrap();
+        // Sans solde de clôture, aucun écart à confirmer.
+        let fichier = fichier
+            .replace("<Cd>CLBD</Cd>", "<Cd>CLAV</Cd>")
+            .into_bytes();
+        let (import, lignes) = importer_releve(&app, &s, fichier).await;
+        assert_eq!(lignes, 1);
+        ligne_de(&pool, import).await
+    };
+    const REFUS: Option<&str> = Some("RECONCILIATION_ALREADY_RECONCILED");
+
+    // Comptabilisée au même montant : la nouvelle ligne est celle en trop.
+    let ancienne = importer("A", "2026-10-10", "30.00", "").await;
+    rapprocher(ancienne).await;
+    let nouvelle = importer("B", "2026-10-12", "30.00", COMPTABILISEE).await;
+    assert_eq!(rejeter(&app, &s, ancienne).await.as_deref(), REFUS);
+    assert_eq!(rejeter(&app, &s, nouvelle).await, None);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(30));
+    assert_eq!(banque().await, dec!(30));
+
+    // À un autre montant : annuler, rejeter l'ancienne, rapprocher la nouvelle.
+    let ancienne = importer("C", "2026-10-20", "50.00", "").await;
+    rapprocher(ancienne).await;
+    let nouvelle = importer("D", "2026-10-20", "48.50", COMPTABILISEE).await;
+    assert_eq!(rejeter(&app, &s, ancienne).await.as_deref(), REFUS);
+    let annuler = format!("/api/v1/reconciliation/transactions/{ancienne}/cancel");
+    let (st, r) = poster_json(&app, &s, &annuler, serde_json::json!({})).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(rejeter(&app, &s, ancienne).await, None);
+    rapprocher(nouvelle).await;
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(78.50));
+    assert_eq!(banque().await, dec!(78.50));
+}
+
+/// Ce qu'il ne faut pas faire : rejeter une opération encore en attente. Comptabilisée à
+/// la même date, elle est un doublon de la ligne rejetée, et manque. Annuler le rejet la
+/// rend.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_attente_rejetee_puis_comptabilisee_le_meme_jour_manque(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let ancienne = operation_b2("2026-10-10", "30.00", "");
+    let ferme = operation_b2("2026-10-10", "30.00", COMPTABILISEE);
+    let (a, _) = importer_releve(&app, &s, camt_819("A0", IBAN_819, "1030.00", &[&ancienne])).await;
+    let ligne = ligne_de(&pool, a).await;
+    assert_eq!(rejeter(&app, &s, ligne).await, None);
+
+    let b = camt_819("B", IBAN_819, "1030.00", &[&ferme]);
+    let (_, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", b.clone(), &[]).await;
+    assert_eq!(duplicate_indexes_819(&p), vec![0], "{p}");
+    assert_eq!(importer_releve(&app, &s, b).await.1, 0);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(0), "elle manque");
+
+    let rendre = format!("/api/v1/reconciliation/transactions/{ligne}/unreject");
+    let (st, r) = poster_json(&app, &s, &rendre, serde_json::json!({})).await;
+    assert_eq!(st, 204, "{r}");
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(30));
+}
+
+/// Un groupe de 195.00 francs dont la 0.33.0 a fait deux lignes de 100.00, la première
+/// venant déjà du relevé d'avant. Refaire le seul relevé du montant faux compte en trop ;
+/// tout refaire à partir du premier import qui porte une ligne de l'opération est juste.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_montant_faux_se_refait_a_partir_du_premier_import_touche(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let cent = r#"<Amt Ccy="CHF">100.00</Amt>"#;
+    let seule = |id: &str, sts: &str| {
+        let suite = format!("{sts}<NtryDtls>{}</NtryDtls>", detail_y2(id, cent));
+        ecriture_y2("100.00", "CRDT", &suite)
+    };
+    let (r1, r2) = (seule("R-1", ""), seule("R-2", ""));
+    let attente = seule("R-1", EN_ATTENTE);
+    let details = ["R-1", "R-2"].map(|id| detail_y2(id, cent)).concat();
+    let groupe = ecriture_y2("195.00", "CRDT", &format!("<NtryDtls>{details}</NtryDtls>"));
+    let c = || camt_819("C", IBAN_819, "1000.00", &[&attente]);
+    let d = || camt_819("D", IBAN_819, "1195.00", &[&groupe]);
+
+    let (c0, _) = importer_releve(&app, &s, camt_819("C0", IBAN_819, "1100.00", &[&r1])).await;
+    let (d0, n) = importer_releve(&app, &s, camt_819("D0", IBAN_819, "1200.00", &[&r1, &r2])).await;
+    assert_eq!((n, somme_non_rejetee(&pool).await), (1, dec!(200)));
+
+    let supprimer = async |id: i64| {
+        assert_eq!(delete_import(&app, &s.jwt, id).await.status(), 204);
+    };
+    supprimer(d0).await;
+    let (_, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", d(), &[]).await;
+    let signalees = p["warnings"]["uncertainLegacyLines"].as_array().unwrap();
+    assert_eq!(signalees.len(), 1, "l'aperçu le signale : {p}");
+    let (d1, _) = importer_releve(&app, &s, d()).await;
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(295), "compté en trop");
+
+    supprimer(d1).await;
+    supprimer(c0).await;
+    for _ in 0..2 {
+        importer_releve(&app, &s, c()).await;
+        importer_releve(&app, &s, d()).await;
+        assert_eq!(somme_non_rejetee(&pool).await, dec!(195));
+    }
+}
+
+/// La marche « Supprimer un import » du manuel, jouée entière. Deux imports sans
+/// rapprochement : le premier porte un montant faux de la 0.33.0, le second reprend cette
+/// opération en doublon et a une ligne rejetée. Chaque fichier se dépose d'abord sans
+/// confirmer, tous deux avant la première suppression ; puis tout se supprime et se refait.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_marche_supprimer_un_import_se_joue_entiere(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let suite = format!(
+        "<NtryDtls>{}</NtryDtls>",
+        detail_y2("DEV-1", r#"<Amt Ccy="EUR">56.00</Amt>"#)
+    );
+    let achat = ecriture_y2("54.20", "DBIT", &suite);
+    let neuve = operation_b2("2026-10-12", "7.00", COMPTABILISEE);
+    let fichiers = [
+        camt_819("A", IBAN_819, "945.80", &[&achat]),
+        camt_819("B", IBAN_819, "952.80", &[&achat, &neuve]),
+    ];
+    let (a, _) = importer_releve(&app, &s, fichiers[0].clone()).await;
+    sqlx::query("UPDATE bank_transactions SET amount = -56.00 WHERE import_id = ?")
+        .bind(a)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (b, n) = importer_releve(&app, &s, fichiers[1].clone()).await;
+    assert_eq!(n, 1, "l'achat est un doublon");
+    assert_eq!(rejeter(&app, &s, ligne_de(&pool, b).await).await, None);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(-56));
+
+    // Ce que l'écran montre d'un fichier déjà importé : une prévisualisation.
+    for fichier in &fichiers {
+        let route = "/api/v1/bank-imports/preview";
+        let (st, p) = post_819(&app, &s, route, fichier.clone(), &[]).await;
+        assert_eq!(st, 200, "{p}");
+        let avis = &p["warnings"];
+        assert!(avis["duplicateFile"].is_object(), "{p}");
+        assert!(avis["unsupportedCurrency"].is_null(), "{p}");
+        assert_eq!(
+            avis["duplicateLines"][0]["previousReading"]["amount"], "-56.00",
+            "{p}"
+        );
+    }
+
+    for id in [a, b] {
+        assert_eq!(delete_import(&app, &s.jwt, id).await.status(), 204);
+    }
+    let mut refaits = Vec::new();
+    for fichier in fichiers {
+        // Sans confirmation : plus aucun import de ce fichier ne reste.
+        let (st, i) = post_819(&app, &s, "/api/v1/bank-imports", fichier, &[]).await;
+        assert_eq!(st, 201, "{i}");
+        assert_eq!(i["transactionCount"], 1, "{i}");
+        refaits.push(i["id"].as_i64().unwrap());
+    }
+    let rejetee = ligne_de(&pool, refaits[1]).await;
+    assert_eq!(rejeter(&app, &s, rejetee).await, None);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(-54.20));
+}
+
+/// Un montant faux de la 0.33.0, non rapproché, quand d'autres opérations du compte le sont
+/// déjà : supprimer les imports est alors refusé. La sortie du manuel : rejeter toutes les
+/// lignes du mouvement, le saisir une fois dans un relevé sans soldes, le
+/// rapprocher. Les autres rapprochements tiennent, l'écart avec le relevé disparaît, et les fichiers déposés de
+/// nouveau, ou un relevé suivant, ne font rien rentrer. `achat` : les montants en euros
+/// des détails, que la 0.33.0 enregistrait comme des francs, une ligne par détail.
+/// `suivante` : les détails d'un paiement reçu de 30.00, juste ; en plusieurs lignes, il
+/// reste ainsi.
+async fn jouer_un_montant_faux(pool: MySqlPool, achat: &[&str], suivante: &[&str]) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let comptes = ouvrir_les_livres(&pool, &s).await;
+    let lignes_ou = async |cond: &str| {
+        sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
+            "SELECT id FROM bank_transactions WHERE {cond} ORDER BY id"
+        )))
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let detail = |i: usize, devise: &str| {
+        let montant = format!(r#"<Amt Ccy="{devise}">{}</Amt>"#, achat[i]);
+        detail_y2(&format!("ACH-{i}"), &montant)
+    };
+    let groupe = |d: String| format!("<NtryDtls>{d}</NtryDtls>");
+    let rangs = 0..achat.len();
+    let lus_autrefois = rangs.clone().map(|i| {
+        let suite = groupe(detail(i, "CHF"));
+        ecriture_y2(achat[i], "DBIT", &suite)
+    });
+    let lus_autrefois: String = lus_autrefois.collect();
+    let suite = groupe(rangs.map(|i| detail(i, "EUR")).collect());
+    let achat = ecriture_y2("54.20", "DBIT", &suite);
+    let recette = operation_b2("2026-10-09", "500.00", COMPTABILISEE);
+    let recus = suivante.len();
+    let details = suivante.iter().enumerate().map(|(i, montant)| {
+        let montant = format!(r#"<Amt Ccy="CHF">{montant}</Amt>"#);
+        detail_y2(&format!("SUI-{i}"), &montant)
+    });
+    let suivante = ecriture_y2("30.00", "CRDT", &groupe(details.collect()));
+    let suivante = suivante.replace("2026-10-10", "2026-10-12");
+    // Le compte part de zéro : le solde de clôture est celui que les livres doivent avoir.
+    let releve = |id: &str, cloture: &str, entrees: &[&str]| {
+        let fichier = String::from_utf8(camt_819(id, IBAN_819, cloture, entrees)).unwrap();
+        fichier.replace(">1000.00<", ">0.00<").into_bytes()
+    };
+
+    let ancien = releve("A0", "444.00", &[&lus_autrefois, &recette]);
+    let (a, _) = importer_releve(&app, &s, ancien).await;
+    let b = || releve("B", "475.80", &[&achat, &recette, &suivante]);
+    assert_eq!(importer_releve(&app, &s, b()).await.1, recus as i64);
+    for id in lignes_ou("amount > 0").await {
+        rapprocher_a_la_main(&app, &s, id, comptes[1]).await;
+    }
+    let deja = lignes_ou("status = 'reconciled'").await;
+    assert_eq!(deja.len(), 1 + recus);
+    assert_eq!(delete_import(&app, &s.jwt, a).await.status(), 409);
+    assert_eq!(solde_du_grand_livre(&pool, comptes[0]).await, dec!(530));
+
+    // La marche.
+    for fausse in lignes_ou("amount < 0").await {
+        assert_eq!(rejeter(&app, &s, fausse).await, None);
+    }
+    assert_eq!(saisir_a_la_main(&app, &s, "54.20", "debit").await, 0);
+    let bonne = lignes_ou("amount = -54.20").await;
+    assert_eq!(bonne.len(), 1);
+    rapprocher_a_la_main(&app, &s, bonne[0], comptes[1]).await;
+
+    let apres = lignes_ou("status = 'reconciled'").await;
+    assert_eq!(apres, [deja, bonne].concat());
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(475.80));
+    // Ce que l'écran compare : le dernier relevé avec soldes, et les livres à sa date.
+    let r = app.client.get(app.url("/api/v1/bank-accounts"));
+    let r = r.bearer_auth(&s.jwt).send().await.unwrap();
+    let lus: Value = r.json().await.unwrap();
+    let compte = &lus[0];
+    for champ in ["statementClosingBalance", "ledgerBalanceAtStatement"] {
+        let solde: Decimal = compte[champ].as_str().unwrap().parse().unwrap();
+        assert_eq!(solde, dec!(475.80), "{champ} : {compte}");
+    }
+
+    // Les fichiers de nouveau, puis un relevé suivant qui reprend tout.
+    let a = releve("A", "445.80", &[&achat, &recette]);
+    let c = releve("C", "475.80", &[&achat, &recette, &suivante]);
+    for fichier in [a, b(), c] {
+        assert_eq!(importer_releve(&app, &s, fichier).await.1, 0);
+    }
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(475.80));
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_montant_faux_non_rapproche_se_rejette_et_se_ressaisit(pool: MySqlPool) {
+    jouer_un_montant_faux(pool, &["56.00"], &["30.00"]).await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_montant_faux_sur_deux_lignes_se_rejette_et_se_ressaisit(pool: MySqlPool) {
+    jouer_un_montant_faux(pool, &["30.00", "26.00"], &["18.00", "12.00"]).await;
+}
+
+/// Un fichier que Kesh acceptait autrefois et qu'il refuse maintenant : déposé sans
+/// confirmer, il le montre **avant** toute suppression, par une erreur sans prévisualisation
+/// ou par l'avis de devise. Supprimer quand même perdrait ses opérations.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_fichier_refuse_au_depot_se_voit_avant_de_supprimer(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let details = ["DBIT", "CRDT"]
+        .map(|sens| format!("<TxDtls><CdtDbtInd>{sens}</CdtDbtInd></TxDtls>"))
+        .concat();
+    let sans_signe = ecriture_y2("70.00", "DBIT", &format!("<NtryDtls>{details}</NtryDtls>"))
+        .replacen("<CdtDbtInd>DBIT</CdtDbtInd>", "", 1);
+    let en_euros = ecriture_y2("56.00", "DBIT", "").replace("\"CHF\"", "\"EUR\"");
+    // (le fichier ; le code du refus à l'aperçu, s'il n'y a pas de prévisualisation)
+    let cas = [
+        (
+            camt_819("S", IBAN_819, "1000.00", &[&sans_signe]),
+            Some("BANK_IMPORT_MISSING_FIELD"),
+        ),
+        (
+            file_with_cdata_date_922(),
+            Some("BANK_IMPORT_DUPLICATE_FILE"),
+        ),
+        (camt_819("E", IBAN_819, "944.00", &[&en_euros]), None),
+    ];
+    for (i, (fichier, refus)) in cas.into_iter().enumerate() {
+        // L'import d'autrefois : une ligne en base, sous l'empreinte de ce fichier.
+        let ligne = ecriture_y2("9.00", "CRDT", &format!("<NtryRef>OLD-{i}</NtryRef>"));
+        let (ancien, _) = importer_releve(
+            &app,
+            &s,
+            camt_819(&format!("OLD-{i}"), IBAN_819, "1009.00", &[&ligne]),
+        )
+        .await;
+        sqlx::query("UPDATE bank_imports SET file_hash = ? WHERE id = ?")
+            .bind(sha256_hex_819(&fichier))
+            .bind(ancien)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let route = "/api/v1/bank-imports/preview";
+        let (st, p) = post_819(&app, &s, route, fichier.clone(), &[]).await;
+        match refus {
+            Some(code) => {
+                assert!(st >= 400, "{p}");
+                assert_eq!(p["error"]["code"], code, "{p}");
+            }
+            None => {
+                assert_eq!(st, 200, "{p}");
+                assert!(p["warnings"]["duplicateFile"].is_object(), "{p}");
+                assert_eq!(p["warnings"]["unsupportedCurrency"]["currency"], "EUR");
+            }
+        }
+        assert_eq!(
+            import_rows(&pool, ancien).await,
+            (1, 1),
+            "rien n'est touché"
+        );
+
+        // Ce que la règle évite.
+        assert_eq!(delete_import(&app, &s.jwt, ancien).await.status(), 204);
+        let (st, c) = post_819(&app, &s, "/api/v1/bank-imports", fichier, &[]).await;
+        assert!(st >= 400, "ne se refait pas : {c}");
+    }
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(0));
+}
+
+/// « À partir de » se compte dans l'ordre des imports, non des périodes. Un relevé de la
+/// fin du mois, importé le premier, porte une opération en attente ; celui du début du
+/// mois, importé après, la comptabilise et la laisse en doublon. Refaire d'après les
+/// périodes épargnerait le second, et l'opération manquerait.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn refaire_suit_l_ordre_des_imports_et_non_des_periodes(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let releve = |id: &str, ligne: &str, du: &str, au: &str| {
+        String::from_utf8(camt_819(id, IBAN_819, "1000.00", &[ligne]))
+            .unwrap()
+            .replace("<Cd>CLBD</Cd>", "<Cd>CLAV</Cd>")
+            .replace("2026-10-01T", &format!("{du}T"))
+            .replace("2026-10-31T", &format!("{au}T"))
+            .into_bytes()
+    };
+    let fin = |sts: &str| {
+        let ligne = operation_b2("2026-10-10", "30.00", sts);
+        releve("FIN", &ligne, "2026-10-10", "2026-10-31")
+    };
+    let debut = || {
+        let ligne = operation_b2("2026-10-10", "30.00", COMPTABILISEE);
+        releve("DEBUT", &ligne, "2026-10-01", "2026-10-10")
+    };
+    let supprimer = async |id: i64| {
+        assert_eq!(delete_import(&app, &s.jwt, id).await.status(), 204);
+    };
+    let (fin0, _) = importer_releve(&app, &s, fin("")).await;
+    let (debut0, n) = importer_releve(&app, &s, debut()).await;
+    assert_eq!(n, 0, "doublon de la ligne en attente");
+
+    supprimer(fin0).await;
+    let (fin1, _) = importer_releve(&app, &s, fin(EN_ATTENTE)).await;
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(0), "elle manque");
+
+    supprimer(fin1).await;
+    supprimer(debut0).await;
+    importer_releve(&app, &s, debut()).await;
+    importer_releve(&app, &s, fin(EN_ATTENTE)).await;
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(30));
+}
+
+/// Saisit à la main un mouvement du 10 octobre (`credit` ou `debit`), même annoncé en
+/// double, dans un relevé sans soldes. Rend le nombre de doublons annoncés à la
+/// vérification.
+async fn saisir_a_la_main(app: &TestApp, s: &TestSetup, montant: &str, sens: &str) -> usize {
+    let mut saisie = serde_json::json!({
+        "bankAccountId": s.bank_account_id, "periodFrom": "2026-10-10", "periodTo": "2026-10-10",
+        "lines": [{"bookingDate": "2026-10-10", "details": "Second paiement", "amount": montant,
+                   "direction": sens}],
+    });
+    let route = "/api/v1/bank-imports/manual";
+    let (st, v) = poster_json(app, s, &format!("{route}/preview"), saisie.clone()).await;
+    assert_eq!(st, 200, "{v}");
+    saisie["confirmDuplicateLines"] = true.into();
+    let (st, r) = poster_json(app, s, route, saisie).await;
+    assert_eq!(st, 201, "{r}");
+    v["warnings"]["duplicateLines"].as_array().unwrap().len()
+}
+
+/// De deux paiements égaux et sans référence, l'un déjà importé, l'autre est dit doublon.
+/// *Importer quand même* ferait entrer aussi les vrais doublons du fichier : on ignore
+/// les doublons, puis on saisit ce seul paiement à la main.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_second_paiement_dit_doublon_se_saisit_a_la_main(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let egal = ecriture_y2("30.00", "CRDT", "");
+    let connu = operation_b2("2026-10-12", "500.00", "");
+    let (premier, _) = importer_releve(
+        &app,
+        &s,
+        camt_819("A", IBAN_819, "1530.00", &[&egal, &connu]),
+    )
+    .await;
+    let suite = || camt_819("B", IBAN_819, "1530.00", &[&egal, &connu]);
+    let (_, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", suite(), &[]).await;
+    assert_eq!(duplicate_indexes_819(&p), vec![0, 1], "{p}");
+    assert_eq!(importer_releve(&app, &s, suite()).await.1, 0);
+
+    assert_eq!(saisir_a_la_main(&app, &s, "30.00", "credit").await, 1);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(560));
+    assert_eq!(import_rows(&pool, premier).await, (1, 2));
+}
+
+/// Un second paiement réel, entré par *Importer quand même*, ne survit pas à un import
+/// refait : supprimé puis redéposé avec le choix par défaut, il n'est plus qu'un doublon du
+/// premier. L'aperçu l'annonce ; on le saisit à la main.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn refaire_un_import_perd_un_second_paiement_importe_quand_meme(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let egal = ecriture_y2("50.00", "CRDT", "");
+    let autre = operation_b2("2026-10-12", "7.00", "");
+    let premier = camt_819("A", IBAN_819, "1050.00", &[&egal]);
+    importer_releve(&app, &s, premier).await;
+    let second = || camt_819("B", IBAN_819, "1057.00", &[&egal, &autre]);
+    let tout = [("confirmDuplicateLines", "import".to_string())];
+    let (st, b) = post_819(&app, &s, "/api/v1/bank-imports", second(), &tout).await;
+    assert_eq!(st, 201, "{b}");
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(107));
+
+    let b = b["id"].as_i64().unwrap();
+    assert_eq!(delete_import(&app, &s.jwt, b).await.status(), 204);
+    let (_, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", second(), &[]).await;
+    assert_eq!(
+        duplicate_indexes_819(&p),
+        vec![0],
+        "l'aperçu l'annonce : {p}"
+    );
+    assert_eq!(importer_releve(&app, &s, second()).await.1, 1);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(57), "il manque");
+
+    assert_eq!(saisir_a_la_main(&app, &s, "50.00", "credit").await, 1);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(107));
+
+    // Saisi avant le fichier suivant, qui reprend les deux paiements : rien ne s'ajoute.
+    let suivant = camt_819("C", IBAN_819, "1100.00", &[&egal, &egal]);
+    assert_eq!(importer_releve(&app, &s, suivant).await.1, 0);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(107));
+}
+
+/// Un mouvement qui manquait est saisi à la main, sans sa référence. Le bon fichier, importé
+/// après avoir tout supprimé, l'apporte : ressaisir l'ancien relevé sans regarder le
+/// compterait deux fois, et la vérification n'annonce aucun doublon.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn refaire_un_import_peut_apporter_une_ligne_saisie_a_la_main(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let autre = ecriture_y2("7.00", "CRDT", "<AcctSvcrRef>A-1</AcctSvcrRef>");
+    let manquant = operation_b2("2026-10-10", "50.00", COMPTABILISEE);
+    let fautif = camt_819("A0", IBAN_819, "1007.00", &[&autre]);
+    importer_releve(&app, &s, fautif).await;
+    assert_eq!(saisir_a_la_main(&app, &s, "50.00", "credit").await, 0);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(57));
+
+    let imports: Vec<i64> = sqlx::query_scalar("SELECT id FROM bank_imports")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    for id in imports {
+        assert_eq!(delete_import(&app, &s.jwt, id).await.status(), 204);
+    }
+    let bon = camt_819("A", IBAN_819, "1057.00", &[&autre, &manquant]);
+    assert_eq!(importer_releve(&app, &s, bon).await.1, 2);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(57), "déjà là");
+
+    assert_eq!(
+        saisir_a_la_main(&app, &s, "50.00", "credit").await,
+        0,
+        "sans avis"
+    );
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(107), "deux fois");
+}
+
+/// Une ligne en base dont la mention `NotProvided` n'est pas en capitales : reconnue en
+/// double, et marquée quand le relevé la dit en attente.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_notprovided_en_minuscules_garde_la_reconnaissance(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let fichier = |id: &str, sts: &str| {
+        let suite = format!(
+            "{sts}<NtryDtls><TxDtls><Refs><EndToEndId>NotProvided</EndToEndId>\
+             <AcctSvcrRef>T-1</AcctSvcrRef></Refs></TxDtls></NtryDtls>"
+        );
+        camt_819(
+            id,
+            IBAN_819,
+            "1030.00",
+            &[&ecriture_y2("30.00", "CRDT", &suite)],
+        )
+    };
+    let (st, a) = post_819(&app, &s, "/api/v1/bank-imports", fichier("A", ""), &[]).await;
+    assert_eq!(st, 201, "{a}");
+    let apercu = "/api/v1/bank-imports/preview";
+    let (_, p) = post_819(&app, &s, apercu, fichier("B", "<Sts>BOOK</Sts>"), &[]).await;
+    assert_eq!(duplicate_indexes_819(&p), vec![0], "{p}");
+    let (_, p) = post_819(&app, &s, apercu, fichier("C", "<Sts>PDNG</Sts>"), &[]).await;
+    let ligne = &p["warnings"]["setAsideRows"]["rows"][0];
+    assert_eq!(ligne["existingImportId"], a["id"], "{p}");
+}
+
+/// Un groupe de paiements du 10 octobre : un détail par identifiant, sans montant.
+fn groupe_y2(montant: &str, sens: &str, entete: &str, ids: &[String]) -> String {
+    let origine = if entete.contains("RvslInd") && sens == "CRDT" {
+        "<CdtDbtInd>DBIT</CdtDbtInd>"
+    } else {
+        ""
+    };
+    let details: String = ids.iter().map(|id| detail_y2(id, origine)).collect();
+    ecriture_y2(
+        montant,
+        sens,
+        &format!("{entete}<NtryDtls>{details}</NtryDtls>"),
+    )
+}
+
+/// Deux groupes de même total, le même jour, sont deux opérations : le second entre et
+/// se signale, même si une référence faible est la même. Le même groupe, dans un autre
+/// fichier, reste reconnu. Un libellé coupé ne cite pas tous les détails : il ne prouve
+/// rien sans la référence de la banque.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_deux_groupes_de_meme_total_sont_deux_operations(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let (creation, apercu) = ("/api/v1/bank-imports", "/api/v1/bank-imports/preview");
+    let sans_solde = [("confirmBalanceMismatch", "true".to_string())];
+    let ids = |p: &str, n: usize| (1..=n).map(|i| format!("{p}-{i}")).collect::<Vec<_>>();
+    // Cent détails, dont seuls les derniers diffèrent : le libellé ne les cite pas.
+    let cent = |p: &str| [ids("Commun-de-tous-les-lots", 98), ids(p, 2)].concat();
+    let banque = |r: &str| format!("<AcctSvcrRef>{r}</AcctSvcrRef>");
+    let (b1, b2) = (banque("B-1"), banque("B-2"));
+    let ntry = |r: &str| format!("<NtryRef>1</NtryRef>{r}");
+    // (nom, montant, entête et détails du premier, du second ; le premier repris est-il reconnu)
+    let cas = [
+        (
+            "sans référence",
+            "300.00",
+            (String::new(), ids("E", 2)),
+            (String::new(), ids("F", 2)),
+            true,
+        ),
+        (
+            "même NtryRef",
+            "301.00",
+            (ntry(&b1), ids("E", 2)),
+            (ntry(&b2), ids("F", 2)),
+            true,
+        ),
+        (
+            "mêmes détails, autre banque",
+            "302.00",
+            (ntry(&b1), ids("E", 2)),
+            (ntry(&b2), ids("E", 2)),
+            true,
+        ),
+        (
+            "libellé coupé, sans référence",
+            "303.00",
+            (String::new(), cent("E")),
+            (String::new(), cent("F")),
+            false,
+        ),
+        (
+            "libellé coupé, même NtryRef",
+            "304.00",
+            (ntry(""), cent("E")),
+            (ntry(""), cent("F")),
+            false,
+        ),
+        (
+            "libellé coupé, autre banque",
+            "305.00",
+            (ntry(&b1), cent("E")),
+            (ntry(&b2), cent("F")),
+            true,
+        ),
+    ];
+    for (nom, montant, un, deux, reconnu) in cas {
+        let fichier = |id: &str, (entete, details): &(String, Vec<String>)| {
+            let groupe = groupe_y2(montant, "DBIT", entete, details);
+            camt_819(&format!("{id}-{montant}"), IBAN_819, "1000.00", &[&groupe])
+        };
+        let (st, a) = post_819(&app, &s, creation, fichier("A", &un), &sans_solde).await;
+        assert_eq!(
+            (st, &a["transactionCount"]),
+            (201, &1.into()),
+            "{nom} : {a}"
+        );
+        let premiere = tx_ids_of_import_922(&pool, a["id"].as_i64().unwrap()).await[0];
+
+        let (_, p) = post_819(&app, &s, apercu, fichier("B", &un), &[]).await;
+        let attendu = if reconnu {
+            "duplicateLines"
+        } else {
+            "uncertainLegacyLines"
+        };
+        assert_eq!(pairs_922(&p, attendu), vec![(0, premiere)], "{nom} : {p}");
+        assert_eq!(
+            p["warnings"][attendu][0]["existingImportId"], a["id"],
+            "{nom}"
+        );
+
+        let (_, p) = post_819(&app, &s, apercu, fichier("C", &deux), &[]).await;
+        assert!(duplicate_indexes_819(&p).is_empty(), "{nom} : {p}");
+        assert_eq!(
+            pairs_922(&p, "uncertainLegacyLines"),
+            vec![(0, premiere)],
+            "{nom}"
+        );
+        let (st, c) = post_819(&app, &s, creation, fichier("C", &deux), &sans_solde).await;
+        assert_eq!(
+            (st, &c["transactionCount"]),
+            (201, &1.into()),
+            "{nom} : {c}"
+        );
+    }
+}
+
+/// Une extourne du même jour que l'opération qu'elle annule, dans un autre fichier :
+/// l'argent rendu entre, et se signale. Son détail garde le sens du paiement ; la 0.33.0
+/// l'aurait donc lue comme lui.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_une_extourne_du_meme_jour_n_est_pas_son_paiement(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let (creation, apercu) = ("/api/v1/bank-imports", "/api/v1/bank-imports/preview");
+    let sans_solde = [("confirmBalanceMismatch", "true".to_string())];
+    let banque = |r: &str| format!("<AcctSvcrRef>{r}</AcctSvcrRef>");
+    let detail = |m: &str| format!(r#"<Amt Ccy="CHF">{m}</Amt><CdtDbtInd>DBIT</CdtDbtInd>"#);
+    let seul = |m: &str, sens: &str, entete: &str| {
+        let d = detail_y2("E-1", &detail(m));
+        ecriture_y2(m, sens, &format!("{entete}<NtryDtls>{d}</NtryDtls>"))
+    };
+    let annule = "<RvslInd>true</RvslInd>";
+    let ids = ["G-1", "G-2"].map(String::from);
+    // Ce que la 0.33.0 a fait d'un groupe sans montants : une ligne au total par détail.
+    let ancien = ids.each_ref().map(|id| {
+        let d = detail_y2(id, &detail("300.00"));
+        ecriture_y2("300.00", "DBIT", &format!("<NtryDtls>{d}</NtryDtls>"))
+    });
+    let cas = [
+        (
+            "autre référence de la banque",
+            vec![seul("100.00", "DBIT", &banque("B-1"))],
+            seul("100.00", "CRDT", &(annule.to_string() + &banque("B-2"))),
+        ),
+        (
+            "sans référence de la banque",
+            vec![seul("101.00", "DBIT", "")],
+            seul("101.00", "CRDT", annule),
+        ),
+        (
+            "groupe de la 0.33.0",
+            ancien.to_vec(),
+            groupe_y2("300.00", "CRDT", annule, &ids),
+        ),
+    ];
+    for (i, (nom, paiement, extourne)) in cas.iter().enumerate() {
+        let fichier = |id: &str, e: &[&str]| camt_819(&format!("{id}-{i}"), IBAN_819, "1000.00", e);
+        let paiement: Vec<&str> = paiement.iter().map(String::as_str).collect();
+        let (st, a) = post_819(&app, &s, creation, fichier("A", &paiement), &sans_solde).await;
+        assert_eq!(st, 201, "{nom} : {a}");
+        let (_, p) = post_819(&app, &s, apercu, fichier("B", &[extourne]), &[]).await;
+        assert!(duplicate_indexes_819(&p).is_empty(), "{nom} : {p}");
+        assert_eq!(
+            pairs_922(&p, "uncertainLegacyLines").len(),
+            1,
+            "{nom} : {p}"
+        );
+        let (st, b) = post_819(&app, &s, creation, fichier("B", &[extourne]), &sans_solde).await;
+        assert_eq!(
+            (st, &b["transactionCount"]),
+            (201, &1.into()),
+            "{nom} : {b}"
+        );
+        // Redéposée, elle est reconnue : elle est en base à son montant.
+        let (_, p) = post_819(&app, &s, apercu, fichier("C", &[extourne]), &[]).await;
+        assert_eq!(duplicate_indexes_819(&p), vec![0], "{nom} : {p}");
+    }
+}
+
+/// Une écriture en euros sur un compte en francs : son montant n'est pas celui du
+/// compte. L'aperçu le dit, l'import refuse et n'écrit rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_une_ecriture_en_autre_devise_que_le_compte_est_refusee(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    for suite in ["", "<NtryDtls><TxDtls></TxDtls></NtryDtls>"] {
+        let ecriture = ecriture_y2("56.00", "DBIT", suite).replace("\"CHF\"", "\"EUR\"");
+        let fichier = || camt_819("A", IBAN_819, "944.00", &[&ecriture]);
+        let (st, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", fichier(), &[]).await;
+        assert_eq!(st, 200, "{p}");
+        assert_eq!(
+            p["warnings"]["unsupportedCurrency"]["currency"], "EUR",
+            "{p}"
+        );
+        let (st, c) = post_819(&app, &s, "/api/v1/bank-imports", fichier(), &[]).await;
+        assert_eq!(st, 422, "{c}");
+        assert_eq!(
+            c["error"]["code"], "BANK_IMPORT_UNSUPPORTED_CURRENCY",
+            "{c}"
+        );
+    }
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bank_transactions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+/// Un règlement net dont un détail est un remboursement, et dont la banque a retenu des
+/// frais : la 0.33.0 en a fait deux lignes de sens contraires. Repris par un autre
+/// fichier, il est reconnu. Son extourne, elle, entre.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_un_reglement_net_de_la_0330_est_reconnu(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let detail = |id: &str, m: &str, sens: &str| {
+        detail_y2(
+            id,
+            &format!(r#"<Amt Ccy="CHF">{m}</Amt><CdtDbtInd>{sens}</CdtDbtInd>"#),
+        )
+    };
+    let (un, deux) = (
+        detail("E-1", "100.00", "CRDT"),
+        detail("E-2", "20.00", "DBIT"),
+    );
+    let suite = |d: &str| format!("<NtryDtls>{d}</NtryDtls>");
+    // Ce que la 0.33.0 en a écrit : une ligne par détail.
+    let anciennes = [
+        ecriture_y2("100.00", "CRDT", &suite(&un)),
+        ecriture_y2("20.00", "DBIT", &suite(&deux)),
+    ];
+    let a = camt_819("A", IBAN_819, "1080.00", &[&anciennes[0], &anciennes[1]]);
+    assert_eq!(importer_releve(&app, &s, a).await.1, 2);
+
+    let details = suite(&format!("{un}{deux}"));
+    let groupe = ecriture_y2("78.50", "CRDT", &details);
+    let b = || camt_819("B", IBAN_819, "1078.50", &[&groupe]);
+    let (_, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", b(), &[]).await;
+    assert_eq!(duplicate_indexes_819(&p), vec![0], "{p}");
+    assert_eq!(
+        p["warnings"]["duplicateLines"][0]["previousReading"],
+        serde_json::json!({"lineCount": 2, "amount": "80.00"})
+    );
+    assert_eq!(importer_releve(&app, &s, b()).await.1, 0);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(80));
+
+    let annule = format!("<RvslInd>true</RvslInd>{details}");
+    let extourne = ecriture_y2("78.50", "DBIT", &annule);
+    let c = || camt_819("C", IBAN_819, "921.50", &[&extourne]);
+    let (_, p) = post_819(&app, &s, "/api/v1/bank-imports/preview", c(), &[]).await;
+    assert!(duplicate_indexes_819(&p).is_empty(), "{p}");
+    assert_eq!(pairs_922(&p, "uncertainLegacyLines").len(), 1, "{p}");
+    assert_eq!(importer_releve(&app, &s, c()).await.1, 1);
+}
+
+/// Deux groupes de même total dont les détails n'ont aucun texte : rien ne dit que c'est
+/// le même, le second entre et se signale. Un fichier déjà importé, lui, est le même : le
+/// redéposer n'ajoute rien, même si le libellé est coupé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_un_groupe_sans_texte_n_est_un_doublon_que_dans_le_meme_fichier(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let lot = |montant: &str, n: usize| {
+        let suite = format!("<NtryDtls>{}</NtryDtls>", "<TxDtls></TxDtls>".repeat(n));
+        ecriture_y2(montant, "CRDT", &suite)
+    };
+    let ids: Vec<String> = (0..300).map(|i| format!("Paiement-{i}")).collect();
+    let coupe = groupe_y2("60.00", "CRDT", "", &ids);
+    let fichiers = [
+        camt_819("A", IBAN_819, "1110.00", &[&lot("50.00", 2), &coupe]),
+        camt_819("B", IBAN_819, "1050.00", &[&lot("50.00", 3)]),
+    ];
+    assert_eq!(importer_releve(&app, &s, fichiers[0].clone()).await.1, 2);
+    let apercu = "/api/v1/bank-imports/preview";
+    let (_, p) = post_819(&app, &s, apercu, fichiers[1].clone(), &[]).await;
+    assert!(duplicate_indexes_819(&p).is_empty(), "{p}");
+    assert_eq!(pairs_922(&p, "uncertainLegacyLines").len(), 1, "{p}");
+    assert_eq!(importer_releve(&app, &s, fichiers[1].clone()).await.1, 1);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(160));
+
+    for fichier in fichiers {
+        let (_, p) = post_819(&app, &s, apercu, fichier.clone(), &[]).await;
+        let lues = p["transactions"].as_array().unwrap().len();
+        assert_eq!(duplicate_indexes_819(&p).len(), lues, "{p}");
+        assert_eq!(importer_releve(&app, &s, fichier).await.1, 0);
+    }
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(160));
+}
+
+/// Un fichier déjà importé ne prouve pas que ses lignes sont en base : l'import qui les
+/// portait a pu être supprimé. Son groupe rentre, à côté d'un autre de même total.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_un_groupe_revient_apres_la_suppression_de_son_import(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let fichier = |nom: &str, ids: [&str; 2]| {
+        let groupe = groupe_y2("300.00", "CRDT", "", &ids.map(String::from));
+        camt_819(nom, IBAN_819, "1300.00", &[&groupe])
+    };
+    let (p, f) = (fichier("P", ["E-1", "E-2"]), fichier("F", ["E-3", "E-4"]));
+    assert_eq!(importer_releve(&app, &s, p).await.1, 1);
+    let (premier, n) = importer_releve(&app, &s, f.clone()).await;
+    assert_eq!(n, 1);
+    assert_eq!(importer_releve(&app, &s, f.clone()).await.1, 0);
+    assert_eq!(delete_import(&app, &s.jwt, premier).await.status(), 204);
+
+    let (_, v) = post_819(&app, &s, "/api/v1/bank-imports/preview", f.clone(), &[]).await;
+    assert!(duplicate_indexes_819(&v).is_empty(), "{v}");
+    assert_eq!(importer_releve(&app, &s, f).await.1, 1);
+    assert_eq!(somme_non_rejetee(&pool).await, dec!(600));
+}
+
+/// Un fichier à deux comptes, importé sur l'un, n'est pas encore importé sur l'autre : un
+/// groupe au libellé coupé n'y passe pas pour celui d'un autre fichier.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_un_fichier_a_deux_comptes_se_reconnait_compte_par_compte(pool: MySqlPool) {
+    const AUTRE: &str = "CH9300762011623852957";
+    let mut s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let second = sqlx::query(
+        "INSERT INTO bank_accounts (company_id, bank_name, account_kind, iban) \
+         SELECT company_id, 'Autre', account_kind, ? FROM bank_accounts WHERE id = ?",
+    )
+    .bind(AUTRE)
+    .bind(s.bank_account_id)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let ids: Vec<String> = (0..300).map(|i| format!("Paiement-{i}")).collect();
+    let coupe = groupe_y2("60.00", "CRDT", "", &ids);
+    let releve = |nom: &str, iban: &str| camt_819(nom, iban, "1060.00", &[&coupe]);
+    let (un, deux) = (releve("F-1", IBAN_819), releve("F-2", AUTRE));
+    let (un, deux) = (
+        String::from_utf8(un).unwrap(),
+        String::from_utf8(deux).unwrap(),
+    );
+    let suite = &deux[deux.find("<Stmt>").unwrap()..];
+    let debut = &un[..un.find("</Stmt>").unwrap() + "</Stmt>".len()];
+    let f = format!("{debut}{suite}").into_bytes();
+
+    assert_eq!(importer_releve(&app, &s, f.clone()).await.1, 1);
+    s.bank_account_id = second;
+    assert_eq!(importer_releve(&app, &s, releve("G", AUTRE)).await.1, 1);
+    let (_, v) = post_819(&app, &s, "/api/v1/bank-imports/preview", f.clone(), &[]).await;
+    assert!(duplicate_indexes_819(&v).is_empty(), "{v}");
+    assert_eq!(importer_releve(&app, &s, f.clone()).await.1, 1);
+    assert_eq!(importer_releve(&app, &s, f).await.1, 0);
+}
+
+/// Un relevé compte au plus 20 000 lignes, écritures écartées comprises. Au-delà,
+/// l'aperçu et la création donnent le même refus, et rien ne s'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_un_releve_compte_au_plus_20_000_lignes(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let (creation, apercu) = ("/api/v1/bank-imports", "/api/v1/bank-imports/preview");
+    let ferme = ecriture_y2("30.00", "CRDT", "<Sts>BOOK</Sts>");
+    let attente = ecriture_y2("1.00", "CRDT", "<Sts>PDNG</Sts>");
+    let fichier = |lignes: usize| {
+        let attentes = attente.repeat(lignes - 1);
+        camt_819("LONG", IBAN_819, "1030.00", &[&ferme, &attentes])
+    };
+    for chemin in [apercu, creation] {
+        let (st, b) = post_819(&app, &s, chemin, fichier(20_001), &[]).await;
+        assert_eq!(st, 422, "{b}");
+        assert_eq!(b["error"]["code"], "BANK_IMPORT_TOO_MANY_LINES", "{b}");
+        assert_eq!(b["error"]["details"]["max"], 20_000, "{b}");
+        let message = b["error"]["message"].as_str().unwrap();
+        assert!(message.contains("période plus courte"), "{message}");
+    }
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bank_imports")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    let (st, p) = post_819(&app, &s, apercu, fichier(20_000), &[]).await;
+    assert_eq!(st, 200, "{p}");
+    assert_eq!(p["warnings"]["setAsideRows"]["total"], 19_999);
+    let (st, c) = post_819(&app, &s, creation, fichier(20_000), &[]).await;
+    assert_eq!((st, &c["transactionCount"]), (201, &1.into()), "{c}");
+}
+
+/// Une opération en attente déjà enregistrée deux fois, par deux imports : le lien mène
+/// toujours au plus ancien. Si le fichier porte aussi la même opération comptabilisée,
+/// celle-ci prend le plus ancien, comme un doublon ordinaire, et l'opération en attente le suivant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_le_lien_d_une_ecriture_ecartee_mene_au_plus_ancien_import(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let (creation, apercu) = ("/api/v1/bank-imports", "/api/v1/bank-imports/preview");
+    let ecriture = |sts: &str| {
+        let suite = format!("{sts}<AcctSvcrRef>B-2</AcctSvcrRef>");
+        ecriture_y2("30.00", "CRDT", &suite)
+    };
+    let (ferme, attente) = (ecriture("<Sts>BOOK</Sts>"), ecriture("<Sts>PDNG</Sts>"));
+    let malgre = [("confirmDuplicateLines", "import".to_string())];
+    let mut imports = Vec::new();
+    for id in ["A", "B"] {
+        let fichier = camt_819(id, IBAN_819, "1030.00", &[&ferme]);
+        let (st, c) = post_819(&app, &s, creation, fichier, &malgre).await;
+        assert_eq!((st, &c["transactionCount"]), (201, &1.into()), "{c}");
+        imports.push(c["id"].clone());
+    }
+    let lien = |p: &Value| p["warnings"]["setAsideRows"]["rows"][0]["existingImportId"].clone();
+
+    let seule = camt_819("C", IBAN_819, "1000.00", &[&attente]);
+    let (_, p) = post_819(&app, &s, apercu, seule, &[]).await;
+    assert_eq!(lien(&p), imports[0], "{p}");
+
+    let deux = camt_819("D", IBAN_819, "1030.00", &[&attente, &ferme]);
+    let (_, p) = post_819(&app, &s, apercu, deux, &[]).await;
+    let doublon = &p["warnings"]["duplicateLines"][0]["existingImportId"];
+    assert_eq!(
+        (doublon, lien(&p)),
+        (&imports[0], imports[1].clone()),
+        "{p}"
+    );
+}
+
+/// Une ligne en base dont le texte est plus long que ce que Kesh en lit aujourd'hui pour
+/// une écriture de plusieurs détails : redéposée, elle est reconnue à sa clé. Un groupe
+/// l'est si ses détails ont un identifiant ; sinon il est signalé, jamais importé en
+/// silence.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn camt_une_ligne_au_texte_long_se_reconnait_au_nouveau_depot(pool: MySqlPool) {
+    let s = setup(&pool).await;
+    let app = spawn_app(pool.clone()).await;
+    let (creation, apercu) = ("/api/v1/bank-imports", "/api/v1/bank-imports/preview");
+    let options = [("confirmBalanceMismatch", "true".to_string())];
+    let texte = "Commande payée ".repeat(400);
+    let chf = |m: &str| format!(r#"<Amt Ccy="CHF">{m}</Amt>"#);
+    let ecriture = |montant: &str, details: &[String]| {
+        let details = details.concat();
+        let suite = format!("<NtryDtls>{details}</NtryDtls><AddtlNtryInf>{texte}</AddtlNtryInf>");
+        ecriture_y2(montant, "DBIT", &suite)
+    };
+    let sans_nom = |montant: &str| format!("<TxDtls>{montant}</TxDtls>");
+
+    let detaillee = ecriture(
+        "30.00",
+        &[
+            detail_y2("E-1", &chf("10.00")),
+            detail_y2("E-2", &chf("20.00")),
+        ],
+    );
+    // La 0.33.0 donnait à chaque détail d'un groupe sans montant le total de l'écriture.
+    let anciennes = [
+        ecriture("300.00", &[detail_y2("G-1", "")]),
+        ecriture("300.00", &[detail_y2("G-2", "")]),
+        ecriture("400.00", &[sans_nom("")]),
+        ecriture("400.00", &[sans_nom("")]),
+    ];
+    let mut en_base = vec![detaillee.as_str()];
+    en_base.extend(anciennes.iter().map(String::as_str));
+    let fichier = camt_819("A", IBAN_819, "1000.00", &en_base);
+    let (st, a) = post_819(&app, &s, creation, fichier, &options).await;
+    assert_eq!((st, &a["transactionCount"]), (201, &6.into()), "{a}");
+    sqlx::query("UPDATE bank_transactions SET details = ?")
+        .bind(texte.trim())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let avec = ecriture("300.00", &[detail_y2("G-1", ""), detail_y2("G-2", "")]);
+    let sans = ecriture("400.00", &[sans_nom(""), sans_nom("")]);
+    let reprise = || camt_819("B", IBAN_819, "1000.00", &[&detaillee, &avec, &sans]);
+    let (st, p) = post_819(&app, &s, apercu, reprise(), &[]).await;
+    assert_eq!(st, 200, "{p}");
+    assert!(texte.len() > 2_000);
+    assert!(p["transactions"][0]["details"].as_str().unwrap().len() <= 2_000);
+    assert_eq!(duplicate_indexes_819(&p), vec![0, 1, 2], "{p}");
+    let incertaines = p["warnings"]["uncertainLegacyLines"].as_array().unwrap();
+    assert_eq!(incertaines.len(), 1, "{p}");
+    assert_eq!(incertaines[0]["newIndex"], 3, "{p}");
+    let (st, b) = post_819(&app, &s, creation, reprise(), &options).await;
+    assert_eq!((st, &b["transactionCount"]), (201, &1.into()), "{b}");
 }

@@ -28,6 +28,7 @@ const PROPOSITION: ReconciliationProposal = {
 		amount: '-150.00',
 		currency: 'CHF',
 		counterpartyName: 'Atelier Vermeil',
+		details: '',
 	},
 	candidates: [],
 	notice: null,

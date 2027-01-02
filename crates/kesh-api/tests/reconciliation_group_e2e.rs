@@ -3698,3 +3698,238 @@ async fn une_panne_de_base_d_un_groupe_n_est_pas_recopiee(pool: MySqlPool) {
         assert_eq!(payee, 0, "le groupe frappé ne règle rien");
     }
 }
+
+#[path = "../../kesh-db/tests/support/loyer.rs"]
+mod loyer;
+
+/// Story 116-1 (#223, AC-6) — un versement règle le loyer du mois et celui du mois
+/// suivant : la recherche offre le loyer à venir, le groupe l'accepte ; un loyer soumis à
+/// la TVA n'est ni offert, ni accepté.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn groupe_avec_un_loyer_a_venir(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let juin = ctx.facture("L-06", "1500.00", "2026-06-01").await;
+    let juillet = ctx.facture("L-07", "1500.00", "2026-07-01").await;
+    let imposable = ctx.facture("L-08", "1500.00", "2026-07-01").await;
+    let _ordinaire = ctx.facture("F-09", "1500.00", "2026-07-01").await;
+    loyer::en_loyer(&pool, juin).await;
+    loyer::en_loyer(&pool, juillet).await;
+    loyer::en_loyer_imposable(&pool, imposable).await;
+    let tx = ctx.transaction("3000.00", "2026-06-26").await;
+    assert_eq!(ctx.ids_candidats(tx, "").await, vec![juin, juillet]);
+
+    let (_, ko) = ctx.grouper(tx, &[juin, imposable], None).await;
+    assert_eq!(ko["details"]["reason"], "payment_date_before_invoice_date");
+    assert_eq!(ko["details"]["tolerance_days"], 1);
+    assert_eq!(ko["details"]["invoiceId"], imposable);
+
+    let (ok, ko) = ctx.grouper(tx, &[juin, juillet], None).await;
+    assert!(ko.is_null(), "{ko}");
+    assert!(ok.is_object());
+}
+
+/// Story 116-2a (#223, AC-5, AC-10) — les candidates du groupe portent le genre, la
+/// période et le rappel des abandons du bail ; `null` hors bail.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_candidates_du_groupe_portent_genre_et_periode(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let bail = ctx.facture("L-06", "1500.00", "2026-06-01").await;
+    loyer::en_loyer(&pool, bail).await;
+    ctx.facture("F-09", "1500.00", "2026-06-02").await;
+    let tx = ctx.transaction("1400.00", "2026-06-26").await;
+    let (s, b) = ctx.candidats(tx, "").await;
+    assert_eq!(s, 200, "{b}");
+    let champs = |i: usize| {
+        [
+            "leaseKind",
+            "leasePeriodStart",
+            "leasePeriodEnd",
+            "leaseAbandonedCount",
+        ]
+        .map(|k| {
+            let c = b["candidates"][i].as_object().expect("candidate");
+            assert!(c.contains_key(k), "{k} absent : {b}");
+            c[k].clone()
+        })
+    };
+    assert_eq!(
+        champs(0),
+        [
+            json!("rent"),
+            json!("2026-06-01"),
+            json!("2026-06-30"),
+            json!(0)
+        ]
+    );
+    assert_eq!(
+        champs(1),
+        [Value::Null, Value::Null, Value::Null, Value::Null]
+    );
+}
+
+// ============================================================
+// #2370 — « déjà comptabilisée » se revérifie à l'acceptation
+// (fiche `fix-2370-deja-comptabilisee.md` ; `rule`, `split`, `…/manual` et
+// `…/split` : `reconciliation_versement_deja_passe_e2e.rs` ; `vat_liability` :
+// `reconciliation_vat_liability_e2e.rs`)
+// ============================================================
+
+impl Ctx {
+    /// Une écriture qui ressemble à une transaction de `montant` (signé),
+    /// saisie au journal par la route.
+    async fn ecriture_semblable(&self, montant: &str, le: &str) -> i64 {
+        let (debit, credit) = if montant.starts_with('-') {
+            (self.frais, self.ledger)
+        } else {
+            (self.ledger, self.frais)
+        };
+        let m = montant.trim_start_matches('-');
+        let (s, b) = self
+            .post(
+                "/api/v1/journal-entries",
+                json!({
+                    "entryDate": le,
+                    "journal": "Banque",
+                    "description": "Déjà saisie",
+                    "lines": [
+                        { "accountId": debit, "debit": m, "credit": "0" },
+                        { "accountId": credit, "debit": "0", "credit": m },
+                    ],
+                }),
+            )
+            .await;
+        assert_eq!(s, 201, "{b}");
+        b["id"].as_i64().unwrap()
+    }
+}
+
+/// AC-1, AC-3 — les quatre types de facture : une écriture semblable née après
+/// la lecture de la page fait refuser la proposition, rien d'écrit ; la liste
+/// du refus, renvoyée, l'accepte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac1_les_quatre_types_de_facture(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    // `invoice` : la facture est désignée par la référence de la transaction
+    // (garde de score).
+    let seule = ctx.facture("F-2370-1", "410.00", "2026-06-10").await;
+    let t_seule = ctx.transaction("410.00", "2026-06-20").await;
+    let achat = ctx.facture_achat("FF-2370-1", "420.00", "2026-06-10").await;
+    let t_achat = ctx.transaction("-420.00", "2026-06-20").await;
+    let (a, b) = (
+        ctx.facture("F-2370-2", "300.00", "2026-06-10").await,
+        ctx.facture("F-2370-3", "130.00", "2026-06-10").await,
+    );
+    let t_groupe = ctx.transaction("430.00", "2026-06-20").await;
+    let (c, e) = (
+        ctx.facture_achat("FF-2370-2", "300.00", "2026-06-10").await,
+        ctx.facture_achat("FF-2370-3", "140.00", "2026-06-10").await,
+    );
+    let t_groupe_achat = ctx.transaction("-440.00", "2026-06-20").await;
+    let cas = [
+        (
+            t_seule,
+            "410.00",
+            json!({ "type": "invoice", "bankTransactionId": t_seule, "invoiceId": seule }),
+        ),
+        (
+            t_achat,
+            "-420.00",
+            json!({ "type": "supplier_invoice", "bankTransactionId": t_achat,
+                    "supplierInvoiceId": achat }),
+        ),
+        (
+            t_groupe,
+            "430.00",
+            json!({ "type": "invoice_group", "bankTransactionId": t_groupe, "invoiceIds": [a, b] }),
+        ),
+        (
+            t_groupe_achat,
+            "-440.00",
+            json!({ "type": "supplier_invoice_group", "bankTransactionId": t_groupe_achat,
+                    "supplierInvoiceIds": [c, e] }),
+        ),
+    ];
+    let page = ctx.propositions().await;
+    for (tx, montant, proposition) in cas {
+        assert_eq!(
+            page[&tx]["alreadyBooked"]["entryCount"], 0,
+            "{montant} : rien à la lecture"
+        );
+        let semblable = ctx.ecriture_semblable(montant, "2026-06-19").await;
+        let avant = ctx.empreinte().await;
+        let (s, b) = ctx.accepter(json!([proposition])).await;
+        assert_eq!(
+            ctx.empreinte().await,
+            avant,
+            "{montant} : rien d'écrit : {b}"
+        );
+        assert_eq!(ctx.statut_transaction(tx).await, ("pending".into(), None));
+        assert_eq!(s, 200, "{b}");
+        assert_eq!(
+            b["failed"],
+            json!([{ "bankTransactionId": tx,
+                     "errorCode": "RECONCILIATION_POSSIBLY_ALREADY_BOOKED",
+                     "details": { "journalEntryIds": [semblable] } }]),
+            "{montant}"
+        );
+        let mut confirmee = proposition.clone();
+        confirmee["acknowledgedEntryIds"] = b["failed"][0]["details"]["journalEntryIds"].clone();
+        let (s, b) = ctx.accepter(json!([confirmee])).await;
+        assert_eq!((s, &b["failed"]), (200, &json!([])), "{montant} : {b}");
+        assert_eq!(ctx.statut_transaction(tx).await.0, "reconciled");
+    }
+}
+
+/// AC-5, AC-6 — un règlement par virement saisi sur la fiche est semblable,
+/// comme une écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac5_un_reglement_de_fiche(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let payee = ctx.facture("F-2370-5", "450.00", "2026-06-10").await;
+    let autre = ctx.facture("F-2370-6", "450.00", "2026-06-10").await;
+    let tx = ctx.transaction("450.00", "2026-06-20").await;
+    let version = ctx.version_facture(payee).await;
+    let (s, reglement) = ctx
+        .regler_par_virement(payee, "450.00", "2026-06-19", version)
+        .await;
+    assert_eq!(s, 200, "{reglement}");
+    let entree = reglement["journalEntryId"].as_i64().unwrap();
+
+    let proposition = json!({ "type": "invoice", "bankTransactionId": tx, "invoiceId": autre });
+    let avant = ctx.empreinte().await;
+    let (s, b) = ctx.accepter(json!([proposition])).await;
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit : {b}");
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "RECONCILIATION_POSSIBLY_ALREADY_BOOKED",
+        "{b}"
+    );
+    assert_eq!(
+        b["failed"][0]["details"],
+        json!({ "journalEntryIds": [entree] })
+    );
+    let manuel = json!({ "bankAccountId": ctx.bank, "bankTransactionId": tx,
+                         "counterpartyAccountId": ctx.seeded.accounts["3000"] });
+    let (s, b) = ctx
+        .post("/api/v1/reconciliation/manual", manuel.clone())
+        .await;
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit : {b}");
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(
+        b["error"]["details"],
+        json!({ "bankTransactionId": tx, "journalEntryIds": [entree] })
+    );
+
+    // AC-6 — la page nomme le règlement et une écriture du même montant.
+    let ecriture = ctx.ecriture_semblable("450.00", "2026-06-18").await;
+    let deja = ctx.propositions().await[&tx]["alreadyBooked"].clone();
+    assert_eq!(
+        (&deja["settlementCount"], &deja["entryCount"]),
+        (&json!(1), &json!(1))
+    );
+    assert_eq!(deja["journalEntryIds"], json!([ecriture, entree]));
+    let mut confirmee = manuel;
+    confirmee["acknowledgedEntryIds"] = deja["journalEntryIds"].clone();
+    let (s, b) = ctx.post("/api/v1/reconciliation/manual", confirmee).await;
+    assert_eq!(s, 200, "{b}");
+}

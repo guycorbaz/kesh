@@ -9,6 +9,7 @@ use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::journal_entry::Journal;
 use kesh_db::entities::{NewJournalEntry, NewJournalEntryLine};
 use kesh_db::repositories::journal_entries;
+use kesh_db::repositories::reconciliation::InvoiceDateWindow;
 use kesh_db::repositories::reconciliation_group_candidates::{
     CandidateFamily, GROUP_CANDIDATES_SCAN_LIMIT, GroupCandidatesQuery, find_group_candidates,
 };
@@ -24,6 +25,11 @@ fn jour(m: u32, d: u32) -> NaiveDate {
 /// La borne haute de la fenêtre des tests.
 fn borne() -> NaiveDate {
     jour(10, 31)
+}
+
+/// La fenêtre d'un paiement au 30 octobre : [`borne`] en est la dernière date de facture.
+fn fenetre() -> InvoiceDateWindow {
+    InvoiceDateWindow::for_payment_date(jour(10, 30))
 }
 
 struct Montage {
@@ -173,7 +179,7 @@ async fn chercher(
         GroupCandidatesQuery {
             company_id: m.s.company_id,
             family,
-            latest_invoice_date: borne(),
+            window: fenetre(),
             q,
             exclude,
         },
@@ -262,7 +268,7 @@ async fn client_candidates_follow_the_settlement_rules(pool: MySqlPool) {
         GroupCandidatesQuery {
             company_id: m.s.company_id,
             family: CandidateFamily::Client,
-            latest_invoice_date: borne(),
+            window: fenetre(),
             q: None,
             exclude: &[],
         },
@@ -476,7 +482,7 @@ async fn supplier_candidates_follow_the_settlement_rules(pool: MySqlPool) {
         GroupCandidatesQuery {
             company_id: m.s.company_id,
             family: CandidateFamily::Supplier,
-            latest_invoice_date: borne(),
+            window: fenetre(),
             q: None,
             exclude: &[],
         },
@@ -687,7 +693,7 @@ async fn the_scan_limit_is_deterministic_and_reported(pool: MySqlPool) {
     let query = GroupCandidatesQuery {
         company_id: m.s.company_id,
         family: CandidateFamily::Client,
-        latest_invoice_date: borne(),
+        window: fenetre(),
         q: None,
         exclude: &[],
     };
@@ -710,4 +716,58 @@ async fn the_scan_limit_is_deterministic_and_reported(pool: MySqlPool) {
     assert_eq!(sorted, cut.candidates, "date puis identifiant");
     let again = find_group_candidates(&pool, query).await.unwrap();
     assert_eq!(again, cut, "même échantillon à chaque lecture");
+}
+
+// ---------------------------------------------------------------------------
+// Story 116-1 (#223) — la recherche trouve les loyers à venir
+// ---------------------------------------------------------------------------
+
+#[path = "support/loyer.rs"]
+mod loyer;
+
+/// AC-6 — le loyer daté au plus un mois après le paiement (la veille de `borne()`)
+/// est offert ; un jour de plus, ou une facture ordinaire, non.
+#[sqlx::test(migrations = "./test-schema")]
+async fn candidats_du_groupe_portent_le_loyer_a_venir(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = contact(&pool, m.s.company_id, "Alpha Conseil").await;
+    let a_venir = facture(&pool, &m, a, "L-1", dec!(10), jour(11, 30), "validated").await;
+    loyer::en_loyer(&pool, a_venir).await;
+    let trop_loin = facture(&pool, &m, a, "L-2", dec!(10), jour(12, 1), "validated").await;
+    loyer::en_loyer(&pool, trop_loin).await;
+    let _ordinaire = facture(&pool, &m, a, "F-1", dec!(10), jour(11, 1), "validated").await;
+    assert_eq!(
+        chercher(&pool, &m, CandidateFamily::Client, None, &[]).await,
+        vec![a_venir]
+    );
+}
+
+/// M2e — un loyer soumis à la TVA garde un jour.
+#[sqlx::test(migrations = "./test-schema")]
+async fn candidats_du_groupe_sans_loyer_imposable(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = contact(&pool, m.s.company_id, "Alpha Conseil").await;
+    let imposable = facture(&pool, &m, a, "L-1", dec!(10), jour(11, 10), "validated").await;
+    loyer::en_loyer_imposable(&pool, imposable).await;
+    let la_veille = facture(&pool, &m, a, "L-2", dec!(10), borne(), "validated").await;
+    loyer::en_loyer_imposable(&pool, la_veille).await;
+    assert_eq!(
+        chercher(&pool, &m, CandidateFamily::Client, None, &[]).await,
+        vec![la_veille]
+    );
+}
+
+/// La famille fournisseur garde sa borne : ni mois d'avance, ni condition de bail.
+#[sqlx::test(migrations = "./test-schema")]
+async fn fournisseur_inchange(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let b = contact(&pool, m.s.company_id, "Beta Services").await;
+    let mut ids = Vec::new();
+    for (n, le) in [("FF-1", borne()), ("FF-2", borne().succ_opt().unwrap())] {
+        ids.push(facture_fournisseur(&pool, &m, b, n, n, "R", dec!(12), le, "open").await);
+    }
+    assert_eq!(
+        chercher(&pool, &m, CandidateFamily::Supplier, None, &[]).await,
+        vec![ids[0]]
+    );
 }

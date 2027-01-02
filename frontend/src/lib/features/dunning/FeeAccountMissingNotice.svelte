@@ -1,6 +1,6 @@
 <!--
   Story 67-1b (#401, D32) — l'avertissement « aucun compte de produit des frais de
-  rappel désigné », montré AVANT le clic par le dialogue de règlement et par la
+  rappel désigné », montré AVANT le clic par le panneau de règlement et par la
   fenêtre du règlement groupé quand le paiement porte des frais.
 
   Il ne retient rien : le refus du serveur (`DUNNING_FEE_ACCOUNT_NOT_CONFIGURED`)

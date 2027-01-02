@@ -18,9 +18,10 @@ import type {
 	InvoiceLineType,
 } from './invoices.types';
 import { readableAmount } from '$lib/features/supplier-invoices/supplier-invoice-form';
+import Big from 'big.js';
 import type { TypeDePrix } from '$lib/features/products/price-type';
 import type { ProvenanceDuCode } from '$lib/features/vat-codes/vat-code-select';
-import { unitPriceFieldValue } from './unit-price';
+import { unitPriceFieldValue, unitPricePayload } from './unit-price';
 import { estChiffree, estLigneDeTexte } from './invoice-line-type';
 
 export { estChiffree, estLigneDeTexte };
@@ -50,11 +51,18 @@ export type LigneFormulaire = {
 	/** Taux provisoire posé avant la résolution des taux actifs (v0172, #882). */
 	_vatPlaceholder?: boolean;
 	/**
-	 * Story 85-4b (AC-4) — l'article dont vient la ligne (le même champ que l'Epic 70, E2 de
-	 * 70-1b-2) : il part sous la clé `productId`, jamais sous celle-ci. Une ligne relue d'un
-	 * brouillon n'en a pas (limite écrite au manuel).
+	 * Story 70-1b-3 (#1832) et 85-4b (AC-4) — l'article d'où la ligne a été prise au catalogue
+	 * (E2 de 70-1b-2). Il part sous la clé `productId` (85-4b), jamais sous celle-ci. Absent pour
+	 * une ligne libre, un commentaire et toute ligne relue du serveur (la ligne enregistrée ne garde
+	 * pas son article, DP11 ; limite écrite au manuel).
 	 */
 	_productId?: number;
+	/**
+	 * Story 70-1b-3 — la charge du prix tel qu'écrit à la dernière prise au catalogue ou mise à
+	 * jour par le bouton (`unitPricePayload` du champ) ; `null` ou absent : « non posé ». Jamais
+	 * envoyée.
+	 */
+	_pickedPrice?: string | null;
 	/**
 	 * Story 85-4b (AC-4) — d'où vient le code : `proposed` (placé par une proposition, re-proposé
 	 * quand le compte, l'article ou la date changent), `chosen` (choisi par l'utilisateur, jamais
@@ -69,6 +77,26 @@ export type LigneFormulaire = {
 	 */
 	_propositionNonPosee?: { vatCodeId: number; rate: string } | null;
 };
+
+/**
+ * Story 70-1b-3 (DP17) — la ligne est-elle concernée par le bouton « Prix du catalogue à cette
+ * date » ? Une ligne **chiffrée**, prise au catalogue (`_productId` et `_pickedPrice` posés) et
+ * dont le prix n'a **pas été retapé** : la charge du prix affiché égale `_pickedPrice`, comparées
+ * en `Big` (« 1'000 » sur « 1000.00 » n'est pas retapé ; une ligne retapée puis remise à la
+ * valeur d'origine redevient éligible). Une saisie vide, ambiguë ou illisible rend la ligne
+ * inéligible. **La description ne compte pas.**
+ */
+export function estEligiblePrixCatalogue(l: LigneFormulaire): boolean {
+	if (!estChiffree(l)) return false;
+	if (l._productId === undefined || l._pickedPrice == null) return false;
+	const affiche = unitPricePayload(l.unitPrice);
+	if (affiche === null) return false;
+	try {
+		return new Big(affiche).eq(new Big(l._pickedPrice));
+	} catch {
+		return false;
+	}
+}
 
 /**
  * Une ligne relue du serveur, dans l'état du formulaire. Le type est **gardé**

@@ -88,6 +88,7 @@ function company(multi: boolean): CompanyCurrentResponse {
 		fxGainAccountId: multi ? 68 : null,
 		fxLossAccountId: multi ? 68 : null,
 		fxTransitAccountId: multi ? 10 : null,
+		managesLeases: false,
 		baseCurrency: 'CHF',
 		version: 1,
 	};

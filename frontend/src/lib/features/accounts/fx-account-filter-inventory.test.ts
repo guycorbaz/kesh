@@ -79,7 +79,7 @@ describe('garde des sélecteurs de comptes en devise (AC-4)', () => {
 		const paths = candidates.map((c) => c.path);
 		for (const attendu of [
 			'src/lib/components/invoices/InvoiceForm.svelte',
-			'src/lib/features/invoices/SettleInvoiceDialog.svelte',
+			'src/lib/features/invoices/SettleInvoicePanel.svelte',
 			'src/lib/features/supplier-invoices/SupplierInvoiceForm.svelte',
 			'src/lib/features/reconciliation/rules/RuleFormModal.svelte',
 			'src/lib/features/settings/CurrencySettingsSection.svelte',

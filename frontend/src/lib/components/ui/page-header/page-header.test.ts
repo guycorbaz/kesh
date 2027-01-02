@@ -80,3 +80,20 @@ describe('PageHeader — l’aide et l’action (AC2)', () => {
 		expect([...header.classList]).toContain('justify-between');
 	});
 });
+
+describe('PageHeader — la pastille d’état (80-3)', () => {
+	it('`status` : à côté du titre, hors du <h1>, avant l’aide ; un seul <h1>', () => {
+		const c = rendre({ avecStatut: true, description: 'Aide' });
+		const h1 = c.querySelectorAll('h1');
+		const statut = c.querySelector('[data-testid="statut"]') as HTMLElement;
+		expect(h1.length).toBe(1);
+		expect(h1[0].textContent).toBe('Factures fournisseurs');
+		expect(h1[0].contains(statut)).toBe(false);
+		const suit = (a: Element, b: Element) =>
+			Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+		expect(suit(h1[0], statut)).toBe(true);
+		expect(suit(statut, c.querySelector('p') as HTMLElement)).toBe(true);
+		// Dans le bloc du titre, non dans celui des boutons.
+		expect((c.querySelector('header') as HTMLElement).children.length).toBe(1);
+	});
+});

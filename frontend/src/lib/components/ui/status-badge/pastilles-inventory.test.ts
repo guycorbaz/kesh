@@ -34,15 +34,13 @@ const RESTE: Record<string, number> = {
 	'lib/features/mcp-prompts/McpPromptVersion.svelte': 1, // mixte : origine (agent), et « à valider »
 	'lib/features/mcp-sends/McpSendsList.svelte': 1, // état d'un envoi
 	'lib/features/provider-download/ProviderDownloadDialog.svelte': 1, // étiquette : bac à sable
-	'lib/features/reconciliation/ReconciliationProposals.svelte': 2, // étiquettes : règle, facture fournisseur
-	'lib/features/reconciliation/ScoreBadge.svelte': 1, // étiquette : une note en pour cent
 	'lib/features/reconciliation/rules/RulesList.svelte': 1, // étiquettes : filtres d'une règle
 	'lib/features/reminders/ReminderNoEmailBadge.svelte': 1, // étiquette : contact sans e-mail
 	'lib/features/reminders/ReminderTerminalBadge.svelte': 1, // état : dernier niveau atteint
 	'routes/(app)/accounts/+page.svelte': 4, // étiquettes : type, devise, rôle, non postable
 	'routes/(app)/bank-accounts/+page.svelte': 3, // une étiquette (principal), deux états (archivé, clos)
 	'routes/(app)/contacts/+page.svelte': 2, // étiquettes : client, fournisseur
-	'routes/(app)/products/+page.svelte': 1, // état : taux désactivé, à corriger
+	'routes/(app)/leases/invoices/+page.svelte': 1, // état, avec des liens : `StatusBadge` ne porte qu'un mot (80-5c)
 	'routes/(app)/settings/fiscal-years/+page.svelte': 2, // états : ouvert, clôturé
 	'routes/(app)/settings/opening-balances/+page.svelte': 1, // étiquette : rôle du compte
 	'routes/(app)/supplier-invoices/import/+page.svelte': 2, // étiquettes : avec ou sans QR
@@ -80,7 +78,8 @@ describe('relevé — sondes sur source synthétique', () => {
 });
 
 describe('inventaire clos des pastilles faites à la main', () => {
-	it('égale la table : elle ne fait que raccourcir', () => {
+	// Lit tous les `.svelte` : 2 à 3 s sur le serveur de gate, plus sous charge ; 20 s au lieu de 5.
+	it('égale la table : elle ne fait que raccourcir', { timeout: 20_000 }, () => {
 		const releve: Record<string, number> = {};
 		for (const f of fichiersSvelte(RACINE)) {
 			const chemin = relative(RACINE, f).split(sep).join('/');

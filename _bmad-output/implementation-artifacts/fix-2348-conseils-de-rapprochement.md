@@ -260,7 +260,7 @@ L'avis de la fiche d'une facture en lot est contrôlé à part : il renvoie au m
 - Un lot peut porter 500 factures, *Régler des factures…* 50. Au-delà, confirmer le lot et suivre la ligne 21.
 - Ligne 24 : pour un fichier téléchargé mais jamais envoyé, aucun motif ne dit exactement cela ; « rejetés ou supprimés » est le seul qui laisse les autres factures repartir.
 - Les clés 10 et 11 disent « compte de la banque », aussi sur la page d'un prestataire : texte actuel, inchangé.
-- *Accepter* échoue sur une facture proposée avec **tous** ses frais de rappel, quand ni la référence ni le nom du payeur ne la désignent (`score_zero_no_match`). C'est un défaut du code, hors de cette fiche : #2358 (v0.34.0). Le tableau l'évite (ligne 10).
+- *Accepter* échoue sur une facture proposée avec **tous** ses frais de rappel, quand ni la référence ni le nom du payeur ne la désignent (`score_zero_no_match`). C'est un défaut du code, hors de cette fiche : #2358 (v0.34.0). Le tableau l'évite (ligne 10). *Réunion des loyers, 2026-12-29 : corrigé par la Story 116-2b, l'acceptation notant le montant avec les frais ; le test joue désormais* Accepter *et* Régler des factures…, *et le tableau dit qu'*Accepter *suffit.*
 - Un écart peut toucher la TVA. À la ligne 17, le manuel dit de demander au comptable ; le test est joué sans TVA.
 - Un virement que la banque rend après l'avoir exécuté n'est pas au tableau : la facture reste « payée ».
 - Un paiement passé sur un ancien compte du grand livre de la banque n'est pas joué : le manuel renvoie au comptable.

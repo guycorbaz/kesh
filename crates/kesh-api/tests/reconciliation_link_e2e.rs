@@ -1689,3 +1689,34 @@ async fn s671_le_rattachement_a_un_reglement_a_frais_ne_l_encaisse_pas_deux_fois
     assert_eq!(ctx.reglements().await, reglements);
     assert_eq!(somme_des_frais().await, dec("20.00"));
 }
+
+// ============================================================
+// Story 116-2a (#223) — la fenêtre garde le reste dû d'un loyer
+// ============================================================
+
+#[path = "../../kesh-db/tests/support/loyer.rs"]
+mod loyer;
+
+/// Le chemin de la fenêtre pour un loyer payé cent francs en moins : règlement partiel
+/// depuis la fiche, puis rattachement de la transaction. Le reste demeure dû ; rien n'est
+/// passé en perte, et le plafond de l'écart (5 francs) n'y est pas lu.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reglement_partiel_cent_francs_en_moins_puis_rattache(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let bank = ctx.compte(IBAN_A).await;
+    let facture = ctx.facture("2026-06-01").await;
+    loyer::lier_a_un_bail(&pool, facture, "rent").await;
+    let (sid, entry) = ctx.regler(facture, bank, "8.10", "2026-06-18").await;
+    let tx = ctx.transaction(bank, "8.10", "2026-06-18").await;
+    let avant = ctx.ecritures().await;
+    assert_eq!(ctx.ids_candidats(tx).await, vec![sid]);
+    let (s, b) = ctx.rattacher(tx, sid).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(ctx.etat(tx).await, ("reconciled".to_string(), Some(entry)));
+    assert_eq!(ctx.ecritures().await, avant, "le rattachement n'écrit rien");
+    let (reste, paye) = ctx.reste_et_paye(facture).await;
+    assert_eq!(
+        (reste.parse::<rust_decimal::Decimal>().unwrap(), paye),
+        (rust_decimal::Decimal::from(100), Value::Null)
+    );
+}

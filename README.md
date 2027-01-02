@@ -47,7 +47,15 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 - Suivez les échéances et envoyez des rappels.
 - Enregistrez une facture qu'un autre outil a émise, avec son numéro, ses montants et son PDF d'origine.
 - Annulez une facture validée par un avoir, qui passe son écriture.
+- Donnez à chaque article des prix datés : la facture prend celui de sa date.
 - Posez un code TVA sur chaque ligne de facture, d'avoir et d'article, et sur le numéro TVA du client ; Kesh propose le code et sait marquer l'autoliquidation d'un client de l'Union européenne.
+
+### Gérer des loyers
+
+- Inscrivez vos immeubles, ce que vous y louez et vos baux, avec l'historique de chaque loyer.
+- Préparez les factures de loyer du mois, validez-les ensemble et imprimez-les en un seul PDF.
+- Encaissez-les au rapprochement bancaire, y compris un loyer sans TVA payé jusqu'à un mois d'avance : Kesh dit quel mois est réglé et ce qui reste dû.
+- Kesh ne facture pas encore les charges, et facture entiers les mois d'entrée et de sortie : vous corrigez le brouillon.
 
 ### Payer vos fournisseurs
 
@@ -111,8 +119,8 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
 
    ```bash
    mkdir kesh && cd kesh
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.1/docker-compose.yml -o docker-compose.yml
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.1/.env.example -o .env
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.34.0/docker-compose.yml -o docker-compose.yml
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.34.0/.env.example -o .env
    ```
 
 2. Dans `.env`, remplissez le secret `KESH_JWT_SECRET`, puis décommentez et remplissez les deux mots de passe MariaDB.

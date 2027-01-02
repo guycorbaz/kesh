@@ -200,3 +200,169 @@ test('une transaction déjà comptabilisée est signalée, et Écriture manuelle
 		await disposeContextSafe(ctx);
 	}
 });
+
+// #2370 — la page est ouverte, puis une écriture semblable est passée ailleurs (ici, par l'API) :
+// au moment d'écrire, Kesh n'enregistre rien et le dit ; la ligne revient signalée, et le geste
+// refait passe par la confirmation, qui aboutit. Société neuve à chaque test : aucune autre
+// écriture ne ressemble à la transaction.
+test.describe('écriture semblable passée après la lecture de la page (#2370)', () => {
+	const REFUS = 'Rien n’a été enregistré : une écriture qui ressemble à cette transaction existe déjà.';
+	const MONTANT = '612.35';
+
+	test.beforeEach(async () => {
+		await seedTestState('with-company');
+	});
+
+	/**
+	 * Une règle, un débit qu'elle reconnaît, la page ouverte sur sa ligne ; `passerAilleurs` saisit
+	 * ensuite l'écriture semblable, et `rapprochee` dit si la transaction porte une écriture.
+	 */
+	async function monter(page: Page) {
+		await page.emulateMedia({ colorScheme: 'light' });
+		await login(page);
+		const bankAccountId = await wiredBankAccountViaApi(page, TEST_IBAN);
+		const ctx = await authedApiContext(page);
+		const today = todayInZurich();
+		const ba = (
+			(await (await ctx.get('/api/v1/bank-accounts')).json()) as Array<{ id: number; journalAccountId: number }>
+		).find((b) => b.id === bankAccountId)!;
+		const charge = (
+			(await (await ctx.get('/api/v1/accounts')).json()) as Array<{
+				id: number;
+				number: string;
+				accountType: string;
+				active: boolean;
+				postable: boolean;
+			}>
+		).find((a) => a.accountType === 'Expense' && a.active && a.postable)!;
+		const regle = await ctx.post('/api/v1/reconciliation/rules', {
+			data: {
+				label: 'Télécom',
+				matchType: 'counterparty_contains',
+				matchValue: 'Télécom Exemple',
+				counterpartyAccountId: charge.id,
+			},
+		});
+		expect(regle.status(), await regle.text()).toBe(201);
+		const importId = await createManualDebitStatementViaApi(page, {
+			bankAccountId,
+			bookingDate: today,
+			amount: MONTANT,
+			counterpartyName: 'Télécom Exemple SA',
+			details: 'Abonnement',
+		});
+		const lireTx = async () =>
+			(
+				(await (await ctx.get(`/api/v1/bank-imports/${importId}`)).json()) as {
+					transactions: Array<{ id: number; matchedEntryId: number | null }>;
+				}
+			).transactions[0];
+		const txId = (await lireTx()).id;
+		await page.goto('/reconciliation');
+		await page.getByTestId('bank-account-select').selectOption(bankAccountId.toString());
+		const ligne = page.locator(`[data-testid="reconciliation-row"][data-tx-id="${txId}"]`);
+		await expect(ligne).toBeVisible({ timeout: 10000 });
+		const avertissement = page.locator(`[data-testid="already-booked-warning"][data-tx-id="${txId}"]`);
+		await expect(avertissement).toHaveCount(0);
+		return {
+			ctx,
+			charge,
+			ligne,
+			avertissement,
+			rapprochee: async () => (await lireTx()).matchedEntryId !== null,
+			passerAilleurs: async () => {
+				const r = await ctx.post('/api/v1/journal-entries', {
+					data: {
+						entryDate: today,
+						journal: 'Banque',
+						description: 'Abonnement déjà saisi',
+						lines: [
+							{ accountId: charge.id, debit: MONTANT, credit: '0' },
+							{ accountId: ba.journalAccountId, debit: '0', credit: MONTANT },
+						],
+					},
+				});
+				expect(r.status(), await r.text()).toBe(201);
+			},
+		};
+	}
+
+	test('Accepter : refusé dans les échecs partiels, puis confirmé', async ({ page }, testInfo) => {
+		const m = await monter(page);
+		await m.ligne.getByTestId('tx-checkbox').check();
+		await m.passerAilleurs();
+		await page.getByTestId('reconciliation-accept-btn').click();
+
+		await expect(page.getByTestId('reconciliation-failed-item')).toContainText(REFUS);
+		await expect(m.avertissement).toBeVisible();
+		expect(await m.rapprochee()).toBe(false);
+		await page.screenshot({ path: capturePath(testInfo, '2370-lot-refuse'), fullPage: true });
+
+		await m.ligne.getByTestId('tx-checkbox').check();
+		await page.getByTestId('reconciliation-accept-btn').click();
+		await page.getByTestId('already-booked-confirm-continue').click();
+		await expect(m.ligne).toHaveCount(0);
+		expect(await m.rapprochee()).toBe(true);
+		await disposeContextSafe(m.ctx);
+	});
+
+	test('Écriture manuelle : la fenêtre se ferme, la ligne revient signalée, puis confirmée', async ({
+		page,
+	}, testInfo) => {
+		const m = await monter(page);
+		const fenetre = page.getByTestId('manual-match-modal');
+		const saisir = async () => {
+			await expect(fenetre).toBeVisible();
+			const champ = fenetre.locator('input[aria-autocomplete="list"]');
+			await champ.fill(m.charge.number);
+			await fenetre.getByRole('option').filter({ hasText: m.charge.number }).first().click();
+			await fenetre.getByTestId('manual-match-submit').click();
+			await expect(fenetre).toHaveCount(0);
+		};
+		await m.ligne.getByTestId('manual-match-button').click();
+		await m.passerAilleurs();
+		await saisir();
+
+		await expect(page.locator('[data-sonner-toast][data-type="error"]')).toContainText(REFUS);
+		await expect(m.avertissement).toBeVisible();
+		expect(await m.rapprochee()).toBe(false);
+		await page.screenshot({ path: capturePath(testInfo, '2370-ecriture-manuelle-refusee'), animations: 'disabled' });
+
+		await m.ligne.getByTestId('manual-match-button').click();
+		await expect(page.getByTestId('already-booked-confirm-continue')).toBeVisible();
+		await page.screenshot({
+			path: capturePath(testInfo, '2370-reouverture-confirmation'),
+			animations: 'disabled',
+		});
+		await page.getByTestId('already-booked-confirm-continue').click();
+		await saisir();
+		await expect(m.ligne).toHaveCount(0);
+		expect(await m.rapprochee()).toBe(true);
+		await disposeContextSafe(m.ctx);
+	});
+
+	test('Éclater : la fenêtre se ferme, la ligne revient signalée', async ({ page }, testInfo) => {
+		const m = await monter(page);
+		await m.ligne.getByTestId('split-button').click();
+		await m.passerAilleurs();
+		const fenetre = page.getByTestId('transaction-split-modal');
+		await expect(fenetre).toBeVisible();
+		for (const [i, montant] of [
+			[0, '600.00'],
+			[1, '12.35'],
+		] as const) {
+			const rangee = fenetre.getByTestId(`split-row-${i}`);
+			await rangee.locator('input[aria-autocomplete="list"]').fill(m.charge.number);
+			await fenetre.getByRole('option').filter({ hasText: m.charge.number }).first().click();
+			await fenetre.getByTestId(`split-amount-${i}`).fill(montant);
+			await fenetre.getByTestId(`split-description-${i}`).fill(`Part ${i + 1}`);
+		}
+		await fenetre.getByTestId('split-submit').click();
+		await expect(fenetre).toHaveCount(0);
+		await expect(page.locator('[data-sonner-toast][data-type="error"]')).toContainText(REFUS);
+		await expect(m.avertissement).toBeVisible();
+		expect(await m.rapprochee()).toBe(false);
+		await page.screenshot({ path: capturePath(testInfo, '2370-eclatement-refuse'), animations: 'disabled' });
+		await disposeContextSafe(m.ctx);
+	});
+});

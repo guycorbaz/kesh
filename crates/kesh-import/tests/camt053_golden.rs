@@ -214,6 +214,7 @@ fn characterize(result: &Result<Vec<ImportedStatement>, CamtError>) -> Value {
                 CamtError::MissingRequiredField(m) => ("MissingRequiredField", Some(m)),
                 CamtError::InvalidAmount(m) => ("InvalidAmount", Some(m)),
                 CamtError::InvalidDate(m) => ("InvalidDate", Some(m)),
+                CamtError::TooManyLines(_) => ("TooManyLines", None),
             };
             json!({ "err": { "variant": variant, "payload": payload } })
         }

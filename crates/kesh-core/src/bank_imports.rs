@@ -26,6 +26,8 @@
 //!   version, limité à CHF (relevés CAMT.053, et CSV dont le profil lit la
 //!   colonne Devise — Story 27-2).
 
+use std::collections::VecDeque;
+use std::collections::hash_map::{Entry, HashMap};
 use std::fmt;
 
 use chrono::{NaiveDate, NaiveDateTime};
@@ -33,7 +35,7 @@ use kesh_import::{ImportedStatement, ImportedTransaction, SourceFormat};
 use rust_decimal::Decimal;
 
 use crate::errors::CoreError;
-use crate::types::Money;
+use crate::types::{Money, round_for_display};
 
 pub mod manual;
 
@@ -258,14 +260,18 @@ pub fn from_imported(
 /// # Erreurs
 ///
 /// Retourne [`CoreError::BankImportBalanceMismatch`] si l'écart absolu
-/// dépasse 0.01.
+/// dépasse 0.01, ou [`CoreError::BankImportAmountOutOfRange`] si le calcul dépasse ce
+/// qu'un [`Decimal`] sait tenir.
 pub fn validate_balance(stmt: &ImportedStatement) -> Result<(), CoreError> {
     let (Some(opening), Some(closing)) = (stmt.opening_balance, stmt.closing_balance) else {
         return Ok(());
     };
-    let sum = stmt.sum_transactions();
-    let expected = opening + sum;
-    let diff = (expected - closing).abs();
+    let sum = stmt.checked_sum_transactions();
+    let expected = sum.and_then(|sum| opening.checked_add(sum));
+    let diff = expected.and_then(|expected| expected.checked_sub(closing));
+    let (Some(sum), Some(diff)) = (sum, diff.map(|d| d.abs())) else {
+        return Err(CoreError::BankImportAmountOutOfRange);
+    };
     if diff > Decimal::new(1, 2) {
         return Err(CoreError::BankImportBalanceMismatch {
             opening: Money::new(opening),
@@ -370,6 +376,10 @@ pub fn dedup_key_scalar(
 /// transactions sans aucun identifiant et même date/montant/compte
 /// matchent comme doublons (l'utilisateur peut override via
 /// `confirmDuplicateLines=import` si c'est un faux positif).
+///
+/// Un identifiant de bout en bout `NOTPROVIDED` — ce que la norme ISO 20022 fait
+/// écrire quand le payeur n'en donne pas — ne désigne aucun paiement : il ne compte
+/// pas, et l'identifiant de transaction de la banque le remplace.
 fn normalize_reference_fallback(
     reference: Option<&str>,
     end_to_end_id: Option<&str>,
@@ -377,7 +387,7 @@ fn normalize_reference_fallback(
 ) -> String {
     let raw = reference
         .filter(|s| !s.trim().is_empty())
-        .or_else(|| end_to_end_id.filter(|s| !s.trim().is_empty()))
+        .or_else(|| end_to_end_id.filter(|s| !s.trim().is_empty() && !is_not_provided(s)))
         .or_else(|| transaction_id.filter(|s| !s.trim().is_empty()))
         .unwrap_or("");
     raw.trim().to_lowercase()
@@ -394,6 +404,18 @@ pub struct DuplicateLine {
     pub new_index: usize,
     pub existing_transaction_id: i64,
     pub key: String,
+    /// L'opération est en base avec un autre montant ou un autre découpage, lue par
+    /// une version antérieure ; `None` pour un doublon ordinaire.
+    pub previous: Option<PreviousReading>,
+}
+
+/// Ce qu'une version antérieure a enregistré d'une opération que Kesh lit autrement
+/// depuis : le nombre de ses lignes en base, et leur somme.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviousReading {
+    pub line_count: usize,
+    pub amount: Decimal,
 }
 
 /// Largeur de `bank_transactions.reference`, `end_to_end_id`, `transaction_id`
@@ -452,6 +474,47 @@ impl LineTexts {
     }
 }
 
+impl LineTexts {
+    /// Les recherches par identifiants qui trouvent cette ligne.
+    fn identifier_patterns(&self) -> [(Sought<'_>, Sought<'_>); 3] {
+        let e2e = Sought::Is(self.end_to_end());
+        let bank = Sought::Is(given(&self.transaction_id));
+        [(e2e, bank), (e2e, Sought::Any), (Sought::Any, bank)]
+    }
+
+    /// L'identifiant que le payeur a donné.
+    fn end_to_end(&self) -> Option<&str> {
+        given(&self.end_to_end_id).filter(|s| !is_not_provided(s))
+    }
+
+    /// Le payeur n'a pas donné d'identifiant, et aucune référence ne le remplace.
+    fn is_not_provided(&self) -> bool {
+        self.reference
+            .as_deref()
+            .is_none_or(|s| s.trim().is_empty())
+            && self.end_to_end_id.as_deref().is_some_and(is_not_provided)
+    }
+
+    /// Les textes d'une ligne `NOTPROVIDED`, sans la référence de la banque.
+    fn without_bank_reference(&self) -> Option<Self> {
+        self.is_not_provided().then(|| Self {
+            transaction_id: None,
+            ..self.clone()
+        })
+    }
+}
+
+/// Un texte qui n'est pas vide, sans ses blancs extérieurs.
+fn given(text: &Option<String>) -> Option<&str> {
+    text.as_deref().map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// `NOTPROVIDED`, ce que la norme ISO 20022 fait écrire à la place d'un identifiant que
+/// le payeur n'a pas donné.
+fn is_not_provided(end_to_end_id: &str) -> bool {
+    end_to_end_id.trim().eq_ignore_ascii_case("NOTPROVIDED")
+}
+
 /// Les `chars` premiers caractères de `s`.
 fn cut_to_chars(mut s: String, chars: usize) -> String {
     if let Some((end, _)) = s.char_indices().nth(chars) {
@@ -485,6 +548,32 @@ impl PartialEq for LineTexts {
 
 impl Eq for LineTexts {}
 
+/// Les mêmes sept textes que l'égalité.
+impl std::hash::Hash for LineTexts {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let Self {
+            value_date,
+            reference,
+            end_to_end_id,
+            transaction_id,
+            counterparty_iban,
+            counterparty_name,
+            details,
+        } = self;
+        value_date.hash(state);
+        for text in [
+            reference,
+            end_to_end_id,
+            transaction_id,
+            counterparty_iban,
+            counterparty_name,
+        ] {
+            text.hash(state);
+        }
+        details.hash(state);
+    }
+}
+
 /// Ce que la lecture de la 0.17.3 donnait d'une ligne dont la clé a changé depuis
 /// (#819, 33-2) : ses textes coupés à la largeur de leur colonne, et la clé qui en
 /// dérive, ce qui les rend comparables à une ligne stockée quel que soit le `sql_mode`
@@ -498,12 +587,14 @@ pub struct LegacyLine {
 impl LegacyLine {
     /// La ligne que porte le brouillon d'une lecture héritée. La coupe se fait ici, une
     /// seule fois : l'égalité de [`LineTexts`] reste stricte. La clé se calcule **après**
-    /// la coupe : une clé stockée dérive d'un identifiant déjà coupé (revue P1, E-3).
+    /// la coupe : une clé stockée dérive d'un identifiant déjà coupé (revue P1, E-3). Le
+    /// montant s'arrondit au centime, comme la base l'a fait (`DECIMAL(18,2)`, demi au
+    /// plus loin de zéro) : un montant d'origine peut avoir trois décimales.
     pub fn from_draft(t: &BankTransactionDraft, bank_account_id: i64) -> Self {
         let texts = LineTexts::from_draft(t).cut_to_column_width();
         let key = dedup_key_scalar(
             t.booking_date,
-            t.amount.amount(),
+            round_for_display(t.amount.amount()),
             texts.reference.as_deref(),
             texts.end_to_end_id.as_deref(),
             texts.transaction_id.as_deref(),
@@ -518,9 +609,27 @@ impl LegacyLine {
     }
 }
 
-/// Une ligne dont l'alias égale la clé d'une ligne existante, **sans** en porter les
-/// textes (33-2, C-e332-4) : ni doublon ni silence. Elle s'importe, et l'aperçu la
-/// signale.
+/// Une ligne qui ressemble à une ligne existante sans qu'on puisse dire si c'est la
+/// même : ni doublon ni silence. Elle s'importe, et l'aperçu la signale. Sept cas :
+///
+/// - son alias égale la clé d'une ligne existante, **sans** en porter les textes
+///   (33-2, C-e332-4) ;
+/// - la 0.33.0 ou la 0.17.3 en aurait enregistré une ligne dont la clé, mais non les
+///   textes, est celle d'une ligne existante, et cette clé n'a pas de référence sûre ;
+/// - c'est un groupe, dont la base ne porte qu'une partie des lignes de la 0.33.0 ;
+/// - sa clé est celle d'une ligne existante qu'une autre ligne neuve a déjà prise : le
+///   relevé en porte plus que la base ;
+/// - elle est `NOTPROVIDED`, et égale une ligne existante en tout sauf la référence de
+///   la banque, à son montant d'aujourd'hui ou d'origine ;
+/// - c'est un groupe réduit à son total ([`GroupLabel`]), et seule sa clé est celle d'une
+///   ligne existante ;
+/// - la 0.33.0 en aurait enregistré une ligne de même clé qu'une ligne existante, mais
+///   l'opération va dans l'autre sens (une extourne), ou l'identifiant de bout en bout ou
+///   la référence de la banque diffère.
+///
+/// Sauf pour l'alias et la clé d'aujourd'hui, seule compte une ligne existante encore
+/// **libre** : de deux opérations égales à l'ancien montant, pour une seule en base, la
+/// seconde est neuve et ne se signale pas.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UncertainLegacyLine {
@@ -529,47 +638,23 @@ pub struct UncertainLegacyLine {
     pub existing_transaction_id: i64,
 }
 
-/// Le résultat de [`detect_duplicate_lines_with_aliases`].
+/// Une ligne neuve qui est un groupe de paiements réduit à son total : ses champs ne
+/// portent plus les références de ses détails, seul son libellé les cite. L'égalité de
+/// clé, faite d'une date, d'un montant et au mieux d'une référence de l'écriture, n'y
+/// prouve donc rien : deux lots de même total, le même jour, l'ont aussi.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupLabel {
+    /// Le libellé cite tous les détails.
+    Whole,
+    /// Il ne les cite pas tous : deux groupes différents peuvent avoir le même.
+    Cut,
+}
+
+/// Le résultat de [`detect_already_imported_lines`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DuplicateLines {
     pub duplicates: Vec<DuplicateLine>,
     pub uncertain: Vec<UncertainLegacyLine>,
-}
-
-/// Lignes existantes par clé, chacune avec sa charge (`()` sans alias, ses textes
-/// sinon).
-type KeyIndex<'a, V> = std::collections::HashMap<&'a DuplicateKey, Vec<(i64, V)>>;
-
-/// Le plus petit `id` d'un groupe de lignes de même clé : déterministe quel que soit
-/// l'ordre de lecture (`find_in_dedup_window` ne trie pas).
-fn smallest_id<V>(rows: &[(i64, V)]) -> Option<i64> {
-    rows.iter().map(|(id, _)| *id).min()
-}
-
-/// Le parcours commun aux deux détections : une ligne dont la clé égale celle d'une
-/// ligne existante est un doublon, **quels que soient ses textes** ; sinon `on_miss`
-/// décide, à partir de son index.
-fn scan_lines<V>(
-    new: &[BankTransactionDraft],
-    bank_account_id: i64,
-    index: &KeyIndex<'_, V>,
-    mut on_miss: impl FnMut(usize) -> Option<DuplicateLine>,
-) -> Vec<DuplicateLine> {
-    let mut out = Vec::new();
-    for (idx, tx) in new.iter().enumerate() {
-        let key = dedup_key_from_draft(tx, bank_account_id);
-        let direct = index.get(&key).and_then(|rows| smallest_id(rows));
-        if let Some(existing_id) = direct {
-            out.push(DuplicateLine {
-                new_index: idx,
-                existing_transaction_id: existing_id,
-                key: key.to_string(),
-            });
-        } else if let Some(line) = on_miss(idx) {
-            out.push(line);
-        }
-    }
-    out
 }
 
 /// Détecte les doublons ligne-par-ligne entre un nouvel import et les
@@ -593,6 +678,10 @@ fn scan_lines<V>(
 /// Le helper n'applique aucun filtrage de date supplémentaire — si un
 /// caller passe des keys hors-fenêtre, les matchs sont retournés.
 ///
+/// Sert la saisie d'un relevé à la main, où l'avertissement n'écarte aucune ligne :
+/// une ligne existante y signale **toutes** les lignes neuves de sa clé. L'import d'un
+/// fichier passe par [`detect_already_imported_lines`], qui les compte.
+///
 /// **Hors-scope helper** : doublons intra-import (`new vs new`) non
 /// détectés en v0.1. Cf. Limitations connues v0.1 L15.
 pub fn detect_duplicate_lines(
@@ -600,81 +689,502 @@ pub fn detect_duplicate_lines(
     bank_account_id: i64,
     existing_keys: &[(i64, DuplicateKey)],
 ) -> Vec<DuplicateLine> {
-    let mut index: KeyIndex<'_, ()> = KeyIndex::with_capacity(existing_keys.len());
+    let mut smallest: HashMap<&DuplicateKey, i64> = HashMap::with_capacity(existing_keys.len());
     for (id, key) in existing_keys {
-        index.entry(key).or_default().push((*id, ()));
+        let kept = smallest.entry(key).or_insert(*id);
+        *kept = (*kept).min(*id);
     }
-    scan_lines(new, bank_account_id, &index, |_| None)
+    new.iter()
+        .enumerate()
+        .filter_map(|(new_index, tx)| {
+            let key = dedup_key_from_draft(tx, bank_account_id);
+            let existing_transaction_id = *smallest.get(&key)?;
+            Some(DuplicateLine {
+                new_index,
+                existing_transaction_id,
+                key: key.to_string(),
+                previous: None,
+            })
+        })
+        .collect()
 }
 
-/// Variante de [`detect_duplicate_lines`] qui reconnaît aussi une ligne par son
-/// **alias**, ce que la 0.17.3 en lisait (0.17.4, #819 ; 33-2, #915).
+/// Les lignes d'un fichier qui sont déjà en base. **Une ligne existante n'écarte
+/// qu'une ligne neuve** : deux paiements égaux dans le fichier pour un seul en base, le
+/// second est neuf.
 ///
-/// `aliases` est aligné par index sur `new` (un tableau plus court, ou vide, vaut
-/// `None` pour les lignes restantes). La clé de la ligne est essayée d'abord : si
-/// elle égale une clé existante, c'est un doublon, **quels que soient ses textes**.
-/// Sinon, si son alias égale une clé existante :
+/// `aliases` et `former`, alignés par index sur `new` (plus courts, ou vides en CSV,
+/// ils valent « rien » pour les lignes restantes) :
 ///
-/// - une ligne de cette clé porte les mêmes sept textes ([`LineTexts`]) : doublon,
-///   désignant le plus petit `id` parmi celles qui les portent ;
-/// - aucune : [`UncertainLegacyLine`], désignant le plus petit `id` de la clé. La
-///   clé d'alias seule ne suffit plus, car elle ne compare qu'un morceau de la
-///   référence (#915).
+/// - `aliases` : ce que la 0.17.3 lisait d'une ligne dont la référence a changé
+///   (0.17.4, #819 ; 33-2, #915) : elle ne gardait de `REF &amp; Co` que son dernier
+///   morceau ;
+/// - `former` : les lignes que la 0.33.0 enregistrait, une ou plusieurs lectures
+///   possibles par ligne neuve, chacune de une ou plusieurs lignes (un groupe) ;
+/// - `groups` : les lignes neuves qui sont un groupe réduit à son total. Si ce fichier
+///   même est déjà importé, [`GroupLabel::Whole`] : il donne les mêmes libellés.
 ///
-/// Le champ [`DuplicateLine::key`] porte la clé qui a égalé. **Limite (AC-F5)** : une
-/// ligne neuve dont les sept textes, lus à l'ancienne, égalent ceux d'une ligne
-/// existante reste un doublon : rien ne la distingue d'une ligne déjà importée.
+/// Les égalités de textes passent toutes avant les égalités de clé seule : une ligne
+/// existante va d'abord à celle dont elle porte les textes. Chaque étape parcourt tout
+/// le fichier et ne prend que des lignes existantes encore libres ; à égalité, le plus
+/// petit `id` :
 ///
-/// L'usage : la lecture CAMT.053 de la 0.17.4 lit en entier un identifiant qui
-/// porte une entité (`REF &amp; Co`), là où la 0.17.3 n'en gardait que le
-/// dernier morceau ; la clé d'une ligne déjà importée diffère donc de celle que
-/// calcule la lecture neuve. Sans alias, les doublons sont exactement ceux de
-/// [`detect_duplicate_lines`] (CSV), et aucune ligne n'est incertaine.
+/// 1. même clé et mêmes sept textes ([`LineTexts`]), lus aujourd'hui ou autrefois ;
+/// 2. même clé d'alias et mêmes textes ;
+/// 3. les lignes de `former`, même clé et mêmes textes ;
+/// 4. même clé, quels que soient les textes (« le libellé n'en fait pas partie ») ;
+/// 5. les lignes de `former`, même clé seule : seulement la lecture du texte entier, et
+///    si la clé porte une référence. La référence tronquée de la 0.17.3, ou aucune,
+///    ne prouve rien (33-2, #915).
 ///
-/// **Plusieurs lignes de même clé** (F10, Pass 3 review) : possible après
-/// `confirmDuplicateLines=import`. Le comptage côté **nouvelles** transactions reste
-/// correct ; `existing_transaction_id` n'en désigne qu'une.
-pub fn detect_duplicate_lines_with_aliases(
+/// Aux étapes 3 et 5, le montant ou le découpage diffère : doublon, avec
+/// [`DuplicateLine::previous`]. Un groupe n'y est reconnu que si **toutes** ses lignes
+/// sont retrouvées ; sinon elles redeviennent libres, et il est incertain.
+///
+/// Ces deux étapes ne reconnaissent pas une opération dont le **signe** a changé, celui
+/// de la somme de ses lignes ([`same_sign`]) : une
+/// extourne garde à son détail le sens du paiement qu'elle annule, et se lisait donc
+/// comme lui. À l'étape 5, une référence de la banque ou un identifiant de bout en bout
+/// différent suffit aussi à séparer deux opérations. Elles sont alors incertaines.
+///
+/// Un groupe réduit à son total ([`GroupLabel`]) ne se reconnaît jamais à sa seule clé.
+/// Il lui faut, à l'étape 1, ses textes d'aujourd'hui, et la référence que la banque
+/// donne à l'écriture si son libellé ne les cite pas tous ; l'étape 4 ne le concerne pas ; à
+/// l'étape 5, chacune de ses anciennes lignes doit partager avec celle de la base un
+/// identifiant de bout en bout ou une référence de la banque.
+///
+/// Ce qui reste est neuf, ou incertain ([`UncertainLegacyLine`]). [`DuplicateLine::key`]
+/// porte la clé qui a égalé. **Limite (AC-F5)** : une ligne neuve dont les sept textes,
+/// lus à l'ancienne, égalent ceux d'une ligne existante reste un doublon.
+pub fn detect_already_imported_lines(
     new: &[BankTransactionDraft],
     bank_account_id: i64,
     existing: &[(i64, DuplicateKey, LineTexts)],
     aliases: &[Option<LegacyLine>],
+    former: &[Vec<Vec<LegacyLine>>],
+    groups: &[Option<GroupLabel>],
 ) -> DuplicateLines {
-    let mut index: KeyIndex<'_, &LineTexts> = KeyIndex::with_capacity(existing.len());
-    for (id, key, texts) in existing {
-        index.entry(key).or_default().push((*id, texts));
+    let mut rows = ExistingRows::new(existing);
+    let lines: Vec<(DuplicateKey, LineTexts)> = new
+        .iter()
+        .map(|t| {
+            (
+                dedup_key_from_draft(t, bank_account_id),
+                LineTexts::from_draft(t).cut_to_column_width(),
+            )
+        })
+        .collect();
+    let alias_of = |i: usize| aliases.get(i).and_then(Option::as_ref);
+    let former_of = |i: usize| former.get(i).map_or(&[][..], Vec::as_slice);
+    let group_of = |i: usize| groups.get(i).copied().flatten();
+    // Les textes de la ligne, lus aujourd'hui, puis selon les versions antérieures.
+    let all_texts = |i: usize| {
+        let past = former_of(i).iter().flatten().chain(alias_of(i));
+        std::iter::once(&lines[i].1).chain(past.map(|l| &l.texts))
+    };
+    // Par ligne neuve, la ligne existante qui l'écarte.
+    let mut found: Vec<Option<usize>> = (0..new.len())
+        .map(|i| {
+            let (key, texts) = &lines[i];
+            match group_of(i) {
+                None => all_texts(i).find_map(|t| rows.take_equal(key, t)),
+                Some(GroupLabel::Cut) if given(&texts.transaction_id).is_none() => None,
+                Some(_) => rows.take_equal(key, texts),
+            }
+        })
+        .collect();
+    for (i, row) in found.iter_mut().enumerate() {
+        if row.is_none()
+            && let Some(alias) = alias_of(i)
+        {
+            *row = rows.take_equal(&alias.key, &alias.texts);
+        }
     }
-
-    let mut uncertain = Vec::new();
-    let duplicates = scan_lines(new, bank_account_id, &index, |idx| {
-        let alias = aliases.get(idx)?.as_ref()?;
-        let rows = index.get(&alias.key)?;
-        let same_texts = rows
-            .iter()
-            .filter(|(_, texts)| **texts == alias.texts)
-            .map(|(id, _)| *id)
-            .min();
-        match same_texts {
-            Some(existing_transaction_id) => Some(DuplicateLine {
-                new_index: idx,
-                existing_transaction_id,
-                key: alias.key.to_string(),
-            }),
-            None => {
-                if let Some(existing_transaction_id) = smallest_id(rows) {
-                    uncertain.push(UncertainLegacyLine {
-                        new_index: idx,
-                        existing_transaction_id,
-                    });
-                }
-                None
+    let mut former_rows: Vec<FormerRows> = Vec::with_capacity(new.len());
+    for (i, row) in found.iter_mut().enumerate() {
+        let (key, readings) = (&lines[i].0, former_of(i));
+        let ordinary = group_of(i).is_none().then_some(key);
+        let mut claim = FormerRows::default();
+        for (n, reading) in readings.iter().enumerate() {
+            if !same_sign(reading, key) {
+                continue;
+            }
+            let mut tried = FormerRows::start(n, reading, ordinary, *row, existing);
+            tried.complete(reading, &mut rows, |rows, l| {
+                rows.take_equal(&l.key, &l.texts)
+            });
+            if tried.is_whole() {
+                claim = tried;
+                break;
+            }
+            // Une partie seulement : elle ne sert qu'à dire ce que la base porte d'une
+            // opération déjà reconnue, par la lecture qui en retrouve le plus.
+            rows.release(&tried.taken);
+            if row.is_some() && tried.count() > claim.count() {
+                claim = tried;
             }
         }
-    });
-    DuplicateLines {
-        duplicates,
-        uncertain,
+        rows.retake(&claim.taken);
+        *row = row.or(claim.first());
+        former_rows.push(claim);
     }
+    for (i, row) in found.iter_mut().enumerate() {
+        if row.is_none() && group_of(i).is_none() {
+            *row = rows.take_key(&lines[i].0);
+        }
+    }
+    for (i, row) in found.iter_mut().enumerate() {
+        let (key, claim) = (&lines[i].0, &mut former_rows[i]);
+        let Some(reading) = former_of(i).first().filter(|r| same_sign(r, key)) else {
+            continue;
+        };
+        let ordinary = group_of(i).is_none().then_some(key);
+        if claim.rows.is_empty() {
+            *claim = FormerRows::start(0, reading, ordinary, *row, existing);
+        } else if claim.reading != 0 {
+            continue;
+        }
+        claim.complete(reading, &mut rows, |rows, l| {
+            let sure = !l.key.reference_normalized.is_empty();
+            let equal = rows.take_equal(&l.key, &l.texts);
+            let shared = ordinary.is_none();
+            let compatible =
+                |rows: &mut ExistingRows| rows.take_compatible(&l.key, &l.texts, shared);
+            equal.or_else(|| sure.then(|| compatible(rows)).flatten())
+        });
+        if row.is_none() && !claim.is_whole() {
+            rows.release(&claim.taken);
+            *claim = FormerRows::default();
+        }
+        *row = row.or(claim.first());
+    }
+
+    let mut result = DuplicateLines::default();
+    for (new_index, (key, texts)) in lines.iter().enumerate() {
+        if let Some(row) = found[new_index] {
+            result.duplicates.push(DuplicateLine {
+                new_index,
+                existing_transaction_id: existing[row].0,
+                key: existing[row].1.to_string(),
+                previous: former_rows[new_index].previous(key, existing),
+            });
+            continue;
+        }
+        let row = rows
+            .first(key)
+            .or_else(|| rows.first(&alias_of(new_index)?.key))
+            .or_else(|| {
+                let mut past = former_of(new_index).iter().flatten();
+                past.find_map(|l| rows.first_free(&l.key))
+            })
+            .or_else(|| rows.same_but_bank_reference(key, texts))
+            .or_else(|| {
+                // À l'ancien montant, qui peut différer de celui d'aujourd'hui.
+                let past = former_of(new_index).iter().flatten();
+                past.chain(alias_of(new_index))
+                    .find_map(|l| rows.same_but_bank_reference(&l.key, &l.texts))
+            });
+        if let Some(row) = row {
+            result.uncertain.push(UncertainLegacyLine {
+                new_index,
+                existing_transaction_id: existing[row].0,
+            });
+        }
+    }
+    result
+}
+
+/// Une lecture ancienne va-t-elle dans le sens de la ligne d'aujourd'hui ? C'est sa somme
+/// qui le dit : un règlement net peut contenir un remboursement. Si elle est nulle, ou
+/// trop grande pour se calculer, chaque ligne doit y aller. Un montant nul n'a pas de
+/// sens.
+fn same_sign(reading: &[LegacyLine], key: &DuplicateKey) -> bool {
+    let now = key.amount;
+    let against = |then: Decimal| {
+        !then.is_zero() && !now.is_zero() && then.is_sign_negative() != now.is_sign_negative()
+    };
+    let mut amounts = reading.iter().map(|l| l.key.amount);
+    match amounts.try_fold(Decimal::ZERO, |sum, a| sum.checked_add(a)) {
+        Some(sum) if !sum.is_zero() => !against(sum),
+        _ => !reading.iter().any(|l| against(l.key.amount)),
+    }
+}
+
+/// Les lignes existantes qu'une lecture ancienne ([`detect_already_imported_lines`],
+/// `former`) reconnaît, une place par ligne de cette lecture.
+#[derive(Default)]
+struct FormerRows {
+    /// Le rang de la lecture : 0 pour le texte entier, 1 pour celle de la 0.17.3.
+    reading: usize,
+    rows: Vec<Option<usize>>,
+    /// Les lignes que cette lecture a prises elle-même, dans l'ordre des prises.
+    taken: Vec<usize>,
+}
+
+impl FormerRows {
+    /// Commence une lecture. `found`, la ligne existante déjà prise, y compte pour la
+    /// ligne de même clé. Rien à chercher, donc aucune place, si la lecture n'a qu'une
+    /// ligne et que celle-ci est celle d'aujourd'hui (`key`, `None` pour un groupe) ou
+    /// que l'opération est déjà reconnue.
+    fn start(
+        reading: usize,
+        lines: &[LegacyLine],
+        key: Option<&DuplicateKey>,
+        found: Option<usize>,
+        existing: &[(i64, DuplicateKey, LineTexts)],
+    ) -> Self {
+        let mut rows = vec![None; lines.len()];
+        if let [line] = lines
+            && (found.is_some() || Some(&line.key) == key)
+        {
+            rows.clear();
+        }
+        if let Some(row) = found
+            && let Some(i) = lines.iter().position(|l| l.key == existing[row].1)
+            && let Some(place) = rows.get_mut(i)
+        {
+            *place = Some(row);
+        }
+        let taken = Vec::new();
+        Self {
+            reading,
+            rows,
+            taken,
+        }
+    }
+
+    /// Cherche les places vides.
+    fn complete(
+        &mut self,
+        lines: &[LegacyLine],
+        existing: &mut ExistingRows<'_>,
+        take: impl Fn(&mut ExistingRows<'_>, &LegacyLine) -> Option<usize>,
+    ) {
+        for (place, line) in self.rows.iter_mut().zip(lines) {
+            if place.is_none() {
+                *place = take(existing, line);
+                self.taken.extend(*place);
+            }
+        }
+    }
+
+    fn count(&self) -> usize {
+        self.rows.iter().flatten().count()
+    }
+
+    /// Toutes les lignes de la lecture sont retrouvées : seule preuve, pour un groupe,
+    /// que la base porte l'opération.
+    fn is_whole(&self) -> bool {
+        !self.rows.is_empty() && self.count() == self.rows.len()
+    }
+
+    fn first(&self) -> Option<usize> {
+        self.rows.iter().flatten().copied().next()
+    }
+
+    /// Ce que la base porte de l'opération ; rien si c'est une seule ligne, au montant
+    /// d'aujourd'hui : un doublon ordinaire.
+    fn previous(
+        &self,
+        key: &DuplicateKey,
+        existing: &[(i64, DuplicateKey, LineTexts)],
+    ) -> Option<PreviousReading> {
+        let taken: Vec<&DuplicateKey> = self
+            .rows
+            .iter()
+            .flatten()
+            .map(|&r| &existing[r].1)
+            .collect();
+        if taken.is_empty() || matches!(&taken[..], [k] if k.amount == key.amount) {
+            return None;
+        }
+        let mut amount: Decimal = taken.iter().map(|k| k.amount).sum();
+        if amount.scale() < 2 {
+            amount.rescale(2);
+        }
+        Some(PreviousReading {
+            line_count: taken.len(),
+            amount,
+        })
+    }
+}
+
+/// Les lignes existantes, désignées par leur rang, et celles qu'une ligne neuve a déjà
+/// prises. L'ordre de lecture ne compte pas : les files se trient ici.
+struct ExistingRows<'a> {
+    existing: &'a [(i64, DuplicateKey, LineTexts)],
+    /// Le plus petit `id` de chaque clé, libre ou pris.
+    first: HashMap<&'a DuplicateKey, usize>,
+    /// Les files de lignes, par `id` croissant ; les cartes ci-dessous les désignent
+    /// par leur rang.
+    queues: Vec<VecDeque<usize>>,
+    by_key: HashMap<&'a DuplicateKey, usize>,
+    by_texts: HashMap<(&'a DuplicateKey, &'a LineTexts), usize>,
+    /// Par clé, identifiant de bout en bout et référence de la banque.
+    by_identifiers: HashMap<(&'a DuplicateKey, Sought<'a>, Sought<'a>), usize>,
+    /// Les lignes `NOTPROVIDED`, par date, montant et textes sans la référence de la
+    /// banque.
+    not_provided: HashMap<(NaiveDate, Decimal, LineTexts), usize>,
+    taken: Vec<bool>,
+}
+
+impl<'a> ExistingRows<'a> {
+    fn new(existing: &'a [(i64, DuplicateKey, LineTexts)]) -> Self {
+        let mut rows = Self {
+            existing,
+            first: HashMap::new(),
+            queues: Vec::new(),
+            by_key: HashMap::new(),
+            by_texts: HashMap::new(),
+            by_identifiers: HashMap::new(),
+            not_provided: HashMap::new(),
+            taken: vec![false; existing.len()],
+        };
+        let mut order: Vec<usize> = (0..existing.len()).collect();
+        order.sort_by_key(|&i| existing[i].0);
+        for i in order {
+            let (_, key, texts) = &existing[i];
+            rows.first.entry(key).or_insert(i);
+            enqueue(&mut rows.queues, rows.by_key.entry(key), i);
+            enqueue(&mut rows.queues, rows.by_texts.entry((key, texts)), i);
+            for (e2e, bank) in texts.identifier_patterns() {
+                let entry = rows.by_identifiers.entry((key, e2e, bank));
+                enqueue(&mut rows.queues, entry, i);
+            }
+            if let Some(texts) = texts.without_bank_reference() {
+                let same_day = (key.booking_date, key.amount, texts);
+                enqueue(&mut rows.queues, rows.not_provided.entry(same_day), i);
+            }
+        }
+        rows
+    }
+
+    /// La première ligne libre d'une file, dont les lignes prises sortent.
+    fn free(&mut self, queue: usize) -> Option<usize> {
+        let queue = &mut self.queues[queue];
+        while queue.front().is_some_and(|&row| self.taken[row]) {
+            queue.pop_front();
+        }
+        queue.front().copied()
+    }
+
+    fn take(&mut self, queue: usize) -> Option<usize> {
+        let row = self.free(queue)?;
+        self.taken[row] = true;
+        Some(row)
+    }
+
+    /// Rend des lignes prises, quel que soit l'ordre des prises. Du plus grand `id` au
+    /// plus petit, pour qu'une ligne sortie de sa file y revienne à sa place.
+    fn release(&mut self, taken: &[usize]) {
+        let mut taken = taken.to_vec();
+        taken.sort_by_key(|&row| std::cmp::Reverse(self.existing[row].0));
+        for row in taken {
+            self.taken[row] = false;
+            let (id, key, texts) = &self.existing[row];
+            let mut queues = vec![self.by_key[key], self.by_texts[&(key, texts)]];
+            for (e2e, bank) in texts.identifier_patterns() {
+                queues.push(self.by_identifiers[&(key, e2e, bank)]);
+            }
+            if let Some(texts) = texts.without_bank_reference() {
+                queues.push(self.not_provided[&(key.booking_date, key.amount, texts)]);
+            }
+            for queue in queues {
+                let queue = &mut self.queues[queue];
+                if queue
+                    .front()
+                    .is_none_or(|&next| self.existing[next].0 > *id)
+                {
+                    queue.push_front(row);
+                }
+            }
+        }
+    }
+
+    /// Reprend des lignes rendues.
+    fn retake(&mut self, rows: &[usize]) {
+        for &row in rows {
+            self.taken[row] = true;
+        }
+    }
+
+    /// Prend la première ligne libre de cette clé et de ces textes.
+    fn take_equal(&mut self, key: &DuplicateKey, texts: &LineTexts) -> Option<usize> {
+        let queue = *self.by_texts.get(&(key, texts))?;
+        self.take(queue)
+    }
+
+    /// Prend la première ligne libre de cette clé.
+    fn take_key(&mut self, key: &DuplicateKey) -> Option<usize> {
+        let queue = *self.by_key.get(key)?;
+        self.take(queue)
+    }
+
+    /// Prend une ligne libre de cette clé, dont l'identifiant de bout en bout et la
+    /// référence de la banque, s'ils sont donnés des deux côtés, sont ceux de `texts`. Un
+    /// identifiant commun passe d'abord ; `shared` en exige un.
+    fn take_compatible(
+        &mut self,
+        key: &DuplicateKey,
+        texts: &LineTexts,
+        shared: bool,
+    ) -> Option<usize> {
+        use Sought::{Any, Is};
+        let none = Is(None);
+        let (e2e, bank) = (texts.end_to_end(), given(&texts.transaction_id));
+        let (common, other) = match (e2e.is_some(), bank.is_some()) {
+            (true, true) => (
+                vec![(Is(e2e), Is(bank)), (Is(e2e), none), (none, Is(bank))],
+                (none, none),
+            ),
+            (true, false) => (vec![(Is(e2e), Any)], (none, Any)),
+            (false, true) => (vec![(Any, Is(bank))], (Any, none)),
+            (false, false) => (vec![], (Any, Any)),
+        };
+        let other = (!shared).then_some(other);
+        common.into_iter().chain(other).find_map(|(e2e, bank)| {
+            let queue = match (e2e, bank) {
+                (Any, Any) => *self.by_key.get(key)?,
+                _ => *self.by_identifiers.get(&(key, e2e, bank))?,
+            };
+            self.take(queue)
+        })
+    }
+
+    /// La première ligne de cette clé, libre ou prise.
+    fn first(&self, key: &DuplicateKey) -> Option<usize> {
+        self.first.get(key).copied()
+    }
+
+    fn first_free(&mut self, key: &DuplicateKey) -> Option<usize> {
+        let queue = *self.by_key.get(key)?;
+        self.free(queue)
+    }
+
+    /// La première ligne libre `NOTPROVIDED`, du jour et du montant de `key`, égale à
+    /// `texts` en tout sauf la référence de la banque.
+    fn same_but_bank_reference(&mut self, key: &DuplicateKey, texts: &LineTexts) -> Option<usize> {
+        let texts = texts.without_bank_reference()?;
+        let same_day = (key.booking_date, key.amount, texts);
+        let queue = *self.not_provided.get(&same_day)?;
+        self.free(queue)
+    }
+}
+
+/// Un identifiant cherché : n'importe lequel, ou celui-ci, `None` s'il n'est pas donné.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Sought<'a> {
+    Any,
+    Is(Option<&'a str>),
+}
+
+/// Ajoute une ligne à la file de `entry`, créée au besoin.
+fn enqueue<K>(queues: &mut Vec<VecDeque<usize>>, entry: Entry<'_, K, usize>, row: usize) {
+    let queue = *entry.or_insert_with(|| {
+        queues.push(VecDeque::new());
+        queues.len() - 1
+    });
+    queues[queue].push_back(row);
 }
 
 /// Vérifie que la devise du relevé importé est supportée par le
@@ -687,12 +1197,28 @@ pub fn detect_duplicate_lines_with_aliases(
 /// # Erreurs
 ///
 /// Retourne [`CoreError::BankImportUnsupportedCurrency`] avec le code
-/// devise rencontré pour toute devise autre que `"CHF"`.
+/// devise rencontré pour toute devise autre que `"CHF"` : celle du relevé, ou celle
+/// d'une écriture d'un CAMT.053, dont le montant n'est alors pas celui du compte. Un
+/// code qui n'est pas de trois lettres ne désigne aucune devise et ne refuse rien, non
+/// plus qu'une écriture de 0.00.
 pub fn validate_currency_supported_v0_1(stmt: &ImportedStatement) -> Result<(), CoreError> {
     if stmt.currency != "CHF" {
         return Err(CoreError::BankImportUnsupportedCurrency(
             stmt.currency.clone(),
         ));
+    }
+    let foreign = |c: &str| {
+        c.len() == 3
+            && c.bytes().all(|b| b.is_ascii_alphabetic())
+            && !c.eq_ignore_ascii_case(&stmt.currency)
+    };
+    if matches!(stmt.source_format, SourceFormat::Camt053 { .. })
+        && let Some(t) = stmt
+            .transactions
+            .iter()
+            .find(|t| !t.amount.is_zero() && foreign(&t.currency))
+    {
+        return Err(CoreError::BankImportUnsupportedCurrency(t.currency.clone()));
     }
     Ok(())
 }
@@ -837,6 +1363,23 @@ mod tests {
             }
             other => panic!("attendu BankImportBalanceMismatch, obtenu {other:?}"),
         }
+    }
+
+    /// Un total hors de portée du calcul : un refus nommé.
+    #[test]
+    fn un_total_hors_plage_se_refuse_par_son_nom() {
+        let mut stmt = statement_fixture(Some(Decimal::ONE), Some(Decimal::ONE));
+        let t = ImportedTransaction {
+            amount: Decimal::MAX,
+            ..fixture()
+        };
+        stmt.transactions = vec![t.clone(), t];
+        let err = validate_balance(&stmt).unwrap_err();
+        assert_eq!(err.error_code(), "BANK_IMPORT_AMOUNT_OUT_OF_RANGE");
+        stmt.transactions.clear();
+        stmt.closing_balance = Some(Decimal::MIN);
+        stmt.opening_balance = Some(Decimal::MAX);
+        assert!(validate_balance(&stmt).is_err());
     }
 
     #[test]
@@ -1133,6 +1676,16 @@ mod tests {
     }
 
     // ── Story v0174-correctifs-1 (#819, AC-1.6) — l'alias de clé ────
+
+    /// La détection sans lecture de la 0.33.0, que ces essais ne regardent pas.
+    fn detect_duplicate_lines_with_aliases(
+        new: &[BankTransactionDraft],
+        bank_account_id: i64,
+        existing: &[(i64, DuplicateKey, LineTexts)],
+        aliases: &[Option<LegacyLine>],
+    ) -> DuplicateLines {
+        detect_already_imported_lines(new, bank_account_id, existing, aliases, &[], &[])
+    }
 
     fn key(reference: &str) -> DuplicateKey {
         dedup_key_scalar(
@@ -1806,5 +2359,691 @@ mod tests {
         .expect("csv branch OK");
         assert_eq!(draft.source_format, SourceFormatTag::Csv);
         assert_eq!(draft.source_format.as_db_str(), "CSV");
+    }
+
+    /// Deux paiements du même jour et du même montant dont le payeur n'a pas donné
+    /// d'identifiant : la référence de la banque les distingue, et un relevé qui
+    /// reprend l'un reste reconnu.
+    #[test]
+    fn notprovided_ne_sert_pas_de_reference_de_doublon() {
+        let cle = |e2e: &str, banque: Option<&str>| {
+            dedup_key_scalar(
+                NaiveDate::from_ymd_opt(2026, 10, 5).unwrap(),
+                Decimal::from(100),
+                None,
+                Some(e2e),
+                banque,
+                1,
+            )
+        };
+        assert_ne!(
+            cle("NOTPROVIDED", Some("B-1")),
+            cle("NOTPROVIDED", Some("B-2"))
+        );
+        assert_eq!(cle("NOTPROVIDED", Some("B-1")), cle("", Some("B-1")));
+        assert_eq!(cle("notprovided", None), cle("NOTPROVIDED", None));
+        assert_eq!(cle("E-1", Some("B-1")), cle("E-1", Some("B-2")));
+    }
+
+    /// Une ligne en base n'écarte qu'une ligne neuve de même clé, celle qui a ses
+    /// textes ; l'autre s'importe et se signale.
+    #[test]
+    fn une_ligne_en_base_n_ecarte_qu_une_ligne_neuve() {
+        let ligne = |nom: &str| BankTransactionDraft {
+            counterparty_name: Some(nom.into()),
+            ..draft(date(2026, 10, 5), dec!(50.00), Some("R-1"), None, None)
+        };
+        let new = [ligne("A"), ligne("B")];
+        let en_base = |id, nom: &str| {
+            let t = ligne(nom);
+            (id, dedup_key_from_draft(&t, 17), LineTexts::from_draft(&t))
+        };
+        let r = detect_already_imported_lines(&new, 17, &[en_base(42, "B")], &[], &[], &[]);
+        assert_eq!(r.duplicates.len(), 1);
+        assert_eq!(r.duplicates[0].new_index, 1, "celle qui a les mêmes textes");
+        assert_eq!(r.uncertain.len(), 1);
+        assert_eq!(r.uncertain[0].new_index, 0);
+
+        let existing = [en_base(43, "C"), en_base(42, "B")];
+        let r = detect_already_imported_lines(&new, 17, &existing, &[], &[], &[]);
+        assert_eq!(r.duplicates.len(), 2);
+        assert!(r.uncertain.is_empty());
+    }
+
+    /// Un paiement `NOTPROVIDED` dont seule la référence de la banque diffère : signalé,
+    /// ni écarté ni ajouté en silence. Un texte différent, ou une ligne déjà reconnue
+    /// par une autre : rien.
+    #[test]
+    fn notprovided_egal_sauf_la_reference_de_la_banque_est_signale() {
+        let ligne = |banque: &str, motif: &str| BankTransactionDraft {
+            details: motif.into(),
+            ..draft(
+                date(2026, 10, 5),
+                dec!(50.00),
+                None,
+                Some("NOTPROVIDED"),
+                Some(banque),
+            )
+        };
+        let t = ligne("N-1", "Don");
+        let existing = [(42, dedup_key_from_draft(&t, 17), LineTexts::from_draft(&t))];
+        let lire = |new: &[BankTransactionDraft]| {
+            let r = detect_already_imported_lines(new, 17, &existing, &[], &[], &[]);
+            (r.duplicates.len(), r.uncertain.len())
+        };
+        assert_eq!(lire(&[ligne("D-1", "Don")]), (0, 1));
+        assert_eq!(lire(&[ligne("D-1", "Autre")]), (0, 0));
+        assert_eq!(lire(&[ligne("N-1", "Don"), ligne("N-2", "Don")]), (1, 0));
+    }
+
+    /// Montant corrigé et autre référence de la banque : l'ancienne ligne se cherche à
+    /// son propre montant.
+    #[test]
+    fn notprovided_au_montant_d_origine_est_signale() {
+        let ligne = |montant, banque| {
+            draft(
+                date(2026, 10, 5),
+                montant,
+                None,
+                Some("NOTPROVIDED"),
+                Some(banque),
+            )
+        };
+        let t = ligne(dec!(-56.00), "N-1");
+        let existing = [(42, dedup_key_from_draft(&t, 17), LineTexts::from_draft(&t))];
+        let former = [vec![vec![LegacyLine::from_draft(
+            &ligne(dec!(-56.00), "D-1"),
+            17,
+        )]]];
+        let new = [ligne(dec!(-54.20), "D-1")];
+        let r = detect_already_imported_lines(&new, 17, &existing, &[], &former, &[]);
+        assert_eq!((r.duplicates.len(), r.uncertain.len()), (0, 1));
+    }
+
+    /// Un groupe dont la base n'a pas toutes les lignes n'est pas écarté ; les lignes
+    /// essayées redeviennent libres pour les autres opérations.
+    #[test]
+    fn un_groupe_incomplet_est_signale_sans_etre_ecarte() {
+        let ligne = |montant, e2e: &str, libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 5), montant, None, Some(e2e), None)
+        };
+        let anciennes = |libelle: &str| {
+            vec![vec![
+                LegacyLine::from_draft(&ligne(dec!(100), "a", libelle), 17),
+                LegacyLine::from_draft(&ligne(dec!(100), "b", libelle), 17),
+            ]]
+        };
+        let en_base = |id, e2e: &str| {
+            let t = ligne(dec!(100), e2e, "Loyer");
+            (id, dedup_key_from_draft(&t, 17), LineTexts::from_draft(&t))
+        };
+        let groupe = draft(date(2026, 10, 5), dec!(195), None, None, Some("LOT"));
+        let lire = |new: &[BankTransactionDraft], existing: &[_], libelle: &str| {
+            let former = [anciennes(libelle)];
+            let r = detect_already_imported_lines(new, 17, existing, &[], &former, &[]);
+            let ecartees: Vec<usize> = r.duplicates.iter().map(|d| d.new_index).collect();
+            let signalees: Vec<usize> = r.uncertain.iter().map(|u| u.new_index).collect();
+            (ecartees, signalees)
+        };
+        let seul = [groupe.clone()];
+        for libelle in ["Loyer", "Autre"] {
+            let une = [en_base(40, "a")];
+            assert_eq!(lire(&seul, &une, libelle), (vec![], vec![0]), "{libelle}");
+            let deux = [en_base(40, "a"), en_base(41, "b")];
+            assert_eq!(lire(&seul, &deux, libelle), (vec![0], vec![]), "{libelle}");
+        }
+        // La ligne en base est celle d'une autre opération du fichier.
+        let avec = [groupe, ligne(dec!(100), "a", "Autre libellé")];
+        let une = [en_base(40, "a")];
+        assert_eq!(lire(&avec, &une, "Loyer"), (vec![1], vec![]));
+    }
+
+    /// Un groupe importé par la 0.17.3, dont une ligne se lit pareil aujourd'hui : la
+    /// lecture qui retrouve toutes les lignes l'emporte, et l'avis reste.
+    #[test]
+    fn la_lecture_qui_retrouve_tout_le_groupe_l_emporte() {
+        let ligne = |libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 5), dec!(-300), None, None, None)
+        };
+        let lecture = |l: [&str; 3]| l.map(|t| LegacyLine::from_draft(&ligne(t), 17)).to_vec();
+        let (entier, tronque) = (["Ordre 1", "A & B", "C & D"], ["Ordre 1", "B", "D"]);
+        let existing: Vec<_> = (40..)
+            .zip(tronque.map(ligne))
+            .map(|(id, t)| (id, dedup_key_from_draft(&t, 17), LineTexts::from_draft(&t)))
+            .collect();
+        let former = [vec![lecture(entier), lecture(tronque)]];
+        // Un groupe sans référence a la clé de ses anciennes lignes, ou une autre.
+        for banque in [None, Some("LOT-1")] {
+            let new = [draft(date(2026, 10, 5), dec!(-300), None, None, banque)];
+            let r = detect_already_imported_lines(&new, 17, &existing, &[], &former, &[]);
+            let previous = r.duplicates[0].previous.as_ref().expect("l'avis reste");
+            assert_eq!((previous.line_count, previous.amount), (3, dec!(-900)));
+        }
+    }
+
+    /// Ce que la base rend après une prise annulée : les mêmes lignes, dans l'ordre.
+    #[test]
+    fn une_ligne_rendue_reprend_sa_place() {
+        let t = draft(date(2026, 10, 5), dec!(1), None, Some("a"), None);
+        let (key, texts) = (dedup_key_from_draft(&t, 17), LineTexts::from_draft(&t));
+        let existing: Vec<_> = [43, 41, 42]
+            .map(|id| (id, key.clone(), texts.clone()))
+            .to_vec();
+        let mut rows = ExistingRows::new(&existing);
+        let prises: Vec<usize> = (0..3).filter_map(|_| rows.take_key(&key)).collect();
+        assert_eq!(rows.first_free(&key), None);
+        rows.release(&prises);
+        let encore: Vec<usize> = (0..3).filter_map(|_| rows.take_key(&key)).collect();
+        assert_eq!((prises, encore), (vec![1, 2, 0], vec![1, 2, 0]));
+    }
+
+    /// Une prise par les textes, puis par la clé : la seconde ligne a un `id` plus petit.
+    /// Rendues, les deux se retrouvent par leur clé.
+    #[test]
+    fn des_lignes_prises_dans_un_autre_ordre_reprennent_leur_place() {
+        let ligne = |libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 5), dec!(100), Some("n-1"), None, None)
+        };
+        let existing = [(40, "Autre"), (42, "Ordre A")].map(|(id, libelle)| {
+            let t = ligne(libelle);
+            (id, dedup_key_from_draft(&t, 17), LineTexts::from_draft(&t))
+        });
+        let key = &existing[0].1;
+        let mut rows = ExistingRows::new(&existing);
+        let prises = [rows.take_equal(key, &existing[1].2), rows.take_key(key)];
+        assert_eq!(prises, [Some(1), Some(0)]);
+        assert_eq!(rows.take_key(key), None);
+        rows.release(&prises.map(Option::unwrap));
+        let encore = [rows.take_key(key), rows.take_key(key)];
+        assert_eq!(encore, [Some(0), Some(1)]);
+    }
+
+    /// Une référence tronquée par la 0.17.3, ou un ancien montant sans référence, n'écarte
+    /// pas une opération qui n'a pas les textes de la ligne en base : elle entre et se
+    /// signale. Avec les mêmes textes, ou une référence entière, elle est reconnue.
+    #[test]
+    fn une_ancienne_cle_seule_n_ecarte_pas_une_operation_neuve() {
+        let ligne = |montant, e2e: Option<&str>, libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 10), montant, None, e2e, None)
+        };
+        let lire = |neuve: &BankTransactionDraft,
+                    autrefois: &[&BankTransactionDraft],
+                    alias: Option<&BankTransactionDraft>,
+                    en_base: &BankTransactionDraft| {
+            let ancienne = |t: &&BankTransactionDraft| LegacyLine::from_draft(t, 17);
+            let r = detect_already_imported_lines(
+                std::slice::from_ref(neuve),
+                17,
+                &[(
+                    42,
+                    dedup_key_from_draft(en_base, 17),
+                    LineTexts::from_draft(en_base),
+                )],
+                &[alias.as_ref().map(ancienne)],
+                &[autrefois.iter().map(|t| vec![ancienne(t)]).collect()],
+                &[],
+            );
+            (r.duplicates.len(), r.uncertain.len())
+        };
+        // `REF & Co <1>`, lue « 1 » par la 0.17.3.
+        let neuve = ligne(dec!(100), Some("REF & Co <1>"), "B");
+        let tronquee = ligne(dec!(100), Some("1"), "B");
+        let autre = ligne(dec!(100), Some("1"), "A");
+        let lectures = [&neuve, &tronquee];
+        assert_eq!(lire(&neuve, &lectures, Some(&tronquee), &autre), (0, 1));
+        assert_eq!(lire(&neuve, &lectures, Some(&tronquee), &tronquee), (1, 0));
+        // 54.20 au compte, 56.00 à l'origine.
+        for (e2e, attendu) in [(None, (0, 1)), (Some("E-1"), (1, 0))] {
+            let neuve = ligne(dec!(-54.20), e2e, "Carte (56.00 EUR)");
+            let origine = ligne(dec!(-56), e2e, "Carte");
+            let etrangere = ligne(dec!(-56), e2e, "Autre achat");
+            assert_eq!(lire(&neuve, &[&origine], None, &etrangere), attendu);
+            assert_eq!(lire(&neuve, &[&origine], None, &origine), (1, 0));
+        }
+    }
+
+    /// Une ligne reconnue par ses textes n'en prend pas une seconde par son ancienne clé.
+    #[test]
+    fn une_ligne_reconnue_n_a_pas_de_lecture_ancienne_sans_objet() {
+        let ligne = |e2e: &str| draft(date(2026, 10, 10), dec!(100), None, Some(e2e), None);
+        let (neuve, tronquee) = (ligne("REF & Co <1>"), ligne("1"));
+        let existing: Vec<_> = (42..)
+            .zip([&neuve, &tronquee])
+            .map(|(id, t)| (id, dedup_key_from_draft(t, 17), LineTexts::from_draft(t)))
+            .collect();
+        let ancienne = LegacyLine::from_draft(&tronquee, 17);
+        let former = vec![vec![
+            vec![LegacyLine::from_draft(&neuve, 17)],
+            vec![ancienne.clone()],
+        ]];
+        let new = std::slice::from_ref(&neuve);
+        let r = detect_already_imported_lines(new, 17, &existing, &[Some(ancienne)], &former, &[]);
+        assert_eq!(r.duplicates[0].existing_transaction_id, 42);
+        assert_eq!(r.duplicates[0].previous, None);
+    }
+
+    /// La ligne en base va à la reprise qui en a les textes, non à la ligne neuve qui
+    /// n'en a que la clé.
+    #[test]
+    fn les_textes_passent_avant_la_cle_seule() {
+        let ligne = |e2e: &str, libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 10), dec!(100), None, Some(e2e), None)
+        };
+        let en_base = ligne("1", "B");
+        let new = [ligne("1", "A"), ligne("REF & Co <1>", "B")];
+        let existing = [(
+            42,
+            dedup_key_from_draft(&en_base, 17),
+            LineTexts::from_draft(&en_base),
+        )];
+        let alias = [None, Some(LegacyLine::from_draft(&en_base, 17))];
+        let r = detect_already_imported_lines(&new, 17, &existing, &alias, &[], &[]);
+        assert_eq!(r.duplicates.len(), 1);
+        assert_eq!(r.duplicates[0].new_index, 1);
+        assert_eq!(r.uncertain[0].new_index, 0);
+    }
+
+    /// Les textes lus autrefois passent avant la clé seule : la ligne en base qui les
+    /// porte est la bonne, même si une autre de même clé a un `id` plus petit.
+    #[test]
+    fn les_textes_lus_autrefois_passent_avant_la_cle_seule() {
+        let ligne = |libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 10), dec!(100), None, Some("E-1"), None)
+        };
+        let (neuve, ancienne) = (ligne("A & B"), ligne("B"));
+        let existing = [(40, ligne("Autre")), (42, ancienne.clone())]
+            .map(|(id, t)| (id, dedup_key_from_draft(&t, 17), LineTexts::from_draft(&t)));
+        let ancienne = LegacyLine::from_draft(&ancienne, 17);
+        let former = [vec![
+            vec![LegacyLine::from_draft(&neuve, 17)],
+            vec![ancienne],
+        ]];
+        let r = detect_already_imported_lines(&[neuve], 17, &existing, &[], &former, &[]);
+        assert_eq!(r.duplicates[0].existing_transaction_id, 42);
+        assert_eq!(r.duplicates[0].previous, None, "même montant : ordinaire");
+    }
+
+    /// Un groupe reconnu en partie par la lecture de la 0.17.3 ne se complète pas par
+    /// clé seule : une ligne de même référence, d'un autre texte, n'est pas des siennes.
+    #[test]
+    fn la_lecture_de_la_0173_ne_se_complete_pas_par_la_cle() {
+        let ligne = |libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 5), dec!(-300), Some("N-1"), None, None)
+        };
+        let lecture = |l: [&str; 3]| l.map(|t| LegacyLine::from_draft(&ligne(t), 17)).to_vec();
+        let former = [vec![
+            lecture(["A & B", "C & D", "E & F"]),
+            lecture(["B", "D", "F"]),
+        ]];
+        let existing: Vec<_> = (40..)
+            .zip(["Groupe", "B", "D", "Autre"].map(ligne))
+            .map(|(id, t)| (id, dedup_key_from_draft(&t, 17), LineTexts::from_draft(&t)))
+            .collect();
+        let new = [ligne("Groupe"), ligne("Neuve 1"), ligne("Neuve 2")];
+        let lire =
+            |new| detect_already_imported_lines(new, 17, &existing, &[], &former, &[]).duplicates;
+        let seul = lire(&new[..1]);
+        assert_eq!(seul[0].existing_transaction_id, 40);
+        let previous = seul[0].previous.as_ref().unwrap();
+        assert_eq!(previous.line_count, 2, "« Autre » n'en est pas");
+        // « D » (42) est au groupe : elle n'est plus libre pour une autre.
+        let ids: Vec<i64> = lire(&new)
+            .iter()
+            .map(|d| d.existing_transaction_id)
+            .collect();
+        assert_eq!(ids, [40, 41, 43]);
+    }
+
+    /// Un groupe réduit à son total : sa clé (ici `NtryRef` « 1 ») ne prouve rien. Ses
+    /// textes le reconnaissent, avec la référence de la banque si le libellé est coupé.
+    #[test]
+    fn un_groupe_ne_se_reconnait_pas_a_sa_seule_cle() {
+        use GroupLabel::{Cut, Whole};
+        let ligne = |banque: Option<&str>, libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 5), dec!(-300), Some("1"), None, banque)
+        };
+        for (groupe, neuve, en_base, reconnu) in [
+            (None, ligne(None, "E ; F"), ligne(None, "G ; H"), true),
+            (
+                Some(Whole),
+                ligne(None, "E ; F"),
+                ligne(None, "G ; H"),
+                false,
+            ),
+            (
+                Some(Whole),
+                ligne(None, "E ; F"),
+                ligne(None, "E ; F"),
+                true,
+            ),
+            (Some(Cut), ligne(None, "E ; …"), ligne(None, "E ; …"), false),
+            (
+                Some(Cut),
+                ligne(Some("B"), "E ; …"),
+                ligne(Some("C"), "E ; …"),
+                false,
+            ),
+            (
+                Some(Cut),
+                ligne(Some("B"), "E ; …"),
+                ligne(Some("B"), "E ; …"),
+                true,
+            ),
+        ] {
+            let existing = [(
+                42,
+                dedup_key_from_draft(&en_base, 17),
+                LineTexts::from_draft(&en_base),
+            )];
+            let r = detect_already_imported_lines(&[neuve], 17, &existing, &[], &[], &[groupe]);
+            let vus = (r.duplicates.len(), r.uncertain.len());
+            let attendu = if reconnu { (1, 0) } else { (0, 1) };
+            assert_eq!(vus, attendu, "{groupe:?} {en_base:?}");
+        }
+    }
+
+    /// Les anciennes lignes d'un groupe, de textes un peu différents : chacune doit
+    /// partager avec la base un identifiant de bout en bout ou une référence de la banque.
+    #[test]
+    fn les_anciennes_lignes_d_un_groupe_veulent_un_identifiant_commun() {
+        let ligne = |e2e: Option<&str>, banque: Option<&str>, libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 5), dec!(-100), Some("1"), e2e, banque)
+        };
+        for (e2e, banque, reconnu) in [
+            (None, None, false),
+            (Some("NOTPROVIDED"), None, false),
+            (Some("E"), None, true),
+            (None, Some("B"), true),
+        ] {
+            let en_base = ligne(e2e, banque, "ancien");
+            let existing = [(
+                42,
+                dedup_key_from_draft(&en_base, 17),
+                LineTexts::from_draft(&en_base),
+            )];
+            let former = [vec![vec![LegacyLine::from_draft(
+                &ligne(e2e, banque, "relu"),
+                17,
+            )]]];
+            let neuve = BankTransactionDraft {
+                amount: Money::new(dec!(-300)),
+                ..ligne(None, None, "E ; F")
+            };
+            let groups = [Some(GroupLabel::Whole)];
+            let r = detect_already_imported_lines(&[neuve], 17, &existing, &[], &former, &groups);
+            let vus = (r.duplicates.len(), r.uncertain.len());
+            let attendu = if reconnu { (1, 0) } else { (0, 1) };
+            assert_eq!(vus, attendu, "{e2e:?} {banque:?}");
+        }
+    }
+
+    /// Une opération dont le signe a changé, ou dont un identifiant donné des deux côtés
+    /// diffère, n'est pas celle qui est en base : elle est incertaine.
+    #[test]
+    fn une_extourne_n_est_pas_l_operation_qu_elle_annule() {
+        let ligne = |montant, banque: Option<&str>, libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 5), montant, Some("N-1"), None, banque)
+        };
+        for (montant, banque, libelle, reconnu) in [
+            (dec!(-54.20), None, "ancien", true),
+            (dec!(-54.20), None, "relu", true),
+            (dec!(-54.20), Some("B"), "relu", true),
+            (dec!(-54.20), Some("C"), "relu", false),
+            (dec!(0), None, "relu", true),
+            (dec!(54.20), None, "ancien", false),
+            (dec!(54.20), Some("B"), "relu", false),
+        ] {
+            let en_base = ligne(dec!(-56), Some("B"), "ancien");
+            let existing = [(
+                42,
+                dedup_key_from_draft(&en_base, 17),
+                LineTexts::from_draft(&en_base),
+            )];
+            let autrefois = ligne(
+                dec!(-56),
+                banque.or(en_base.transaction_id.as_deref()),
+                libelle,
+            );
+            let former = [vec![vec![LegacyLine::from_draft(&autrefois, 17)]]];
+            let new = [ligne(montant, banque, "aujourd'hui")];
+            let r = detect_already_imported_lines(&new, 17, &existing, &[], &former, &[]);
+            let vus = (r.duplicates.len(), r.uncertain.len());
+            let attendu = if reconnu { (1, 0) } else { (0, 1) };
+            assert_eq!(vus, attendu, "{montant} {banque:?} {libelle}");
+        }
+    }
+
+    /// Un règlement net contient un remboursement : ses anciennes lignes ne vont pas toutes
+    /// dans le même sens, et c'est leur somme qui le donne. Nulle ou trop grande, chaque
+    /// ligne compte.
+    #[test]
+    fn un_reglement_net_a_le_sens_de_la_somme_de_ses_lignes() {
+        for (anciennes, montant, reconnu) in [
+            ([dec!(100), dec!(-20)], dec!(78.50), true),
+            ([dec!(100), dec!(-20)], dec!(-78.50), false),
+            ([dec!(-20), dec!(100)], dec!(78.50), true),
+            ([dec!(-100), dec!(20)], dec!(-81.50), true),
+            ([dec!(100), dec!(-100)], dec!(78.50), false),
+        ] {
+            let lignes = [("E-1", anciennes[0]), ("E-2", anciennes[1])]
+                .map(|(e, m)| draft(date(2026, 10, 5), m, None, Some(e), None));
+            let existing: Vec<_> = (40..)
+                .zip(&lignes)
+                .map(|(id, t)| (id, dedup_key_from_draft(t, 17), LineTexts::from_draft(t)))
+                .collect();
+            let former = [vec![
+                lignes
+                    .iter()
+                    .map(|t| LegacyLine::from_draft(t, 17))
+                    .collect::<Vec<_>>(),
+            ]];
+            let new = [draft(date(2026, 10, 5), montant, None, None, None)];
+            let groups = [Some(GroupLabel::Whole)];
+            let r = detect_already_imported_lines(&new, 17, &existing, &[], &former, &groups);
+            let vus = (r.duplicates.len(), r.uncertain.len());
+            let attendu = if reconnu { (1, 0) } else { (0, 1) };
+            assert_eq!(vus, attendu, "{anciennes:?} {montant}");
+        }
+        // Une telle ligne n'est jamais en base : seul le sens se calcule.
+        let grande = draft(date(2026, 10, 5), Decimal::MAX, None, Some("E-1"), None);
+        let grande = LegacyLine::from_draft(&grande, 17);
+        for (montant, attendu) in [(dec!(78.50), true), (dec!(-78.50), false)] {
+            let neuve = draft(date(2026, 10, 5), montant, None, None, None);
+            let lecture = [grande.clone(), grande.clone()];
+            assert_eq!(
+                same_sign(&lecture, &dedup_key_from_draft(&neuve, 17)),
+                attendu
+            );
+        }
+    }
+
+    /// Des lignes de même clé et de textes changés : celle qui porte l'identifiant cherché
+    /// n'est pas cachée par une autre, d'un `id` plus petit.
+    #[test]
+    fn une_ancienne_ligne_se_trouve_derriere_une_autre_de_meme_cle() {
+        let ligne = |e2e: Option<&str>, banque: Option<&str>, libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 5), dec!(-100), Some("1"), e2e, banque)
+        };
+        let (e1, e2, b1, b2) = (Some("E-1"), Some("E-2"), Some("B-1"), Some("B-2"));
+        for (cachante, cherchee, relue, groupe) in [
+            ((e1, None), (e2, None), (e2, None), true),
+            ((None, b1), (None, b2), (None, b2), true),
+            ((e1, b2), (e2, b2), (e2, b2), true),
+            ((e1, b1), (e2, None), (e2, b2), true),
+            ((e1, b1), (None, b2), (e2, b2), true),
+            ((e1, b1), (e2, b1), (e2, None), true),
+            ((e1, b1), (e1, b2), (None, b2), true),
+            ((e1, b1), (None, None), (e2, b2), false),
+            ((e1, b1), (None, b1), (e2, None), false),
+            ((e1, b1), (e1, None), (None, b2), false),
+        ] {
+            let existing: Vec<_> = [(40, cachante), (41, cherchee)]
+                .map(|(id, (e, b))| (id, ligne(e, b, "ancien")))
+                .iter()
+                .map(|(id, t)| (*id, dedup_key_from_draft(t, 17), LineTexts::from_draft(t)))
+                .collect();
+            let relue = ligne(relue.0, relue.1, "relu");
+            let former = [vec![vec![LegacyLine::from_draft(&relue, 17)]]];
+            let new = [draft(date(2026, 10, 5), dec!(-54.20), None, None, None)];
+            for groupes in [vec![], vec![Some(GroupLabel::Whole)]] {
+                let r = detect_already_imported_lines(&new, 17, &existing, &[], &former, &groupes);
+                let vus: Vec<i64> = r
+                    .duplicates
+                    .iter()
+                    .map(|d| d.existing_transaction_id)
+                    .collect();
+                // Un groupe veut un identifiant commun.
+                let attendu = if groupes.is_empty() || groupe {
+                    vec![41]
+                } else {
+                    vec![]
+                };
+                assert_eq!(vus, attendu, "{cachante:?} {cherchee:?} {relue:?}");
+            }
+        }
+    }
+
+    /// Une écriture de 0.00 en devise étrangère ne fausse rien : le relevé s'importe.
+    #[test]
+    fn une_ecriture_nulle_en_autre_devise_ne_fait_rien_refuser() {
+        for (montant, refuse) in [(dec!(0), false), (dec!(0.01), true), (dec!(-1), true)] {
+            let mut stmt = statement_fixture(None, None);
+            stmt.transactions = vec![ImportedTransaction {
+                amount: montant,
+                currency: "EUR".into(),
+                ..fixture()
+            }];
+            let r = validate_currency_supported_v0_1(&stmt);
+            assert_eq!(r.is_err(), refuse, "{montant}");
+        }
+    }
+
+    /// Le refus d'une ligne dans une autre devise ne vaut que pour un CAMT.053 : un CSV a
+    /// ses propres contrôles, et sa devise est celle du relevé.
+    #[test]
+    fn la_devise_d_une_ligne_ne_refuse_rien_dans_un_csv() {
+        let mut stmt = statement_fixture(None, None);
+        stmt.transactions[0].currency = "EUR".into();
+        assert!(validate_currency_supported_v0_1(&stmt).is_err());
+        stmt.source_format = SourceFormat::Csv {
+            encoding: "UTF-8".into(),
+            profile_name: None,
+        };
+        assert!(validate_currency_supported_v0_1(&stmt).is_ok());
+        stmt.currency = "EUR".into();
+        assert!(validate_currency_supported_v0_1(&stmt).is_err());
+    }
+
+    /// Une seule ligne en base au montant d'aujourd'hui est un doublon ordinaire, même
+    /// reconnue par une référence lue autrement.
+    #[test]
+    fn un_doublon_au_meme_montant_ne_parle_pas_d_une_autre_lecture() {
+        let ligne = |montant, e2e| draft(date(2026, 10, 5), montant, None, Some(e2e), None);
+        for (ancien, attendu) in [(dec!(-54.20), None), (dec!(-56), Some(1))] {
+            let t = ligne(ancien, "E-0");
+            let existing = [(42, dedup_key_from_draft(&t, 17), LineTexts::from_draft(&t))];
+            let former = [vec![vec![LegacyLine::from_draft(&t, 17)]]];
+            let new = [ligne(dec!(-54.20), "E-1")];
+            let r = detect_already_imported_lines(&new, 17, &existing, &[], &former, &[]);
+            let previous = r.duplicates[0].previous.as_ref();
+            assert_eq!(previous.map(|p| p.line_count), attendu);
+        }
+    }
+
+    /// Une opération déjà reconnue par ses textes ne prend pas une seconde ligne de la
+    /// base, celle de son ancien montant : une autre opération du fichier l'y trouve.
+    #[test]
+    fn une_operation_reconnue_laisse_la_ligne_de_son_ancien_montant() {
+        let ligne = |montant, libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 5), montant, Some("R-1"), None, None)
+        };
+        let (neuve, ancienne) = (ligne(dec!(54.20), "Hôtel"), ligne(dec!(56), "Hôtel"));
+        let existing = [(42, &neuve), (43, &ancienne)]
+            .map(|(id, t)| (id, dedup_key_from_draft(t, 17), LineTexts::from_draft(t)));
+        let former = [vec![vec![LegacyLine::from_draft(&ancienne, 17)]]];
+        let new = [neuve, ligne(dec!(56), "Repas")];
+        let r = detect_already_imported_lines(&new, 17, &existing, &[], &former, &[]);
+        let trouvees = r
+            .duplicates
+            .iter()
+            .map(|d| (d.new_index, d.existing_transaction_id));
+        assert_eq!(trouvees.collect::<Vec<_>>(), [(0, 42), (1, 43)]);
+        assert!(r.duplicates.iter().all(|d| d.previous.is_none()));
+        assert!(r.uncertain.is_empty());
+    }
+
+    /// Un groupe de la 0.33.0 dont toutes les lignes portent la référence de l'écriture,
+    /// qui est aussi celle de la ligne d'aujourd'hui.
+    #[test]
+    fn un_groupe_de_la_0330_sous_une_seule_reference() {
+        let ligne = |libelle: &str| BankTransactionDraft {
+            details: libelle.into(),
+            ..draft(date(2026, 10, 5), dec!(-300), Some("N-1"), None, None)
+        };
+        let lignes = ["Ordre 1", "Ordre 2", "Ordre 3"].map(ligne);
+        let existing: Vec<_> = (40..)
+            .zip(&lignes)
+            .map(|(id, t)| (id, dedup_key_from_draft(t, 17), LineTexts::from_draft(t)))
+            .collect();
+        let former = vec![vec![
+            lignes
+                .iter()
+                .map(|t| LegacyLine::from_draft(t, 17))
+                .collect::<Vec<_>>(),
+        ]];
+        let new = [ligne("Ordre 1 ; Ordre 2 ; Ordre 3")];
+        let r = detect_already_imported_lines(&new, 17, &existing, &[], &former, &[]);
+        assert_eq!(r.duplicates.len(), 1);
+        let previous = r.duplicates[0].previous.as_ref().unwrap();
+        assert_eq!((previous.line_count, previous.amount), (3, dec!(-900)));
+    }
+
+    /// Un groupe que la 0.33.0 enregistrait trois fois au total : ses trois lignes en
+    /// base n'en font qu'une neuve, déjà importée. Une seule ligne juste en base est un
+    /// doublon ordinaire.
+    #[test]
+    fn un_groupe_de_la_0330_est_reconnu_par_ses_lignes() {
+        let detail = |e2e: &str| draft(date(2026, 10, 5), dec!(-300), None, Some(e2e), None);
+        let neuve = draft(date(2026, 10, 5), dec!(-300), None, None, Some("LOT-1"));
+        let en_base = |id, t: &BankTransactionDraft| {
+            (id, dedup_key_from_draft(t, 17), LineTexts::from_draft(t))
+        };
+        let ids = ["e-1", "e-2", "e-3"];
+        let former = vec![vec![
+            ids.iter()
+                .map(|e| LegacyLine::from_draft(&detail(e), 17))
+                .collect::<Vec<_>>(),
+        ]];
+        let existing: Vec<_> = (40..)
+            .zip(ids)
+            .map(|(id, e)| en_base(id, &detail(e)))
+            .collect();
+        let new = std::slice::from_ref(&neuve);
+        let r = detect_already_imported_lines(new, 17, &existing, &[], &former, &[]);
+        assert_eq!(r.duplicates.len(), 1);
+        assert_eq!(r.duplicates[0].existing_transaction_id, 40);
+        assert_eq!(
+            r.duplicates[0].previous,
+            Some(PreviousReading {
+                line_count: 3,
+                amount: dec!(-900.00)
+            })
+        );
+
+        let r = detect_already_imported_lines(new, 17, &[en_base(50, &neuve)], &[], &former, &[]);
+        assert_eq!(r.duplicates[0].existing_transaction_id, 50);
+        assert_eq!(r.duplicates[0].previous, None);
     }
 }

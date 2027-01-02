@@ -62,7 +62,7 @@ test.describe('Échéancier, contacts et articles selon le rôle (108-2)', () =>
 		// Sans chiffre : la recherche des contacts compare aussi des numéros, et le suffixe y trouverait le contact.
 		const rien = 'zqxwvbn';
 
-		// Comptable : tous les gestes, et le clic sur Régler ouvre le dialogue.
+		// Comptable : tous les gestes, et le clic sur Régler ouvre le panneau.
 		await clearAuthStorage(page);
 		await login(page, comptable, USER_PASSWORD);
 		await page.goto('/invoices/due-dates');
@@ -72,8 +72,9 @@ test.describe('Échéancier, contacts et articles selon le rôle (108-2)', () =>
 		await expect(page.getByTestId('due-dates-export-csv')).toBeVisible();
 		await capture(page, '1-echeancier-comptable');
 		await page.getByTestId(`due-dates-settle-${factureId}`).click();
-		await expect(page.getByRole('dialog')).toBeVisible();
+		await expect(page.getByTestId('settle-panel')).toBeVisible();
 		await page.keyboard.press('Escape');
+		await expect(page.getByTestId('settle-panel')).toHaveCount(0);
 
 		await page.goto(`/contacts?search=${encodeURIComponent(nomContact)}`);
 		await expect(page.getByText(nomContact).first()).toBeVisible();

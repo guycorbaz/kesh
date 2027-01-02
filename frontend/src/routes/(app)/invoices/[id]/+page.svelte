@@ -3,7 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Notice } from '$lib/components/ui/notice';
-	import { onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -36,7 +36,7 @@
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — libellés des lignes ; les comptes du règlement
-	// sont filtrés à l'entrée de `SettleInvoiceDialog`.
+	// sont filtrés à l'entrée de `SettleInvoicePanel`.
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 	import { estLigneDeTexte } from '$lib/features/invoices/invoice-line-type';
@@ -44,9 +44,12 @@
 	// Story 56-2 (F1, AC-2) — le compte de produit ouvre son grand livre, l'écriture surlignée.
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import PaymentStatusBadge from '$lib/features/invoices/PaymentStatusBadge.svelte';
-	import SettleInvoiceDialog, {
+	import SettleInvoicePanel, {
+		SETTLE_PANEL_NOTE_ID,
 		type SettlementPayload,
-	} from '$lib/features/invoices/SettleInvoiceDialog.svelte';
+	} from '$lib/features/invoices/SettleInvoicePanel.svelte';
+	import { settleLeftNotice } from '$lib/features/invoices/settle-left-notice';
+	import { restoreSettleFocus } from '$lib/features/invoices/settle-panel-focus';
 	import WriteOffDialog, { type WriteOffPayload } from '$lib/features/invoices/WriteOffDialog.svelte';
 	import {
 		listBankAccounts,
@@ -123,6 +126,8 @@
 	import { untrack } from 'svelte';
 	import DocumentFooter from '$lib/features/invoices/DocumentFooter.svelte';
 	import InvoiceWarnings from '$lib/features/invoices/InvoiceWarnings.svelte';
+	import LeaseOtherInvoiceNotice from '$lib/components/invoices/LeaseOtherInvoiceNotice.svelte';
+	import { RemarqueDeLoyer, estBrouillonDeLoyer } from '$lib/features/leases/lease-other-invoices.svelte';
 	import { ligneDeFiche } from '$lib/features/invoices/reverse-charge';
 	import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
 	import { refusDeMethodeALaValidation } from '$lib/features/invoices/validate-method-refusal';
@@ -221,6 +226,15 @@
 	}
 
 	let invoice = $state<InvoiceResponse | null>(null);
+
+	// Story 80-5c (AC-15) — un brouillon de loyer dit s'il est peut-être déjà facturé : lu une fois par
+	// facture (et de nouveau si elle redevient un brouillon), puis à l'ouverture de la validation.
+	const remarqueDeLoyer = new RemarqueDeLoyer();
+	const brouillonDeLoyer = $derived(estBrouillonDeLoyer(invoice) ? invoice.id : null);
+	$effect(() => {
+		void brouillonDeLoyer;
+		untrack(() => void remarqueDeLoyer.lire(invoice));
+	});
 
 	// =========================================================================
 	// Story 85-4b (AC-3, AC-10) — la colonne *Code* de la fiche : statut TVA et codes **à la date de
@@ -588,12 +602,14 @@
 	/**
 	 * La forme de la vente (`sale*`) ne se calcule qu'à la lecture d'une facture (86-4a) : la réponse
 	 * d'un geste ne la porte pas. Un geste ne la change pas : garder celle de la fiche, sans quoi
-	 * l'avoir et l'abandon perdraient leur avis de méthode TVA jusqu'à la relecture.
+	 * l'avoir et l'abandon perdraient leur avis de méthode TVA jusqu'à la relecture. De même le
+	 * premier jour de règlement d'un loyer (`settlementAllowedFrom`, 116-1), sans quoi un second
+	 * règlement d'avance se refuserait.
 	 */
 	function garderLaVente(rendue: InvoiceResponse): InvoiceResponse {
 		if (!invoice || invoice.id !== rendue.id) return rendue;
-		const { saleForm, saleHasActivityCode, saleVatIncluded } = invoice;
-		return { ...rendue, saleForm, saleHasActivityCode, saleVatIncluded };
+		const { saleForm, saleHasActivityCode, saleVatIncluded, settlementAllowedFrom } = invoice;
+		return { ...rendue, saleForm, saleHasActivityCode, saleVatIncluded, settlementAllowedFrom };
 	}
 
 	/**
@@ -1049,10 +1065,32 @@
 		}
 	}
 
-	// Story 5.4 — mark/unmark paid
+	// Story 5.4 ; Story 116-4a (#2277) — le panneau de règlement. Ouvert, il éteint les autres gestes de la
+	// page (D2), qui désignent la phrase du panneau.
 	let markOpen = $state(false);
 	let markSubmitting = $state(false);
 	let markError = $state('');
+	const settleNoteId = $derived(markOpen ? SETTLE_PANEL_NOTE_ID : undefined);
+	// D7 — une saisie ne vaut que pour sa facture : le panneau se ferme quand l'adresse en désigne une
+	// autre, ou quand une relecture en affiche une autre.
+	const shownInvoiceId = $derived(invoice?.id);
+	$effect(() => {
+		void id;
+		void shownInvoiceId;
+		untrack(closeSettlePanel);
+	});
+	function closeSettlePanel() {
+		markOpen = false;
+		markError = '';
+	}
+	/** *Annuler* ou Échap : le curseur revient au bouton d'ouverture (D8). */
+	function cancelSettlePanel() {
+		closeSettlePanel();
+		void restoreSettleFocus('settle-open', titleEl);
+	}
+	/** La page est quittée : son panneau ne montre plus rien. */
+	let left = false;
+	onDestroy(() => (left = true));
 	// Revue P1 de la 33-6 (E-4 = A-4) : sans réponse, le règlement a pu être écrit. L'écran
 	// relit pour montrer ce qui est écrit, et tient alors la version fraîche : un clic après
 	// la relecture est un nouveau règlement, que le serveur accepte. Le serveur ne refuse
@@ -1218,7 +1256,7 @@
 	// règlements et son bouton « Annuler le règlement » (Story 25-3-a-1).
 	let settleAccounts = $state<AccountResponse[]>([]);
 	let settleBankAccounts = $state<BankAccountSummary[]>([]);
-	/** Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : le dialogue le dit. */
+	/** Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : le panneau le dit. */
 	let settleListsError = $state(false);
 
 	/** Lit les deux listes ; celle qui se lit se garde, même si l'autre échoue. */
@@ -1244,17 +1282,22 @@
 	}
 
 	async function handleSettleConfirm(payload: SettlementPayload) {
-		if (!invoice) return;
+		if (!invoice || markSubmitting) return;
+		const target = invoice;
+		const sentFrom = id;
+		// Où rendre le curseur une fois la relecture finie ; `undefined` : le panneau reste ouvert.
+		let focusOpener: string | null | undefined;
 		markSubmitting = true;
 		markError = '';
 		try {
 			// Story 34-5 (#951) : la version que l'écran tient — celle du dernier geste
 			// réussi, que `invoice = res.invoice` reprend à chaque réponse.
-			const res = await settleInvoice(invoice.id, { ...payload, version: invoice.version });
+			const res = await settleInvoice(target.id, { ...payload, version: target.version });
 			// Fermer et annoncer avant de relire (Story 118-7, revue P3) : la saisie, comparée au
-			// reste dû que ce règlement vient de réduire, passerait pour un trop-perçu. Une fenêtre
-			// rouverte pendant la relecture ne se confirme qu'à sa fin (`markSubmitting`).
+			// reste dû que ce règlement vient de réduire, passerait pour un trop-perçu. Le bouton
+			// d'ouverture reste éteint jusqu'à la fin de la relecture (`markSubmitting`).
 			markOpen = false;
+			focusOpener = 'settle-open';
 			invoice = garderLaVente(res.invoice);
 			settleOutcome = 'known';
 			notifySuccess(
@@ -1266,21 +1309,31 @@
 			await rereadAfterGesture();
 			await loadSettlements();
 		} catch (err) {
-			if (isSettlementOutcomeUnknown(err)) {
+			const unknown = isSettlementOutcomeUnknown(err);
+			const conflict = isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT';
+			if ((unknown || conflict) && (left || id !== sentFrom)) {
+				// Page quittée, ou passée à une autre facture, pendant l'envoi : l'avis ne s'y lirait
+				// pas, ou s'y lirait sur l'autre facture. Il se notifie, et nomme la bonne.
+				notifyError(settleLeftNotice(unknown ? 'verify' : 'conflict', target.invoiceNumber));
+			} else if (unknown) {
 				markOpen = false;
+				focusOpener = null;
 				await rereadAfterSettle('blocked', 'verify');
-			} else if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+			} else if (conflict) {
 				// Story 34-5 (C-e343-4) : la facture a changé, rien n'a été écrit. Garder le
-				// dialogue ouvert renverrait la même version, refusée en boucle : il se
+				// panneau ouvert renverrait la même version, refusée en boucle : il se
 				// ferme, et l'écran relit ce qui a été écrit entre-temps.
 				markOpen = false;
+				focusOpener = null;
 				await rereadAfterSettle('conflict-blocked', 'conflict');
 			} else if (isApiError(err)) {
-				markError = err.message;
-				notifyError(err.message);
+				// D4 — le refus se lit dans le panneau ; il ne se notifie que si le panneau n'est plus là.
+				if (markOpen && !left) markError = err.message;
+				else notifyError(err.message);
 			}
 		} finally {
 			markSubmitting = false;
+			if (focusOpener !== undefined && !left) void restoreSettleFocus(focusOpener, titleEl);
 		}
 	}
 
@@ -1692,6 +1745,8 @@
 			<Button
 				variant="outline"
 				data-testid="invoice-pdf-refreeze-button"
+				disabled={markOpen}
+				aria-describedby={settleNoteId}
 				onclick={() => {
 					refreezeError = '';
 					refreezeOpen = true;
@@ -1710,6 +1765,8 @@
 			<Button
 				variant="outline"
 				data-testid={`invoice-original-pdf-${gesture}`}
+				disabled={markOpen}
+				aria-describedby={settleNoteId}
 				onclick={(e: MouseEvent) =>
 					originalPdfDialog?.openFor(
 						{
@@ -1734,7 +1791,8 @@
 		<Button
 			variant="outline"
 			onclick={openReassign}
-			disabled={reassignLoading}
+			disabled={reassignLoading || markOpen}
+			aria-describedby={settleNoteId}
 			data-testid="invoice-reassign-project-button"
 		>
 			{i18nMsg('projects-reassign-open', 'Changer le compte analytique')}
@@ -1760,6 +1818,8 @@
 						// Story 85-4b (AC-14) : le dialogue s'ouvre sans les refus d'une tentative précédente.
 						viderRefusDeValidation();
 						validateOpen = true;
+						// Story 80-5c (AC-15) : la fenêtre s'ouvre sans attendre cette relecture.
+						if (brouillonDeLoyer !== null) void remarqueDeLoyer.lire(invoice);
 					}}
 					data-testid="invoice-validate-button"
 				>
@@ -1807,7 +1867,8 @@
 					<Button
 						variant="outline"
 						onclick={() => (markOpen = true)}
-						disabled={settleBlocked}
+						disabled={settleBlocked || markSubmitting || markOpen}
+						aria-describedby={settleNoteId}
 						data-testid="settle-open"
 					>
 						{i18nMsg('invoice-settle-button', 'Enregistrer un règlement')}
@@ -1821,6 +1882,8 @@
 							writeOffError = '';
 							writeOffOpen = true;
 						}}
+						disabled={markOpen}
+						aria-describedby={settleNoteId}
 						data-testid="write-off-open"
 					>
 						{i18nMsg('invoices-write-off-button', 'Solder le reste')}
@@ -1834,7 +1897,8 @@
 					<Button
 						variant="outline"
 						onclick={openSendEmail}
-						disabled={previewLoading}
+						disabled={previewLoading || markOpen}
+						aria-describedby={settleNoteId}
 						data-testid="send-email-button"
 					>
 						<Mail class="h-4 w-4" aria-hidden="true" />
@@ -1902,7 +1966,8 @@
 				<Button
 					variant="outline"
 					data-testid="invoice-credit-note-button"
-					disabled={creditNoteOutcome === 'blocked'}
+					disabled={creditNoteOutcome === 'blocked' || markOpen}
+					aria-describedby={settleNoteId}
 					onclick={() => {
 						// L'avis (« encore validée ») reste affiché à l'ouverture : il ne s'efface
 						// qu'à l'envoi effectif (`confirmCreateCreditNote`).
@@ -1923,6 +1988,8 @@
 					<Button
 						variant="outline"
 						onclick={() => (pauseOpen = true)}
+						disabled={markOpen}
+						aria-describedby={settleNoteId}
 						data-testid="dunning-pause-button"
 					>
 						{i18nMsg('reminders-pause-button', 'Suspendre les rappels')}
@@ -1931,7 +1998,8 @@
 					<Button
 						variant="outline"
 						onclick={confirmResume}
-						disabled={pauseSubmitting}
+						disabled={pauseSubmitting || markOpen}
+						aria-describedby={settleNoteId}
 						data-testid="dunning-resume-button"
 					>
 						{i18nMsg('reminders-resume-button', 'Reprendre les rappels')}
@@ -1950,6 +2018,8 @@
 				<Button
 					variant="destructive"
 					data-testid="invoice-unvalidate-button"
+					disabled={markOpen}
+					aria-describedby={settleNoteId}
 					onclick={() => {
 						unvalidateError = '';
 						unvalidateOpen = true;
@@ -2110,11 +2180,12 @@
 {:else if invoice}
 	<div class="space-y-6" data-testid="invoice-detail">
 		<div>
-			<h1 class="text-2xl font-semibold" tabindex="-1" bind:this={titleEl}>
+			<!-- `scroll-mt-64` : après une issue inconnue, le curseur va au titre et l'avis, au-dessus, reste visible. -->
+			<h1 class="scroll-mt-64 text-2xl font-semibold" tabindex="-1" bind:this={titleEl}>
 				{i18nMsg('invoice-view-title', 'Facture')}
 			</h1>
 			<p class="text-sm text-text-muted">
-				{invoice.invoiceNumber ?? i18nMsg('invoice-status-draft', 'Brouillon')} — {statusLabel(invoice.status)}
+				{invoice.invoiceNumber ? `${invoice.invoiceNumber} — ` : ''}{statusLabel(invoice.status)}
 				{#if invoice.status === 'validated'}
 					<span class="ml-2">
 						<PaymentStatusBadge status={paymentStatus(invoice)} />
@@ -2127,6 +2198,26 @@
 				{/if}
 			</p>
 		</div>
+
+		{#if markOpen}
+			<SettleInvoicePanel
+				onclose={cancelSettlePanel}
+				invoiceDate={invoice.date}
+				settlementAllowedFrom={invoice.settlementAllowedFrom ?? null}
+				amountDue={invoice.amountDue}
+				unpaidReminderFees={invoice.unpaidReminderFees ?? null}
+				{feeIncomeAccountId}
+				{isAdmin}
+				accounts={settleAccounts}
+				labelAccounts={accounts}
+				bankAccounts={settleBankAccounts}
+				listsError={settleListsError}
+				onRetryLists={loadSettleLists}
+				submitting={markSubmitting}
+				errorMsg={markError}
+				onConfirm={handleSettleConfirm}
+			/>
+		{/if}
 
 		{#if canManage && invoice.status === 'draft' && originalPdf?.canDownload && !pdfGone}
 			<p class="text-sm text-text-muted" data-testid="invoice-original-pdf-draft-note">
@@ -2273,6 +2364,10 @@
 		<!-- Story 87-1b (AC-6, site 1) : la mention du mode reçu, au statut lu à la date de la
 		     facture par le `VatEntry` de la fiche (aucune requête de plus). -->
 		<VatReceivedNotice piece="sale" status={statutDeLaFacture} />
+
+		{#if brouillonDeLoyer !== null}
+			<LeaseOtherInvoiceNotice remarque={remarqueDeLoyer} testid="invoice-lease" />
+		{/if}
 
 		<table class="w-full border-collapse text-sm">
 			<thead>
@@ -2448,37 +2543,40 @@
 
 		<!-- Story 25-3-a-1 (#414) : les règlements — aussi sur une facture
 		     créditée, où le motif dit pourquoi ils ne s'annulent pas. -->
-		<InvoiceSettlements
-			{settlements}
-			{canManage}
-			codes={codesDeLaFacture}
-			onCancel={(s) => {
-				cancelError = '';
-				cancelIsWriteOff = s.settlementType === 'write_off';
-				cancelWriteOffWithoutVat =
-					s.writeOffNature === 'bank_fees' || s.writeOffNature === 'rounding';
-				cancelTarget = s;
-			}}
-			onCancelReconciliation={(txId) => (reconciliationTxId = txId)}
-		/>
+		<!-- Story 116-4a (D2) : panneau de règlement ouvert, leurs gestes s'éteignent ; les liens restent. -->
+		<fieldset disabled={markOpen} aria-describedby={settleNoteId} class="min-w-0 space-y-6">
+			<InvoiceSettlements
+				{settlements}
+				{canManage}
+				codes={codesDeLaFacture}
+				onCancel={(s) => {
+					cancelError = '';
+					cancelIsWriteOff = s.settlementType === 'write_off';
+					cancelWriteOffWithoutVat =
+						s.writeOffNature === 'bank_fees' || s.writeOffNature === 'rounding';
+					cancelTarget = s;
+				}}
+				onCancelReconciliation={(txId) => (reconciliationTxId = txId)}
+			/>
+
+			{#if invoice.status === 'validated'}
+				<!-- Story 21-6c : historique des rappels (rappels uniquement sur factures validées). -->
+				<ReminderHistory
+					{reminders}
+					canCancel={isAdmin}
+					onCancel={(r) => {
+						reminderCancelError = '';
+						reminderCancelTarget = r;
+					}}
+				/>
+			{/if}
+		</fieldset>
 		{#if reconciliationTxId !== null}
 			<CancelReconciliationDialog
 				bankTransactionId={reconciliationTxId}
 				open={reconciliationTxId !== null}
 				onClose={() => (reconciliationTxId = null)}
 				onSuccess={afterReconciliationCancelled}
-			/>
-		{/if}
-
-		{#if invoice.status === 'validated'}
-			<!-- Story 21-6c : historique des rappels (rappels uniquement sur factures validées). -->
-			<ReminderHistory
-				{reminders}
-				canCancel={isAdmin}
-				onCancel={(r) => {
-					reminderCancelError = '';
-					reminderCancelTarget = r;
-				}}
 			/>
 		{/if}
 	</div>
@@ -2797,6 +2895,9 @@
 					"Une fois validée, la facture ne se modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…). Elle recevra un numéro définitif et générera une écriture comptable. Continuer ?",
 				)}
 			</p>
+			{#if brouillonDeLoyer !== null}
+				<LeaseOtherInvoiceNotice remarque={remarqueDeLoyer} testid="invoice-validate-lease" />
+			{/if}
 			{#if validateError}
 				<div
 					class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
@@ -2898,31 +2999,6 @@
 			</Dialog.Footer>
 		</Dialog.Content>
 	</Dialog.Root>
-
-	<!-- Une saisie ne vaut que pour sa facture (Story 118-7, revue P2) : la fiche peut passer à une
-	     autre sans se remonter, et la fenêtre ne relit plus le reste dû d'elle-même. -->
-	{#key invoice.id}
-		<SettleInvoiceDialog
-			open={markOpen}
-			onOpenChange={(o: boolean) => {
-				markOpen = o;
-				if (!o) markError = '';
-			}}
-			invoiceDate={invoice.date}
-			amountDue={invoice.amountDue}
-			unpaidReminderFees={invoice.unpaidReminderFees ?? null}
-			{feeIncomeAccountId}
-			{isAdmin}
-			accounts={settleAccounts}
-			labelAccounts={accounts}
-			bankAccounts={settleBankAccounts}
-			listsError={settleListsError}
-			onRetryLists={loadSettleLists}
-			submitting={markSubmitting}
-			errorMsg={markError}
-			onConfirm={handleSettleConfirm}
-		/>
-	{/key}
 
 	{#if reassignOpen}
 		<ProjectReassignDialog

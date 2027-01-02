@@ -26,6 +26,7 @@ const PROPOSITION: ReconciliationProposal = {
 		amount: '-150.00',
 		currency: 'CHF',
 		counterpartyName: 'Atelier Vermeil',
+		details: '',
 	},
 	candidates: [],
 	notice: null,
@@ -77,6 +78,7 @@ describe('TransactionSplitModal — fermeture pendant l’envoi (#1418)', () => 
 			onOpenChange,
 			proposal: PROPOSITION,
 			onSuccess,
+			onStale: () => {},
 			bankAccountId: 17,
 			accounts: [compte(6900, '6900')],
 		});

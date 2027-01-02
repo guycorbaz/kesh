@@ -1,6 +1,7 @@
 /**
  * Story 98-3 (#1973) — `EmptyState` : le bloc calme d'une liste vide (AC6). Le texte vient de
  * la page, rendu à l'octet ; le composant n'ajoute ni titre, ni icône, ni bouton.
+ * Story 80-3 (#2239, charte TA5) — l'emplacement facultatif `action`, sous le texte.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
@@ -44,8 +45,17 @@ describe('EmptyState — la forme et le texte (AC6)', () => {
 		expect([...el.classList]).toContain('border-dashed');
 	});
 
-	it('ni titre, ni icône, ni bouton', () => {
+	it('sans `action` : ni titre, ni icône, ni bouton, ni enveloppe vide', () => {
 		const el = rendre('x');
 		expect(el.querySelector('h1,h2,h3,svg,button,a,img')).toBeNull();
+		expect(el.children.length).toBe(0);
+	});
+
+	it('`action` : rendue une fois, après le texte (80-3)', () => {
+		const el = rendre('Aucun bail.', { avecAction: true });
+		const actions = el.querySelectorAll('[data-testid="vide-action"]');
+		expect(actions.length).toBe(1);
+		expect(el.textContent?.trim().startsWith('Aucun bail.')).toBe(true);
+		expect(el.lastElementChild?.contains(actions[0])).toBe(true);
 	});
 });

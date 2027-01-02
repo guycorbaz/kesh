@@ -22,6 +22,10 @@ vi.mock('$lib/features/projects/projects.api', () => ({
 	listProjects: () => listProjectsMock(),
 }));
 
+// #2370 (D4) — le toast d'une fenêtre fermée sur un refus.
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('svelte-sonner', () => ({ toast: { error: toastError } }));
+
 // Mock i18n util pour rendre déterministe.
 // Story 71-2b (D7, #1179) : pour la seule clé « description trop longue », le mock lit la valeur du
 // catalogue fr-CH (`messages.ftl`) et y substitue les arguments, comme `i18nMsg` avec le catalogue
@@ -75,6 +79,7 @@ function makeProposal(): ReconciliationProposal {
 			amount: '-150.00',
 			currency: 'CHF',
 			counterpartyName: 'ACME GMBH',
+			details: '',
 		},
 		candidates: [],
 		notice: null,
@@ -132,6 +137,7 @@ describe('ManualMatchModal', () => {
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 
 		// Champs requis : description input + value date input + submit/cancel.
@@ -152,6 +158,7 @@ describe('ManualMatchModal', () => {
 			proposal: makeProposal(), // valueDate = '2026-05-16'
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		const input = (await findByTestId(
 			'manual-match-value-date-input',
@@ -174,6 +181,7 @@ describe('ManualMatchModal', () => {
 			proposal: proposalNoValueDate,
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		const input2 = (await findByTestId2(
 			'manual-match-value-date-input',
@@ -194,6 +202,7 @@ describe('ManualMatchModal', () => {
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		await findByTestId('manual-match-project');
 	});
@@ -207,6 +216,7 @@ describe('ManualMatchModal', () => {
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		// Attendre que le modal soit monté (un champ toujours présent).
 		await findByTestId('manual-match-submit');
@@ -221,6 +231,7 @@ describe('ManualMatchModal', () => {
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 
 		const submit = (await findByTestId('manual-match-submit')) as HTMLButtonElement;
@@ -243,6 +254,7 @@ describe('ManualMatchModal', () => {
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 
 		// Bypass le clientError counterparty obligatoire en sélectionnant
@@ -298,6 +310,7 @@ describe('ManualMatchModal — la liste des contreparties (Story 15-6d, Story 34
 			accounts: planDeTest(),
 			bankLedgerAccountId,
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		await fireEvent.focus(getByRole('textbox', { name: 'Compte de contrepartie' }));
 		const options = await findAllByRole('option');
@@ -447,6 +460,7 @@ describe('ManualMatchModal — avis débiteurs / créanciers (Story 34-3, AC-4)'
 			accounts: plan(),
 			bankLedgerAccountId: 999,
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 	}
 
@@ -496,6 +510,7 @@ describe('ManualMatchModal — libellés (Story 34-3, AC-1)', () => {
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		expect((await r.findByTestId('manual-match-submit')).textContent?.trim()).toBe(
 			"Passer l'écriture",
@@ -515,6 +530,7 @@ describe('ManualMatchModal — libellé relié au champ (Story 94-1, #1812)', ()
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		const libelle = (await r.findByText('Compte de contrepartie')) as HTMLLabelElement;
 		expect(libelle.getAttribute('for')).toBe('manual-match-counterparty');
@@ -540,15 +556,16 @@ describe('ManualMatchModal — soumission rejetée (Story 28-2, B13)', () => {
 		vi.restoreAllMocks();
 	});
 
-	async function soumettre(rejet: unknown) {
+	const cb = { onOpenChange: vi.fn(), onSuccess: vi.fn(), onStale: vi.fn() };
+
+	async function soumettre(rejet: unknown, proposal = makeProposal()) {
 		mockApi.manualMatchTransaction.mockRejectedValue(rejet);
 		const r = render(ManualMatchModal, {
 			open: true,
-			onOpenChange: () => {},
 			bankAccountId: 17,
-			proposal: makeProposal(),
+			proposal,
 			accounts: makeAccounts(),
-			onSuccess: () => {},
+			...cb,
 		});
 		const champ = document.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
 		await fireEvent.focus(champ);
@@ -575,6 +592,38 @@ describe('ManualMatchModal — soumission rejetée (Story 28-2, B13)', () => {
 	it('(ii) rejet 412 BANK_ACCOUNT_NOT_CONFIGURED → l’indication du compte non configuré (M15)', async () => {
 		const r = await soumettre({ code: 'BANK_ACCOUNT_NOT_CONFIGURED', message: 'm', status: 412 });
 		expect(await r.findByTestId('manual-match-bank-not-configured')).toBeTruthy();
+		expect(cb.onStale).not.toHaveBeenCalled();
+		expect(cb.onOpenChange).not.toHaveBeenCalled();
+	});
+
+	// #2370 (D2, D4) — une écriture semblable est apparue : la fenêtre dit ce qu'elle avait montré,
+	// puis se ferme, un toast l'explique, et la liste se relit.
+	it('(iii) rejet 409 RECONCILIATION_POSSIBLY_ALREADY_BOOKED → toast, fermeture, relecture ; les écritures vues sont envoyées', async () => {
+		const r = await soumettre(
+			{ code: 'RECONCILIATION_POSSIBLY_ALREADY_BOOKED', message: 'm', status: 409 },
+			{
+				...makeProposal(),
+				alreadyBooked: {
+					settlementCount: 0,
+					entryCount: 1,
+					matchedElsewhereCount: 0,
+					providerPostedCount: 0,
+					journalEntryIds: [30],
+				},
+			},
+		);
+		await waitFor(() => expect(cb.onStale).toHaveBeenCalledTimes(1));
+		expect(mockApi.manualMatchTransaction.mock.calls[0][6]).toEqual([30]);
+		expect(cb.onOpenChange.mock.calls).toEqual([[false]]);
+		expect(cb.onSuccess).not.toHaveBeenCalled();
+		expect(toastError).toHaveBeenCalledTimes(1);
+		expect(String(toastError.mock.calls[0][0])).toContain('Rien n’a été enregistré : une écriture qui ressemble');
+		expect(r.queryByTestId('manual-match-error')).toBeNull();
+	});
+
+	it('(iv) une ligne sans écriture semblable n’envoie aucune liste', async () => {
+		await soumettre(new Error('boom'));
+		expect(mockApi.manualMatchTransaction.mock.calls[0][6]).toEqual([]);
 	});
 });
 
@@ -588,6 +637,7 @@ describe('ManualMatchModal — date en forme suisse (v0172, #880)', () => {
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		const summary = await findByTestId('manual-match-tx-summary');
 		expect(summary.textContent).toContain('15.05.2026');
@@ -605,6 +655,7 @@ describe('ManualMatchModal — date en forme suisse (v0172, #880)', () => {
 			proposal,
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		const summary = await findByTestId('manual-match-tx-summary');
 		expect(summary.textContent).toContain('-1’450.00');
@@ -623,6 +674,7 @@ describe('ManualMatchModal — description sans maxlength (Story 71-2b, #1338, #
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		const champ = document.querySelector('input[aria-autocomplete="list"]') as HTMLInputElement;
 		await fireEvent.focus(champ);

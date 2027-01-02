@@ -298,11 +298,11 @@ describe('InvoiceForm — avertissements retenus (AC-8)', () => {
 });
 
 describe('InvoiceForm — refus d’enregistrement nommant une ligne (AC-9)', () => {
-	it('`VAT_SALE_CODE_EXPECTED` (`details.line`) : le focus va au code de cette ligne', async () => {
+	it.each(['VAT_SALE_CODE_EXPECTED', 'VAT_CODE_NOT_FOUND'])('`%s` (`details.line`) : le focus va au code de cette ligne', async (code) => {
 		updateInvoiceMock.mockRejectedValue({
-			code: 'VAT_SALE_CODE_EXPECTED',
+			code,
 			status: 400,
-			message: 'Ligne 1 : code d’achat sur une vente.',
+			message: 'Ligne 1 : code refusé.',
 			details: { line: 1, vatCodeId: TVA.id },
 		});
 		const { getByTestId } = render(InvoiceForm, { invoice: brouillon([{ vatCodeId: TVA.id }]) });

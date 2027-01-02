@@ -18,11 +18,13 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 
 import {
+	acknowledgment,
 	alreadyBookedWarning,
 	describeTransaction,
 	isAlreadyBooked,
 	isPostedByProvider,
 	postedByProviderNotice,
+	seenEntryIds,
 } from './already-booked';
 import type { ReconciliationProposal, TransactionSummary } from './reconciliation.types';
 
@@ -33,6 +35,7 @@ function tx(amount: string, counterpartyName: string | null = 'ACME SA'): Transa
 		amount,
 		currency: 'CHF',
 		counterpartyName,
+		details: '',
 	};
 }
 
@@ -73,7 +76,10 @@ describe('isPostedByProvider et la forme « versement » (Story 74-2, #1596)', (
 		'Cette transaction semble déjà comptabilisée : une écriture non rapprochée du compte de la banque lui correspond. Rattachez-la (« Rattacher à une écriture existante ») plutôt que de passer une écriture : elle serait comptée deux fois.';
 
 	/** Une proposition aux quatre nombres `[règlements, écritures, ailleurs, prestataire]`. */
-	function prop(compte: [number, number, number, number] | null): ReconciliationProposal {
+	function prop(
+		compte: [number, number, number, number] | null,
+		journalEntryIds: number[] = [],
+	): ReconciliationProposal {
 		return {
 			bankTransactionId: 1,
 			transaction: tx('600'),
@@ -85,6 +91,7 @@ describe('isPostedByProvider et la forme « versement » (Story 74-2, #1596)', (
 						entryCount: compte[1],
 						matchedElsewhereCount: compte[2],
 						providerPostedCount: compte[3],
+						journalEntryIds,
 					}
 				: null,
 		};
@@ -128,6 +135,21 @@ describe('isPostedByProvider et la forme « versement » (Story 74-2, #1596)', (
 
 	it('la ligne « versement » est signalée (isAlreadyBooked)', () => {
 		expect(isAlreadyBooked(prop([0, 1, 1, 1]))).toBe(true);
+	});
+
+	// #2370 (D2) — ce que la ligne a montré, et le champ du corps, omis s'il n'y a rien.
+	it('seenEntryIds et acknowledgment : la liste de la ligne, omise si vide', () => {
+		expect(seenEntryIds(prop([1, 1, 0, 0], [12, 7]))).toEqual([12, 7]);
+		expect(acknowledgment(prop([1, 1, 0, 0], [12, 7]))).toEqual({ acknowledgedEntryIds: [12, 7] });
+		for (const p of [prop(null), prop([0, 0, 0, 0])]) {
+			expect(seenEntryIds(p)).toEqual([]);
+			expect(acknowledgment(p)).toEqual({});
+		}
+	});
+
+	it('seenEntryIds : rien pour un versement de prestataire, qui n’entre pas dans la confirmation', () => {
+		expect(seenEntryIds(prop([0, 2, 1, 1], [9, 8]))).toEqual([]);
+		expect(acknowledgment(prop([0, 2, 1, 1], [9, 8]))).toEqual({});
 	});
 
 	it('postedByProviderNotice : la phrase « versement » seule, ou null', () => {

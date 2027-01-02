@@ -1131,7 +1131,7 @@ async fn proposals_cap_counts_candidates_after_filters(pool: MySqlPool) {
     let colonnes: Vec<String> = sqlx::query_scalar(
         "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() \
          AND TABLE_NAME = 'invoices' AND COLUMN_NAME NOT IN ('id', 'journal_entry_id', \
-         'invoice_number') ORDER BY ORDINAL_POSITION",
+         'invoice_number') AND GENERATION_EXPRESSION IS NULL ORDER BY ORDINAL_POSITION",
     )
     .fetch_all(&pool)
     .await
@@ -1278,11 +1278,13 @@ fn ligne_explain(row: &sqlx::mysql::MySqlRow) -> String {
 
 /// Copie `n` fois la ligne `id` de `table`, pour un montage de volume : les
 /// colonnes de `remplacer` reçoivent l'expression donnée (sur l'alias `x` de la
-/// ligne modèle et `s.seq`, de 1 à `n`) ; les autres sont recopiées.
+/// ligne modèle et `s.seq`, de 1 à `n`) ; les autres sont recopiées, sauf les colonnes
+/// engendrées, que MariaDB calcule et refuse à l'écriture.
 async fn copier(pool: &MySqlPool, table: &str, id: i64, n: u32, remplacer: &[(&str, String)]) {
     let colonnes: Vec<String> = sqlx::query_scalar(
         "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() \
-         AND TABLE_NAME = ? AND COLUMN_NAME <> 'id' ORDER BY ORDINAL_POSITION",
+         AND TABLE_NAME = ? AND COLUMN_NAME <> 'id' AND GENERATION_EXPRESSION IS NULL \
+         ORDER BY ORDINAL_POSITION",
     )
     .bind(table)
     .fetch_all(pool)

@@ -125,7 +125,7 @@ test('une facture de plusieurs pages se valide ; une ligne plus haute qu’une p
 		expect(brouillon.invoiceNumber ?? null).toBeNull();
 		expect(brouillon.journalEntryId ?? null).toBeNull();
 		// #1496 — l'écran le dit aussi : la fiche reste un brouillon.
-		await expect(page.getByTestId('invoice-detail')).toContainText(/—\s*Brouillon/);
+		await expect(page.getByTestId('invoice-detail').locator('h1 + p')).toHaveText('Brouillon');
 		await expect(page.getByTestId('invoice-detail')).not.toContainText('Validée');
 		await expect(page.getByTestId('invoice-validate-button')).toBeVisible();
 

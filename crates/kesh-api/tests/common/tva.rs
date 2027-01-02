@@ -32,6 +32,7 @@ pub const TEST_JWT_SECRET: &[u8] = b"test-secret-32-bytes-minimum-test-secret-pa
 pub const TEST_ADMIN_PASSWORD: &str = "admin123";
 
 /// Le contexte d'un test.
+#[derive(Clone)]
 pub struct Ctx {
     pub pool: MySqlPool,
     pub seeded: SeededCompany,
@@ -243,6 +244,27 @@ pub async fn code(
     .fetch_one(pool)
     .await
     .unwrap()
+}
+
+/// Donne au code `code` une activité (TDFN, taux forfaitaire), créée pour lui.
+pub async fn donner_une_activite(pool: &MySqlPool, company_id: i64, code: i64) {
+    sqlx::query(
+        "INSERT INTO vat_activities (company_id, activity_number, label) \
+         VALUES (?, '12345', 'Activité fictive')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE vat_codes SET activity_id = (SELECT id FROM vat_activities \
+         WHERE company_id = ? AND activity_number = '12345') WHERE id = ?",
+    )
+    .bind(company_id)
+    .bind(code)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 /// Le réglage d'une année : (année, méthode, périodicité, mode).

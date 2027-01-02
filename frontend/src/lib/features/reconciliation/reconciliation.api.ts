@@ -72,6 +72,9 @@ export async function rejectProposals(
  * body NE contient PAS `bankLedgerAccountId`. Si le bank_account n'a
  * pas son journal_account_id configuré → 412 BANK_ACCOUNT_NOT_CONFIGURED
  * (le user doit configurer via la page `/bank-accounts`).
+ *
+ * #2370 (D2) — `acknowledgedEntryIds` : les écritures semblables que l'utilisateur a vues sur la
+ * ligne ; omis si vide. Le serveur refuse d'écrire s'il en trouve une autre.
  */
 export async function manualMatchTransaction(
 	bankAccountId: number,
@@ -80,6 +83,7 @@ export async function manualMatchTransaction(
 	description?: string,
 	valueDate?: string,
 	projectId?: number | null,
+	acknowledgedEntryIds: number[] = [],
 ): Promise<ManualMatchResponse> {
 	const body: Record<string, unknown> = {
 		bankAccountId,
@@ -93,6 +97,7 @@ export async function manualMatchTransaction(
 	if (valueDate !== undefined && valueDate !== '') body.valueDate = valueDate;
 	// Story 19-5 — projet analytique document-level (recopié sur les 2 lignes).
 	if (projectId !== undefined && projectId !== null) body.projectId = projectId;
+	if (acknowledgedEntryIds.length > 0) body.acknowledgedEntryIds = acknowledgedEntryIds;
 	return apiClient.post<ManualMatchResponse>(
 		'/api/v1/reconciliation/manual',
 		body,
@@ -107,12 +112,15 @@ export async function manualMatchTransaction(
  * `bank_account.journal_account_id` (foundation 8-5a-zero) — donc le
  * body NE contient PAS `bankLedgerAccountId`. Si NULL → 412
  * BANK_ACCOUNT_NOT_CONFIGURED.
+ *
+ * #2370 (D2) — `acknowledgedEntryIds` : comme pour `manualMatchTransaction`.
  */
 export async function splitTransaction(
 	bankAccountId: number,
 	bankTransactionId: number,
 	splits: SplitProposalLine[],
 	valueDate?: string,
+	acknowledgedEntryIds: number[] = [],
 ): Promise<SplitResponse> {
 	const body: Record<string, unknown> = {
 		bankAccountId,
@@ -120,6 +128,7 @@ export async function splitTransaction(
 		splits,
 	};
 	if (valueDate !== undefined && valueDate !== '') body.valueDate = valueDate;
+	if (acknowledgedEntryIds.length > 0) body.acknowledgedEntryIds = acknowledgedEntryIds;
 	return apiClient.post<SplitResponse>('/api/v1/reconciliation/split', body);
 }
 

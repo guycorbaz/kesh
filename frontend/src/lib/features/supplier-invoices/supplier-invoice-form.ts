@@ -1057,7 +1057,7 @@ export type StoredSupplierInvoiceInput = Pick<
 >;
 
 /** Un texte rangé comme le serveur : rogné, chaîne vide ⇔ `null`. */
-function trimmedOrNull(raw: string | null | undefined): string | null {
+export function trimmedOrNull(raw: string | null | undefined): string | null {
 	const t = (raw ?? '').trim();
 	return t === '' ? null : t;
 }
@@ -1065,9 +1065,10 @@ function trimmedOrNull(raw: string | null | undefined): string | null {
 /**
  * Deux décimaux égaux **en valeur** (`100.0000` ≡ `100`), absents ensemble ou présents
  * ensemble. `decimals` arrondit les deux côtés comme le rangement (`DECIMAL(19,4)`). Une
- * valeur illisible n'est jamais « égale » : le doute se range du côté « différent ».
+ * valeur illisible n'est jamais « égale » : le doute se range du côté « différent ». Partagée avec la
+ * facture client (`invoice-differences.ts`, correctif 1828).
  */
-function sameDecimal(
+export function sameDecimal(
 	a: string | null | undefined,
 	b: string | null | undefined,
 	decimals?: number,

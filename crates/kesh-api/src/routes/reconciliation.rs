@@ -32,14 +32,17 @@ use axum::Json;
 use axum::extract::{Extension, FromRequest, Query, Request, State};
 use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
+use kesh_db::entities::LeaseKind;
 use kesh_db::entities::audit_log::{Acteur, NewAuditLogEntry};
 use kesh_db::entities::bank_account::BankAccountKind;
 use kesh_db::entities::bank_transaction::{BankTransaction, BankTransactionStatus};
+use kesh_db::entities::contact::Contact;
 use kesh_db::entities::invoice::Invoice;
 use kesh_db::errors::{ClaimSide, DbError};
 use kesh_db::repositories::invoice_settlements::{ClaimSubject, GapAccountRole, PaymentAgainstDue};
 use kesh_db::repositories::reconciliation::{
-    InvoiceDateRefusal, InvoiceDateWindow, SupplierInvoiceInAccountBatch, UnpaidInvoiceCandidate,
+    InvoiceDateAllowance, InvoiceDateRefusal, InvoiceDateWindow, OpenRent,
+    SupplierInvoiceInAccountBatch, UnderpaidRents, UnpaidInvoiceCandidate,
     invoice_exigibility_date, payment_date,
 };
 use kesh_db::repositories::supplier_invoices::{self, SupplierSettlementRefusal};
@@ -50,14 +53,16 @@ use kesh_db::repositories::{
     reconciliation as reconciliation_repo, reconciliation_rules, vat_transfert,
 };
 use kesh_qrbill::validation::{KeshQrrKind, QrrReading, read_qrr};
+use kesh_reconciliation::mutex::with_account_locks_past_commit;
 use kesh_reconciliation::{
-    MatchScore, ReconciliationError, SplitDetail, build_journal_entry_for_counterparty,
-    build_split_journal_entry, propose_matches, reference_lue, rule_matches,
-    validate_split_balance, with_account_lock_past_commit,
+    KnownContact, MatchScore, PreparedName, ReconciliationError, RentPayer, SplitDetail,
+    build_journal_entry_for_counterparty, build_split_journal_entry, carries_kesh_qrr,
+    propose_matches, reference_lue, rent_payer, rule_matches, validate_split_balance,
+    with_account_lock_past_commit,
 };
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use super::contrepartie_tva::{
     ChoixTva, CompteContrepartie, EchecCodage, UsageCodage, appliquer_codage, audit_tva,
@@ -138,9 +143,22 @@ pub struct ReconciliationProposal {
     /// est refusé, revue P1 B1-3). L'écran en tire un avertissement et une
     /// confirmation. Depuis la Story 74-2 (#1596), le serveur refuse d'écrire
     /// la transaction quand `providerPostedCount > 0` (l'écriture d'un
-    /// versement de prestataire lui est rattachable) ; dans les autres cas, il
-    /// ne refuse rien (AC-4 de la 34-4).
+    /// versement de prestataire lui est rattachable). Depuis #2370, il refuse
+    /// aussi quand une écriture semblable existe et que la demande ne la nomme
+    /// pas dans `acknowledgedEntryIds` ; ce refus-là se confirme.
     pub already_booked: Option<AlreadyBooked>,
+    /// Story 116-6 (#223, AC-4) — le geste que la ligne demande avant d'être
+    /// acceptée ([`row_review`]) ; `null` si rien ne fait doute. Champ additif.
+    pub review: Option<ProposalReview>,
+    /// Story 116-2c (#223, AC-7) — le client que désigne plutôt le nom du payeur, quand
+    /// `review` vaut `rent_other_customer` ; `null` sinon. Champ additif.
+    pub payer_customer_name: Option<String>,
+    /// Story 116-2a (#223, AC-3) — trop de loyers sont ouverts pour les comparer
+    /// tous à ce paiement (`UNDERPAID_RENTS_LIMIT`), et aucune facture client
+    /// désignée par sa référence ou par un nom ferme n'est proposée : le loyer
+    /// payé en moins peut manquer à la liste. Aucune règle d'affectation n'est
+    /// alors proposée. Champ additif.
+    pub rents_truncated: bool,
 }
 
 /// Story 34-4 (#828, AC-1, AC-2, AC-8) — les trois nombres du signal « déjà
@@ -165,6 +183,12 @@ pub struct AlreadyBooked {
     /// …/manual`, `…/split` et `…/accept` refusent la transaction
     /// (`RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`). Champ additif.
     pub provider_posted_count: usize,
+    /// #2370 (D1) — les écritures que comptent les deux premiers nombres, sans
+    /// doublon, par identifiant décroissant, 50 au plus : ce qu'une demande
+    /// renvoie dans `acknowledgedEntryIds` pour dire qu'elle les a vues.
+    /// `POST …/accept`, `…/manual` et `…/split` relisent cette liste au moment
+    /// d'écrire. Champ additif.
+    pub journal_entry_ids: Vec<i64>,
 }
 
 /// L'avis d'une ligne qui ne propose rien ; `code` dit lequel.
@@ -246,6 +270,9 @@ pub struct TransactionSummary {
     pub amount: String,
     pub currency: String,
     pub counterparty_name: Option<String>,
+    /// Story 116-5 (#223) — la communication du virement, texte brut du relevé ;
+    /// vide s'il n'en donne pas. Champ additif.
+    pub details: String,
 }
 
 /// Story 8-5b §api-response-shapes Pass 1 P-H6 — discriminator candidate
@@ -299,6 +326,44 @@ pub struct ReconciliationCandidate {
     /// une facture fournisseur et une règle. Ajout au contrat, facultatif pour
     /// le client : l'écran y reconnaît un paiement « reste dû + frais exacts ».
     pub unpaid_reminder_fees: Option<String>,
+    /// Story 116-6 (#223) — l'échéance de la facture client ; `None` si elle n'en
+    /// a pas, et pour tout autre genre. Champ additif, comme les trois suivants.
+    pub due_date: Option<chrono::NaiveDate>,
+    /// Story 116-6 — le client de la facture ; `None` hors facture client.
+    pub contact_id: Option<i64>,
+    /// Story 116-6 — le numéro de client et la localité, qui départagent deux
+    /// clients de même nom ; `None` s'ils manquent, et hors facture client.
+    pub client_number: Option<String>,
+    pub contact_city: Option<String>,
+    /// Story 116-2b (#223, AC-2) — le bail d'une facture de bail ; `None` sinon.
+    /// Champ additif.
+    pub lease_id: Option<i64>,
+    /// Story 116-2a (#223, AC-5) — le genre d'une facture de bail (`rent`,
+    /// `statement`) et la période qu'elle facture ; `None` hors bail. Champs
+    /// additifs, comme le suivant.
+    pub lease_kind: Option<LeaseKind>,
+    pub lease_period_start: Option<chrono::NaiveDate>,
+    pub lease_period_end: Option<chrono::NaiveDate>,
+    /// Story 116-2a (AC-10) — pour un **loyer**, le nombre de loyers du même bail
+    /// dont une différence a été abandonnée sur les douze derniers mois ; `None`
+    /// sinon. Un rappel : il ne bloque rien.
+    pub lease_abandoned_count: Option<i64>,
+    /// Story 116-2b (#223, AC-5) — pour un **loyer**, tous les loyers ouverts du même
+    /// locataire, lui compris, tous baux confondus, du plus tôt exigible au plus tard ;
+    /// vide sinon. Il ne dépend ni du montant payé ni du plafond des candidates. Champ
+    /// additif.
+    pub open_rents: Vec<OpenRentView>,
+    /// Story 116-2b (AC-9) — le paiement arrive plus de trente jours après la date
+    /// d'ancrage de la facture : pour un loyer seulement, les autres ne sont pas
+    /// proposées. Lu par [`row_review`], jamais rendu.
+    #[serde(skip)]
+    pub past_payment_window: bool,
+    /// Story 116-2c (#223, AC-1) — qui paie, d'après le nom du payeur : jugé pour la
+    /// **première** candidate seulement, si elle est un loyer au montant exact que ni la
+    /// référence QR ni le numéro complet ne désigne ; [`RentPayer::Unknown`] sinon. Lu
+    /// par [`row_review`], jamais rendu.
+    #[serde(skip)]
+    pub rent_payer: RentPayer,
     // ----- Rule candidate fields (Story 8-5b) -----
     pub rule_id: Option<i64>,
     pub rule_label: Option<String>,
@@ -319,6 +384,42 @@ pub struct ReconciliationCandidate {
     /// additif, omis pour les autres types).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vat_liability: Option<super::reconciliation_vat::VatLiabilityCandidate>,
+}
+
+/// Un loyer ouvert, dans `openRents` (Story 116-2b, AC-5).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenRentView {
+    pub invoice_id: i64,
+    pub invoice_number: Option<String>,
+    pub lease_id: i64,
+    /// L'objet loué et son immeuble.
+    pub unit_label: String,
+    pub building_name: String,
+    pub period_start: chrono::NaiveDate,
+    pub period_end: chrono::NaiveDate,
+    /// Le reste dû au centime, frais de rappel non compris.
+    pub amount_due: String,
+    pub due_date: Option<chrono::NaiveDate>,
+}
+
+impl From<&OpenRent> for OpenRentView {
+    fn from(r: &OpenRent) -> Self {
+        Self {
+            invoice_id: r.invoice_id,
+            invoice_number: r.invoice_number.clone(),
+            lease_id: r.lease_id,
+            unit_label: r.unit_label.clone(),
+            building_name: r.building_name.clone(),
+            period_start: r.period_start,
+            period_end: r.period_end,
+            amount_due: super::reconciliation_group::fixed(
+                invoice_settlements::amount_due_to_centime(r.amount_due),
+                2,
+            ),
+            due_date: r.due_date,
+        }
+    }
 }
 
 /// Story 29-3 (#527) — le **rang** d'une candidate dans la priorité écrite
@@ -395,9 +496,10 @@ fn bears_identity_hint(s: &MatchScore) -> bool {
 /// priorité écrite de [`candidate_rank`] : une facture qui porte un signal
 /// d'identité passe **toujours** devant la règle d'affectation.
 ///
-/// L'écran n'affiche et n'accepte que `candidates[0]` (une seule candidate
-/// visible par ligne, KF-026 #76) : cet ordre est ce que l'utilisateur
-/// accepte d'un clic, et la page le dit au-dessus de la liste.
+/// L'écran affiche et accepte `candidates[0]` (une seule candidate visible
+/// par ligne, KF-026 #76), sauf si l'utilisateur en choisit une autre dans la
+/// liste de la ligne ([`row_review`], Stories 116-6 et 116-2b) : cet ordre est
+/// ce qu'il accepte d'un clic, et la page le dit au-dessus de la liste.
 ///
 /// Le tri est **stable** (`sort_by_key`, jamais `sort_unstable_by_key`) : à
 /// rang égal, l'ordre reçu de `propose_matches` est conservé — score
@@ -436,6 +538,238 @@ fn order_candidates(candidates: &mut [ReconciliationCandidate]) {
 }
 
 // ============================================================
+// Story 116-6 (#223) — la ligne en attente d'un geste
+// ============================================================
+
+/// Le geste que demande une ligne avant son acceptation (Story 116-6, AC-4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewKind {
+    /// Choisir une facture parmi les candidates.
+    Choose,
+    /// Confirmer la première candidate.
+    Confirm,
+}
+
+/// Pourquoi la ligne demande ce geste.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewReason {
+    /// Le nom du payeur correspond à plusieurs clients.
+    SeveralCustomers,
+    /// Le nom du payeur ne correspond pas exactement à celui du client.
+    DoubtfulName,
+    /// Un loyer n'est pas la seule facture que le paiement peut désigner (Story 116-2b).
+    RentUncertain,
+    /// Un loyer dû depuis plus de trente jours, que ni numéro ni nom ne désigne (Story
+    /// 116-2b).
+    OldRentUnknownPayer,
+    /// Le nom du payeur désigne plutôt un client étranger au bail (Story 116-2c).
+    RentOtherCustomer,
+}
+
+/// `{ kind, reason }` : ce que l'utilisateur doit dire avant d'accepter la ligne.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProposalReview {
+    pub kind: ReviewKind,
+    pub reason: ReviewReason,
+}
+
+/// **La seule définition** du geste que demande une ligne (Story 116-6, AC-4 ; Story
+/// 116-2b, AC-1 et AC-9), lue sur ses candidates dans l'ordre servi. Rien, si la
+/// première n'est pas une facture client. Dans cet ordre :
+///
+/// - `choose` / `several_customers` : elle est reconnue par son nom, ferme ou douteux, et
+///   une facture d'un **autre client**, reconnu lui aussi, est candidate — homonymes, ou
+///   noms contenus l'un dans l'autre. Le montant n'entre pas en compte, même exact pour
+///   une seule des deux ;
+/// - `choose` / `rent_uncertain` : un loyer est disputé ([`rent_is_disputed`]) ;
+/// - `confirm` / `rent_other_customer` : elle est un loyer, et le nom du payeur désigne
+///   plutôt un client étranger au bail ([`kesh_reconciliation::rent_payer`], Story 116-2c).
+///   S'il désigne quelqu'un au bail, locataire ou non, rien : les deux gestes suivants,
+///   qui demandent eux aussi qui paie, ne se posent pas ;
+/// - `confirm` / `doubtful_name` : son nom est douteux ;
+/// - `confirm` / `old_rent_unknown_payer` : elle est un loyer dû depuis plus de trente
+///   jours, et rien ne dit qui paie. Sinon un crédit inconnu du même montant solderait
+///   d'un clic l'arriéré d'un locataire.
+///
+/// La référence QR ou le numéro complet de la première lève les quatre gestes qui tiennent
+/// au nom : le paiement dit alors quelle dette il règle.
+///
+/// L'acceptation n'exige pas de preuve du geste : elle exécute la facture
+/// nommée (AC-9 de la 116-6).
+fn row_review(candidates: &[ReconciliationCandidate]) -> Option<ProposalReview> {
+    let first = candidates.first()?;
+    if first.candidate_type != CandidateType::Invoice {
+        return None;
+    }
+    let designated = first.score.reference_score == 1.0;
+    let named = first.score.contact_score > 0.0;
+    let (kind, reason) = if !designated
+        && named
+        && candidates.iter().any(|c| {
+            c.candidate_type == CandidateType::Invoice
+                && c.contact_id != first.contact_id
+                && c.score.contact_score > 0.0
+        }) {
+        (ReviewKind::Choose, ReviewReason::SeveralCustomers)
+    } else if rent_is_disputed(first, candidates) {
+        (ReviewKind::Choose, ReviewReason::RentUncertain)
+    } else if designated || first.rent_payer == RentPayer::OnLease {
+        return None;
+    } else if matches!(first.rent_payer, RentPayer::OtherCustomer(_)) {
+        (ReviewKind::Confirm, ReviewReason::RentOtherCustomer)
+    } else if named {
+        if first.score.contact_score == 1.0 {
+            return None;
+        }
+        (ReviewKind::Confirm, ReviewReason::DoubtfulName)
+    } else if is_rent(first) && first.past_payment_window {
+        (ReviewKind::Confirm, ReviewReason::OldRentUnknownPayer)
+    } else {
+        return None;
+    };
+    Some(ProposalReview { kind, reason })
+}
+
+/// Story 116-2c (#223, AC-7) — le client étranger au bail que nomme la raison
+/// `rent_other_customer` ; `None` pour toute autre.
+fn payer_customer_name(
+    review: Option<ProposalReview>,
+    candidates: &[ReconciliationCandidate],
+) -> Option<String> {
+    match &candidates.first()?.rent_payer {
+        RentPayer::OtherCustomer(name) if review?.reason == ReviewReason::RentOtherCustomer => {
+            Some(name.clone())
+        }
+        _ => None,
+    }
+}
+
+/// Story 116-2c (#223, AC-5) — les noms auxquels se compare celui du payeur d'un loyer,
+/// lus et préparés une fois par page.
+#[derive(Default)]
+struct RentPayerNames {
+    /// Les clients de la société, les locataires de la page et les personnes de leurs baux.
+    contacts: BTreeMap<i64, KnownContact>,
+    /// Par bail, les personnes qui y sont notées.
+    parties: HashMap<i64, Vec<i64>>,
+}
+
+impl RentPayerNames {
+    /// Rien n'est lu si `lease_ids`, les baux des loyers de la page, est vide.
+    async fn load(
+        conn: &mut sqlx::MySqlConnection,
+        company_id: i64,
+        lease_ids: &[i64],
+        tenant_ids: &[i64],
+        contacts_map: &HashMap<i64, Contact>,
+    ) -> Result<Self, DbError> {
+        if lease_ids.is_empty() {
+            return Ok(Self::default());
+        }
+        let mut contacts: BTreeMap<i64, KnownContact> =
+            reconciliation_repo::find_customer_names(conn, company_id)
+                .await?
+                .into_iter()
+                .map(|(id, name)| (id, KnownContact::new(name, true)))
+                .collect();
+        let mut parties: HashMap<i64, Vec<i64>> = HashMap::new();
+        for (lease, people) in
+            reconciliation_repo::find_lease_party_names(conn, company_id, lease_ids).await?
+        {
+            for (id, name) in people {
+                contacts
+                    .entry(id)
+                    .or_insert_with(|| KnownContact::new(name, false));
+                parties.entry(lease).or_default().push(id);
+            }
+        }
+        for tenant in tenant_ids.iter().filter_map(|id| contacts_map.get(id)) {
+            contacts
+                .entry(tenant.id)
+                .or_insert_with(|| KnownContact::new(tenant.name.clone(), false));
+        }
+        Ok(Self { contacts, parties })
+    }
+
+    /// Qui paie la facture `first`, au nom de payeur `payer` ? Jugé seulement pour un
+    /// **loyer** au montant exact que ni la référence QR ni le numéro complet ne désigne
+    /// (AC-1).
+    fn payer_of(&self, first: &ReconciliationCandidate, payer: Option<&str>) -> RentPayer {
+        let judged =
+            is_rent(first) && first.score.amount_score == 1.0 && first.score.reference_score != 1.0;
+        let Some(tenant) = first.contact_id.filter(|_| judged) else {
+            return RentPayer::Unknown;
+        };
+        let parties = first.lease_id.and_then(|lease| self.parties.get(&lease));
+        rent_payer(
+            &PreparedName::of(payer.unwrap_or("")),
+            tenant,
+            parties.map_or(&[], Vec::as_slice),
+            &self.contacts,
+        )
+    }
+}
+
+/// Une facture de loyer ?
+fn is_rent(c: &ReconciliationCandidate) -> bool {
+    c.lease_kind == Some(LeaseKind::Rent)
+}
+
+/// Ce que le paiement dit d'une facture client, comparable : l'indice — référence QR ou
+/// numéro complet, nom ferme, nom douteux, rien —, puis, à indice égal, le montant exact.
+/// Un **fragment** de numéro (référence `0.5`) ne compte pas : deux factures de la même
+/// année le partagent.
+fn designation_rank(s: &MatchScore) -> (u8, bool) {
+    let hint = if s.reference_score == 1.0 {
+        3
+    } else if s.contact_score == 1.0 {
+        2
+    } else if s.contact_score > 0.0 {
+        1
+    } else {
+        0
+    };
+    (hint, s.amount_score == 1.0)
+}
+
+/// Story 116-2b (#223, AC-1) — un **loyer** est-il disputé ? La première facture n'est pas
+/// la seule au meilleur [rang](designation_rank) — une autre l'égale ou la dépasse, l'ordre
+/// servi pesant autrement les indices —, et elle ou l'une des meilleures est un loyer.
+///
+/// Une exception : la première est au meilleur rang, et toutes celles de ce rang sont des
+/// loyers du même bail et du même client. Le mois proposé est alors celui de l'ordre
+/// d'imputation (art. 87 CO), que la ligne affiche. Entre factures ordinaires, cet ordre
+/// reste seul juge.
+fn rent_is_disputed(
+    first: &ReconciliationCandidate,
+    candidates: &[ReconciliationCandidate],
+) -> bool {
+    let invoices = || {
+        candidates
+            .iter()
+            .filter(|c| c.candidate_type == CandidateType::Invoice)
+    };
+    let Some(best_rank) = invoices().map(|c| designation_rank(&c.score)).max() else {
+        return false;
+    };
+    let best: Vec<_> = invoices()
+        .filter(|c| designation_rank(&c.score) == best_rank)
+        .collect();
+    let first_is_best = designation_rank(&first.score) == best_rank;
+    if (first_is_best && best.len() == 1) || !(is_rent(first) || best.iter().any(|c| is_rent(c))) {
+        return false;
+    }
+    let same_lease = first_is_best
+        && best.iter().all(|c| {
+            is_rent(c) && c.lease_id == first.lease_id && c.contact_id == first.contact_id
+        });
+    !same_lease
+}
+
+// ============================================================
 // Story 30-1b (#686) — les documents d'une transaction, et le masquage de la
 // règle d'affectation, partagés par la proposition et l'acceptation
 // ============================================================
@@ -448,6 +782,9 @@ enum TxDocuments {
     /// paiement dépasse de quelques centimes (Story 29-6, jamais proposées).
     Client {
         candidates: Vec<UnpaidInvoiceCandidate>,
+        /// Story 116-2a — les loyers que le paiement laisse en partie dus :
+        /// proposés si l'identité les désigne ([`designates_rent`]).
+        underpaid_rents: UnderpaidRents,
         slightly_overpaid: Vec<UnpaidInvoiceCandidate>,
         /// Story 120-1 — la facture que désigne la référence QR, candidate ou non.
         designee: Option<FactureDesignee>,
@@ -461,14 +798,26 @@ enum TxDocuments {
     },
 }
 
-/// Les triplets `(facture, contact, montant à régler)` de `propose_matches`
-/// pour des factures **client** : le montant est le **reste dû** (#420)
-/// **au centime** (#476).
+/// Le montant à régler d'une facture **client**, celui que la note de montant compare au
+/// paiement `paid` : le **reste dû** (#420) **au centime** (#476). Une seule définition
+/// pour la proposition et l'acceptation (Story 116-2b, AC-10).
 ///
 /// Story 67-1a (D6) : quand le paiement `paid` est **exactement** `reste dû + frais`
 /// (à l'arrondi au centime près, frais de rappel non annulés > 0), le montant à
 /// régler est ce total — le score de montant vaut alors 1, comme pour un reste dû
 /// exact. Un montant intermédiaire garde le reste dû seul : il ne score pas.
+fn amount_to_settle(due: Decimal, fees: Decimal, paid: Decimal) -> Decimal {
+    let due = invoice_settlements::amount_due_to_centime(due);
+    let with_fees = due + fees;
+    if fees > Decimal::ZERO && paid.abs() == with_fees {
+        with_fees
+    } else {
+        due
+    }
+}
+
+/// Les triplets `(facture, contact, montant à régler)` de `propose_matches`
+/// pour des factures **client** ([`amount_to_settle`]).
 fn client_triples(
     invoices: &[UnpaidInvoiceCandidate],
     contacts: &HashMap<i64, kesh_db::entities::Contact>,
@@ -477,20 +826,44 @@ fn client_triples(
     invoices
         .iter()
         .map(|c| {
-            let due = invoice_settlements::amount_due_to_centime(c.amount_due);
-            let with_fees = due + c.dunning_fees;
-            let to_settle = if c.dunning_fees > Decimal::ZERO && paid.abs() == with_fees {
-                with_fees
-            } else {
-                due
-            };
             (
                 c.invoice.clone(),
                 contacts.get(&c.invoice.contact_id).cloned(),
-                to_settle,
+                amount_to_settle(c.amount_due, c.dunning_fees, paid),
             )
         })
         .collect()
+}
+
+/// Story 116-2a (#223, AC-2) — ces sous-scores **désignent**-ils un loyer payé en
+/// moins ? Son montant ne dit rien : il faut la référence QR ou le numéro complet
+/// (`1.0`), ou le nom du payeur, ferme ou douteux. La note de référence `0.5`
+/// (quatre caractères communs en tête) ne suffit pas : deux factures de la même
+/// année les partagent. Et le nom ne suffit plus si `names_a_document` : la référence QR
+/// que porte le paiement, de Kesh ou d'une facture émise ailleurs que Kesh connaît
+/// ([`facture_designee`]), désigne alors un autre document (art. 86 CO).
+fn designates_rent(s: &MatchScore, names_a_document: bool) -> bool {
+    s.reference_score == 1.0 || (s.contact_score > 0.0 && !names_a_document)
+}
+
+/// Story 116-2a (AC-3) — l'identité est-elle **ferme** : référence complète, ou nom
+/// ferme ? Une lecture coupée se tait alors, la facture payée étant reconnue.
+fn firmly_identified(s: &MatchScore) -> bool {
+    s.reference_score == 1.0 || s.contact_score == 1.0
+}
+
+/// Story 116-2a (AC-10) — le `leaseAbandonedCount` d'une candidate, partagé par les
+/// deux routes : celui de son bail pour un loyer, `0` sans abandon ; `None` pour
+/// un décompte de charges et hors bail.
+pub(super) fn lease_abandoned_count(
+    lease_kind: Option<LeaseKind>,
+    lease_id: Option<i64>,
+    by_lease: &HashMap<i64, i64>,
+) -> Option<i64> {
+    match (lease_kind, lease_id) {
+        (Some(LeaseKind::Rent), Some(id)) => Some(by_lease.get(&id).copied().unwrap_or(0)),
+        _ => None,
+    }
 }
 
 /// Les triplets de `propose_matches` pour des factures **fournisseur**
@@ -566,9 +939,13 @@ enum RuleMask {
 /// référence QR la désigne : ce cas est rejoué (Story 120-1) ; côté
 /// fournisseur, la facture presque au montant portant un indice, la facture
 /// exacte hors fenêtre portant un indice, la facture exacte dans un lot d'un
-/// **autre** compte portant un indice, et la liste masquante pleine. Hors la
-/// facture désignée par la référence QR, ni l'une ni l'autre ne lit les
-/// factures **payées** (L1, #671).
+/// **autre** compte portant un indice, et la liste masquante pleine. De même,
+/// côté client, le **loyer payé en moins** (Story 116-2a, AC-3) : ni celui qui
+/// passe devant la règle, ni la lecture coupée (`rentsTruncated`) ne font
+/// refuser une règle — un virement du locataire peut n'avoir rien à voir avec
+/// son loyer, et l'utilisateur l'a choisie ; sauf, ici encore, si la référence QR
+/// désigne ce loyer. Hors la facture désignée par la référence QR, ni l'une ni
+/// l'autre ne lit les factures **payées** (L1, #671).
 fn rule_mask_for(
     account_batch: Option<&SupplierInvoiceInAccountBatch>,
     supplier_matches: &[kesh_reconciliation::MatchProposal],
@@ -788,10 +1165,12 @@ pub struct FailedProposal {
 pub(crate) const DATABASE_ERROR_MESSAGE: &str =
     "erreur de base de données, détail au journal du serveur";
 
-/// Story 108-1 (#936) — **le seul** constructeur d'un `DATABASE_ERROR` de
-/// `failed[]` dans les lots de rapprochement (unitaire, TVA, groupé,
-/// prestataires) : le texte de l'erreur — SQLx, contrainte, table, valeurs —
-/// va au journal (`tracing::error!`, avec la transaction et le `context`,
+/// Story 108-1 (#936), étendu par la Story 80-5a — **le seul** constructeur du
+/// `(code, details)` d'un `DATABASE_ERROR` de `failed[]` : lots de rapprochement
+/// (unitaire, TVA, groupé, prestataires), par [`database_error_failed_proposal`], et
+/// lot des factures de loyer. `sujet` nomme l'identifiant `id`, écrit `sujet=id` au
+/// journal ; le texte de l'erreur — SQLx, contrainte, table, valeurs —
+/// va au journal (`tracing::error!`, avec l'identifiant et le `context`,
 /// qui nomme le geste et l'étape), **jamais** à la réponse, dont
 /// `details.message` est [`DATABASE_ERROR_MESSAGE`]. La garde
 /// `tests/database_error_garde.rs` exige que le littéral du code n'apparaisse
@@ -804,23 +1183,40 @@ pub(crate) const DATABASE_ERROR_MESSAGE: &str =
 /// (« création de l'écriture ou validation du projet analytique ») nomme alors
 /// les deux étapes possibles.
 #[track_caller]
+pub(super) fn database_error_de_lot(
+    sujet: &'static str,
+    id: i64,
+    context: &str,
+    err: &dyn std::fmt::Display,
+) -> (&'static str, serde_json::Value) {
+    let site = std::panic::Location::caller();
+    tracing::error!(
+        element = %format_args!("{sujet}={id}"),
+        context,
+        site = %site,
+        error = %err,
+        "lot : erreur de base, élément écarté"
+    );
+    (
+        "DATABASE_ERROR",
+        serde_json::json!({ "message": DATABASE_ERROR_MESSAGE }),
+    )
+}
+
+/// Le `failed[]` d'une transaction bancaire dont le rapprochement a rencontré une
+/// erreur de base ([`database_error_de_lot`]).
+#[track_caller]
 pub(super) fn database_error_failed_proposal(
     bank_transaction_id: i64,
     context: &str,
     err: &dyn std::fmt::Display,
 ) -> FailedProposal {
-    let site = std::panic::Location::caller();
-    tracing::error!(
-        bank_transaction_id,
-        context,
-        site = %site,
-        error = %err,
-        "rapprochement par lot : erreur de base, proposition écartée"
-    );
+    let (code, details) =
+        database_error_de_lot("bank_transaction_id", bank_transaction_id, context, err);
     FailedProposal {
         bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": DATABASE_ERROR_MESSAGE })),
+        error_code: code.to_string(),
+        details: Some(details),
     }
 }
 
@@ -1230,7 +1626,32 @@ pub struct GetProposalsQuery {
 #[serde(rename_all = "camelCase")]
 pub struct AcceptBody {
     pub bank_account_id: i64,
-    pub proposals: Vec<AcceptProposalInput>,
+    pub proposals: Vec<AcceptProposal>,
+}
+
+/// Une proposition d'`…/accept` : son contenu propre à chaque type, et
+/// l'enveloppe commune aux sept (#2370, D2).
+#[derive(Debug, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptProposal {
+    /// Les écritures semblables que l'utilisateur a vues et confirmées
+    /// (`alreadyBooked.journalEntryIds`, ou la liste du refus). Absent, `null`
+    /// ou vide : rien n'a été vu.
+    #[serde(default)]
+    pub acknowledged_entry_ids: Option<Vec<i64>>,
+    #[serde(flatten)]
+    pub input: AcceptProposalInput,
+}
+
+impl AcceptProposal {
+    fn bank_transaction_id(&self) -> i64 {
+        self.input.bank_transaction_id()
+    }
+
+    /// Les écritures que la proposition dit avoir vues ; aucune par défaut.
+    fn acknowledged(&self) -> &[i64] {
+        self.acknowledged_entry_ids.as_deref().unwrap_or_default()
+    }
 }
 
 /// Story 8-5a-bis Q2 breaking — enum tagged Serde sur le champ `type`.
@@ -1273,7 +1694,7 @@ pub enum AcceptProposalInput {
     /// step 7 anti-race, (c) optimistic version check `AND version = ?`
     /// au step 13 (Pass 1 code review HIGH EC1 fix — pas de `SELECT FOR
     /// UPDATE` sur bank_transactions ; le serialization repose
-    /// exclusivement sur l'advisory lock `with_account_lock_past_commit`).
+    /// exclusivement sur l'advisory lock du compte, `with_counterparty_locks`).
     /// Pas de body `value_date` v0.1
     /// (Pass 3 R3 — l'utilisateur fait confiance à `tx.value_date`).
     #[serde(rename = "rule", rename_all = "camelCase")]
@@ -1367,6 +1788,32 @@ impl AcceptProposalInput {
                 bank_transaction_id,
                 ..
             } => *bank_transaction_id,
+        }
+    }
+
+    /// Les comptes du plan des contreparties que la proposition **nomme** et que
+    /// l'écriture touchera (#2378) : [`with_counterparty_locks`] verrouille les
+    /// comptes bancaires qu'ils lient.
+    ///
+    /// Les cinq autres types n'en nomment aucun qui puisse être l'autre côté
+    /// d'un virement : le règlement d'une facture n'a jamais d'autre côté
+    /// (`reconciliation_link::other_side_predicate`), et la dette de TVA se
+    /// solde sur un compte que le serveur choisit. Sans `_` : un type de plus
+    /// devra se prononcer.
+    fn counterparty_ledgers(&self) -> Vec<i64> {
+        match self {
+            AcceptProposalInput::Rule {
+                counterparty_account_id,
+                ..
+            } => vec![*counterparty_account_id],
+            AcceptProposalInput::Split { splits, .. } => {
+                splits.iter().map(|s| s.counterparty_account_id).collect()
+            }
+            AcceptProposalInput::Invoice { .. }
+            | AcceptProposalInput::SupplierInvoice { .. }
+            | AcceptProposalInput::InvoiceGroup { .. }
+            | AcceptProposalInput::SupplierInvoiceGroup { .. }
+            | AcceptProposalInput::VatLiability { .. } => Vec::new(),
         }
     }
 }
@@ -1547,8 +1994,13 @@ pub async fn get_proposals(
     };
     let mut already_booked_by_tx: HashMap<i64, AlreadyBooked> = match ledger_for_signal {
         Some((ledger, ledger_currency)) => {
+            let mut conn = state
+                .pool
+                .acquire()
+                .await
+                .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
             kesh_db::repositories::reconciliation_link::count_already_booked_for_page(
-                &state.pool,
+                &mut conn,
                 current_user.company_id,
                 query.bank_account_id,
                 ledger,
@@ -1566,6 +2018,7 @@ pub async fn get_proposals(
                         entry_count: c.entry_count,
                         matched_elsewhere_count: c.matched_elsewhere_count,
                         provider_posted_count: c.provider_posted_count,
+                        journal_entry_ids: c.journal_entry_ids,
                     },
                 )
             })
@@ -1573,12 +2026,22 @@ pub async fn get_proposals(
         }
         None => HashMap::new(),
     };
+    // Story 111-9 (#1033) — une carte de crédit ne propose aucune facture
+    // client (l'acceptation la refuserait, `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) :
+    // liste vide, sans erreur.
+    let carte = ba_check.account_kind == BankAccountKind::CreditCard;
+    // Story 116-2a (AC-1) — une vérification par page : sans loyer ouvert, ou
+    // sans crédit à rapprocher, les crédits ne lisent rien de plus.
+    let search_rents = !carte
+        && transactions
+            .iter()
+            .any(|t| t.currency == "CHF" && t.amount > Decimal::ZERO)
+        && reconciliation_repo::has_open_rent(&state.pool, current_user.company_id).await?;
     // Story 120-1 (#2092) — la facture que désigne la référence QR de chaque crédit,
     // candidate ou non : elle écarte la règle. Lue ici, sur une seule connexion rendue
     // avant le Pass 2, car la notation (Pass 4) est synchrone ; même sans règle active,
     // car l'avis se pose aussi. Aucune requête pour un crédit sans QRR. Jamais sur une
     // carte de crédit, comme à l'acceptation (`load_rule_mask`).
-    let carte = ba_check.account_kind == BankAccountKind::CreditCard;
     let mut designees: HashMap<i64, FactureDesignee> = HashMap::new();
     if !carte && !transactions.is_empty() {
         let mut conn = state
@@ -1661,9 +2124,6 @@ pub async fn get_proposals(
         // des deux côtés, en deux écritures (prédicat SQL ici, Rust à
         // l'acceptation) tenues d'accord par le test
         // `proposal_and_acceptance_agree_on_the_zurich_day_of_the_last_reminder`.
-        // Story 111-9 (#1033) — une carte de crédit ne propose aucune facture
-        // client (l'acceptation la refuserait, `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) :
-        // liste vide, sans erreur.
         let candidates = if carte {
             Vec::new()
         } else {
@@ -1675,6 +2135,23 @@ pub async fn get_proposals(
                 underpayment_tolerance,
             )
             .await?
+        };
+        // Story 116-2a (#223, AC-1) — les loyers que ce paiement laisse en partie
+        // dus, au-delà de la tolérance ci-dessus.
+        let underpaid_rents = if search_rents {
+            reconciliation_repo::find_underpaid_rents_for_window(
+                &state.pool,
+                current_user.company_id,
+                InvoiceDateWindow::for_transaction(&tx),
+                tx.amount,
+                underpayment_tolerance,
+            )
+            .await?
+        } else {
+            UnderpaidRents {
+                rents: Vec::new(),
+                truncated: false,
+            }
         };
         // Story 29-6 (#665, revue de code P1, E1) — les factures que la borne
         // basse vient d'écarter (le paiement les dépasse de 1 à 5 centimes).
@@ -1697,7 +2174,11 @@ pub async fn get_proposals(
             )
             .await?
         };
-        for cand in candidates.iter().chain(&slightly_overpaid) {
+        for cand in candidates
+            .iter()
+            .chain(&underpaid_rents.rents)
+            .chain(&slightly_overpaid)
+        {
             // M1 Pass 1 — guard `contact_id > 0` : l'entité Invoice
             // expose `contact_id: i64` (pas `Option<i64>`) avec sentinel
             // 0 = pas de contact lié. Insérer 0 dans le set provoquerait
@@ -1711,6 +2192,7 @@ pub async fn get_proposals(
             tx,
             TxDocuments::Client {
                 candidates,
+                underpaid_rents,
                 slightly_overpaid,
                 designee,
             },
@@ -1721,18 +2203,64 @@ pub async fn get_proposals(
     // découpé par tranches de `MAX_IN_CLAUSE_IDS` (Story 30-1b, P5 R1-7 : 500
     // débits peuvent porter plus de 500 contacts).
     let ids_vec: Vec<i64> = distinct_contact_ids.into_iter().collect();
-    let contacts_map = {
+    // Story 116-2a (AC-10) — le rappel des abandons, une lecture pour les baux de
+    // tous les loyers de la page (aucune sans loyer). Story 116-2b (AC-5) : de même
+    // pour les loyers ouverts de leurs locataires.
+    let (lease_ids, tenant_ids): (Vec<i64>, Vec<i64>) = tx_candidates
+        .iter()
+        .flat_map(|(_, documents)| match documents {
+            TxDocuments::Client {
+                candidates,
+                underpaid_rents,
+                ..
+            } => [candidates.as_slice(), underpaid_rents.rents.as_slice()],
+            TxDocuments::Nothing | TxDocuments::Supplier { .. } => [&[][..], &[][..]],
+        })
+        .flatten()
+        .filter(|c| c.invoice.lease_kind == Some(LeaseKind::Rent))
+        .filter_map(|c| Some((c.invoice.lease_id?, c.invoice.contact_id)))
+        .unzip();
+    // Story 116-2c (AC-5) : et pour les noms auxquels se compare celui du payeur d'un loyer.
+    let (contacts_map, payer_names, abandoned_by_lease, open_rents) = {
         let mut conn = state
             .pool
             .acquire()
             .await
             .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-        reconciliation_repo::find_contacts_by_ids_chunked(
+        let contacts_map = reconciliation_repo::find_contacts_by_ids_chunked(
             &mut conn,
             current_user.company_id,
             &ids_vec,
         )
-        .await?
+        .await?;
+        let payer_names = RentPayerNames::load(
+            &mut conn,
+            current_user.company_id,
+            &lease_ids,
+            &tenant_ids,
+            &contacts_map,
+        )
+        .await?;
+        (
+            contacts_map,
+            payer_names,
+            reconciliation_repo::count_abandoned_rents_by_lease(
+                &mut conn,
+                current_user.company_id,
+                &lease_ids,
+                state.horloge.aujourd_hui(),
+            )
+            .await?,
+            reconciliation_repo::find_open_rents_by_contact(
+                &mut conn,
+                current_user.company_id,
+                &tenant_ids,
+            )
+            .await?
+            .into_iter()
+            .map(|(contact, rents)| (contact, rents.iter().map(OpenRentView::from).collect()))
+            .collect::<HashMap<i64, Vec<OpenRentView>>>(),
+        )
     };
 
     // Pass 3.5 (Story 8-5b §rule-application) — accounts_info pour appliquer
@@ -1800,8 +2328,8 @@ pub async fn get_proposals(
     // règle, qui n'est pas même calculée. En dessous, la règle qui correspond
     // rejoint la liste, et `order_candidates` (Story 29-3, #527) fixe la
     // priorité : une facture qui porte un signal d'identité passe devant elle.
-    // ⚠️ L'écran n'affiche et n'accepte que `candidates[0]` — une seule des
-    // deux se voit.
+    // ⚠️ L'écran affiche et accepte `candidates[0]`, ou la facture client que
+    // l'utilisateur choisit : la règle, elle, ne se voit qu'en tête.
     // Story 29-6 (#665, revue P1) : une facture que le paiement dépasse de
     // quelques centimes écarte aussi la règle si elle porte un indice, comme
     // sa présence parmi les candidates le faisait avant la story.
@@ -1821,6 +2349,7 @@ pub async fn get_proposals(
             // partagés avec l'acceptation d'une règle passent par
             // `rule_mask_for`, AC-b17 ; les autres sont propres à la proposition).
             let mut rule_masked = false;
+            let mut rents_truncated = false;
             // Story 120-1 — la facture que désigne la référence QR (un crédit).
             let mut facture_de_la_reference: Option<FactureDesignee> = None;
             match documents {
@@ -1884,6 +2413,18 @@ pub async fn get_proposals(
                                     invoice_total_ttc: None,
                                     invoice_date: Some(si.invoice_date),
                                     unpaid_reminder_fees: None,
+                                    due_date: None,
+                                    contact_id: None,
+                                    client_number: None,
+                                    contact_city: None,
+                                    lease_id: None,
+                                    lease_kind: None,
+                                    lease_period_start: None,
+                                    lease_period_end: None,
+                                    lease_abandoned_count: None,
+                                    open_rents: Vec::new(),
+                                    past_payment_window: false,
+                                    rent_payer: RentPayer::Unknown,
                                     rule_id: None,
                                     rule_label: None,
                                     rule_match_type: None,
@@ -1898,14 +2439,34 @@ pub async fn get_proposals(
                     }
                 }
                 TxDocuments::Client {
-                    candidates: candidate_invoices,
+                    candidates: mut candidate_invoices,
+                    underpaid_rents,
                     slightly_overpaid,
                     designee,
                 } => {
-                    let match_proposals = propose_matches(
+                    // Story 116-2a (AC-3) — les deux lectures dans **un seul**
+                    // appel : un même ordre (score, puis imputation) pour un loyer
+                    // payé en moins et un montant exact. Le loyer que rien ne
+                    // désigne en est retiré ensuite (AC-2).
+                    let underpaid_ids: std::collections::HashSet<i64> =
+                        underpaid_rents.rents.iter().map(|c| c.invoice.id).collect();
+                    candidate_invoices.extend(underpaid_rents.rents);
+                    let mut match_proposals = propose_matches(
                         &tx,
                         &client_triples(&candidate_invoices, &contacts_map, tx.amount),
                     );
+                    // La référence QR dit déjà ce que le débiteur paie : une QRR de Kesh, ou
+                    // celle de l'original d'une facture émise ailleurs (Story 120-1).
+                    let names_a_document = carries_kesh_qrr(&tx) || designee.is_some();
+                    let window = InvoiceDateWindow::for_transaction(&tx);
+                    match_proposals.retain(|mp| {
+                        !underpaid_ids.contains(&mp.document_id)
+                            || designates_rent(&mp.score, names_a_document)
+                    });
+                    rents_truncated = underpaid_rents.truncated
+                        && !match_proposals
+                            .iter()
+                            .any(|mp| firmly_identified(&mp.score));
                     // AC #114 : une facture client de score ≥ 0,5 écarte la règle.
                     // Story 29-6 (#665, revue de code P1, E1) — une facture que le
                     // paiement dépasse de 1 à 5 centimes n'est plus candidate ; si
@@ -1922,7 +2483,10 @@ pub async fn get_proposals(
                         &tx,
                         &client_triples(&slightly_overpaid, &contacts_map, tx.amount),
                     );
-                    rule_masked = has_strong_invoice_match(&match_proposals)
+                    // Story 116-2a (AC-3) : une lecture coupée la retient aussi,
+                    // comme la liste masquante pleine d'un débit.
+                    rule_masked = rents_truncated
+                        || has_strong_invoice_match(&match_proposals)
                         || rule_mask_for(None, &[], &overpaid_matches, designee.as_ref()).is_some();
                     facture_de_la_reference = designee;
 
@@ -1933,6 +2497,7 @@ pub async fn get_proposals(
                                 .iter()
                                 .find(|c| c.invoice.id == mp.document_id)?;
                             let inv = &cand.invoice;
+                            let contact = contacts_map.get(&inv.contact_id);
                             Some(ReconciliationCandidate {
                                 candidate_type: CandidateType::Invoice,
                                 invoice_id: Some(inv.id),
@@ -1966,6 +2531,28 @@ pub async fn get_proposals(
                                     cand.dunning_fees,
                                     2,
                                 )),
+                                due_date: inv.due_date,
+                                contact_id: Some(inv.contact_id),
+                                client_number: contact.and_then(|c| c.client_number.clone()),
+                                contact_city: contact.and_then(|c| c.address_city.clone()),
+                                lease_id: inv.lease_id,
+                                lease_kind: inv.lease_kind,
+                                lease_period_start: inv.lease_period_start,
+                                lease_period_end: inv.lease_period_end,
+                                lease_abandoned_count: lease_abandoned_count(
+                                    inv.lease_kind,
+                                    inv.lease_id,
+                                    &abandoned_by_lease,
+                                ),
+                                open_rents: match inv.lease_kind {
+                                    Some(LeaseKind::Rent) => {
+                                        open_rents.get(&inv.contact_id).cloned().unwrap_or_default()
+                                    }
+                                    _ => Vec::new(),
+                                },
+                                past_payment_window: window.payment_is_too_late(cand.anchor_date()),
+                                // Posé après le tri, sur la première seulement.
+                                rent_payer: RentPayer::Unknown,
                                 rule_id: None,
                                 rule_label: None,
                                 rule_match_type: None,
@@ -2009,6 +2596,18 @@ pub async fn get_proposals(
                     invoice_total_ttc: None,
                     invoice_date: None,
                     unpaid_reminder_fees: None,
+                    due_date: None,
+                    contact_id: None,
+                    client_number: None,
+                    contact_city: None,
+                    lease_id: None,
+                    lease_kind: None,
+                    lease_period_start: None,
+                    lease_period_end: None,
+                    lease_abandoned_count: None,
+                    open_rents: Vec::new(),
+                    past_payment_window: false,
+                    rent_payer: RentPayer::Unknown,
                     rule_id: Some(rule.id),
                     rule_label: Some(rule.label.clone()),
                     rule_match_type: Some(rule.match_type.as_str().to_string()),
@@ -2048,8 +2647,16 @@ pub async fn get_proposals(
             }
 
             // Story 29-3 (#527) — la priorité écrite, DERNIER geste sur
-            // `candidates` : l'écran affiche et accepte `candidates[0]`.
+            // `candidates` : l'écran affiche et accepte `candidates[0]`, sauf choix
+            // d'une autre facture par l'utilisateur.
             order_candidates(&mut candidates);
+
+            // Story 116-2c (#223, AC-1) — qui paie : une fois la première connue, et
+            // pour elle seule.
+            if let Some(first) = candidates.first_mut() {
+                first.rent_payer = payer_names.payer_of(first, tx.counterparty_name.as_deref());
+            }
+            let review = row_review(&candidates);
 
             ReconciliationProposal {
                 bank_transaction_id: tx.id,
@@ -2059,10 +2666,14 @@ pub async fn get_proposals(
                     amount: tx.amount.normalize().to_string(),
                     currency: tx.currency.clone(),
                     counterparty_name: tx.counterparty_name.clone(),
+                    details: tx.details.clone(),
                 },
+                payer_customer_name: payer_customer_name(review, &candidates),
+                review,
                 candidates,
                 notice,
                 already_booked: already_booked_by_tx.remove(&tx.id),
+                rents_truncated,
             }
         })
         .collect();
@@ -2238,8 +2849,9 @@ fn merge_failed_in_order(
 // POST /accept
 // ============================================================
 
-/// Handler `POST /api/v1/reconciliation/accept`. Acquiert UN seul lock
-/// pour tout le batch (H5 Pass 1 patch), itère per-proposal avec
+/// Handler `POST /api/v1/reconciliation/accept`. Prend ses verrous nommés —
+/// celui du compte, et ceux des comptes bancaires des contreparties (#2378) —
+/// **une** fois pour tout le batch (H5 Pass 1 patch), itère per-proposal avec
 /// savepoints MariaDB pour partial success.
 ///
 /// **Story 27-4 (#634)** : le pré-vol (étape 0ter) **classe** chaque
@@ -2276,7 +2888,9 @@ pub async fn post_accept(
                 "bankTransactionId doit être strictement positif".into(),
             ));
         }
-        match p {
+        // #2370 (D2) — ce que la demande dit avoir vu, quel que soit le type.
+        preflight_acknowledged(p.acknowledged_entry_ids.as_deref())?;
+        match &p.input {
             AcceptProposalInput::Invoice { invoice_id, .. } => {
                 if *invoice_id <= 0 {
                     return Err(AppError::Validation(
@@ -2449,7 +3063,7 @@ pub async fn post_accept(
     )
     .await?;
     let mut preflight_failed: HashMap<i64, FailedProposal> = HashMap::new();
-    let mut eligible: Vec<AcceptProposalInput> = Vec::with_capacity(body.proposals.len());
+    let mut eligible: Vec<AcceptProposal> = Vec::with_capacity(body.proposals.len());
     for p in &body.proposals {
         let id = p.bank_transaction_id();
         match classify_batch_transaction(id, tx_map.get(&id)) {
@@ -2474,10 +3088,11 @@ pub async fn post_accept(
     // lot REÇU, pas du sous-lot éligible.
     let batch_size = body.proposals.len() as i64;
 
-    // Step 1 — UN seul lock pour tout le batch (H5), dans une tentative que
+    // Step 1 — une seule prise de verrous pour tout le batch (H5), le compte et
+    // les comptes bancaires des contreparties (#2378), dans une tentative que
     // `retry_with` rejoue en entier sur interblocage (Story 25-4-c2, #480).
     //
-    // ⛔ **Rejeu au plus dehors** — transaction neuve, verrou de compte repris —,
+    // ⛔ **Rejeu au plus dehors** — transaction neuve, verrous des comptes repris —,
     // patron de `post_cancel_reconciliation`. Deux causes, deux formes :
     // - un 1213 qui remonte **directement** par un `?` (`SAVEPOINT`, `RELEASE`)
     //   arrive en `AppError::Database(DbError::Sqlx(_))`, que `is_app_deadlock`
@@ -2502,7 +3117,7 @@ pub async fn post_accept(
     // seulement si le lot porte une proposition `vat_liability`.
     let libelles_tva = if eligible
         .iter()
-        .any(|p| matches!(p, AcceptProposalInput::VatLiability { .. }))
+        .any(|p| matches!(p.input, AcceptProposalInput::VatLiability { .. }))
     {
         let company = crate::helpers::get_company_for(&current_user, &state.pool).await?;
         Some(super::reconciliation_vat::LibellesTva {
@@ -2545,8 +3160,58 @@ pub async fn post_accept(
     }))
 }
 
-/// Une tentative de `POST /accept` : transaction neuve, verrou du compte
-/// bancaire, lot, commit (Story 25-4-c2 — extraite de `post_accept` pour que
+/// Prend les verrous nommés du compte de la transaction `bank_account_id`
+/// **et** de tous les comptes bancaires liés aux comptes du plan
+/// `counterparty_ledgers` (clos et archivés compris), puis joue `f` dans une
+/// transaction, conclue avant que les verrous soient rendus
+/// ([`with_account_locks_past_commit`]) — #2378.
+///
+/// Deux gestes qui passent les deux côtés d'un même virement écrivent chacun
+/// sur le compte de l'autre : ce verrou commun les met en file, et le second
+/// voit l'écriture du premier quand il la cherche
+/// (`reconciliation_link::refuse_if_possibly_booked`).
+///
+/// Les liens sont lus sur `conn`, **avant** les verrous et hors transaction ;
+/// ils ne sont pas relus dessous (fiche `fix-2378-virement-deux-cotes.md`, D3 et
+/// angle mort 1). À appeler **dans** la tentative : un rejeu relit les liens.
+async fn with_counterparty_locks<F, T>(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_account_id: i64,
+    mut counterparty_ledgers: Vec<i64>,
+    f: F,
+) -> Result<T, ReconciliationError>
+where
+    F: AsyncFnOnce(&mut sqlx::Transaction<'_, sqlx::MySql>) -> Result<T, ReconciliationError>,
+{
+    counterparty_ledgers.sort_unstable();
+    counterparty_ledgers.dedup();
+    let mut accounts = kesh_db::repositories::provider_review::bank_accounts_on_ledgers(
+        &mut *conn,
+        company_id,
+        &counterparty_ledgers,
+    )
+    .await?;
+    accounts.push(bank_account_id);
+    let done = with_account_locks_past_commit(
+        conn,
+        company_id,
+        &accounts,
+        LOCK_TIMEOUT_SECS,
+        async move |tx| f(tx).await.map(Some),
+    )
+    .await?;
+    // `f` réussie rend toujours `Some` : `None` ne vient que d'un défaut d'ici.
+    done.ok_or_else(|| {
+        ReconciliationError::Database(sqlx::Error::Protocol(
+            "geste réussi sans résultat sous les verrous des comptes".to_string(),
+        ))
+    })
+}
+
+/// Une tentative de `POST /accept` : transaction neuve, verrous du compte
+/// bancaire et de ceux des contreparties ([`with_counterparty_locks`]), lot,
+/// commit (Story 25-4-c2 — extraite de `post_accept` pour que
 /// `retry_with` puisse la rejouer en entier).
 #[allow(clippy::too_many_arguments)]
 async fn accept_once(
@@ -2554,7 +3219,7 @@ async fn accept_once(
     company_id: i64,
     bank_account_id: i64,
     acteur: Acteur,
-    proposals: Vec<AcceptProposalInput>,
+    proposals: Vec<AcceptProposal>,
     batch_size: i64,
     aujourd_hui: NaiveDate,
     libelles_tva: Option<super::reconciliation_vat::LibellesTva>,
@@ -2564,18 +3229,22 @@ async fn accept_once(
     // rejugement les rend tous en `failed[]`.
     let eligible_ids: Vec<i64> = proposals
         .iter()
-        .map(AcceptProposalInput::bank_transaction_id)
+        .map(AcceptProposal::bank_transaction_id)
+        .collect();
+    let counterparty_ledgers: Vec<i64> = proposals
+        .iter()
+        .flat_map(|p| p.input.counterparty_ledgers())
         .collect();
     let mut conn = pool
         .acquire()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
 
-    let lock_result = with_account_lock_past_commit(
+    let lock_result = with_counterparty_locks(
         &mut conn,
         company_id,
         bank_account_id,
-        LOCK_TIMEOUT_SECS,
+        counterparty_ledgers,
         async move |tx_inner| {
             let response = accept_batch(
                 tx_inner,
@@ -2702,7 +3371,7 @@ async fn accept_batch(
     company_id: i64,
     bank_account_id: i64,
     acteur: Acteur,
-    proposals: &[AcceptProposalInput],
+    proposals: &[AcceptProposal],
     batch_size: i64,
     aujourd_hui: NaiveDate,
     libelles_tva: Option<&super::reconciliation_vat::LibellesTva>,
@@ -2721,7 +3390,7 @@ async fn accept_batch(
     // tient la sentinelle jusqu'à son commit.
     if proposals
         .iter()
-        .any(|p| matches!(p, AcceptProposalInput::VatLiability { .. }))
+        .any(|p| matches!(p.input, AcceptProposalInput::VatLiability { .. }))
     {
         bank_accounts::acquire_company_sentinel_lock(tx_outer, company_id).await?;
     }
@@ -2734,7 +3403,7 @@ async fn accept_batch(
     // erreur de lecture ne dépend d'aucune proposition : erreur de lot.
     let ids: Vec<i64> = proposals
         .iter()
-        .map(AcceptProposalInput::bank_transaction_id)
+        .map(AcceptProposal::bank_transaction_id)
         .collect();
     let relues = reconciliation_repo::find_by_ids_for_account(
         &mut **tx_outer,
@@ -2755,6 +3424,18 @@ async fn accept_batch(
             &pending,
         )
         .await?;
+    // #2370 (D3) — les écritures semblables du moment, la règle même du signal
+    // `alreadyBooked`, relue **une fois pour le lot** sous le verrou du compte,
+    // sur les mêmes transactions : une écriture née du lot est rapprochée d'une
+    // transaction de ce compte, elle ne ressemble plus à aucune autre.
+    let similar = kesh_db::repositories::reconciliation_link::similar_entries_for_lot(
+        tx_outer,
+        company_id,
+        bank_account_id,
+        &pending,
+        link_amount_tolerance(),
+    )
+    .await?;
 
     for proposal in proposals {
         let savepoint = format!("sp_{}", proposal.bank_transaction_id());
@@ -2765,19 +3446,26 @@ async fn accept_batch(
         // Story 74-2 (#1596, D3) — avant l'aiguillage, pour les sept genres
         // (`vat_liability` compris depuis la Story tva4b-4) :
         // une réception déjà comptabilisée par l'écriture d'un versement de
-        // prestataire n'est pas écrite une seconde fois.
-        let outcome = match posted_by_provider.get(&proposal.bank_transaction_id()) {
-            Some(&entry_id) => Err(posted_by_provider_refusal(
-                proposal.bank_transaction_id(),
-                entry_id,
-            )),
-            None => {
+        // prestataire n'est pas écrite une seconde fois. Ce refus ne se confirme
+        // pas : il prime sur celui de #2370, une écriture semblable que la
+        // proposition ne dit pas avoir vue.
+        let tx_id = proposal.bank_transaction_id();
+        let unseen = similar.get(&tx_id).filter(|entries| {
+            kesh_db::repositories::reconciliation_link::has_unseen_entry(
+                entries,
+                proposal.acknowledged(),
+            )
+        });
+        let outcome = match (posted_by_provider.get(&tx_id), unseen) {
+            (Some(&entry_id), _) => Err(posted_by_provider_refusal(tx_id, entry_id)),
+            (None, Some(entries)) => Err(possibly_booked_refusal(tx_id, entries)),
+            (None, None) => {
                 accept_one(
                     tx_outer,
                     company_id,
                     bank_account_id,
                     acteur,
-                    proposal,
+                    &proposal.input,
                     batch_size,
                     aujourd_hui,
                     libelles_tva,
@@ -3298,9 +3986,10 @@ pub(super) fn refuse_wrong_direction(
 /// (`accept_one_invoice`) comme pour une facture fournisseur
 /// (`accept_one_supplier_invoice`) : `RECONCILIATION_INVOICE_NOT_ELIGIBLE`,
 /// `details.reason` = `payment_date_before_invoice_date` (avec
-/// `tolerance_days`, champ ajouté par la 30-1b : 1 client, 7 fournisseur) ou
+/// `tolerance_days`, champ ajouté par la 30-1b : 1 client, 7 fournisseur ; 1
+/// aussi pour un loyer, qui admet un mois, Story 116-1) ou
 /// `payment_date_outside_window` (avec `window_days` : 30 client, 365
-/// fournisseur). Les nombres de jours sont lus sur la fenêtre elle-même.
+/// fournisseur ; jamais pour un loyer, Story 116-2b). Les nombres de jours sont lus sur la fenêtre elle-même.
 fn date_refusal_failed_proposal(
     bank_transaction_id: i64,
     refusal: InvoiceDateRefusal,
@@ -3514,15 +4203,26 @@ async fn accept_one_invoice(
         };
     // Story 28-7 (#548), Story 29-2 (#529) — la fenêtre de dates que la
     // proposition a déjà appliquée (`get_proposals`) : le paiement au plus un
-    // jour avant la date de la facture, au plus 30 jours après sa date
-    // d'ancrage. Codes, raisons et `details` inchangés (contrat d'API) ; le
+    // jour avant la date de la facture (un mois pour un loyer sans TVA), au plus 30 jours après sa date
+    // d'ancrage (sans limite pour un loyer). Codes, raisons et `details` inchangés (contrat d'API) ; le
     // refus n'est plus atteint qu'à une facture redatée, ou dont un rappel a
     // été annulé, entre la proposition et l'acceptation, ou par un appel
     // d'API direct.
     // Story 30-1b : la traduction du refus est commune aux deux sortes de
     // factures ; `details` gagne seulement `tolerance_days` (additif).
+    // Story 116-1 (#223) : un loyer sans TVA s'encaisse jusqu'à un mois avant la
+    // date de sa facture ; `tolerance_days` garde la valeur commune. La permission
+    // n'est lue que si la borne ordinaire est dépassée. Story 116-2b : un loyer n'a
+    // pas de limite d'ancienneté, comme à la proposition.
     let window = InvoiceDateWindow::for_transaction(&bank_transaction);
-    if let Err(refusal) = window.check(invoice.date, anchor_date) {
+    let allowance = InvoiceDateAllowance {
+        rent_advance: invoice.date > window.latest_invoice_date
+            && reconciliation_repo::rent_advance_allowed(&mut **tx, company_id, invoice_id)
+                .await
+                .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?,
+        no_age_limit: invoice.lease_kind == Some(LeaseKind::Rent),
+    };
+    if let Err(refusal) = window.check(invoice.date, anchor_date, allowance) {
         return Err(date_refusal_failed_proposal(
             bank_transaction_id,
             refusal,
@@ -3539,6 +4239,17 @@ async fn accept_one_invoice(
     let invoice_amount_due = invoice_settlements::amount_due(&mut **tx, invoice.id)
         .await
         .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
+    // Story 67-1a (D6, H2) : les frais de rappel NON ENCAISSÉS, lus sur le même
+    // instantané que le reste dû — sans verrou des rappels (il inverserait l'ordre
+    // facture puis rappels) : la barrière est l'`UPDATE … AND version = ?` plus bas,
+    // car tout geste qui baisse ces frais (annulation d'un rappel à frais,
+    // réémission à frais réduits) monte `invoices.version`. L'acceptation
+    // automatique n'admet que `R` (ou le partiel) et `R + frais` EXACT ; un montant
+    // entre les deux relève du règlement manuel (D4) et va dans `failed[]`.
+    // Story 116-2b (AC-10) : lus dès la note, que la proposition calcule avec eux.
+    let dunning_fees = invoice_reminders::unpaid_fees(&mut **tx, company_id, invoice_id)
+        .await
+        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let candidates_for_score: Vec<(
         Invoice,
         Option<kesh_db::entities::Contact>,
@@ -3546,8 +4257,8 @@ async fn accept_one_invoice(
     )> = vec![(
         invoice.clone(),
         contact.clone(),
-        // #476 (25-4-c3-b) : au centime, comme le triplet des propositions.
-        invoice_settlements::amount_due_to_centime(invoice_amount_due),
+        // Au centime, frais exacts compris, comme le triplet des propositions.
+        amount_to_settle(invoice_amount_due, dunning_fees, bank_transaction.amount),
     )];
     let proposals_score = propose_matches(&bank_transaction, &candidates_for_score);
     let score = proposals_score
@@ -3690,16 +4401,6 @@ async fn accept_one_invoice(
     //     refuse (`least_due_without_overpayment`) ; il ne se rencontre plus
     //     que par un appel direct, ou une facture modifiée entre les deux.
     let due_before = invoice_settlements::amount_due(&mut **tx, invoice_id)
-        .await
-        .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
-    // Story 67-1a (D6, H2) : les frais de rappel NON ENCAISSÉS, lus sur le même
-    // instantané que le reste dû — sans verrou des rappels (il inverserait l'ordre
-    // facture puis rappels) : la barrière est l'`UPDATE … AND version = ?` plus bas,
-    // car tout geste qui baisse ces frais (annulation d'un rappel à frais,
-    // réémission à frais réduits) monte `invoices.version`. L'acceptation
-    // automatique n'admet que `R` (ou le partiel) et `R + frais` EXACT ; un montant
-    // entre les deux relève du règlement manuel (D4) et va dans `failed[]`.
-    let dunning_fees = invoice_reminders::unpaid_fees(&mut **tx, company_id, invoice_id)
         .await
         .map_err(|e| database_error_failed_proposal(bank_transaction_id, CONTEXTE, &e))?;
     let classification =
@@ -4515,7 +5216,11 @@ async fn accept_one_supplier_invoice(
 
     // (4) La fenêtre fournisseur, sur la facture verrouillée.
     let window = InvoiceDateWindow::for_supplier_transaction(&bank_transaction);
-    if let Err(refusal) = window.check(invoice.invoice_date, invoice_exigibility_date(&invoice)) {
+    if let Err(refusal) = window.check(
+        invoice.invoice_date,
+        invoice_exigibility_date(&invoice),
+        InvoiceDateAllowance::default(),
+    ) {
         return Err(date_refusal_failed_proposal(
             bank_transaction_id,
             refusal,
@@ -6103,6 +6808,10 @@ pub struct ManualMatchBody {
     /// les 2 lignes de l'écriture. Validé handler-side avant `create_in_tx`.
     #[serde(default)]
     pub project_id: Option<i64>,
+    /// #2370 (D2) — les écritures semblables que l'utilisateur a vues
+    /// (`alreadyBooked.journalEntryIds`, ou `details.journalEntryIds` du refus).
+    #[serde(default)]
+    pub acknowledged_entry_ids: Option<Vec<i64>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -6141,8 +6850,14 @@ pub struct ManualMatchResponse {
 ///    (Story 15-5b, #427) — après le 404, prioritaire (anti-énumération).
 /// 4. `find_strictly_pending_by_id_for_account` → 404 RECONCILIATION_TRANSACTION_NOT_PENDING.
 ///    4bis. `tx.amount != 0` → 400 VALIDATION_ERROR (zero_amount_transaction, F7''' Pass 3).
-/// 5. (inside lock 5-9) : re-fetch tx (TOCTOU) + fiscal_year + create_in_tx
-///    + UPDATE bank_transactions optimistic lock + audit log.
+/// 5. (inside lock 5-9) : re-fetch tx (TOCTOU), puis versement de prestataire
+///    déjà comptabilisé → 409 RECONCILIATION_ALREADY_POSTED_BY_PROVIDER (Story
+///    74-2), puis écriture semblable non nommée par `acknowledgedEntryIds` → 409
+///    RECONCILIATION_POSSIBLY_ALREADY_BOOKED (#2370), puis fiscal_year +
+///    create_in_tx + UPDATE bank_transactions optimistic lock + audit log.
+///
+/// `acknowledgedEntryIds` hors bornes ([`preflight_acknowledged`]) : 400
+/// VALIDATION_ERROR, avec les contrôles de surface du corps, avant l'étape 1.
 ///
 /// ⚠️ **Rejouée sur interblocage** (Story 15-5e2) par l'enveloppe
 /// [`crate::retry::retry_app_on_deadlock`], opération `reconciliation::manual` ;
@@ -6176,6 +6891,7 @@ pub async fn post_manual(
             "description trop longue (max {MAX_MANUAL_DESCRIPTION_LEN} caractères)"
         )));
     }
+    preflight_acknowledged(body.acknowledged_entry_ids.as_deref())?;
 
     // Step 1 — bank_account ownership pré-flight (KF-002 multi-tenant)
     // + archived guard (Story v014-1, FINDING-6 Pass 3 Opus).
@@ -6311,7 +7027,7 @@ pub async fn post_manual(
 
     // Step 5+ — tout le reste dans UNE tentative (`post_manual_once`), que
     // l'enveloppe `AppError` rejoue en entier sur interblocage (Story 15-5e2) :
-    // transaction neuve, verrou de compte repris. Les contrôles 0 à 4bis
+    // transaction neuve, verrous des comptes repris. Les contrôles 0 à 4bis
     // ci-dessus lisent hors transaction et restent hors de la fermeture ; ceux
     // qui lisent ce que la transaction verrouille (re-fetch, exercice, projet)
     // sont dans la tentative, dans leur ordre.
@@ -6323,13 +7039,14 @@ pub async fn post_manual(
 }
 
 /// Une tentative de `POST /reconciliation/manual` (Story 15-5e2) : transaction
-/// neuve, verrou nommé du compte bancaire, étapes 5 à 9 (re-fetch de la
+/// neuve, verrous nommés du compte bancaire et de ceux de la contrepartie
+/// ([`with_counterparty_locks`]), étapes 5 à 9 (re-fetch de la
 /// transaction bancaire, exercice, projet, écriture, `UPDATE`, audit), commit.
 ///
 /// ⛔ Un 1213 levé sous le verrou nommé remonte en
 /// `ReconciliationError::Db(DbError::Sqlx(_))`, rendu par le `match` en
-/// `AppError::Database(DbError::Sqlx(_))` **après** `rollback` — `with_account_lock_past_commit`
-/// a déjà relâché le verrou nommé — : c'est la forme que reconnaît le prédicat
+/// `AppError::Database(DbError::Sqlx(_))` **après** `rollback` — `with_counterparty_locks`
+/// a déjà relâché les verrous nommés — : c'est la forme que reconnaît le prédicat
 /// de [`crate::retry::retry_app_on_deadlock`]. Le corps est reçu **par
 /// référence** ; ce que la tentative consomme (le libellé) est cloné en elle,
 /// et ce que l'audit écrit (`was_previously_rejected`, montant) est lu sur la
@@ -6350,13 +7067,13 @@ async fn post_manual_once(
     let acteur = current_user.acteur();
     let company_id = current_user.company_id;
 
-    // Étapes 5 à 9 dans `with_account_lock_past_commit` (atomicité §validation-handler-side
+    // Étapes 5 à 9 dans `with_counterparty_locks` (atomicité §validation-handler-side
     // step 9 : l'audit ne sort PAS de la closure — F2'''' Pass 6 Opus).
-    let lock_result: Result<i64, ReconciliationError> = with_account_lock_past_commit(
+    let lock_result: Result<i64, ReconciliationError> = with_counterparty_locks(
         &mut conn,
         company_id,
         bank_account_id,
-        LOCK_TIMEOUT_SECS,
+        vec![counterparty_account_id],
         async move |tx_inner| {
             // Step 5 — re-fetch tx INSIDE le lock (TOCTOU defense
             // pattern 8-4 — un autre flow concurrent peut avoir mis à
@@ -6400,6 +7117,17 @@ async fn post_manual_once(
                 company_id,
                 bank_ledger_account_id,
                 &tx,
+            )
+            .await?;
+            // #2370 (D3) — une écriture semblable que la demande ne nomme pas :
+            // `409 RECONCILIATION_POSSIBLY_ALREADY_BOOKED`, qui se confirme.
+            kesh_db::repositories::reconciliation_link::refuse_if_possibly_booked(
+                tx_inner,
+                company_id,
+                bank_ledger_account_id,
+                &tx,
+                body.acknowledged_entry_ids.as_deref().unwrap_or_default(),
+                link_amount_tolerance(),
             )
             .await?;
 
@@ -6559,6 +7287,9 @@ pub struct SplitBody {
     pub bank_transaction_id: i64,
     pub splits: Vec<SplitLineInput>,
     pub value_date: Option<NaiveDate>,
+    /// #2370 (D2) — comme [`ManualMatchBody::acknowledged_entry_ids`].
+    #[serde(default)]
+    pub acknowledged_entry_ids: Option<Vec<i64>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -6596,7 +7327,14 @@ pub struct SplitResponse {
 /// step 6 `find_strictly_pending_by_id_for_account` → 404 RECONCILIATION_TRANSACTION_NOT_PENDING ;
 /// step 6bis `tx.amount != 0` (M2''') → 400 VALIDATION_ERROR ;
 /// step 7 `validate_split_balance` → 400 RECONCILIATION_SPLIT_IMBALANCE ;
-/// steps 8-13 inside lock : re-fetch tx + fiscal_year + create_in_tx + UPDATE optimistic + audit.
+/// steps 8-13 inside lock : re-fetch tx ; versement de prestataire déjà
+///   comptabilisé → 409 RECONCILIATION_ALREADY_POSTED_BY_PROVIDER (Story 74-2) ;
+///   écriture semblable non nommée par `acknowledgedEntryIds` → 409
+///   RECONCILIATION_POSSIBLY_ALREADY_BOOKED (#2370) ; fiscal_year + create_in_tx
+///   + UPDATE optimistic + audit.
+///
+/// `acknowledgedEntryIds` hors bornes ([`preflight_acknowledged`]) : 400
+/// VALIDATION_ERROR, avec les contrôles de surface du corps, avant l'étape 1.
 ///
 /// ⚠️ **Rejouée sur interblocage** (Story 15-5e2) par l'enveloppe
 /// [`crate::retry::retry_app_on_deadlock`], opération `reconciliation::split` ;
@@ -6618,6 +7356,7 @@ pub async fn post_split(
             "bankTransactionId doit être strictement positif".into(),
         ));
     }
+    preflight_acknowledged(body.acknowledged_entry_ids.as_deref())?;
 
     // Step 1 — splits.len() ∈ [2, 50].
     if body.splits.len() < MIN_SPLIT_LINES {
@@ -6809,7 +7548,7 @@ pub async fn post_split(
 
     // Steps 8-13 dans UNE tentative (`post_split_once`), que l'enveloppe
     // `AppError` rejoue en entier sur interblocage (Story 15-5e2) : transaction
-    // neuve, verrou de compte repris. Les contrôles 0 à 7 ci-dessus lisent hors
+    // neuve, verrous des comptes repris. Les contrôles 0 à 7 ci-dessus lisent hors
     // transaction et restent hors de la fermeture.
     crate::retry::retry_app_on_deadlock("reconciliation::split", || {
         post_split_once(&state.pool, &body, &current_user, bank_ledger_account_id)
@@ -6819,7 +7558,8 @@ pub async fn post_split(
 }
 
 /// Une tentative de `POST /reconciliation/split` (Story 15-5e2) : transaction
-/// neuve, verrou nommé du compte bancaire, étapes 8 à 13 (re-fetch, exercice,
+/// neuve, verrous nommés du compte bancaire et de ceux des contreparties
+/// ([`with_counterparty_locks`]), étapes 8 à 13 (re-fetch, exercice,
 /// écriture, `UPDATE`, audit), commit.
 ///
 /// ⛔ Même chemin d'erreur que [`post_manual_once`] : un 1213 levé sous le
@@ -6869,7 +7609,7 @@ async fn post_split_once(
         body.splits.len()
     );
 
-    // Steps 8-13 inside `with_account_lock_past_commit`.
+    // Steps 8-13 inside `with_counterparty_locks`.
     let mut conn = pool
         .acquire()
         .await
@@ -6880,11 +7620,11 @@ async fn post_split_once(
     let acteur = current_user.acteur();
     let company_id = current_user.company_id;
 
-    let lock_result: Result<i64, ReconciliationError> = with_account_lock_past_commit(
+    let lock_result: Result<i64, ReconciliationError> = with_counterparty_locks(
         &mut conn,
         company_id,
         bank_account_id,
-        LOCK_TIMEOUT_SECS,
+        splits_for_lock.iter().map(|s| s.account_id).collect(),
         async move |tx_inner| {
             // Step 8 — re-fetch tx INSIDE le lock (TOCTOU).
             let tx = reconciliation_repo::find_strictly_pending_by_id_for_account(
@@ -6909,6 +7649,16 @@ async fn post_split_once(
                 company_id,
                 bank_ledger_account_id,
                 &tx,
+            )
+            .await?;
+            // #2370 (D3) — même garde que l'écriture manuelle.
+            kesh_db::repositories::reconciliation_link::refuse_if_possibly_booked(
+                tx_inner,
+                company_id,
+                bank_ledger_account_id,
+                &tx,
+                body.acknowledged_entry_ids.as_deref().unwrap_or_default(),
+                link_amount_tolerance(),
             )
             .await?;
 
@@ -7742,6 +8492,13 @@ pub struct LinkCandidateResponse {
 pub struct LinkCandidatesResponse {
     pub bank_transaction_id: i64,
     pub candidates: Vec<LinkCandidateResponse>,
+    /// #2370 (D5) — la liste d'`alreadyBooked.journalEntryIds` pour cette
+    /// transaction, relue maintenant : règlements **et** écritures semblables,
+    /// par identifiant décroissant, 50 au plus. L'écran la compare à ce qu'il a
+    /// montré avant de régler une facture hors d'`…/accept` (perte, reste gardé
+    /// dû). Vide sur un compte de prestataire ; calculée pour un débit comme
+    /// pour un crédit, où `candidates` est vide. Champ additif.
+    pub similar_entry_ids: Vec<i64>,
 }
 
 /// `GET /api/v1/reconciliation/transactions/{id}/link-candidates` — les
@@ -7772,6 +8529,7 @@ pub async fn get_link_candidates(
         return Ok(Json(LinkCandidatesResponse {
             bank_transaction_id: id,
             candidates: Vec::new(),
+            similar_entry_ids: Vec::new(),
         }));
     }
     let bank_ledger_account_id = preflight.ledger_account_id;
@@ -7809,9 +8567,23 @@ pub async fn get_link_candidates(
         journal_entry_id: c.journal_entry_id,
     })
     .collect();
+    let mut conn = state
+        .pool
+        .acquire()
+        .await
+        .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
+    let similar_entry_ids = kesh_db::repositories::reconciliation_link::similar_entries(
+        &mut conn,
+        company_id,
+        bank_ledger_account_id,
+        &t,
+        link_amount_tolerance(),
+    )
+    .await?;
     Ok(Json(LinkCandidatesResponse {
         bank_transaction_id: id,
         candidates,
+        similar_entry_ids,
     }))
 }
 
@@ -7899,15 +8671,16 @@ pub async fn post_link_transaction(
 }
 
 /// Une tentative d'un geste de rattachement (Story 29-8, Story v017-3a) :
-/// transaction neuve, verrou nommé du compte, le geste `f`, conclusion par
-/// [`conclude_locked_attempt`] (un refus ne rend rien de partiel : rien n'a été
+/// transaction neuve, verrous nommés des comptes `bank_account_ids` (triés et
+/// dédoublonnés à la prise, rendus après le commit), le geste `f`, conclusion
+/// par [`conclude_locked_attempt`] (un refus ne rend rien de partiel : rien n'a été
 /// écrit avant lui). Factorisée pour [`link_once`] et [`link_entry_once`], qui
 /// ne diffèrent que par le geste appelé et la réponse (DRY, fiche v017-3a,
 /// AC-6).
 async fn locked_link_attempt<T, F>(
     pool: &sqlx::MySqlPool,
     company_id: i64,
-    bank_account_id: i64,
+    bank_account_ids: &[i64],
     flow: &'static str,
     f: F,
 ) -> Result<T, AppError>
@@ -7918,10 +8691,18 @@ where
         .acquire()
         .await
         .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
-    let lock_result =
-        with_account_lock_past_commit(&mut conn, company_id, bank_account_id, LOCK_TIMEOUT_SECS, f)
-            .await;
-    conclude_locked_attempt(lock_result, flow)
+    let lock_result = with_account_locks_past_commit(
+        &mut conn,
+        company_id,
+        bank_account_ids,
+        LOCK_TIMEOUT_SECS,
+        async move |tx| f(tx).await.map(Some),
+    )
+    .await;
+    // `f` réussie rend toujours `Some` : `None` ne vient que d'un défaut d'ici.
+    conclude_locked_attempt(lock_result, flow)?.ok_or_else(|| {
+        AppError::Internal(format!("{flow} : geste réussi sans résultat sous verrou"))
+    })
 }
 
 /// Le refus d'un rattachement, en erreur de l'API : `NotFound` et `NotPending`
@@ -7951,7 +8732,7 @@ async fn link_once(
     let outcome = locked_link_attempt(
         pool,
         req.company_id,
-        req.bank_account_id,
+        &[req.bank_account_id],
         "post_link",
         async move |tx_inner| {
             let outcome = link_in_tx(tx_inner, req)
@@ -8162,14 +8943,18 @@ pub struct LinkEntryResponse {
 /// Ordre des refus, chacun sans rien écrire (le `403` du rôle et de la clé
 /// `read` vient avant, au middleware) : `400 VALIDATION_ERROR` →
 /// `404 NOT_FOUND` (transaction) → pré-vol ([`link_preflight`]) → `409
-/// RECONCILIATION_ACCOUNT_LOCKED` → sous ce verrou, dans
+/// RECONCILIATION_ACCOUNT_LOCKED` (verrous nommés du compte de la transaction
+/// et des comptes bancaires de l'écriture, [`link_entry_once`]) → sous ces
+/// verrous, dans
 /// [`kesh_db::repositories::reconciliation_link::link_entry_in_tx`] : `404
 /// NOT_FOUND` (transaction disparue), `404
 /// RECONCILIATION_TRANSACTION_NOT_PENDING`, `409
 /// RECONCILIATION_ENTRY_NOT_LINKABLE` (condition 1, avant toute lecture de
 /// l'écriture), `404 NOT_FOUND` (écriture absente ou d'une autre société),
 /// `409 BANK_ACCOUNT_CLOSED`, `409 RECONCILIATION_ENTRY_NOT_LINKABLE`
-/// (conditions 2 à 6), `409 OPTIMISTIC_LOCK_CONFLICT` (défensif).
+/// (conditions 2 à 6) → après un rattachement réussi, `409
+/// OPTIMISTIC_LOCK_CONFLICT` (un compte bancaire non verrouillé touche
+/// désormais l'écriture), tout défait.
 ///
 /// ⚠️ **Rejouée sur interblocage** (opération `reconciliation::link_entry`)
 /// bien qu'elle n'écrive rien au journal : classée `Traced,
@@ -8215,20 +9000,51 @@ pub async fn post_link_entry(
 
 /// Une tentative du rattachement à une écriture, par [`locked_link_attempt`]
 /// et [`kesh_db::repositories::reconciliation_link::link_entry_in_tx`].
+///
+/// **Verrous nommés** : le compte de la transaction **et** tout compte bancaire
+/// lié à une ligne de l'écriture (`bank_accounts_of_entry`, relue à chaque
+/// tentative). Sans l'autre côté, la réconciliation de la banque passait la
+/// réception d'un versement que l'on était en train de rattacher : sa garde ne
+/// lit que des rapprochements commités.
+///
+/// **Relecture** : après un rattachement réussi, un compte bancaire de
+/// l'écriture qui n'est pas verrouillé (écriture modifiée, ou compte relié
+/// depuis la première lecture) défait tout — `409 OPTIMISTIC_LOCK_CONFLICT`.
+/// ⛔ Jamais avant `link_entry_in_tx` : une lecture ordinaire placée avant le
+/// verrou de l'écriture rouvre le double rattachement. Angle mort : un compte
+/// relié après la naissance de la vue n'est pas vu.
 async fn link_entry_once(
     pool: &sqlx::MySqlPool,
     req: kesh_db::repositories::reconciliation_link::LinkEntryRequest<'_>,
 ) -> Result<LinkEntryResponse, AppError> {
-    use kesh_db::repositories::reconciliation_link::link_entry_in_tx;
+    use kesh_db::repositories::reconciliation_link::{bank_accounts_of_entry, link_entry_in_tx};
+    let mut lock_ids = {
+        let mut conn = pool
+            .acquire()
+            .await
+            .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
+        bank_accounts_of_entry(&mut conn, req.company_id, req.journal_entry_id).await?
+    };
+    lock_ids.push(req.bank_account_id);
+    let locked = lock_ids.as_slice();
     let outcome = locked_link_attempt(
         pool,
         req.company_id,
-        req.bank_account_id,
+        locked,
         "post_link_entry",
         async move |tx_inner| {
-            link_entry_in_tx(tx_inner, req)
+            let outcome = link_entry_in_tx(tx_inner, req)
                 .await
-                .map_err(ReconciliationError::Db)
+                .map_err(ReconciliationError::Db)?;
+            if outcome.is_ok() {
+                let now = bank_accounts_of_entry(tx_inner, req.company_id, req.journal_entry_id)
+                    .await
+                    .map_err(ReconciliationError::Db)?;
+                if now.iter().any(|id| !locked.contains(id)) {
+                    return Err(ReconciliationError::Db(DbError::OptimisticLockConflict));
+                }
+            }
+            Ok(outcome)
         },
     )
     .await?;
@@ -8314,6 +9130,40 @@ fn posted_by_provider_refusal(bank_transaction_id: i64, journal_entry_id: i64) -
         error_code: "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER".to_string(),
         details: Some(serde_json::json!({ "journalEntryId": journal_entry_id })),
     }
+}
+
+/// #2370 (D3) — le refus d'**une** proposition d'un lot : une écriture qui
+/// ressemble à sa transaction existe, et la proposition ne la nomme pas dans
+/// `acknowledgedEntryIds`. `details.journalEntryIds` : toutes les écritures
+/// semblables du moment, à renvoyer dans ce champ pour confirmer. Seul site du
+/// littéral dans ce module, sous la forme `error_code: "…"` que lit la recette
+/// du relevé des codes (`failed-proposal-label.test.ts`).
+fn possibly_booked_refusal(bank_transaction_id: i64, journal_entry_ids: &[i64]) -> FailedProposal {
+    FailedProposal {
+        bank_transaction_id,
+        error_code: "RECONCILIATION_POSSIBLY_ALREADY_BOOKED".to_string(),
+        details: Some(serde_json::json!({ "journalEntryIds": journal_entry_ids })),
+    }
+}
+
+/// #2370 (D2) — les bornes d'`acknowledgedEntryIds`, jugées au pré-vol des trois
+/// routes : 50 identifiants au plus (le serveur n'en rend jamais davantage),
+/// tous strictement positifs ; `400 VALIDATION_ERROR` sinon. Absent, `null` ou
+/// vide : rien n'a été vu.
+fn preflight_acknowledged(ids: Option<&[i64]>) -> Result<(), AppError> {
+    const MAX: usize = kesh_db::repositories::reconciliation_link::SIMILAR_ENTRIES_LIMIT;
+    let ids = ids.unwrap_or_default();
+    if ids.len() > MAX {
+        return Err(AppError::Validation(format!(
+            "acknowledgedEntryIds ne peut pas dépasser {MAX} identifiants"
+        )));
+    }
+    if ids.iter().any(|id| *id <= 0) {
+        return Err(AppError::Validation(
+            "acknowledgedEntryIds : chaque identifiant doit être strictement positif".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Pré-vol R8 de l'annulation de rejet : `409 BANK_ACCOUNT_CLOSED` si le compte
@@ -8909,6 +9759,18 @@ mod candidate_order_tests {
             invoice_total_ttc: None,
             invoice_date: None,
             unpaid_reminder_fees: None,
+            due_date: None,
+            contact_id: None,
+            client_number: None,
+            contact_city: None,
+            lease_id: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
+            lease_abandoned_count: None,
+            open_rents: Vec::new(),
+            past_payment_window: false,
+            rent_payer: RentPayer::Unknown,
             rule_id: None,
             rule_label: None,
             rule_match_type: None,
@@ -8938,6 +9800,18 @@ mod candidate_order_tests {
             invoice_total_ttc: None,
             invoice_date: None,
             unpaid_reminder_fees: None,
+            due_date: None,
+            contact_id: None,
+            client_number: None,
+            contact_city: None,
+            lease_id: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
+            lease_abandoned_count: None,
+            open_rents: Vec::new(),
+            past_payment_window: false,
+            rent_payer: RentPayer::Unknown,
             rule_id: Some(7),
             rule_label: Some("Règle".to_string()),
             rule_match_type: Some("counterparty_contains".to_string()),
@@ -9377,6 +10251,7 @@ mod libelle_manuel_tests {
             description: description.map(str::to_string),
             value_date: None,
             project_id: None,
+            acknowledged_entry_ids: None,
         }
     }
 
@@ -9411,6 +10286,506 @@ mod libelle_manuel_tests {
         // Une coupe qui tombe sur un blanc ne laisse pas de blanc final.
         let l = libelle_par_defaut(&format!("{} {}", "a".repeat(199), "b".repeat(50)));
         assert_eq!(l, "a".repeat(199));
+    }
+}
+
+/// Story 116-6 (#223, AC-4) — la règle de la ligne en attente d'un geste.
+#[cfg(test)]
+mod row_review_tests {
+    use super::*;
+
+    /// Une facture du client `contact`, aux sous-scores montant, référence, nom.
+    fn f(contact: i64, amount: f64, reference: f64, name: f64) -> ReconciliationCandidate {
+        ReconciliationCandidate {
+            candidate_type: CandidateType::Invoice,
+            invoice_id: Some(contact * 10),
+            supplier_invoice_id: None,
+            contact_name: None,
+            invoice_number: None,
+            internal_number: None,
+            invoice_amount: Some("100".to_string()),
+            invoice_total_ttc: None,
+            invoice_date: None,
+            unpaid_reminder_fees: None,
+            due_date: None,
+            contact_id: Some(contact),
+            client_number: None,
+            contact_city: None,
+            lease_id: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
+            lease_abandoned_count: None,
+            open_rents: Vec::new(),
+            past_payment_window: false,
+            rent_payer: RentPayer::Unknown,
+            rule_id: None,
+            rule_label: None,
+            rule_match_type: None,
+            counterparty_account_id: None,
+            counterparty_account_name: None,
+            score: MatchScore {
+                total: 0.50 * amount + 0.40 * reference + 0.10 * name,
+                amount_score: amount,
+                reference_score: reference,
+                contact_score: name,
+            },
+            vat: None,
+            vat_liability: None,
+        }
+    }
+
+    const CONFIRM: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Confirm,
+        reason: ReviewReason::DoubtfulName,
+    });
+    const CHOOSE: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Choose,
+        reason: ReviewReason::SeveralCustomers,
+    });
+
+    #[test]
+    fn nom_douteux_a_confirmer() {
+        assert_eq!(row_review(&[f(1, 1.0, 0.0, 0.5)]), CONFIRM);
+        assert_eq!(row_review(&[f(1, 0.0, 0.0, 0.5)]), CONFIRM);
+        // Un fragment de numéro ne désigne pas la facture : le doute reste.
+        assert_eq!(row_review(&[f(1, 1.0, 0.5, 0.5)]), CONFIRM);
+        assert_eq!(
+            serde_json::to_value(CONFIRM).unwrap(),
+            serde_json::json!({ "kind": "confirm", "reason": "doubtful_name" })
+        );
+    }
+
+    #[test]
+    fn nom_ferme_rien() {
+        assert_eq!(row_review(&[f(1, 1.0, 0.0, 1.0)]), None);
+        assert_eq!(row_review(&[f(1, 1.0, 0.0, 0.0)]), None);
+        assert_eq!(row_review(&[]), None);
+    }
+
+    #[test]
+    fn numero_ou_qrr_leve_le_doute() {
+        assert_eq!(row_review(&[f(1, 1.0, 1.0, 0.5)]), None);
+        assert_eq!(
+            row_review(&[f(1, 1.0, 1.0, 1.0), f(2, 1.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn homonymes_choix() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 0.5), f(2, 1.0, 0.0, 0.5)]),
+            CHOOSE
+        );
+        assert_eq!(
+            serde_json::to_value(CHOOSE).unwrap(),
+            serde_json::json!({ "kind": "choose", "reason": "several_customers" })
+        );
+    }
+
+    #[test]
+    fn homonymes_fermes_choix() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), f(2, 1.0, 0.0, 1.0)]),
+            CHOOSE
+        );
+    }
+
+    /// « Martin » et « Martin Dupont » : ferme pour l'un, douteux pour l'autre,
+    /// dans les deux ordres.
+    #[test]
+    fn nom_contenu_dans_un_autre_choix() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), f(2, 1.0, 0.0, 0.5)]),
+            CHOOSE
+        );
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 0.5), f(2, 0.0, 0.0, 1.0)]),
+            CHOOSE
+        );
+    }
+
+    #[test]
+    fn autre_client_non_reconnu_rien() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), f(2, 1.0, 0.0, 0.0)]),
+            None
+        );
+        // La première n'est pas reconnue par son nom : comme aujourd'hui.
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 0.0), f(2, 0.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn meme_contact_deux_factures_rien() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), f(1, 1.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn homonyme_d_un_autre_montant_choix() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), f(2, 0.0, 0.0, 1.0)]),
+            CHOOSE
+        );
+    }
+
+    /// Hors facture client en tête : une facture fournisseur ne demande rien.
+    #[test]
+    fn hors_facture_client_rien() {
+        let mut supplier = f(1, 1.0, 0.0, 0.5);
+        supplier.candidate_type = CandidateType::SupplierInvoice;
+        assert_eq!(row_review(&[supplier, f(2, 1.0, 0.0, 1.0)]), None);
+    }
+
+    // ----- Story 116-2b (#223) — les loyers ambigus -----
+
+    const UNCERTAIN: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Choose,
+        reason: ReviewReason::RentUncertain,
+    });
+    const OLD_RENT: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Confirm,
+        reason: ReviewReason::OldRentUnknownPayer,
+    });
+
+    /// Un loyer du bail `lease` et du client `contact`.
+    fn l(
+        contact: i64,
+        lease: i64,
+        amount: f64,
+        reference: f64,
+        name: f64,
+    ) -> ReconciliationCandidate {
+        ReconciliationCandidate {
+            lease_id: Some(lease),
+            lease_kind: Some(LeaseKind::Rent),
+            ..f(contact, amount, reference, name)
+        }
+    }
+
+    #[test]
+    fn mois_ordinaire_dix_loyers_egaux_rien() {
+        let mut lignes = vec![l(1, 1, 1.0, 0.0, 1.0)];
+        lignes.extend((2..12).map(|i| l(i, i, 1.0, 0.0, 0.0)));
+        assert_eq!(row_review(&lignes), None);
+    }
+
+    #[test]
+    fn loyer_partiel_et_place_de_parc_exacte_rien() {
+        assert_eq!(
+            row_review(&[l(1, 2, 1.0, 0.0, 1.0), l(1, 1, 0.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn loyers_du_meme_bail_pas_de_choix() {
+        for name in [1.0, 0.0] {
+            let loyer = || l(1, 1, 1.0, 0.0, name);
+            assert_eq!(row_review(&[loyer(), loyer(), loyer(), loyer()]), None);
+        }
+        // Au nom douteux : le client se confirme, le mois ne se choisit pas.
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.5), l(1, 1, 1.0, 0.0, 0.5)]),
+            CONFIRM
+        );
+    }
+
+    #[test]
+    fn locataire_reconnu_loyer_et_autre_facture_choix() {
+        let (loyer, autre) = (|| l(1, 1, 1.0, 0.0, 1.0), || f(1, 1.0, 0.0, 1.0));
+        assert_eq!(row_review(&[loyer(), autre()]), UNCERTAIN);
+        assert_eq!(row_review(&[autre(), loyer()]), UNCERTAIN);
+        assert_eq!(
+            serde_json::to_value(UNCERTAIN).unwrap(),
+            serde_json::json!({ "kind": "choose", "reason": "rent_uncertain" })
+        );
+    }
+
+    /// Le loyer porte un fragment de numéro, une facture ordinaire le nom ferme.
+    #[test]
+    fn nom_ferme_derriere_un_fragment_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.5, 0.0), f(2, 1.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn nom_ferme_a_trois_centimes_derriere_un_exact_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), l(2, 2, 0.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    /// Même bail : l'exception ne vaut que si la première est au meilleur rang.
+    #[test]
+    fn mois_designe_par_son_numero_derriere_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 1.0), l(1, 1, 0.0, 1.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn payeur_inconnu_deux_baux_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+        // Deux baux du même locataire.
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 1.0), l(1, 2, 1.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn un_loyer_et_une_facture_ordinaire_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), f(2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+        assert_eq!(
+            row_review(&[f(2, 1.0, 0.0, 0.0), l(1, 1, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+        // Un décompte de charges du même bail n'est pas un loyer.
+        let mut decompte = l(1, 1, 1.0, 0.0, 0.0);
+        decompte.lease_kind = Some(LeaseKind::Statement);
+        assert_eq!(row_review(&[l(1, 1, 1.0, 0.0, 0.0), decompte]), UNCERTAIN);
+    }
+
+    #[test]
+    fn meme_bail_et_une_facture_ordinaire_choix() {
+        assert_eq!(
+            row_review(&[
+                l(1, 1, 1.0, 0.0, 0.0),
+                l(1, 1, 1.0, 0.0, 0.0),
+                f(2, 1.0, 0.0, 0.0)
+            ]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn nom_douteux_parmi_dix_loyers_confirmation() {
+        let mut lignes = vec![l(1, 1, 1.0, 0.0, 0.5)];
+        lignes.extend((2..12).map(|i| l(i, i, 1.0, 0.0, 0.0)));
+        assert_eq!(row_review(&lignes), CONFIRM);
+    }
+
+    /// Le choix passe avant la confirmation.
+    #[test]
+    fn nom_douteux_et_numero_d_une_autre_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.5), l(2, 2, 0.0, 1.0, 0.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn plusieurs_clients_passe_avant_la_regle_des_loyers() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 1.0), l(2, 2, 1.0, 0.0, 1.0)]),
+            CHOOSE
+        );
+    }
+
+    #[test]
+    fn meme_bail_autre_client_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), l(2, 1, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn meme_bail_fragment_propose_le_mois_designe() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.5, 1.0), l(1, 1, 1.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn loyer_partiel_reconnu_derriere_un_montant_exact_choix() {
+        assert_eq!(
+            row_review(&[f(2, 1.0, 0.0, 0.0), l(1, 1, 0.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn numero_complet_exact_rien() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 1.0, 0.0), l(2, 2, 1.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn loyer_du_mois_payeur_inconnu_seul_rien() {
+        assert_eq!(row_review(&[l(1, 1, 1.0, 0.0, 0.0)]), None);
+    }
+
+    /// Les 30 et 31 jours, et les rappels, se jugent sur la base :
+    /// `avril_non_valide_mars_seul_candidat`.
+    #[test]
+    fn vieux_loyer_payeur_inconnu_confirmation() {
+        let vieux = |reference, name| ReconciliationCandidate {
+            past_payment_window: true,
+            ..l(1, 1, 1.0, reference, name)
+        };
+        assert_eq!(row_review(&[vieux(0.0, 0.0)]), OLD_RENT);
+        assert_eq!(row_review(&[vieux(0.5, 0.0)]), OLD_RENT, "fragment");
+        assert_eq!(row_review(&[vieux(1.0, 0.0)]), None, "numéro complet");
+        assert_eq!(row_review(&[vieux(0.0, 1.0)]), None, "nom ferme");
+        assert_eq!(row_review(&[vieux(0.0, 0.5)]), CONFIRM, "nom douteux");
+        assert_eq!(
+            row_review(&[vieux(0.0, 0.0), l(1, 1, 1.0, 0.0, 0.0)]),
+            OLD_RENT,
+            "même bail"
+        );
+        assert_eq!(
+            row_review(&[vieux(0.0, 0.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN,
+            "le choix d'abord"
+        );
+        assert_eq!(
+            serde_json::to_value(OLD_RENT).unwrap(),
+            serde_json::json!({ "kind": "confirm", "reason": "old_rent_unknown_payer" })
+        );
+    }
+
+    /// Un début commun à deux numéros ne distingue pas deux loyers.
+    #[test]
+    fn prefixe_commun_n_est_pas_un_indice() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.5, 0.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn factures_ordinaires_seules_pas_de_choix() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 0.0), f(2, 1.0, 0.0, 0.0)]),
+            None
+        );
+        // Un loyer hors du meilleur rang ne dispute rien.
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            None
+        );
+    }
+
+    // ----- Story 116-2c (#223) — qui paie le loyer -----
+
+    const OTHER_CUSTOMER: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Confirm,
+        reason: ReviewReason::RentOtherCustomer,
+    });
+
+    /// Le loyer, au verdict `payer`.
+    fn paye(payer: RentPayer, loyer: ReconciliationCandidate) -> ReconciliationCandidate {
+        ReconciliationCandidate {
+            rent_payer: payer,
+            ..loyer
+        }
+    }
+
+    fn rossi() -> RentPayer {
+        RentPayer::OtherCustomer("Marc Rossi".to_string())
+    }
+
+    #[test]
+    fn loyer_paye_par_un_autre_client_confirmation() {
+        // Le nom du locataire, même reconnu, ne l'emporte plus : le verdict a comparé.
+        for name in [0.0, 1.0] {
+            let loyer = || l(1, 1, 1.0, 0.0, name);
+            assert_eq!(row_review(&[paye(rossi(), loyer())]), OTHER_CUSTOMER);
+            assert_eq!(
+                row_review(&[paye(rossi(), loyer()), loyer()]),
+                OTHER_CUSTOMER,
+                "deux mois du même bail"
+            );
+        }
+        assert_eq!(
+            serde_json::to_value(OTHER_CUSTOMER).unwrap(),
+            serde_json::json!({ "kind": "confirm", "reason": "rent_other_customer" })
+        );
+    }
+
+    #[test]
+    fn autre_client_et_numero_complet_rien() {
+        assert_eq!(row_review(&[paye(rossi(), l(1, 1, 1.0, 1.0, 0.0))]), None);
+    }
+
+    #[test]
+    fn autre_client_et_vieux_loyer_raison_neuve() {
+        let vieux = ReconciliationCandidate {
+            past_payment_window: true,
+            ..l(1, 1, 1.0, 0.0, 0.0)
+        };
+        assert_eq!(row_review(&[paye(rossi(), vieux)]), OTHER_CUSTOMER);
+    }
+
+    #[test]
+    fn autre_client_et_loyer_dispute_choix() {
+        assert_eq!(
+            row_review(&[
+                paye(rossi(), l(1, 1, 1.0, 0.0, 0.0)),
+                l(2, 2, 1.0, 0.0, 0.0)
+            ]),
+            UNCERTAIN
+        );
+    }
+
+    /// D2, O4 — ni le vieux loyer, ni le nom douteux du locataire.
+    #[test]
+    fn personne_du_bail_pas_de_confirmation_du_payeur() {
+        for (past_payment_window, name) in [(false, 0.0), (true, 0.0), (false, 0.5), (true, 0.5)] {
+            let loyer = ReconciliationCandidate {
+                past_payment_window,
+                ..l(1, 1, 1.0, 0.0, name)
+            };
+            assert_eq!(
+                row_review(&[paye(RentPayer::OnLease, loyer)]),
+                None,
+                "vieux {past_payment_window}, nom {name}"
+            );
+        }
+    }
+
+    /// D3 — le choix entre loyers à égalité reste.
+    #[test]
+    fn personne_du_bail_et_loyer_dispute_choix() {
+        assert_eq!(
+            row_review(&[
+                paye(RentPayer::OnLease, l(1, 1, 1.0, 0.0, 0.0)),
+                l(2, 2, 1.0, 0.0, 0.0)
+            ]),
+            UNCERTAIN
+        );
+    }
+
+    /// AC-10 — le montant à régler, une seule définition.
+    #[test]
+    fn montant_a_regler_avec_ou_sans_frais() {
+        let d = |n: i64| Decimal::from(n);
+        assert_eq!(amount_to_settle(d(100), d(20), d(120)), d(120));
+        assert_eq!(amount_to_settle(d(100), d(20), d(-120)), d(120));
+        assert_eq!(amount_to_settle(d(100), d(20), d(110)), d(100));
+        assert_eq!(amount_to_settle(d(100), d(20), d(100)), d(100));
+        assert_eq!(amount_to_settle(d(100), d(0), d(100)), d(100));
     }
 }
 
@@ -9512,5 +10887,106 @@ mod rule_mask_tests {
                 })
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod accept_proposal_tests {
+    //! #2370, D2 — l'enveloppe commune (`acknowledgedEntryIds`) ne change rien
+    //! à la lecture des sept types.
+    use super::*;
+    use serde_json::{Value, json};
+
+    /// #2378 — les contreparties que verrouille chaque type : celle d'une règle,
+    /// **toutes** les lignes d'un éclatement, rien pour les cinq autres
+    /// (`differenceAccountId` d'un groupe compris).
+    #[test]
+    fn contreparties_de_chaque_type() {
+        for p in propositions() {
+            let attendu: Vec<i64> = match p["type"].as_str().unwrap() {
+                "split" => vec![3, 4],
+                "rule" => vec![3],
+                _ => vec![],
+            };
+            let lue: AcceptProposal = lire(&p).unwrap();
+            assert_eq!(lue.input.counterparty_ledgers(), attendu, "{p}");
+        }
+    }
+
+    /// Une proposition de chaque type, champs facultatifs compris.
+    fn propositions() -> Vec<Value> {
+        vec![
+            json!({ "type": "invoice", "bankTransactionId": 1, "invoiceId": 2 }),
+            json!({ "type": "split", "bankTransactionId": 1, "valueDate": "2026-06-18",
+                    "splits": [
+                        { "counterpartyAccountId": 3, "amount": "20.05", "description": "A" },
+                        { "counterpartyAccountId": 4, "amount": "30.10", "description": "B",
+                          "projectId": 5 } ] }),
+            json!({ "type": "rule", "bankTransactionId": 1, "ruleId": 2,
+                    "counterpartyAccountId": 3 }),
+            json!({ "type": "rule", "bankTransactionId": 1, "ruleId": 2,
+                    "counterpartyAccountId": 3, "vatCodeId": null }),
+            json!({ "type": "rule", "bankTransactionId": 1, "ruleId": 2,
+                    "counterpartyAccountId": 3, "vatCodeId": 9 }),
+            json!({ "type": "supplier_invoice", "bankTransactionId": 1, "supplierInvoiceId": 2 }),
+            json!({ "type": "invoice_group", "bankTransactionId": 1, "invoiceIds": [2, 3],
+                    "differenceAccountId": 4 }),
+            json!({ "type": "supplier_invoice_group", "bankTransactionId": 1,
+                    "supplierInvoiceIds": [2, 3] }),
+            json!({ "type": "vat_liability", "bankTransactionId": 1,
+                    "target": { "kind": "vat_return", "id": 2 } }),
+        ]
+    }
+
+    /// Relue par le chemin de l'extracteur (des octets, non une `Value`).
+    fn lire<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, serde_json::Error> {
+        serde_json::from_slice(&serde_json::to_vec(v).unwrap())
+    }
+
+    #[test]
+    fn les_sept_types_se_lisent_comme_avant() {
+        let mut types = std::collections::BTreeSet::new();
+        for p in propositions() {
+            types.insert(p["type"].as_str().unwrap().to_string());
+            let avant: AcceptProposalInput = lire(&p).expect("sans l'enveloppe");
+            for (champ, attendu) in [
+                (None, None),
+                (Some(Value::Null), None),
+                (Some(json!([])), Some(vec![])),
+                (Some(json!([12, 11])), Some(vec![12, 11])),
+            ] {
+                let mut corps = p.clone();
+                if let Some(c) = champ {
+                    corps["acknowledgedEntryIds"] = c;
+                }
+                let lue: AcceptProposal = lire(&corps).unwrap_or_else(|e| panic!("{corps} : {e}"));
+                assert_eq!(format!("{:?}", lue.input), format!("{avant:?}"), "{corps}");
+                assert_eq!(lue.acknowledged_entry_ids, attendu, "{corps}");
+                assert_eq!(lue.bank_transaction_id(), 1);
+            }
+        }
+        assert_eq!(types.len(), 7, "{types:?}");
+    }
+
+    #[test]
+    fn un_corps_refuse_avant_l_est_toujours() {
+        for corps in [
+            json!({ "bankTransactionId": 1, "invoiceId": 2 }),
+            json!({ "type": "inconnu", "bankTransactionId": 1 }),
+            json!({ "type": "invoice", "bankTransactionId": 1 }),
+            json!({ "type": "invoice", "bankTransactionId": "un", "invoiceId": 2 }),
+            json!({ "type": "vat_liability", "bankTransactionId": 1,
+                    "target": { "kind": "autre", "id": 2 } }),
+            // Un montant en nombre JSON : `rust_decimal` n'en lit que le texte.
+            json!({ "type": "split", "bankTransactionId": 1,
+                    "splits": [{ "counterpartyAccountId": 3, "amount": 20.05,
+                                 "description": "A" }] }),
+        ] {
+            assert!(lire::<AcceptProposalInput>(&corps).is_err(), "{corps}");
+            assert!(lire::<AcceptProposal>(&corps).is_err(), "{corps}");
+        }
+        let p = json!({ "type": "invoice", "bankTransactionId": 1, "invoiceId": 2,
+                        "acknowledgedEntryIds": ["un"] });
+        assert!(lire::<AcceptProposal>(&p).is_err());
     }
 }

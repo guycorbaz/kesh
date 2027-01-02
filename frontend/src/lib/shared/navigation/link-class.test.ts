@@ -186,6 +186,7 @@ const EXCEPTIONS: { file: string; extrait: string; n: number; motif: string }[] 
 	{ file: 'routes/(app)/journal-entries/+page.svelte', extrait: 'data-testid="journal-entry-open"', n: 1, motif: 'lien icône (chevron sans texte), exclu par la 55-2' },
 	{ file: 'lib/features/reports/AccountLink.svelte', extrait: 'class={linkClass}', n: 1, motif: 'classe en propriété : défaut `LINK_CLASS` (tests d’AccountLink), valeurs lues à leurs sites d’appel' },
 	{ file: 'lib/shared/navigation/EntryLink.svelte', extrait: 'class={linkClass}', n: 1, motif: 'classe en propriété : défaut `LINK_CLASS` (tests d’EntryLink), valeurs lues à leurs sites d’appel' },
+	{ file: 'lib/shared/navigation/MessageLinks.svelte', extrait: 'class={linkClass}', n: 1, motif: 'classe en propriété : défaut `LINK_CLASS` ; une seule autre valeur, la pastille des loyers du mois, soulignée (`LINK_UNDERLINE_CLASS`)' },
 	{ file: 'lib/components/ui/button/button.svelte', extrait: 'buttonVariants', n: 1, motif: 'classe des variantes ; la variante `link` est tenue par site' },
 	{ file: 'lib/features/reports/LedgerIconLink.svelte', extrait: 'linkClass={ICON_LINK_CLASS}', n: 2, motif: 'lien icône « Grand livre », sans texte' },
 	{ file: 'routes/(app)/accounts/+page.svelte', extrait: 'linkClass={ACCOUNT_LINK_CLASS}', n: 1, motif: 'constante locale composée de `LINK_CLASS` (contrôlée ci-dessous)' },

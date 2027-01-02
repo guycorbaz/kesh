@@ -133,6 +133,8 @@ const EXPECTED_KEYS: Record<string, string> = {
 	// déjà comptabilisée.
 	BANK_ACCOUNT_IS_PROVIDER: 'reconciliation-failed-bank-account-is-provider',
 	RECONCILIATION_ALREADY_POSTED_BY_PROVIDER: 'reconciliation-failed-already-posted-by-provider',
+	// #2370 — une écriture semblable que la demande ne nomme pas.
+	RECONCILIATION_POSSIBLY_ALREADY_BOOKED: 'reconciliation-failed-possibly-already-booked',
 	// Story 82-5b (AC-4) — les refus du code TVA d'une acceptation (82-5a AC-6, `contrepartie_tva.rs`)
 	// et les onze refus de fond d'une écriture codée (81-4b, rang 6 bis de 81-1c compris ;
 	// `vat_line_db_refusal`, `errors.rs`), sans `details` : la forme générique.
@@ -179,8 +181,8 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 84 codes à libellé sans `details` (41 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + deux de la 84-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b, + les treize de la TVA, Story 82-5b, + les sept de `reconciliation_vat.rs`, Story tva4b-6, + les deux de la cible acompte, Story 87-5b, + les deux du transfert, Story 87-2a, + la carte de crédit, Story 111-9, à la reprise de la v0.29.0, + la date d’avant la transition, Story 87-7c, + les trois de #1294) ; `CONFIGURATION_REQUIRED`, 85ᵉ code, ne se libelle qu’avec ses `details`', () => {
-		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(84);
+	it('couvre les 85 codes à libellé sans `details` (41 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + deux de la 84-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b, + les treize de la TVA, Story 82-5b, + les sept de `reconciliation_vat.rs`, Story tva4b-6, + les deux de la cible acompte, Story 87-5b, + les deux du transfert, Story 87-2a, + la carte de crédit, Story 111-9, à la reprise de la v0.29.0, + la date d’avant la transition, Story 87-7c, + les trois de #1294, + l’écriture semblable, #2370) ; `CONFIGURATION_REQUIRED`, 86ᵉ code, ne se libelle qu’avec ses `details`', () => {
+		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(85);
 	});
 
 	// Story 87-2a (AC-18) — les refus du transfert d'un règlement en contre-prestations reçues.
@@ -682,6 +684,15 @@ describe('failedProposalLabel', () => {
 		expect(label).toContain('« Rattacher à une écriture existante »');
 	});
 
+	it('RECONCILIATION_POSSIBLY_ALREADY_BOOKED → rattacher, ou refaire et confirmer, repli = fr-CH (#2370)', () => {
+		const label = failedProposalLabel('RECONCILIATION_POSSIBLY_ALREADY_BOOKED', {
+			journalEntryIds: [31, 30],
+		});
+		expect(calls).toEqual(['reconciliation-failed-possibly-already-booked']);
+		expect(label).toBe(valeurFr('reconciliation-failed-possibly-already-booked'));
+		expect(label).toContain('« Rattacher à une écriture existante »');
+	});
+
 	it('BANK_ACCOUNT_IS_PROVIDER → le compte est le solde d’un prestataire, repli = fr-CH', () => {
 		const label = failedProposalLabel('BANK_ACCOUNT_IS_PROVIDER', { bankAccountId: 7 });
 		expect(calls).toEqual(['reconciliation-failed-bank-account-is-provider']);
@@ -833,8 +844,8 @@ describe('failedProposalLabel', () => {
 		expect(calls).toEqual(['reconciliation-failed-payment-before-invoice']);
 		// Story 30-1b : le nombre de jours est lu sur `details.tolerance_days`, repli 1 (ici
 		// absent : un refus d'avant le champ).
-		// Revue de code P1 de la 30-1b (A5/B2) : un jour garde le libellé d'avant, cité au manuel.
-		expect(label).toContain('plus d’un jour avant la facture');
+		// Story 116-1 : ce libellé ne nomme plus de durée, un jour ou un mois pour un loyer.
+		expect(label).toContain('daté trop tôt avant la facture');
 		expect(label).not.toContain('proposée');
 	});
 
@@ -911,7 +922,7 @@ describe('failedProposalLabel', () => {
 		expect(label).toContain('plus de 7 jours avant la facture');
 	});
 
-	it('T-b38 — tolerance_days 1 explicite ⇒ le libellé d’un jour', () => {
+	it('T-b38 — tolerance_days 1 explicite ⇒ le libellé sans nombre', () => {
 		const label = failedProposalLabel('RECONCILIATION_INVOICE_NOT_ELIGIBLE', {
 			reason: 'payment_date_before_invoice_date',
 			tolerance_days: 1,
@@ -927,7 +938,7 @@ describe('failedProposalLabel', () => {
 		['nul ou négatif', { reason: 'payment_date_before_invoice_date', tolerance_days: 0 }],
 	])('T-b38 — tolerance_days %s ⇒ repli 1', (_cas, details) => {
 		expect(failedProposalLabel('RECONCILIATION_INVOICE_NOT_ELIGIBLE', details)).toContain(
-			'plus d’un jour',
+			'trop tôt',
 		);
 	});
 

@@ -1281,6 +1281,12 @@ pub fn refus_d_element(e: &DbError) -> bool {
         // Story 84-2 — le refus d'un changement de taux : aucun geste du
         // recodage ne touche un taux.
         | DbError::VatRateFrozen { .. }
+        // Story 70-1a / 70-1c (reprise de main v0.29.0) — les refus des prix
+        // datés d'un article : aucun geste du recodage ne touche un article.
+        | DbError::ProductPriceLastEntry
+        | DbError::ProductPricePastForbidden
+        | DbError::ProductPriceTodayLocked
+        | DbError::ProductPriceNotToday
         | DbError::LaterFiscalYearMonoCurrency { .. }
         | DbError::FxAccountInvalid { .. }
         | DbError::MultiCurrencyIrreversible
@@ -1333,6 +1339,7 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::SettlementAccountIsCreditCard { .. }
         | DbError::BankAccountIsProvider { .. }
         | DbError::BankTransactionPostedByProvider { .. }
+        | DbError::BankTransactionPossiblyBooked { .. }
         | DbError::AccountRoleAlreadyAssigned { .. }
         | DbError::AccountParentArchived { .. }
         | DbError::AccountParentCycle { .. }
@@ -1423,6 +1430,11 @@ pub fn refus_d_element(e: &DbError) -> bool {
         // #2297 : un nom trop long pour la banque ne se juge qu'au lot de paiement.
         | DbError::PaymentBatchCompanyNameTooLong { .. }
         | DbError::PaymentBatchCreditorNameTooLong { .. }
+        // Reprise de main (v0.29.0) dans l'Epic 80 : les refus de la fiche de bail
+        // (80-1a), des immeubles et des objets (80-4a) ne naissent ni d'un recodage ni
+        // d'un appariement.
+        | DbError::Lease(_)
+        | DbError::Building(_)
         | DbError::ConnectionUnavailable(_)
         | DbError::InvalidInput(_)
         | DbError::Invariant(_)

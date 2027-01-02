@@ -142,7 +142,7 @@ Pour chaque compte bancaire, Kesh prend le dernier relevé \textbf{avec solde} d
 \begin{keshrefus}
     aucun relevé avec solde arrêté dans l'exercice & les relevés du compte finissent tous avant ou après l'exercice & importez un relevé arrêté au dernier jour \\ % R029
     le dernier relevé avec solde s'arrête avant la fin & les derniers jours ne sont pas couverts & importez la suite, jusqu'au dernier jour \\ % R030
-    un écart entre les livres et le relevé & une opération manque ou figure deux fois & rapprochez les transactions, puis cherchez l'écart \\ % R031
+    un écart entre les livres et le relevé & une opération manque ou figure deux fois & rapprochez les transactions, puis cherchez l'écart. Pour une opération en trop ou qui manque, même déjà rapprochée, suivez la \S\ref{sec:operation-en-trop} \\ % R031
     non vérifiable, sans compte de grand livre lié ou avec un compte partagé & Kesh ne peut pas comparer & reliez le compte bancaire à son propre compte (\S\ref{sec:comptes-bancaires}) \\ % R032
     non vérifiable, aucun relevé ne porte de solde & un fichier CSV et un relevé saisi sans soldes n'en ont pas & comparez vous-même, ou saisissez un relevé avec ses soldes \\ % R033
 \end{keshrefus}}

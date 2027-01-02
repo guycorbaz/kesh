@@ -92,7 +92,8 @@ pub enum FxAccountReason {
     ForeignCurrency,
     /// Le compte est un compte de chiffre d'affaires (rôle `DefaultRevenue`,
     /// ou désigné `default_revenue_account_id` des réglages de facturation ou
-    /// d'un article) — les gains de change n'y vont pas (CO 959b).
+    /// d'un article, ou compte du loyer d'un bail, Story 80-1a) — les gains de
+    /// change n'y vont pas (CO 959b).
     RevenueAccount,
 }
 
@@ -346,9 +347,10 @@ impl FxDesignation {
 /// Inventaire **clos** des sites de configuration : les quatorze rôles (dix
 /// avant la Story tva1-4a, douze avant la 81-1c), les dix
 /// colonnes désignées des réglages de facturation, le lien d'un compte
-/// bancaire, le compte de produit par défaut d'un article et la contrepartie
-/// d'une règle de réconciliation. Un lien compte **quel que soit l'état** de
-/// l'objet qui désigne (archivé, supprimé logiquement).
+/// bancaire, le compte de produit par défaut d'un article, le compte du loyer
+/// d'un bail (Story 80-1a) et la contrepartie d'une règle de réconciliation.
+/// Un lien compte **quel que soit l'état** de l'objet qui désigne (archivé,
+/// supprimé logiquement).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CurrencyUseSite {
     /// Le compte porte un rôle (`AccountRole::as_str`).
@@ -360,6 +362,8 @@ pub enum CurrencyUseSite {
     BankAccount(i64),
     /// Compte de produit par défaut d'un article.
     Product(i64),
+    /// Compte du loyer d'un bail, actif ou archivé (Story 80-1a).
+    Lease(i64),
     /// Contrepartie d'une règle de réconciliation.
     ReconciliationRule(i64),
 }
@@ -376,6 +380,7 @@ impl CurrencyUseSite {
                 serde_json::json!({ "site": "bankAccount", "bankAccountId": id })
             }
             Self::Product(id) => serde_json::json!({ "site": "product", "productId": id }),
+            Self::Lease(id) => serde_json::json!({ "site": "lease", "leaseId": id }),
             Self::ReconciliationRule(id) => {
                 serde_json::json!({ "site": "reconciliationRule", "ruleId": id })
             }
@@ -390,7 +395,8 @@ impl CurrencyUseSite {
 /// sans que rien ne l'ait annoncé. Rendue par
 /// [`DbError::AccountParentDesignated`] ; les codes de `details` reprennent
 /// ceux de [`CurrencyUseSite`] (`invoiceSettings` avec `setting`, `product`
-/// avec `productId`).
+/// avec `productId`, `lease` avec `leaseId`). Inventaire clos : réglages de
+/// facturation, article, bail (Story 80-1a), dans cet ordre de recherche.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParentDesignation {
     /// Désigné dans les réglages de facturation (code de
@@ -404,6 +410,25 @@ pub enum ParentDesignation {
         /// Nom de l'article, pour le message.
         product_name: String,
     },
+    /// Compte du loyer d'un bail, actif ou archivé (le premier par
+    /// identifiant ; Story 80-1a, F18). En boîte : deux chaînes de plus
+    /// grossiraient toute `DbError` (et `AppError`, garde `result_large_err`).
+    Lease(Box<LeaseDesignation>),
+}
+
+/// Le bail qui désigne un compte comme compte du loyer (Story 80-1a, F18) —
+/// [`ParentDesignation::Lease`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaseDesignation {
+    /// Identifiant de la fiche de bail.
+    pub lease_id: i64,
+    /// L'objet loué, « immeuble, objet », pour le message.
+    pub object_label: String,
+    /// Nom du locataire, pour distinguer deux baux du même objet.
+    pub tenant_name: String,
+    /// La fiche est active (`false` : archivée) — le message dit la marche
+    /// selon l'état.
+    pub active: bool,
 }
 
 impl DbError {
@@ -454,8 +479,9 @@ impl DbError {
 
 impl ParentDesignation {
     /// La part propre à la désignation des `details` de la réponse :
-    /// `{ designation: "invoiceSettings", setting }` ou `{ designation:
-    /// "product", productId, productName }`.
+    /// `{ designation: "invoiceSettings", setting }`, `{ designation:
+    /// "product", productId, productName }` ou `{ designation: "lease",
+    /// leaseId, objectLabel, tenantName, active }`.
     pub fn details(&self) -> serde_json::Value {
         match self {
             Self::InvoiceSettings(setting) => {
@@ -468,6 +494,13 @@ impl ParentDesignation {
                 "designation": "product",
                 "productId": product_id,
                 "productName": product_name,
+            }),
+            Self::Lease(l) => serde_json::json!({
+                "designation": "lease",
+                "leaseId": l.lease_id,
+                "objectLabel": l.object_label,
+                "tenantName": l.tenant_name,
+                "active": l.active,
             }),
         }
     }
@@ -495,6 +528,236 @@ pub enum RevenueAccountRejection {
     /// Compte non imputable (`postable = FALSE`) **et** différent du compte de
     /// produit par défaut de la société, qui bénéficie de l'exemption D3-bis.
     NotPostable,
+}
+
+/// La raison de refuser un compte de la société comme compte de produit, sur
+/// ses critères lus (Story 80-1a, extraite de la validation des lignes de
+/// facture) — la plus bloquante d'abord : archivé, non `Revenue`, non imputable
+/// sauf s'il est le compte de produit par défaut de la société (`is_default`,
+/// exemption D3-bis). Le cas « introuvable ou d'une autre société » se juge
+/// avant, chez l'appelant, qui n'a alors aucun critère à passer.
+///
+/// Appelée par la validation des lignes de facture et par la fiche de bail
+/// (`is_default = false` : la fiche n'exempte aucun compte, F5).
+pub fn revenue_account_rejection(
+    active: bool,
+    account_type: AccountType,
+    postable: bool,
+    is_default: bool,
+) -> Option<RevenueAccountRejection> {
+    if !active {
+        Some(RevenueAccountRejection::Inactive)
+    } else if account_type != AccountType::Revenue {
+        Some(RevenueAccountRejection::NotRevenue)
+    } else if !postable && !is_default {
+        Some(RevenueAccountRejection::NotPostable)
+    } else {
+        None
+    }
+}
+
+/// Pourquoi le compte du loyer d'une fiche de bail est refusé (Story 80-1a,
+/// F5) — `details.reason` de `LEASE_ACCOUNT_INVALID`. Six raisons : les quatre
+/// de [`RevenueAccountRejection`], la devise étrangère, et le compte de gains ou
+/// de pertes de change désigné (CO 959b : un loyer n'est pas un gain de change).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeaseAccountReason {
+    /// Introuvable ou d'une autre société, archivé, non produit, non imputable.
+    Rejection(RevenueAccountRejection),
+    /// Le compte est tenu en devise étrangère.
+    ForeignCurrency,
+    /// Le compte est un compte de gains ou de pertes de change, de la société
+    /// (`holder` vide) ou propre au compte en devise `holder` (`(id, numéro)`).
+    FxDifference {
+        /// Gains ou pertes.
+        designation: FxDesignation,
+        /// Le compte en devise qui le désigne, pour une désignation propre.
+        holder: Option<(i64, String)>,
+    },
+}
+
+impl LeaseAccountReason {
+    /// La valeur de `details.reason`.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Rejection(RevenueAccountRejection::UnknownOrCrossCompany) => {
+                "UNKNOWN_OR_CROSS_COMPANY"
+            }
+            Self::Rejection(RevenueAccountRejection::Inactive) => "INACTIVE",
+            Self::Rejection(RevenueAccountRejection::NotRevenue) => "NOT_REVENUE",
+            Self::Rejection(RevenueAccountRejection::NotPostable) => "NOT_POSTABLE",
+            Self::ForeignCurrency => "FOREIGN_CURRENCY",
+            Self::FxDifference { .. } => "FX_DIFFERENCE_ACCOUNT",
+        }
+    }
+}
+
+/// Les refus d'un immeuble ou d'un objet que décide le dépôt, dans sa
+/// transaction (Story 80-4a) ; tous rendus en 409.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildingRefusal {
+    /// Un autre immeuble de la société porte ce nom (`uq_buildings_company_name`).
+    NameTaken,
+    /// Un autre objet de l'immeuble porte ce libellé
+    /// (`uq_building_units_building_label`).
+    LabelTaken,
+    /// L'immeuble est archivé : ni lui ne se modifie, ni aucun de ses objets ne
+    /// s'ajoute, ne se modifie ou ne se réactive.
+    BuildingArchived,
+    /// L'immeuble est actif : il ne se réactive pas.
+    BuildingNotArchived,
+    /// L'objet est archivé : il ne se modifie pas.
+    UnitArchived,
+    /// L'objet est actif : il ne se réactive pas.
+    UnitNotArchived,
+    /// L'immeuble a des objets, archivés compris : il ne s'efface pas.
+    InUse {
+        /// Leur nombre.
+        unit_count: i64,
+    },
+    /// Un bail, archivé compris, cite l'objet : il ne s'efface pas (Story 80-4b).
+    UnitInUse {
+        /// Le premier bail, par identifiant.
+        lease_id: i64,
+    },
+}
+
+impl BuildingRefusal {
+    /// Le code d'erreur de l'API.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::NameTaken => "BUILDING_NAME_TAKEN",
+            Self::LabelTaken => "BUILDING_UNIT_LABEL_TAKEN",
+            Self::BuildingArchived => "BUILDING_ARCHIVED",
+            Self::BuildingNotArchived => "BUILDING_NOT_ARCHIVED",
+            Self::UnitArchived => "BUILDING_UNIT_ARCHIVED",
+            Self::UnitNotArchived => "BUILDING_UNIT_NOT_ARCHIVED",
+            Self::InUse { .. } => "BUILDING_IN_USE",
+            Self::UnitInUse { .. } => "BUILDING_UNIT_IN_USE",
+        }
+    }
+}
+
+/// Les refus d'une fiche de bail que décide le dépôt, dans sa transaction
+/// (Story 80-1a) ; la route les rend sous les codes `LEASE_*`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeaseRefusal {
+    /// La fiche est archivée : elle ne se modifie ni ne s'archive (409
+    /// `LEASE_ARCHIVED`).
+    Archived,
+    /// La fiche est active : elle ne se réactive pas (409 `LEASE_NOT_ARCHIVED`).
+    NotArchived,
+    /// Deux lignes de l'historique à la même date, vues par la contrainte
+    /// `uq_lease_amounts_lease_date` (course que `kesh-core` n'a pas vue).
+    RentDateDuplicate,
+    /// Le compte du loyer est refusé.
+    AccountInvalid(LeaseAccountReason),
+    /// L'objet est introuvable, ou d'une autre société (400).
+    UnitInvalid,
+    /// L'objet, ou son immeuble, est archivé, à la création (400).
+    UnitArchived,
+    /// Le même refus à la réactivation d'une fiche (409 : l'état refuse, non un
+    /// champ du corps).
+    ReactivationUnitArchived {
+        /// L'objet de la fiche.
+        unit_id: i64,
+    },
+    /// Une autre fiche de l'objet partage un jour avec celle-ci : non archivée, ou
+    /// archivée avec une facture de loyer non annulée (409). En boîte, comme
+    /// [`ParentDesignation::Lease`].
+    UnitOverlap(Box<LeaseOverlap>),
+    /// Sur le brouillon d'une facture de bail, un champ que l'utilisateur ne change
+    /// pas (Story 80-5a) : seuls le montant et la désignation des lignes se
+    /// modifient (409).
+    InvoiceFieldLocked {
+        /// Nom JSON du champ (`lines` : une ligne ajoutée ou retirée).
+        field: &'static str,
+        /// Rang de la ligne, à partir de 1 ; `None` pour un champ d'en-tête.
+        line: Option<usize>,
+    },
+    /// Une autre périodicité, ou un autre mois d'ancrage, alors que le lendemain de la
+    /// dernière période facturée ne commence aucune période de la nouvelle grille
+    /// (Story 80-5a-bis, 409).
+    PeriodicityNotAtBoundary {
+        /// Dernier jour facturé, quel que soit le statut de la facture.
+        invoiced_through: chrono::NaiveDate,
+    },
+    /// Une personne du bail figure deux fois (Story 116-3), vue par la contrainte
+    /// `uq_lease_parties_lease_contact` (course que la route n'a pas vue).
+    PartyDuplicate {
+        /// Rang de la personne dans la liste reçue, à partir de 0.
+        index: usize,
+    },
+    /// Le contact d'une personne du bail n'existe plus (Story 116-3), vu par la clé
+    /// étrangère `fk_lease_parties_contact`.
+    PartyInvalid {
+        /// Rang de la personne dans la liste reçue, à partir de 0.
+        index: usize,
+    },
+}
+
+/// Le bail qui occupe déjà l'objet ([`LeaseRefusal::UnitOverlap`]) : le premier
+/// par date d'entrée.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaseOverlap {
+    /// Identifiant de la fiche.
+    pub lease_id: i64,
+    /// Nom du locataire.
+    pub tenant_name: String,
+    /// Date d'entrée.
+    pub start_date: chrono::NaiveDate,
+    /// Date de fin, `None` sans fin.
+    pub end_date: Option<chrono::NaiveDate>,
+    /// Pour un bail **archivé**, sa facture de loyer non annulée dont la période
+    /// commence le plus tôt (Story 80-5a) ; `None` : le bail n'est pas archivé.
+    pub archived_invoice_id: Option<i64>,
+}
+
+/// Une facture de loyer d'un bail (Story 80-5a).
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct FactureDeLoyer {
+    /// Le bail.
+    pub lease_id: i64,
+    /// La facture.
+    pub invoice_id: i64,
+    /// Son statut (`draft`, `validated`, `cancelled`).
+    pub status: String,
+    /// Son numéro, `None` avant la première validation.
+    pub invoice_number: Option<String>,
+    /// Premier jour de sa période.
+    pub period_start: chrono::NaiveDate,
+    /// Dernier jour de sa période.
+    pub period_end: chrono::NaiveDate,
+}
+
+/// Pourquoi une période d'un bail ne se facture pas (Story 80-5a) : un refus propre
+/// à un bail du lot, que la route porte dans `failed[]`, jamais une erreur globale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefusDePeriode {
+    /// Une facture de loyer du bail commence déjà ce jour-là, quel que soit son
+    /// statut ; `None` quand c'est `uq_invoices_lease_rent` qui l'a vue.
+    DejaFacturee(Option<Box<FactureDeLoyer>>),
+    /// Une facture de loyer du bail couvre une partie de la période.
+    Chevauche(Box<FactureDeLoyer>),
+}
+
+impl LeaseRefusal {
+    /// Le code d'erreur de l'API.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Archived => "LEASE_ARCHIVED",
+            Self::NotArchived => "LEASE_NOT_ARCHIVED",
+            Self::RentDateDuplicate => "LEASE_RENT_DATE_DUPLICATE",
+            Self::AccountInvalid(_) => "LEASE_ACCOUNT_INVALID",
+            Self::UnitInvalid => "LEASE_UNIT_INVALID",
+            Self::UnitArchived | Self::ReactivationUnitArchived { .. } => "LEASE_UNIT_ARCHIVED",
+            Self::UnitOverlap(_) => "LEASE_UNIT_OVERLAP",
+            Self::InvoiceFieldLocked { .. } => "LEASE_INVOICE_FIELD_LOCKED",
+            Self::PeriodicityNotAtBoundary { .. } => "LEASE_PERIODICITY_NOT_AT_BOUNDARY",
+            Self::PartyDuplicate { .. } => "LEASE_PARTY_DUPLICATE",
+            Self::PartyInvalid { .. } => "LEASE_PARTY_INVALID",
+        }
+    }
 }
 
 /// Un site en défaut lors du contrôle des comptes de produit (Story 16-1a).
@@ -1823,9 +2086,48 @@ pub enum DbError {
     #[error("Entité non trouvée")]
     NotFound,
 
+    /// Un refus de la fiche de bail décidé dans la transaction du dépôt (Story
+    /// 80-1a) — rendu par la route sous un code `LEASE_*`.
+    #[error("Fiche de bail refusée : {0:?}")]
+    Lease(LeaseRefusal),
+
+    /// Un refus d'un immeuble ou d'un objet décidé dans la transaction du dépôt
+    /// (Story 80-4a) — rendu par la route sous un code `BUILDING_*`.
+    #[error("Immeuble ou objet refusé : {0:?}")]
+    Building(BuildingRefusal),
+
     /// Verrouillage optimiste : version en base ≠ version fournie dans l'UPDATE.
     #[error("Conflit de version — l'entité a été modifiée par un autre utilisateur")]
     OptimisticLockConflict,
+
+    /// Story 70-1a (#1832, F4) — retrait de la **dernière** entrée de
+    /// l'historique des prix d'un article : un article garde toujours un prix.
+    /// Mappé vers 409 `PRODUCT_PRICE_LAST_ENTRY` côté API.
+    #[error("Dernière entrée de l'historique des prix — un article garde toujours un prix")]
+    ProductPriceLastEntry,
+
+    /// Story 70-1c (#1832, DP18, F3) — une date **passée** (avant le jour de
+    /// Zurich) ne s'ajoute à l'historique des prix que par un administrateur
+    /// connecté. Mappé vers **403** `PRODUCT_PRICE_PAST_FORBIDDEN` côté API : un
+    /// geste permis à l'Administrateur et refusé au rôle (critère M6).
+    #[error("Date passée — seul un administrateur ajoute un prix à une date passée")]
+    ProductPricePastForbidden,
+
+    /// Story 70-1c (#1832, DP18, F4) — **par le `PUT` de l'article**, le prix déjà
+    /// fixé pour aujourd'hui ne se remplace que par un administrateur connecté
+    /// (sauf le jour de la création de l'article, DP20) : la fiche renvoie un prix
+    /// que personne n'a saisi, et l'écraserait en silence. Un comptable le
+    /// remplace par `products::replace_price` (Story 70-1b-4, G1). Mappé vers
+    /// **403** `PRODUCT_PRICE_TODAY_LOCKED` côté API.
+    #[error("Prix du jour déjà fixé — la fiche de l'article ne le remplace pas")]
+    ProductPriceTodayLocked,
+
+    /// Story 70-1b-4 (#1832, G1, F3) — seule l'entrée datée d'**aujourd'hui**
+    /// (jour de Zurich) se remplace ; une entrée passée ou future, jamais, quel
+    /// que soit le rôle. Mappé vers **409** `PRODUCT_PRICE_NOT_TODAY` côté API :
+    /// l'administrateur subit aussi ce refus (critère M6).
+    #[error("Prix non daté d'aujourd'hui — seul le prix du jour se remplace")]
+    ProductPriceNotToday,
 
     /// Contrainte d'unicité violée (code MariaDB 1062).
     #[error("Contrainte d'unicité violée : {0}")]
@@ -2608,6 +2910,19 @@ pub enum DbError {
         bank_transaction_id: i64,
         /// L'écriture du versement, la plus proche par date.
         journal_entry_id: i64,
+    },
+
+    /// #2370 — une écriture qui ressemble à la transaction bancaire existe, et
+    /// la demande ne dit pas qu'elle a été vue : rien n'est écrit (`409
+    /// RECONCILIATION_POSSIBLY_ALREADY_BOOKED`). Se confirme en renvoyant la
+    /// demande avec cette liste.
+    #[error("La transaction bancaire {bank_transaction_id} semble déjà comptabilisée")]
+    BankTransactionPossiblyBooked {
+        /// La transaction refusée.
+        bank_transaction_id: i64,
+        /// Toutes les écritures semblables du moment, celles déjà vues
+        /// comprises, par identifiant décroissant (50 au plus).
+        journal_entry_ids: Vec<i64>,
     },
 
     /// Un rôle de compte **singleton** est déjà porté par un autre compte actif
@@ -3952,7 +4267,13 @@ impl DbError {
     pub fn error_code(&self) -> &'static str {
         match self {
             Self::NotFound => "NOT_FOUND",
+            Self::Lease(refusal) => refusal.code(),
+            Self::Building(refusal) => refusal.code(),
             Self::OptimisticLockConflict => "OPTIMISTIC_LOCK_CONFLICT",
+            Self::ProductPriceLastEntry => "PRODUCT_PRICE_LAST_ENTRY",
+            Self::ProductPricePastForbidden => "PRODUCT_PRICE_PAST_FORBIDDEN",
+            Self::ProductPriceTodayLocked => "PRODUCT_PRICE_TODAY_LOCKED",
+            Self::ProductPriceNotToday => "PRODUCT_PRICE_NOT_TODAY",
             Self::UniqueConstraintViolation(_) => "UNIQUE_CONSTRAINT_VIOLATION",
             Self::ForeignKeyViolation(_) => "FOREIGN_KEY_VIOLATION",
             Self::CheckConstraintViolation(_) => "CHECK_CONSTRAINT_VIOLATION",
@@ -4026,6 +4347,7 @@ impl DbError {
             Self::BankTransactionPostedByProvider { .. } => {
                 "RECONCILIATION_ALREADY_POSTED_BY_PROVIDER"
             }
+            Self::BankTransactionPossiblyBooked { .. } => "RECONCILIATION_POSSIBLY_ALREADY_BOOKED",
             Self::AccountRoleAlreadyAssigned { .. } => "ACCOUNT_ROLE_ALREADY_ASSIGNED",
             Self::AccountParentArchived { .. } => "ACCOUNT_PARENT_ARCHIVED",
             Self::AccountParentCycle { .. } => "ACCOUNT_PARENT_CYCLE",

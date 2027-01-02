@@ -1769,7 +1769,7 @@
 					type="text"
 					bind:value={formPaymentTerms}
 					disabled={paymentTermsDaysSet}
-					placeholder={i18nMsg('contact-form-payment-terms-placeholder', 'ex: 30 jours net')}
+					placeholder={i18nMsg('contact-form-payment-terms-placeholder', 'ex. 30 jours net')}
 				/>
 				{#if !editConflict?.storedDays}
 					{@render conflictLine('paymentCondition')}

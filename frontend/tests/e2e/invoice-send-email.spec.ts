@@ -27,6 +27,7 @@ import {
 	ensurePrimaryBankAccountViaApi,
 	createAndValidateInvoiceViaApi,
 } from './helpers/api-fixtures';
+import { intercepterUneFois } from './helpers/une-fois';
 
 test.beforeAll(async () => {
 	// Mutations scopées à des rows créées par chaque test → beforeAll
@@ -184,13 +185,13 @@ test.describe('Envoi de facture par e-mail — round-trip (Story 20-4)', () => {
 		// La relecture est retenue le temps de voir l'avis, puis rendue.
 		let rendre!: () => void;
 		const retenue = new Promise<void>((r) => (rendre = r));
-		await page.route(
+		await intercepterUneFois(
+			page,
 			`**/api/v1/invoices/${invoiceId}`,
 			async (route) => {
 				await retenue;
 				await route.continue();
 			},
-			{ times: 1 },
 		);
 		await page.getByTestId('send-email-confirm').click();
 
@@ -217,10 +218,10 @@ test.describe('Envoi de facture par e-mail — round-trip (Story 20-4)', () => {
 		const recus = async () => (await fetchSentEmails(page)).filter((e) => e.to === to).length;
 
 		// Une seule fois : le second envoi va au serveur.
-		await page.route(
+		await intercepterUneFois(
+			page,
 			`**/invoices/${invoiceId}/send-email`,
 			(route) => route.fulfill({ status: 504, contentType: 'text/html', body: '<h1>504</h1>' }),
-			{ times: 1 },
 		);
 
 		await page.goto(`/invoices/${invoiceId}`);

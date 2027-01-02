@@ -95,6 +95,25 @@
 	let showRecomputedNotice = $state(false);
 	/** #2372 — opérations écartées par l'import qui vient de réussir ; 0 = aucun avis. */
 	let setAsideDone = $state(0);
+	let setAsideDoneCamt = $state(false);
+
+	function isCamt(sourceFormat: string): boolean {
+		return sourceFormat.startsWith('CAMT');
+	}
+
+	/** L'état d'une écriture CAMT.053 (`Sts`) ; un mot propre à la banque reste tel quel. */
+	function entryStatus(state: string): string {
+		switch (state) {
+			case 'PDNG':
+				return i18nMsg('bank-import-entry-status-pending', 'En attente');
+			case 'INFO':
+				return i18nMsg('bank-import-entry-status-info', 'Pour information');
+			case 'FUTR':
+				return i18nMsg('bank-import-entry-status-future', 'À venir');
+			default:
+				return state;
+		}
+	}
 	let errorCode = $state<string | null>(null);
 	let errorMessage = $state<string | null>(null);
 	// Story 26-1 (#620) — lignes du refus `BANK_CSV_AMOUNT_SIGN_MISMATCH`
@@ -312,6 +331,7 @@
 			onSuccess?.(result);
 			reset();
 			setAsideDone = result.setAsideCount ?? 0;
+			setAsideDoneCamt = isCamt(result.sourceFormat ?? '');
 		} catch (err) {
 			if (isApiError(err) && err.code === 'BANK_IMPORT_PREVIEW_STALE') {
 				// Le profil, le fichier ou le compte a changé : recalcul depuis
@@ -369,8 +389,8 @@
 		// côté backend (422 sans flag override). Désactiver le bouton ici
 		// évite l'aller-retour 422 et le faux affordance.
 		if (w.unsupportedCurrency) return true;
-		// #2372 — tout est écarté : rien à importer.
-		if (w.setAsideRows && p.transactions.length === 0) return true;
+		// #2372 — tout est écarté : rien à importer. Un CAMT.053 garde ses soldes, sans transaction.
+		if (w.setAsideRows && p.transactions.length === 0 && !isCamt(p.sourceFormat)) return true;
 		return false;
 	}
 </script>
@@ -385,6 +405,22 @@
 			{i18nMsg('bank-import-warnings-open-profile', 'Ouvrir le profil')}
 		</a>
 	{/if}
+{/snippet}
+
+<!-- Un lien vers chacun des imports où se trouvent les lignes déjà enregistrées, dans un
+     nouvel onglet : l'aperçu en cours reste. -->
+{#snippet existingImports(ids: (number | undefined)[])}
+	{#each new Set(ids.flatMap((id) => id ?? [])) as id (id)}
+		<a
+			class="mr-4 text-primary underline"
+			href="/bank-import/{id}"
+			target="_blank"
+			rel="noopener"
+			data-testid="existing-import-link"
+		>
+			{i18nMsg('bank-import-warnings-set-aside-existing-import', "Ouvrir l'import n° { $id }", { id })}
+		</a>
+	{/each}
 {/snippet}
 
 <!-- Des colonnes que le profil ne lit pas : le panneau les nomme et mène au profil. -->
@@ -518,17 +554,31 @@
 			data-testid="bank-import-set-aside-done"
 			role="status"
 		>
-			{setAsideDone === 1
-				? i18nMsg(
-						'bank-import-set-aside-done-one',
-						"Import enregistré. { $count } opération annulée, refusée ou en attente n'a pas été importée.",
-						{ count: 1 },
-					)
-				: i18nMsg(
-						'bank-import-set-aside-done-other',
-						"Import enregistré. { $count } opérations annulées, refusées ou en attente n'ont pas été importées.",
-						{ count: setAsideDone },
-					)}
+			{#if setAsideDoneCamt}
+				{setAsideDone === 1
+					? i18nMsg(
+							'bank-import-not-booked-done-one',
+							"Import enregistré. { $count } écriture non comptabilisée n'a pas été importée.",
+							{ count: 1 },
+						)
+					: i18nMsg(
+							'bank-import-not-booked-done-other',
+							"Import enregistré. { $count } écritures non comptabilisées n'ont pas été importées.",
+							{ count: setAsideDone },
+						)}
+			{:else}
+				{setAsideDone === 1
+					? i18nMsg(
+							'bank-import-set-aside-done-one',
+							"Import enregistré. { $count } opération annulée, refusée ou en attente n'a pas été importée.",
+							{ count: 1 },
+						)
+					: i18nMsg(
+							'bank-import-set-aside-done-other',
+							"Import enregistré. { $count } opérations annulées, refusées ou en attente n'ont pas été importées.",
+							{ count: setAsideDone },
+						)}
+			{/if}
 		</p>
 	{/if}
 
@@ -605,8 +655,8 @@
 				<dd data-testid="preview-iban">{preview.selectedStatement.accountIban ?? '—'}</dd>
 				<dt>{i18nMsg('bank-import-labels-period', 'Période')}</dt>
 				<dd>
-					<!-- Sans transaction lue, le serveur n'a pas de période (#2372). -->
-					{#if preview.transactions.length === 0}
+					<!-- Sans transaction lue, un CSV n'a pas de période (#2372) ; un CAMT.053 dit la sienne. -->
+					{#if preview.transactions.length === 0 && !isCamt(preview.sourceFormat)}
 						—
 					{:else}
 						{formatSwissDate(preview.selectedStatement.periodFrom)} → {formatSwissDate(
@@ -639,6 +689,8 @@
 					<p class="text-sm text-text-muted">
 						<a
 							href="/bank-import/{preview.warnings.duplicateFile.existingImportId}"
+							target="_blank"
+							rel="noopener"
 							data-testid="warning-duplicate-file-existing-link"
 							class="underline"
 						>
@@ -686,11 +738,37 @@
 								<tr data-testid="warning-duplicate-lines-row">
 									<td class="pr-4">{dup.newIndex + 1}</td>
 									<td class="pr-4">{dup.existingTransactionId}</td>
-									<td><code>{dup.key}</code></td>
+									<td>
+										<code>{dup.key}</code>
+										{#if dup.previousReading}
+											<span class="block" data-testid="previous-reading">
+												{dup.previousReading.lineCount === 1
+													? i18nMsg('bank-import-labels-previous-reading-one', 'Déjà dans Kesh : { $count } ligne, { $amount }', {
+															count: 1,
+															amount: dup.previousReading.amount,
+														})
+													: i18nMsg('bank-import-labels-previous-reading-other', 'Déjà dans Kesh : { $count } lignes, { $amount } au total', {
+															count: dup.previousReading.lineCount,
+															amount: dup.previousReading.amount,
+														})}
+											</span>
+										{/if}
+									</td>
 								</tr>
 							{/each}
 						</tbody>
 					</table>
+					<p class="mt-2 text-sm">
+						{@render existingImports(preview.warnings.duplicateLines.map((d) => d.existingImportId))}
+					</p>
+					{#if preview.warnings.duplicateLines.some((d) => d.previousReading)}
+						<p class="mt-2 text-sm" data-testid="warning-previous-reading">
+							{i18nMsg(
+								'bank-import-warnings-previous-reading',
+								"Une version antérieure de Kesh a importé certaines de ces opérations avec un autre montant ou un autre découpage. « Importer quand même » les compterait deux fois. Pour les corriger, il faut souvent refaire plusieurs imports : lisez d'abord le manuel, « Supprimer un import ».",
+							)}
+						</p>
+					{/if}
 					<fieldset class="mt-2">
 						<legend class="text-sm font-medium">
 							{i18nMsg(
@@ -778,12 +856,12 @@
 						{preview.warnings.uncertainLegacyLines.length === 1
 							? i18nMsg(
 									'bank-import-warnings-uncertain-legacy-lines-summary-one',
-									"{ $count } ligne ressemble à une ligne déjà importée par une version antérieure (même date, même montant, même référence lue à l'ancienne), mais ses textes diffèrent (libellé, contrepartie, identifiants ou date de valeur). Kesh l'importe : vérifiez-la dans la liste des transactions du compte.",
+									"{ $count } ligne ressemble à une ligne déjà importée du même jour, sans que Kesh puisse dire si c'est la même. Kesh l'importe. Comparez-les : si la banque n'a fait qu'un mouvement, rejetez la ligne en trop dans « Réconciliation ».",
 									{ count: 1 },
 								)
 							: i18nMsg(
 									'bank-import-warnings-uncertain-legacy-lines-summary-other',
-									"{ $count } lignes ressemblent à une ligne déjà importée par une version antérieure (même date, même montant, même référence lue à l'ancienne), mais leurs textes diffèrent (libellé, contrepartie, identifiants ou date de valeur). Kesh les importe : vérifiez-les dans la liste des transactions du compte.",
+									"{ $count } lignes ressemblent à une ligne déjà importée du même jour, sans que Kesh puisse dire si c'est la même. Kesh les importe. Comparez-les : si la banque n'a fait qu'un mouvement, rejetez la ligne en trop dans « Réconciliation ».",
 									{ count: preview.warnings.uncertainLegacyLines.length },
 								)}
 					</p>
@@ -812,6 +890,11 @@
 							{/each}
 						</tbody>
 					</table>
+					<p class="mt-2 text-sm">
+						{@render existingImports(
+							preview.warnings.uncertainLegacyLines.map((l) => l.existingImportId),
+						)}
+					</p>
 				</div>
 			{/if}
 
@@ -825,7 +908,7 @@
 						{preview.warnings.invalidLines.totalErrors}
 						{i18nMsg(
 							'bank-import-warnings-invalid-lines-summary',
-							'lignes invalides détectées',
+							'lignes invalides détectées dans le CSV.',
 						)}
 					</p>
 					{#if preview.warnings.invalidLines.truncated}
@@ -935,58 +1018,79 @@
 			<!-- #2372 : opérations non exécutées, montrées et non importées. -->
 			{#if preview.warnings.setAsideRows}
 				{@const aside = preview.warnings.setAsideRows}
-				{@const asideExisting = aside.rows.flatMap((r) => r.existingImportId ?? [])}
+				{@const asideExistingRows = aside.rows.filter((r) => r.existingImportId)}
+				{@const asideExisting = asideExistingRows.flatMap((r) => r.existingImportId ?? [])}
+				<!-- Un groupe d'un CAMT.053 a plusieurs lignes et un seul rang : il compte pour une écriture. -->
+				{@const asideExistingCount = isCamt(preview.sourceFormat)
+					? new Set(asideExistingRows.map((r) => r.line)).size
+					: asideExistingRows.length}
 				<div
 					class="mt-4 rounded border border-warning bg-warning-soft p-3"
 					data-testid="warning-set-aside-rows"
 				>
 					<p class="font-medium">
-						{aside.total === 1
-							? i18nMsg(
-									'bank-import-warnings-set-aside-one',
-									"{ $count } opération annulée, refusée ou en attente ne sera pas importée. En attente, elle s'importera d'un prochain relevé, une fois exécutée.",
-									{ count: 1 },
-								)
-							: i18nMsg(
-									'bank-import-warnings-set-aside-other',
-									"{ $count } opérations annulées, refusées ou en attente ne seront pas importées. Celles en attente s'importeront d'un prochain relevé, une fois exécutées.",
-									{ count: aside.total },
-								)}
+						{#if isCamt(preview.sourceFormat)}
+							{aside.total === 1
+								? i18nMsg(
+										'bank-import-warnings-not-booked-one',
+										"{ $count } écriture que la banque n'a pas comptabilisée ne sera pas importée. En attente, elle s'importera avec le relevé où la banque la comptabilise. Si vous avez déjà importé ce relevé, vérifiez qu'elle est dans Kesh.",
+										{ count: 1 },
+									)
+								: i18nMsg(
+										'bank-import-warnings-not-booked-other',
+										"{ $count } écritures que la banque n'a pas comptabilisées ne seront pas importées. Celles en attente s'importeront avec le relevé où la banque les comptabilise. Si vous avez déjà importé ce relevé, vérifiez qu'elles sont dans Kesh.",
+										{ count: aside.total },
+									)}
+						{:else}
+							{aside.total === 1
+								? i18nMsg(
+										'bank-import-warnings-set-aside-one',
+										"{ $count } opération annulée, refusée ou en attente ne sera pas importée. En attente, elle s'importera avec le relevé où la banque l'exécute. Si vous avez déjà importé ce relevé, vérifiez qu'elle est dans Kesh.",
+										{ count: 1 },
+									)
+								: i18nMsg(
+										'bank-import-warnings-set-aside-other',
+										"{ $count } opérations annulées, refusées ou en attente ne seront pas importées. Celles en attente s'importeront avec le relevé où la banque les exécute. Si vous avez déjà importé ce relevé, vérifiez qu'elles sont dans Kesh.",
+										{ count: aside.total },
+									)}
+						{/if}
 					</p>
 					{#if aside.truncated}
 						<p class="mt-2 text-sm text-text-muted">
 							{i18nMsg('bank-import-warnings-set-aside-truncated', 'Les { $count } premières sont affichées.', {
-								count: aside.rows.length,
+								count: isCamt(preview.sourceFormat)
+									? new Set(aside.rows.map((r) => r.line)).size
+									: aside.rows.length,
 							})}
 						</p>
 					{/if}
 					{#if asideExisting.length > 0}
 						<div class="mt-2 text-sm" data-testid="warning-set-aside-existing">
 							<p>
-								{asideExisting.length === 1
+								{asideExistingCount === 1
 									? i18nMsg(
 											'bank-import-warnings-set-aside-existing-one',
-											"{ $count } de ces opérations semble déjà dans Kesh : même date, même montant et, s'il y en a une, même référence. Kesh ne la retire pas. Ouvrez l'import qui la contient et vérifiez que c'est bien elle. Le manuel dit comment la retirer.",
+											"{ $count } de ces opérations semble déjà dans Kesh : même date, même montant et, s'il y en a une, même référence. Kesh ne la retire pas. Ouvrez l'import qui la contient et vérifiez que c'est bien elle. Si la banque l'a annulée ou refusée, rejetez-la dans « Réconciliation ». Si elle est encore en attente, ne la rejetez pas. Ne supprimez pas l'import pour cela.",
 											{ count: 1 },
 										)
 									: i18nMsg(
 											'bank-import-warnings-set-aside-existing-other',
-											"{ $count } de ces opérations semblent déjà dans Kesh : même date, même montant et, s'il y en a une, même référence. Kesh ne les retire pas. Ouvrez les imports qui les contiennent et vérifiez que ce sont bien elles. Le manuel dit comment les retirer.",
-											{ count: asideExisting.length },
+											"{ $count } de ces opérations semblent déjà dans Kesh : même date, même montant et, s'il y en a une, même référence. Kesh ne les retire pas. Ouvrez les imports qui les contiennent et vérifiez que ce sont bien elles. Rejetez dans « Réconciliation » celles que la banque a annulées ou refusées. Ne rejetez pas celles qui sont encore en attente. Ne supprimez pas les imports pour cela.",
+											{ count: asideExistingCount },
 										)}
 							</p>
-							{#each new Set(asideExisting) as id (id)}
-								<a class="mr-4 text-primary underline" href="/bank-import/{id}">
-									{i18nMsg('bank-import-warnings-set-aside-existing-import', "Ouvrir l'import n° { $id }", { id })}
-								</a>
-							{/each}
+							{@render existingImports(asideExisting)}
 						</div>
 					{/if}
 					<div class="mt-2 max-h-64 overflow-y-auto">
 						<Table.Root>
 							<Table.Header>
 								<Table.Row>
-									<Table.Head>{i18nMsg('bank-import-labels-col-line', 'Ligne')}</Table.Head>
+									<Table.Head>
+										{isCamt(preview.sourceFormat)
+											? i18nMsg('bank-import-labels-col-entry', 'Écriture n°')
+											: i18nMsg('bank-import-labels-col-line', 'Ligne')}
+									</Table.Head>
 									<Table.Head>{i18nMsg('bank-import-labels-col-state', 'État')}</Table.Head>
 									<Table.Head>{i18nMsg('bank-import-labels-tx-col-date', 'Date')}</Table.Head>
 									<Table.Head class="text-right">{i18nMsg('bank-import-labels-tx-col-amount', 'Montant')}</Table.Head>
@@ -998,7 +1102,7 @@
 									<Table.Row data-testid="warning-set-aside-row">
 										<Table.Cell>{row.line}</Table.Cell>
 										<Table.Cell class="whitespace-normal">
-											{row.state}
+											{isCamt(preview.sourceFormat) ? entryStatus(row.state) : row.state}
 											{#if row.existingImportId}
 												({i18nMsg('bank-import-labels-set-aside-existing', 'semble déjà importée')})
 											{/if}
@@ -1023,7 +1127,7 @@
 					<p>
 						{i18nMsg(
 							'bank-import-warnings-unsupported-currency',
-							'Devise non supportée : seul le franc suisse (CHF) est pris en charge. Devise du relevé :',
+							'Devise non supportée : seul le franc suisse (CHF) est pris en charge. Si ce compte est en francs, demandez à la banque un relevé en francs. Devise trouvée :',
 						)}
 						{preview.warnings.unsupportedCurrency.currency}
 					</p>

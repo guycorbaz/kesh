@@ -757,3 +757,20 @@ describe("fiche facture — autoliquidation par le preneur (85-6b2)", () => {
     expect(ligneRc(r)?.textContent).toContain("oui");
   });
 });
+
+describe("fiche facture — sous-titre (recette 0.34.0)", () => {
+  const sousTitre = async (partial: Partial<InvoiceResponse>) => {
+    getInvoiceMock.mockResolvedValue(invoice(partial));
+    const r = render(Page);
+    const titre = await r.findByRole("heading", { level: 1 });
+    return titre.nextElementSibling?.textContent?.replace(/\s+/g, " ").trim();
+  };
+
+  it("un brouillon sans numéro dit « Brouillon » une seule fois", async () => {
+    expect(await sousTitre({ status: "draft", invoiceNumber: null, journalEntryId: null })).toBe("Brouillon");
+  });
+
+  it("avec un numéro : le numéro, puis l'état", async () => {
+    expect(await sousTitre({ status: "draft", journalEntryId: null })).toBe("F-2026-005 — Brouillon");
+  });
+});

@@ -94,5 +94,5 @@ Les deux corrections réunies, au commit `795c37cff` : `gate-ci.sh` 11 385 pass�
 
 ## Notes de version
 
-- **Import de relevés CSV** : un profil peut lire la colonne d'état. Une opération annulée, refusée ou en attente est montrée à l'aperçu et ne s'importe pas ; le compte rendu dit combien ont été écartées. Un état inconnu est signalé, comme une colonne d'état que le profil ne lit pas. Une opération annulée qui semble déjà importée est marquée à l'aperçu ; le manuel dit comment la retirer (#2372).
+- **Import de relevés CSV** : un profil peut lire la colonne d'état. Une opération annulée, refusée ou en attente est montrée à l'aperçu et ne s'importe pas ; le compte rendu dit combien ont été écartées. Un état inconnu est signalé, comme une colonne d'état que le profil ne lit pas. Une opération annulée qui semble déjà importée est marquée à l'aperçu ; ne supprimez pas son import, rejetez la ligne en trop (manuel utilisateur, *Une opération en trop ou qui manque*). Ne rejetez pas une opération encore en attente (#2372).
 - ⚠️ **Avant de revenir à une version précédente**, videz la colonne État de tous les profils CSV. Un seul profil qui la garde rend la liste des profils illisible pour toute la société (erreur 500 sur `GET /api/v1/bank-profiles`), et les imports par ce profil sont refusés.

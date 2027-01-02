@@ -5,6 +5,7 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { intercepterUneFois } from './helpers/une-fois';
 
 /**
  * Story 36-17 (#1187) — l'assistant de configuration ne laisse plus de page blanche à la fin.
@@ -104,13 +105,13 @@ test.describe('Assistant — la fin de la configuration (#1187)', () => {
 		const retenue = new Promise<void>((r) => {
 			liberer = r;
 		});
-		await page.route(
+		await intercepterUneFois(
+			page,
 			FINALIZE,
 			async (route: Route) => {
 				await retenue;
 				await route.abort();
 			},
-			{ times: 1 }
 		);
 		await page.getByTestId('onboarding-skip-bank').click();
 		await expect(page.getByTestId('onboarding-screen-finalizing')).toBeVisible();
@@ -177,13 +178,13 @@ test.describe('Assistant — la fin de la configuration (#1187)', () => {
 		const retenue = new Promise<void>((r) => {
 			liberer = r;
 		});
-		await page.route(
+		await intercepterUneFois(
+			page,
 			'**/api/v1/onboarding/seed-demo',
 			async (route: Route) => {
 				await retenue;
 				await route.continue();
 			},
-			{ times: 1 }
 		);
 		await page.getByTestId('onboarding-path-demo').click();
 		await expect(page.getByTestId('onboarding-screen-demo-loading')).toBeVisible();
@@ -205,7 +206,8 @@ test.describe('Assistant — la fin de la configuration (#1187)', () => {
 		await page.fill('#fy-start', '2026-04-01');
 		await expect(page.locator('#fy-end')).toHaveValue('2027-03-31');
 
-		await page.route(
+		await intercepterUneFois(
+			page,
 			FINALIZE,
 			(route: Route) =>
 				route.fulfill({
@@ -219,7 +221,6 @@ test.describe('Assistant — la fin de la configuration (#1187)', () => {
 						},
 					}),
 				}),
-			{ times: 1 }
 		);
 		await page.getByTestId('onboarding-skip-bank').click();
 		await expect(page.getByTestId('onboarding-screen-finalize-error')).toBeVisible();

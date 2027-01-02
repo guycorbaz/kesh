@@ -18,16 +18,23 @@
   Story 48-14 (#1262, T5) : `onOpenChange`, que le parent passe aux quatre modales, est transmis ;
   le bouton « fermer » (`stub-modal-close`) l'appelle avec `false`, comme *Annuler* ou Échap
   d'une vraie modale — sans relecture de la modale elle-même.
+
+  #2370 : `proposal`, la ligne qui a ouvert la modale — `data-seen` porte ses écritures semblables ;
+  `stub-modal-stale` rejoue l'ordre réel d'une fermeture sur refus (`onOpenChange(false); onStale();`).
 -->
 <script lang="ts">
+	import type { ReconciliationProposal } from './reconciliation.types';
+
 	type Props = {
 		open: boolean;
 		onSuccess: () => void;
 		onOpenChange?: (v: boolean) => void;
+		onStale?: () => void;
+		proposal?: ReconciliationProposal | null;
 		bankLedgerAccountId?: number | null;
 		modal?: string;
 	};
-	let { open, onSuccess, onOpenChange, bankLedgerAccountId, modal }: Props = $props();
+	let { open, onSuccess, onOpenChange, onStale, proposal, bankLedgerAccountId, modal }: Props = $props();
 </script>
 
 {#if open}
@@ -36,7 +43,17 @@
 		data-testid="stub-modal-success"
 		data-modal={modal}
 		data-bank-ledger-account-id={String(bankLedgerAccountId)}
+		data-seen={proposal?.alreadyBooked?.journalEntryIds.join(',') ?? ''}
 		onclick={() => onSuccess()}>ok</button
+	>
+	<button
+		type="button"
+		data-testid="stub-modal-stale"
+		data-modal={modal}
+		onclick={() => {
+			onOpenChange?.(false);
+			onStale?.();
+		}}>refusée</button
 	>
 	<button
 		type="button"

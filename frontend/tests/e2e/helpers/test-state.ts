@@ -200,18 +200,12 @@ export async function authedApiContext(page: Page): Promise<APIRequestContext> {
  * localStorage est conservé en defensive cleanup pour purger les sessions
  * pre-Story 10-5 d'un browser context qui aurait persisté ces clés.
  *
+ * L'ordre compte : stockage local (il faut la page), page vide, puis cookies.
+ * La page finit sur `about:blank` : l'appelant navigue ensuite.
+ *
  * @throws {Error} if page context is invalid (logged, not rethrown)
  */
 export async function clearAuthStorage(page: Page): Promise<void> {
-	try {
-		// Story 10-5 — clear cookies (où sont les tokens HttpOnly post-Story).
-		await page.context().clearCookies();
-	} catch (error) {
-		console.warn(
-			'[test] clearAuthStorage clearCookies failed:',
-			error instanceof Error ? error.message : String(error),
-		);
-	}
 	try {
 		// Defensive cleanup localStorage (purge sessions pre-Story 10-5).
 		await page.evaluate((keys) => {
@@ -223,6 +217,26 @@ export async function clearAuthStorage(page: Page): Promise<void> {
 		// If Playwright context is destroyed, log but don't fail test teardown
 		console.warn(
 			'[test] clearAuthStorage localStorage cleanup failed (page context may be destroyed):',
+			error instanceof Error ? error.message : String(error),
+		);
+	}
+	try {
+		// #2225, #2013 : quitter la page de Kesh AVANT de retirer les cookies. Restée
+		// ouverte, une de ses requêtes reçoit un 401 et mène à
+		// `/login?reason=session_expired`, ce qui interrompt le `goto('/login')` suivant.
+		await page.goto('about:blank');
+	} catch (error) {
+		console.warn(
+			'[test] clearAuthStorage about:blank failed:',
+			error instanceof Error ? error.message : String(error),
+		);
+	}
+	try {
+		// Story 10-5 — clear cookies (où sont les tokens HttpOnly post-Story).
+		await page.context().clearCookies();
+	} catch (error) {
+		console.warn(
+			'[test] clearAuthStorage clearCookies failed:',
 			error instanceof Error ? error.message : String(error),
 		);
 	}

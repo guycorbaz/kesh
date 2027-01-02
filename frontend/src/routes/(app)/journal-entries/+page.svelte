@@ -415,7 +415,7 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+		if ((e.ctrlKey || e.metaKey) && e.key === 'n' && canEnterEntries) {
 			e.preventDefault();
 			// En création, le raccourci passe par une navigation : la garde de la saisie demande d'abord.
 			if (mode === 'list') openCreate();
@@ -423,11 +423,12 @@
 		}
 	}
 
-	// `?new=1` (Ctrl+N pendant une saisie) ouvre un formulaire, puis quitte l'adresse.
+	// `?new=1` (Ctrl+N pendant une saisie) ouvre un formulaire, puis quitte l'adresse. Consultation, qui ne
+	// saisit pas (#2340), garde sa liste.
 	$effect(() => {
 		if (!page.url.searchParams.has('new')) return;
 		untrack(() => {
-			openCreate();
+			if (canEnterEntries) openCreate();
 			const url = new URL(page.url);
 			url.searchParams.delete('new');
 			void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
@@ -493,10 +494,12 @@
 						{i18nMsg('journal-entries-vat-recoding-button', 'Recoder la TVA')}
 					</Button>
 				{/if}
-				<Button onclick={openCreate}>
-					<Plus class="w-4 h-4 mr-1" />
-					{i18nMsg('journal-entries-new', 'Nouvelle écriture')}
-				</Button>
+				{#if canEnterEntries}
+					<Button onclick={openCreate}>
+						<Plus class="w-4 h-4 mr-1" />
+						{i18nMsg('journal-entries-new', 'Nouvelle écriture')}
+					</Button>
+				{/if}
 			</div>
 		{/if}
 	</div>

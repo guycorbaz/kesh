@@ -28,10 +28,15 @@ const RACINE_FTL = '../crates/kesh-i18n/locales';
 const RACINE_SRC = 'src';
 
 /**
- * Le nombre exact de couples relevés (45 objets plats + 3 groupes de navigation) ; **49** depuis
+ * Le nombre exact de couples relevés (49 objets plats + 4 groupes de navigation) ; **49** depuis
  * la Story 87-4 (l'entrée de menu `nav-vat-calendar`), relevé par la garde (« expected 49 to be 48 »).
  */
-const COUPLES_ATTENDUS = 49;
+// Story 80-1b : 48 → 49 — l'entrée de menu des baux (`routes/(app)/+layout.svelte`).
+// Story 80-6, lot A : 49 → 50 — cette entrée quitte « Quotidien » pour « Loyers et baux » (−1, +1), et le groupe s'ajoute (+1).
+// Story 80-4c : 50 → 51 — l'entrée de menu des immeubles.
+// Story 80-5c : 51 → 52 — l'entrée de menu des loyers du mois.
+// Réunion des loyers et de la v0.32.0 : 49 + (52 − 48) = 53.
+const COUPLES_ATTENDUS = 53;
 
 export interface Couple {
 	fichier: string;

@@ -17,7 +17,7 @@ import type {
 } from "$lib/features/invoices/invoices.types";
 
 vi.mock("$app/environment", () => ({ browser: true }));
-vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+vi.mock("$app/navigation", () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
 vi.mock("$app/state", () => ({
   page: { params: { id: "5" }, url: new URL("http://localhost/invoices/5") },
 }));
@@ -93,6 +93,11 @@ vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
 }));
 
 import Page from "./+page.svelte";
+import {
+  champCompte,
+  choisirCompte,
+  comptesProposes,
+} from "$lib/features/invoices/settle-panel.test-helper";
 import { notifySuccess } from "$lib/shared/utils/notify";
 import { unvalidateInvoice, writeOffInvoice } from "$lib/features/invoices/invoices.api";
 import { pauseDunning, resumeDunning } from "$lib/features/reminders/reminders.api";
@@ -403,7 +408,7 @@ describe("fiche facture — règlement à l'issue inconnue", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
     return r;
   }
@@ -448,7 +453,7 @@ describe("fiche facture — règlement à l'issue inconnue", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
     await r.findByTestId("settle-unknown-reread");
     expect((r.getByTestId("settle-open") as HTMLButtonElement).disabled).toBe(true);
@@ -476,7 +481,7 @@ describe("fiche facture — règlement à l'issue inconnue", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
     await r.findByTestId("settle-unknown-reread");
     expect((r.getByTestId("settle-open") as HTMLButtonElement).disabled).toBe(true);
@@ -495,14 +500,14 @@ describe("fiche facture — règlement à l'issue inconnue", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     const montant = () => document.getElementById("settle-amount") as HTMLInputElement;
     await fireEvent.input(montant(), { target: { value: "42.50" } });
     await fireEvent.click(r.getByTestId("settle-confirm"));
 
     expect((await r.findByTestId("settle-error")).textContent).toContain("Le serveur ne répond pas.");
     expect(montant().value).toBe("42.50");
-    expect((r.getByTestId("settle-account") as HTMLSelectElement).value).toBe("1");
+    expect(champCompte()?.value).toBe("1000 — Caisse");
     expect((r.getByTestId("settle-confirm") as HTMLButtonElement).disabled).toBe(false);
     expect(r.queryByTestId("settle-unknown-outcome")).toBeNull();
     expect(settleMock).toHaveBeenCalledTimes(1);
@@ -530,7 +535,7 @@ describe("fiche facture — règlement à l'issue inconnue", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
     await waitFor(() => expect(r.queryByTestId("settle-unknown-outcome")).toBeNull());
   });
@@ -555,7 +560,7 @@ describe("fiche facture — règlement à une version périmée", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
   }
 
@@ -605,7 +610,7 @@ describe("fiche facture — règlement à une version périmée", () => {
 
   // Story 118-7, revue de code P3 (LOW-1) — le règlement est écrit : la fenêtre n'a plus à
   // comparer le montant saisi au reste dû que ce règlement vient de réduire.
-  it("acompte partiel, relecture lente : fenêtre fermée et succès dit au 200 ; rouverte, elle le reste (118-7, M26)", async () => {
+  it("acompte partiel, relecture lente : panneau fermé et succès dit au 200 ; il se rouvre la relecture finie (118-7, M26 ; 116-4a)", async () => {
     vi.mocked(notifySuccess).mockClear();
     const apres = aRegler({ version: 4, amountSettled: "60.00", amountDue: "40.00" });
     settleMock.mockResolvedValueOnce({ invoice: apres, fullySettled: false });
@@ -620,7 +625,7 @@ describe("fiche facture — règlement à une version périmée", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
     // La relecture est partie : le 200 est traité.
     await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(2));
@@ -628,20 +633,16 @@ describe("fiche facture — règlement à une version périmée", () => {
     await waitFor(() => expect(r.queryByTestId("settle-confirm")).toBeNull());
     expect(notifySuccess).toHaveBeenCalledWith("Règlement partiel enregistré");
 
-    // Rouverte pendant la relecture : le nouveau reste dû, et la fin du geste ne la ferme pas.
-    await fireEvent.click(r.getByTestId("settle-open"));
-    await waitFor(() => expect(montant()?.value).toBe("40.00"));
-    await fireEvent.change(await r.findByTestId("settle-type"), {
-      target: { value: "internal_account" },
-    });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
-    // Complète, elle ne se confirme pourtant qu'à la fin de la relecture.
-    const confirmer = () => r.getByTestId("settle-confirm") as HTMLButtonElement;
+    // Pendant la relecture, le bouton d'ouverture reste éteint ; ensuite, focus et nouveau reste dû.
+    const ouvrirPanneau = () => r.getByTestId("settle-open") as HTMLButtonElement;
     await new Promise((res) => setTimeout(res, 30));
-    expect(confirmer().disabled).toBe(true);
+    expect(ouvrirPanneau().disabled).toBe(true);
+    expect(document.activeElement).not.toBe(ouvrirPanneau());
     rendre(apres);
-    await waitFor(() => expect(confirmer().disabled).toBe(false));
-    expect(montant()?.value).toBe("40.00");
+    await waitFor(() => expect(ouvrirPanneau().disabled).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(ouvrirPanneau()));
+    await fireEvent.click(ouvrirPanneau());
+    await waitFor(() => expect(montant()?.value).toBe("40.00"));
   });
 
   it("409 : dialogue fermé, facture et règlements relus, avis « non enregistré » (M4)", async () => {
@@ -680,7 +681,7 @@ describe("fiche facture — règlement à une version périmée", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
 
     await r.findByTestId("settle-conflict-reread");
@@ -758,7 +759,7 @@ describe("fiche facture — règlement à une version périmée", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
 
     const avis = await r.findByTestId("settle-conflict");
@@ -812,7 +813,7 @@ describe("fiche facture — changer le compte analytique, puis régler", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1));
     expect((settleMock.mock.calls[0][1] as { version: number }).version).toBe(4);
@@ -984,7 +985,7 @@ async function envoyerUnReglement(r: Fiche) {
   await fireEvent.change(await r.findByTestId("settle-type"), {
     target: { value: "internal_account" },
   });
-  await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+  await choisirCompte();
   await fireEvent.click(r.getByTestId("settle-confirm"));
 }
 
@@ -1257,10 +1258,8 @@ describe("fiche facture — les comptes du règlement non lus (120-3, #2138)", (
     await fireEvent.click(await r.findByTestId("settle-open"));
     await r.findByTestId("settle-lists-error");
     await fireEvent.change(r.getByTestId("settle-type"), { target: { value: "internal_account" } });
-    const comptes = await r.findByTestId("settle-account");
-    expect([...(comptes as HTMLSelectElement).options].map((o) => o.textContent)).toContain(
-      "1000 — Caisse",
-    );
+    await r.findByTestId("settle-account");
+    expect(await comptesProposes()).toEqual(["1000"]);
   });
 
   it("deux lectures réussies et vides : aucun avis, une seule lecture (mutation : avis sur liste vide, effet qui se relance)", async () => {

@@ -37,6 +37,7 @@
 	import EmailTestSection from '$lib/features/settings/EmailTestSection.svelte';
 	import SessionIdleSection from '$lib/features/settings/SessionIdleSection.svelte';
 	import CurrencySettingsSection from '$lib/features/settings/CurrencySettingsSection.svelte';
+	import LeasesSettingsSection from '$lib/features/settings/LeasesSettingsSection.svelte';
 	import { bankAccountFullId, bankAccountName } from '$lib/features/bank-accounts/format';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
@@ -252,8 +253,8 @@
 			{ version: company.version, seq },
 		);
 		if (!decision.adopt) return false;
-		// #1582 (D8) : le nom de l'en-tête suit toute société adoptée, jamais une réponse périmée.
-		companyIdentity.set(company.name);
+		// #1582 (D8), 80-6 (AC-14) : le nom de l'en-tête et le menu suivent toute société adoptée, jamais une réponse périmée.
+		companyIdentity.set(company);
 		if (data) data = { ...data, company };
 		dataSeq = decision.seq;
 		syncOpenBlocks(company);
@@ -772,6 +773,7 @@
 		loading = true;
 		try {
 			data = await fetchCompanyCurrent();
+			companyIdentity.set(data.company);
 		} catch (err) {
 			loadError = errorMessageOf(
 				err,
@@ -1316,6 +1318,18 @@
 			</dl>
 			<!-- Story 37-1 (AC-7) : comptabilité multi-devises, éditable par l'Administrateur seul. -->
 			<CurrencySettingsSection
+				company={data.company}
+				{isAdmin}
+				onSaved={(company) => adoptCompany(company, nextSeq())}
+			/>
+		</section>
+
+		<Separator />
+
+		<!-- Section Loyers et baux (Story 80-6, AC-12) -->
+		<section class="rounded-lg border border-border bg-white p-6 shadow-sm">
+			<h2 class="mb-4 text-lg font-semibold">{msg('settings-leases-title', 'Loyers et baux')}</h2>
+			<LeasesSettingsSection
 				company={data.company}
 				{isAdmin}
 				onSaved={(company) => adoptCompany(company, nextSeq())}

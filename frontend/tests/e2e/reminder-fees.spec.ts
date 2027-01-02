@@ -40,6 +40,7 @@ import {
 	wiredBankAccountViaApi,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
+import { reglerParCompte } from './helpers/reglement';
 
 const TEST_IBAN = 'CH4431999123000889012';
 
@@ -139,19 +140,6 @@ async function setDelays(ctx: APIRequestContext, delay: number | Level[]): Promi
 async function unpaidFees(ctx: APIRequestContext, invoiceId: number): Promise<string> {
 	const res = await ctx.get(`/api/v1/invoices/${invoiceId}`);
 	return ((await res.json()) as { unpaidReminderFees: string }).unpaidReminderFees;
-}
-
-async function cashAccountId(ctx: APIRequestContext): Promise<number> {
-	const accounts = (await (await ctx.get('/api/v1/accounts?includeArchived=false')).json()) as {
-		id: number;
-		number: string;
-		accountType: string;
-		active: boolean;
-		postable: boolean;
-	}[];
-	const cash = accounts.find((a) => a.active && a.postable && a.accountType === 'Asset' && a.number === '1000');
-	expect(cash, 'compte 1000 du préréglage').toBeTruthy();
-	return cash!.id;
 }
 
 test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', () => {
@@ -349,7 +337,6 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 			const contact = await createContactWithAddressViaApi(page, uniq('Fiche frais SA'));
 			const id = await invoice100(ctx, contact);
 			await manualReminder(ctx, id, 2, ajouterJoursIso(todayInZurich(), -1));
-			const cash = await cashAccountId(ctx);
 
 			await page.goto(`/invoices/${id}`);
 			await expect(page.getByTestId('invoice-reminder-fees')).toContainText('20.00');
@@ -359,11 +346,10 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 
 			// Règlement de 110.00 : 10.00 de frais encaissés, la facture passe payée.
 			await page.getByTestId('settle-open').click();
-			await page.getByTestId('settle-type').selectOption('internal_account');
-			await page.getByTestId('settle-account').selectOption(String(cash));
+			await reglerParCompte(page);
 			await page.locator('#settle-amount').fill('110.00');
 			await expect(page.getByTestId('settle-fee-part')).toContainText('10.00');
-			await page.getByRole('dialog').screenshot({ path: capturePath(testInfo, '67-1b-reglement-part-de-frais') });
+			await page.getByTestId('settle-panel').screenshot({ path: capturePath(testInfo, '67-1b-reglement-part-de-frais') });
 			await page.getByTestId('settle-confirm').click();
 			await expect(page.getByTestId('invoice-reminder-fees-label')).toContainText('réclamés, non payés');
 			await expect(page.getByTestId('invoice-reminder-fees')).toContainText('10.00');
@@ -413,20 +399,18 @@ test.describe('Frais de rappel encaissés — l’écran (Story 67-1b, #401)', (
 			await expect(page.getByTestId('dunning-fee-account-warning')).toBeVisible();
 			await page.screenshot({ path: capturePath(testInfo, '67-1b-reglages-compte-non-designe'), fullPage: true });
 
-			const cash = await cashAccountId(ctx);
 			await page.goto(`/invoices/${id}`);
 			await page.getByTestId('settle-open').click();
-			await page.getByTestId('settle-type').selectOption('internal_account');
-			await page.getByTestId('settle-account').selectOption(String(cash));
+			await reglerParCompte(page);
 			await page.locator('#settle-amount').fill('110.00');
 			await expect(page.getByTestId('settle-fee-account-missing')).toBeVisible();
 			await expect(page.getByTestId('settle-fee-account-missing-link')).toHaveAttribute('href', '/settings/dunning');
 			await expect(page.getByTestId('settle-confirm')).toBeEnabled();
-			await page.getByRole('dialog').screenshot({ path: capturePath(testInfo, '67-1b-reglement-compte-non-designe') });
+			await page.getByTestId('settle-panel').screenshot({ path: capturePath(testInfo, '67-1b-reglement-compte-non-designe') });
 			await page.getByTestId('settle-confirm').click();
-			await expect(page.getByRole('dialog')).toContainText('Rappels débiteurs');
+			await expect(page.getByTestId('settle-error')).toContainText('Rappels débiteurs');
 			await expect(page.getByTestId('settle-confirm')).toBeVisible();
-			await page.getByRole('dialog').screenshot({ path: capturePath(testInfo, '67-1b-reglement-refus-serveur') });
+			await page.getByTestId('settle-panel').screenshot({ path: capturePath(testInfo, '67-1b-reglement-refus-serveur') });
 		} finally {
 			await setFeeAccount(ctx, await feeIncomeAccount(ctx));
 			await disposeContextSafe(ctx);

@@ -25,6 +25,14 @@
  * sur débiteur d'une facture client payée en moins au-delà du seuil) ; `prefillAccount` le
  * compte proposé ; `settleWithLoss` enchaîne les gestes existants de la perte. Le seuil ne
  * joue qu'ici : le serveur ne le lit jamais.
+ *
+ * Story 116-2a (#223) — **un loyer seul, payé en moins**, suit une autre règle (`gapTreatment`) :
+ * Kesh demande s'il faut garder ou abandonner une petite différence (`ask`), et laisse dû le reste
+ * au-delà (`partial`). `settleKeepingRest` enregistre le paiement et garde le reste dû.
+ *
+ * #2370 (D5) — le règlement d'une facture ne connaît pas la transaction : avant de payer,
+ * `settleKeepingRest` relit donc les écritures semblables et s'arrête (`already-booked`) si l'une
+ * d'elles n'était pas sur la ligne.
  */
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import {
@@ -34,6 +42,7 @@ import {
 	writeOffInvoice,
 } from '$lib/features/invoices/invoices.api';
 import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
+import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { isApiError, SESSION_RENEWAL_TIMEOUT } from '$lib/shared/utils/api-error';
 import { getLinkCandidates, linkTransaction } from './reconciliation.api';
@@ -88,11 +97,16 @@ export function formatSignedUnits(units: bigint, decimals: 2 | 4 = 4): string {
 /**
  * Le reste dû d'une facture tel que l'écran l'affiche : **brut** (quatre décimales) s'il porte
  * une fraction de centime, au centime sinon — la somme affichée est alors celle qui est
- * comparée (fiche, D3).
+ * comparée (fiche, D3). Avec le séparateur de milliers : un texte d'écran, jamais relu.
  */
 export function displayDue(raw: string): string {
 	const u = parseUnits(raw);
-	return u === null ? raw : formatTotal(u);
+	return u === null ? raw : displayUnits(u);
+}
+
+/** `displayDue` pour un montant déjà en unités. */
+export function displayUnits(units: bigint): string {
+	return formatAmountString(formatTotal(units));
 }
 
 /** Un montant en unités, au centime s'il n'a pas de fraction de centime, brut sinon. */
@@ -243,8 +257,34 @@ export async function loadDifferenceAccountContext(): Promise<DifferenceAccountC
 	}
 }
 
-/** Comment l'écart résiduel se traite : par un compte, ou par la perte sur débiteur. */
-export type GapTreatment = { kind: 'account' } | { kind: 'loss' };
+/**
+ * Comment l'écart résiduel se traite : par un compte, par la perte sur débiteur, ou, pour un loyer
+ * seul payé en moins (Story 116-2a), en demandant (`ask`) ou en laissant le reste dû (`partial`).
+ */
+export type GapTreatment = { kind: 'account' } | { kind: 'loss' } | { kind: 'ask' } | { kind: 'partial' };
+
+/** Ce que la règle du loyer lit de plus : le genre de la facture seule, et le plafond de l'écart. */
+export interface RentGap {
+	/** `leaseKind` de la candidate ; `rent` pour un loyer. */
+	leaseKind: string | null | undefined;
+	/** `null` : illisible. */
+	maxDifference: string | null | undefined;
+}
+
+/** Une facture née d'un bail est-elle un loyer ? Un décompte de charges n'en est pas un. */
+export function isRent(leaseKind: string | null | undefined): boolean {
+	return leaseKind === 'rent';
+}
+
+/** Le seul cas de la règle du loyer (Story 116-2a, AC-7) : **une** facture, de loyer, payée en moins. */
+export function isUnderpaidRent(
+	family: GroupFamily,
+	gap: bigint,
+	count: number,
+	leaseKind: string | null | undefined,
+): boolean {
+	return isRent(leaseKind) && family === 'client' && gap < 0n && count === 1;
+}
 
 /** `|e| ≤ seuil` (borne incluse, en plus ou en moins) ; `null` si le seuil est illisible. */
 function withinThreshold(gap: bigint, threshold: string | null | undefined): boolean | null {
@@ -257,14 +297,23 @@ function withinThreshold(gap: bigint, threshold: string | null | undefined): boo
  * (après les frais de rappel) : la **perte sur débiteur** pour **une seule** facture client
  * payée en moins au-delà du seuil ; un **compte** dans tous les autres cas. Un seuil illisible
  * donne toujours un compte : la perte suppose de savoir que l'écart dépasse le seuil.
+ *
+ * Story 116-2a (AC-7) — un loyer seul payé en moins ne va jamais en perte : `ask` si l'écart ne
+ * dépasse ni le seuil ni le plafond (bornes comprises), `partial` sinon, ou si l'un des deux est
+ * illisible.
  */
 export function gapTreatment(
 	family: GroupFamily,
 	gap: bigint,
 	count: number,
 	threshold: string | null | undefined,
+	rent: RentGap | null = null,
 ): GapTreatment {
 	const within = withinThreshold(gap, threshold);
+	if (rent !== null && isUnderpaidRent(family, gap, count, rent.leaseKind)) {
+		const max = parseUnits(rent.maxDifference);
+		return within === true && max !== null && abs(gap) <= max ? { kind: 'ask' } : { kind: 'partial' };
+	}
 	if (within === false && family === 'client' && gap < 0n && count === 1) return { kind: 'loss' };
 	return { kind: 'account' };
 }
@@ -275,6 +324,9 @@ export function gapTreatment(
  * **aucun** compte ailleurs (client dans les deux sens, fournisseur payé moins). Seulement si le
  * compte figure dans la liste du sélecteur (actif, imputable, hors banque, #1000) ; sinon, ou
  * si un réglage est illisible, `null` : champ vide, **jamais de repli** sur un autre compte.
+ *
+ * Story 116-2a (AC-9) — `severalWithRent` : plusieurs factures, dont un loyer. Payées en moins, aucun
+ * compte n'est proposé, à l'utilisateur de le choisir.
  */
 export function prefillAccount(
 	family: GroupFamily,
@@ -283,8 +335,10 @@ export function prefillAccount(
 	threshold: string | null | undefined,
 	accounts: readonly AccountResponse[],
 	bankLedgerAccountId: number | null,
+	severalWithRent = false,
 ): number | null {
 	if (gap === 0n || designated === null) return null;
+	if (severalWithRent && family === 'client' && gap < 0n) return null;
 	const within = withinThreshold(gap, threshold);
 	if (within === null) return null;
 	let id: number | null = null;
@@ -342,7 +396,12 @@ export type SubmitBlock =
 	| 'gap-too-large'
 	| 'account-required'
 	| 'loss-missing-bad-debt-account'
-	| 'loss-missing-rounding-account';
+	| 'loss-missing-rounding-account'
+	| 'rest-settings-pending'
+	| 'rest-answer-required';
+
+/** La réponse à la question du loyer payé en moins (Story 116-2a) : garder le reste dû, ou l'abandonner. */
+export type RestAnswer = 'keep' | 'drop';
 
 /** Les entrées de `submitBlock`. */
 export interface SubmitInput {
@@ -368,6 +427,10 @@ export interface SubmitInput {
 	treatment?: GapTreatment['kind'];
 	/** Story 101-9b — ce que `missingAccount` dit manquer pour la perte (réglages lus). */
 	lossMissing?: 'nature' | 'rounding' | null;
+	/** Story 116-2a — un loyer seul est payé en moins et les réglages ne sont pas encore lus. */
+	restSettingsPending?: boolean;
+	/** Story 116-2a — la réponse, quand `treatment` vaut `ask` ; `null` : rien de coché. */
+	restAnswer?: RestAnswer | null;
 }
 
 /**
@@ -385,15 +448,18 @@ function isFeesOnlyPiece(count: number, decomposition: Decomposition | null): bo
 /**
  * Story 101-9b — **la seule définition** de « assez de factures » : deux au moins ; **une seule**
  * quand l'écart résiduel est non nul **et** dans le plafond (le plafond lu), ou nul avec des frais
- * de rappel qui absorbent tout l'écart. Le plafond ne joue pas quand `e = 0`, comme le serveur.
+ * de rappel qui absorbent tout l'écart. Le plafond ne joue pas quand `e = 0`, comme le serveur, ni
+ * pour un loyer dont le reste demeure dû (`partial`, Story 116-2a) : rien n'y va à un compte d'écart.
  */
 export function enoughInvoices(
 	count: number,
 	decomposition: Decomposition | null,
 	maxDifference: string | null,
+	treatment: GapTreatment['kind'] = 'account',
 ): boolean {
 	if (count >= 2) return true;
 	if (count !== 1 || decomposition === null) return false;
+	if (treatment === 'partial') return true;
 	if (decomposition.gap === 0n) return isFeesOnlyPiece(count, decomposition);
 	const max = parseUnits(maxDifference);
 	return max !== null && abs(decomposition.gap) <= max;
@@ -409,11 +475,20 @@ export function enoughInvoices(
  * d'être réglée ici ne dit que `too-few` (l'écran n'annonce alors aucun écart), et une
  * décomposition illisible ne dit que `unreadable`. Le compte de produit des frais de rappel ne
  * retient jamais *Enregistrer* : non désigné, le serveur refuse et l'écran le dit.
+ *
+ * Story 116-2a (AC-8) — un loyer seul payé en moins : *Enregistrer* attend les réglages, puis, si
+ * Kesh demande, la réponse. Gardé dû, le reste ne connaît ni plafond, ni compte, ni arrondi ;
+ * abandonné, il suit la règle du compte.
  */
 export function submitBlocks(input: SubmitInput): SubmitBlock[] {
 	const blocks: SubmitBlock[] = [];
 	const dec = input.decomposition;
-	const enough = enoughInvoices(input.count, dec, input.maxDifference);
+	if (input.restSettingsPending) return ['rest-settings-pending'];
+	if (input.treatment === 'partial') return [];
+	if (input.treatment === 'ask' && input.restAnswer !== 'drop') {
+		return input.restAnswer === 'keep' ? [] : ['rest-answer-required'];
+	}
+	const enough = enoughInvoices(input.count, dec, input.maxDifference, input.treatment);
 	if (!enough) blocks.push('too-few');
 	if (input.count === 1 && !enough) return blocks;
 	if (dec === null) return [...blocks, 'unreadable'];
@@ -475,6 +550,8 @@ export function paymentDateOf(transaction: {
 export type LossOutcome =
 	| { status: 'done' }
 	| { status: 'unconfirmed' }
+	/** #2370 (D5) — une écriture semblable que la ligne n'a pas montrée : rien n'est écrit. */
+	| { status: 'already-booked' }
 	| { status: 'payment-refused'; reason: string }
 	| { status: 'link-already-reconciled'; remaining: string }
 	| { status: 'link-failed'; reason: string; remaining: string }
@@ -500,7 +577,7 @@ export type LossOutcome =
  * Est sûre aussi, malgré son statut 0, l'erreur `SESSION_RENEWAL_TIMEOUT` (Story 120-5b, #2288) :
  * la requête a reçu un 401, rien n'a été exécuté ; seule la session n'a pas été prolongée à temps.
  */
-function netRefusal(e: unknown): { code: string; reason: string } | null {
+export function netRefusal(e: unknown): { code: string; reason: string } | null {
 	if (!isApiError(e)) return null;
 	const renewalTimeout = e.code === SESSION_RENEWAL_TIMEOUT;
 	if (!renewalTimeout && (e.status < 400 || e.status >= 500 || e.code === 'UNKNOWN_ERROR')) return null;
@@ -578,13 +655,16 @@ export interface SettleWithLossInput {
 	invoiceId: number;
 	/** Le reste dû que la fenêtre a affiché (`amountDueRaw` de la facture imputée). */
 	displayedAmountDue: string;
+	/** #2370 (D5) — les écritures semblables que la ligne a montrées (`seenEntryIds`). */
+	seenEntryIds: number[];
 }
 
 /**
  * Story 101-9b (Q-f, Q-m) — la perte d'un client qui paie moins, **par des gestes qui existent
  * déjà et où l'utilisateur a désigné la facture** (la garde de score de l'acceptation n'est pas
  * touchée), dans cet ordre : (1) relecture de la facture (`version`) et **comparaison numérique**
- * de son reste dû à l'affiché ; (2) règlement par virement ; (3) candidates du rattachement,
+ * de son reste dû à l'affiché ; (1 bis) relecture des écritures semblables à la transaction, #2370 ;
+ * (2) règlement par virement ; (3) candidates du rattachement,
  * celle du règlement neuf par `journalEntryId` ; (4) rattachement ; (5, 6) `writeOffAfterPayment`,
  * dont la relecture compare à son tour le reste dû au reste attendu (affiché − payé).
  *
@@ -592,6 +672,22 @@ export interface SettleWithLossInput {
  * est `unconfirmed`. **Jamais** `acceptProposals` dans ce chemin.
  */
 export async function settleWithLoss(input: SettleWithLossInput): Promise<LossOutcome> {
+	const paid = await settleKeepingRest(input);
+	if (paid.status !== 'done') return paid;
+	// (5, 6) Le solde du reste.
+	return writeOffAfterPayment(input.invoiceId, paymentDateOf(input.transaction), paid.remaining);
+}
+
+/** Ce que rend le paiement seul : réussi, avec ce qui reste dû, ou l'issue qui dit où il s'est arrêté. */
+export type PartialOutcome =
+	| { status: 'done'; remaining: string }
+	| Exclude<LossOutcome, { status: 'done' | 'write-off-failed' | 'amount-changed' }>;
+
+/**
+ * Story 116-2a (AC-8) — les étapes 1 à 4 de `settleWithLoss`, **sans la perte** : le paiement
+ * s'enregistre en règlement partiel et se rattache à la transaction ; le reste demeure dû.
+ */
+export async function settleKeepingRest(input: SettleWithLossInput): Promise<PartialOutcome> {
 	const { bankAccountId, bankTransactionId, invoiceId } = input;
 	const settledOn = paymentDateOf(input.transaction);
 	const paid = parseUnits(input.transaction.amount);
@@ -604,6 +700,18 @@ export async function settleWithLoss(input: SettleWithLossInput): Promise<LossOu
 	const reading = await readInvoiceDue(invoiceId, (due) => due === shown);
 	if (reading.kind !== 'same') return { status: 'unconfirmed' };
 	const version = reading.version;
+
+	// (1 bis) #2370 (D5) — une écriture semblable passée depuis la lecture de la liste ? Rien n'est
+	// encore écrit : un refus net se dit comme un paiement refusé.
+	try {
+		const c = await getLinkCandidates(bankTransactionId);
+		if (!Array.isArray(c?.similarEntryIds)) return { status: 'unconfirmed' };
+		if (c.similarEntryIds.some((id) => !input.seenEntryIds.includes(id))) {
+			return { status: 'already-booked' };
+		}
+	} catch (e) {
+		return paymentFailure(e);
+	}
 
 	// (2) Le paiement s'enregistre en règlement partiel.
 	let journalEntryId: number;
@@ -618,10 +726,7 @@ export async function settleWithLoss(input: SettleWithLossInput): Promise<LossOu
 		if (typeof r?.journalEntryId !== 'number') return { status: 'unconfirmed' };
 		journalEntryId = r.journalEntryId;
 	} catch (e) {
-		const refus = netRefusal(e);
-		return refus === null
-			? { status: 'unconfirmed' }
-			: { status: 'payment-refused', reason: refus.reason };
+		return paymentFailure(e);
 	}
 
 	// (3) La candidate du rattachement : celle de l'écriture du règlement.
@@ -645,9 +750,7 @@ export async function settleWithLoss(input: SettleWithLossInput): Promise<LossOu
 	} catch (e) {
 		return linkFailure(e, remaining);
 	}
-
-	// (5, 6) Le solde du reste.
-	return writeOffAfterPayment(invoiceId, settledOn, remaining);
+	return { status: 'done', remaining };
 }
 
 /**
@@ -659,7 +762,7 @@ export function amountChangedText(remaining: string, amountDue: string): string 
 	return i18nMsg(
 		'reconciliation-group-loss-amount-changed',
 		'Paiement enregistré, mais le reste dû de la facture a changé : { $amountDue } au lieu de { $amount }. Rien n’a été passé en perte ; vérifiez ses règlements depuis sa fiche avant de solder le reste.',
-		{ amountDue: displayDue(amountDue), amount: remaining },
+		{ amountDue: displayDue(amountDue), amount: displayDue(remaining) },
 	);
 }
 
@@ -686,8 +789,14 @@ export function accountLabelOf(accounts: readonly AccountResponse[], id: number 
 	return a ? `${a.number} ${a.name}` : `#${id}`;
 }
 
+/** L'issue d'un échec du paiement, ou de la lecture qui le précède (#2370). */
+function paymentFailure(e: unknown): Exclude<PartialOutcome, { status: 'done' }> {
+	const refus = netRefusal(e);
+	return refus === null ? { status: 'unconfirmed' } : { status: 'payment-refused', reason: refus.reason };
+}
+
 /** L'issue d'un échec du rattachement ou de la lecture de ses candidates. */
-function linkFailure(e: unknown, remaining: string): LossOutcome {
+function linkFailure(e: unknown, remaining: string): Exclude<PartialOutcome, { status: 'done' }> {
 	const refus = netRefusal(e);
 	if (refus === null) return { status: 'unconfirmed' };
 	if (refus.code === 'RECONCILIATION_TRANSACTION_NOT_PENDING') {
