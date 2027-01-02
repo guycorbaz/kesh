@@ -10,6 +10,14 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
+## [0.33.1] — 2027-01-02
+
+**Une mise à jour de sécurité, sans changement à l'usage.** **Aucune migration.** Remplacer l'image suffit. Retour possible à la 0.33.0 en remettant l'image précédente. Si vous venez d'une version antérieure à la 0.33.0, lisez aussi ses notes, ci-dessous.
+
+### Sécurité
+
+- La bibliothèque qui relie Kesh à sa base de données est mise à jour (sqlx 0.9). L'ancienne version dépendait d'un composant de chiffrement visé par l'avis RUSTSEC-2023-0071. Cette faille n'était pas atteignable dans Kesh : il ne s'en servait que pour chiffrer, alors qu'elle vise le déchiffrement ([#1385](https://github.com/guycorbaz/kesh/issues/1385)).
+
 ## [0.33.0] — 2026-12-30
 
 **Des conseils sûrs au rapprochement bancaire, des corrections, et des manuels réécrits en langage clair.** **Aucune migration.** Le deuxième chiffre monte parce que l'API refuse des appels acceptés jusqu'ici (⚠️ ci-dessous). Pour installer, remplacer l'image suffit, sauf derrière un proxy (⚠️ suivant). Lisez aussi les points à contrôler ci-dessous. Retour possible à la 0.32.0 en remettant l'image précédente.
