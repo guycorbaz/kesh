@@ -58,7 +58,7 @@ pub async fn find_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, CompanyDunningSettings>(&select_sql(""))
+    sqlx::query_as::<_, CompanyDunningSettings>(sqlx::AssertSqlSafe(select_sql("")))
         .bind(company_id)
         .fetch_optional(executor)
         .await
@@ -87,7 +87,7 @@ pub async fn get_or_create_default_in_tx(
         .execute(&mut **tx)
         .await
         .map_err(map_db_error)?;
-    sqlx::query_as::<_, CompanyDunningSettings>(&select_sql(" FOR UPDATE"))
+    sqlx::query_as::<_, CompanyDunningSettings>(sqlx::AssertSqlSafe(select_sql(" FOR UPDATE")))
         .bind(company_id)
         .fetch_one(&mut **tx)
         .await
@@ -115,9 +115,9 @@ pub async fn update(
         .await
         .map_err(map_db_error)?;
 
-    let before = sqlx::query_as::<_, CompanyDunningSettings>(&format!(
+    let before = sqlx::query_as::<_, CompanyDunningSettings>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM company_dunning_settings WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(&mut *tx)
     .await
@@ -185,9 +185,9 @@ pub async fn update(
         return Err(DbError::OptimisticLockConflict);
     }
 
-    let after = sqlx::query_as::<_, CompanyDunningSettings>(&format!(
+    let after = sqlx::query_as::<_, CompanyDunningSettings>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM company_dunning_settings WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(&mut *tx)
     .await
@@ -382,7 +382,7 @@ pub async fn ensure_seeded_in_tx(
     .map_err(map_db_error)?;
 
     // Relire l'état post-seed.
-    sqlx::query_as::<_, CompanyDunningSettings>(&select_sql(""))
+    sqlx::query_as::<_, CompanyDunningSettings>(sqlx::AssertSqlSafe(select_sql("")))
         .bind(company_id)
         .fetch_one(&mut **tx)
         .await

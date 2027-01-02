@@ -163,7 +163,9 @@ jobs:
       # (Stories 29-4, 29-8). Ses droits sont ceux du fichier de dev, appliqué
       # par l'étape « Apply dev grants » ; migrations et seed restent en `root`
       # (outillage, pas le chemin de l'application).
-      DATABASE_URL: mysql://kesh:kesh_dev@127.0.0.1:3306/kesh
+      # #1385 : la collation est celle de la production, que `options_de_connexion`
+      # pose ; `#[sqlx::test]` ouvre ses pools sans elle et prendrait celle du serveur.
+      DATABASE_URL: mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci
       # C-31-2-3 (variante B) — « true » sur une PR de fork : MariaDB par `docker run`.
       EST_FORK: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
       # Story 9-1 (Pass 2 ECH2-07) avait ajouté `SQLX_MAX_CONNECTIONS: "4"` ici, mais

@@ -379,7 +379,8 @@ pub(crate) async fn lock_full_in_tx(
          WHERE company_id = ? AND id IN ({}) ORDER BY id FOR UPDATE",
         placeholders(ids.len())
     );
-    let mut q = sqlx::query_as::<_, JournalEntry>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, JournalEntry>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in ids {
         q = q.bind(id);
     }
@@ -393,7 +394,7 @@ pub(crate) async fn lock_full_in_tx(
          FROM journal_entry_lines jel WHERE jel.entry_id IN ({}) ORDER BY jel.id FOR UPDATE",
         placeholders(ids.len())
     );
-    let mut q = sqlx::query_as::<_, JournalEntryLine>(&sql);
+    let mut q = sqlx::query_as::<_, JournalEntryLine>(sqlx::AssertSqlSafe(sql.as_str()));
     for id in ids {
         q = q.bind(id);
     }
@@ -407,7 +408,8 @@ pub(crate) async fn lock_full_in_tx(
             "SELECT id, currency FROM accounts WHERE company_id = ? AND id IN ({})",
             placeholders(comptes.len())
         );
-        let mut q = sqlx::query_as::<_, (i64, Option<String>)>(&sql).bind(company_id);
+        let mut q = sqlx::query_as::<_, (i64, Option<String>)>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id);
         for id in &comptes {
             q = q.bind(id);
         }

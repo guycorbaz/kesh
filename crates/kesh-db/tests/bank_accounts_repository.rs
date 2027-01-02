@@ -2028,7 +2028,7 @@ mod compte_clos {
     }
 
     async fn compter(pool: &MySqlPool, sql: &str, id: i64) -> i64 {
-        sqlx::query_scalar(sql)
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .fetch_one(pool)
             .await
@@ -2366,10 +2366,11 @@ mod compte_clos {
         tx.rollback().await.unwrap();
 
         for table in ["bank_imports", "bank_transactions"] {
-            let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
-                .fetch_one(&pool)
-                .await
-                .unwrap();
+            let n: i64 =
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
             assert_eq!(n, 0, "{table}");
         }
     }
@@ -2732,7 +2733,7 @@ mod compte_clos {
                 sql.replacen('?', &compte.to_string(), 1)
                     .replacen('?', &company_id.to_string(), 1);
             assert!(!lie.contains('?'), "un `?` reste à lier : {lie}");
-            let lignes = sqlx::query(&format!("EXPLAIN {lie}"))
+            let lignes = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN {lie}")))
                 .fetch_all(&pool)
                 .await
                 .unwrap();

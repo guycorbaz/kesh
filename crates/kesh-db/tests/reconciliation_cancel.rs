@@ -566,7 +566,7 @@ async fn kind_of(pool: &MySqlPool, company_id: i64, bt: i64) -> Option<&'static 
 }
 
 async fn compter(pool: &MySqlPool, sql: &str, id: i64) -> i64 {
-    sqlx::query_scalar(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_one(pool)
         .await
@@ -1212,7 +1212,7 @@ async fn the_locked_supplier_members_read_the_settlement_entry_index(pool: MySql
         .replacen('?', &seeded.company_id.to_string(), 1)
         .replacen('?', &r.settlement_entry_id.to_string(), 1);
     assert!(!lie.contains('?'), "un `?` reste à lier : {lie}");
-    let lignes = sqlx::query(&format!("EXPLAIN {lie}"))
+    let lignes = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN {lie}")))
         .fetch_all(&pool)
         .await
         .unwrap();
@@ -1265,7 +1265,7 @@ async fn the_supplier_classification_reads_the_settlement_entry_index(pool: MySq
         .replacen('?', &seeded.company_id.to_string(), 1)
         .replacen('?', &r.settlement_entry_id.to_string(), 1);
     assert!(!lie.contains('?'), "un `?` reste à lier : {lie}");
-    let lignes = sqlx::query(&format!("EXPLAIN {lie}"))
+    let lignes = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN {lie}")))
         .fetch_all(&pool)
         .await
         .unwrap();

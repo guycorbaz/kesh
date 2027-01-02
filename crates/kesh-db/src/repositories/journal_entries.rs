@@ -364,7 +364,8 @@ async fn validate_lines_accounts_in_tx(
         Option<String>,
         String,
     );
-    let mut q = sqlx::query_as::<_, Row>(&accounts_sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(accounts_sql.as_str())).bind(company_id);
     for id in account_ids {
         q = q.bind(id);
     }
@@ -406,7 +407,8 @@ async fn validate_lines_accounts_in_tx(
         "SELECT DISTINCT mirror_account_id FROM accounts \
          WHERE company_id = ? AND mirror_account_id IN ({placeholders}) LOCK IN SHARE MODE"
     );
-    let mut q = sqlx::query_scalar::<_, i64>(&mirrors_sql).bind(company_id);
+    let mut q =
+        sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(mirrors_sql.as_str())).bind(company_id);
     for id in account_ids {
         q = q.bind(id);
     }
@@ -1075,19 +1077,20 @@ async fn create_in_tx_inner(
     }
 
     // Étape 7 : re-fetch entry + lines pour le retour.
-    let entry = sqlx::query_as::<_, JournalEntry>(&format!(
+    let entry = sqlx::query_as::<_, JournalEntry>(sqlx::AssertSqlSafe(format!(
         "SELECT {ENTRY_COLUMNS} FROM journal_entries WHERE id = ?"
-    ))
+    )))
     .bind(entry_id)
     .fetch_one(&mut **tx)
     .await
     .map_err(map_db_error)?;
 
-    let mut lines = sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
-        .bind(entry_id)
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(map_db_error)?;
+    let mut lines =
+        sqlx::query_as::<_, JournalEntryLine>(sqlx::AssertSqlSafe(lines_of_entry_sql()))
+            .bind(entry_id)
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
     take_controlled_currencies(&mut lines, &devises);
 
     // Étape 8 (Story 3.5) : INSERT audit_log avant le COMMIT.
@@ -1476,9 +1479,9 @@ pub async fn find_by_id(
     company_id: i64,
     id: i64,
 ) -> Result<Option<JournalEntryWithLines>, DbError> {
-    let entry_opt = sqlx::query_as::<_, JournalEntry>(&format!(
+    let entry_opt = sqlx::query_as::<_, JournalEntry>(sqlx::AssertSqlSafe(format!(
         "SELECT {ENTRY_COLUMNS} FROM journal_entries WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(pool)
@@ -1489,7 +1492,7 @@ pub async fn find_by_id(
         return Ok(None);
     };
 
-    let lines = sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
+    let lines = sqlx::query_as::<_, JournalEntryLine>(sqlx::AssertSqlSafe(lines_of_entry_sql()))
         .bind(entry.id)
         .fetch_all(pool)
         .await
@@ -1576,10 +1579,10 @@ pub struct JournalEntryListResult {
 ///
 /// Préconditions : `qb` vient d'être initialisé avec le SELECT préfixe
 /// (ex: `QueryBuilder::new("SELECT COUNT(*) FROM journal_entries")`).
-fn push_where_clauses<'a>(
-    qb: &mut QueryBuilder<'a, sqlx::MySql>,
+fn push_where_clauses(
+    qb: &mut QueryBuilder<sqlx::MySql>,
     company_id: i64,
-    query: &'a JournalEntryListQuery,
+    query: &JournalEntryListQuery,
 ) {
     qb.push(" WHERE company_id = ");
     qb.push_bind(company_id);
@@ -1701,11 +1704,12 @@ pub async fn list_by_company_paginated(
     // --- Charger les lignes de chaque entry (N+1 acceptable limit ≤ 500) ---
     let mut items = Vec::with_capacity(entries.len());
     for entry in entries {
-        let lines = sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
-            .bind(entry.id)
-            .fetch_all(pool)
-            .await
-            .map_err(map_db_error)?;
+        let lines =
+            sqlx::query_as::<_, JournalEntryLine>(sqlx::AssertSqlSafe(lines_of_entry_sql()))
+                .bind(entry.id)
+                .fetch_all(pool)
+                .await
+                .map_err(map_db_error)?;
         items.push(JournalEntryWithLines {
             entry,
             lines,
@@ -1895,18 +1899,19 @@ pub async fn modification_guard(
         return Ok(Some(ModificationGuard::VatTransitionEntry { year }));
     }
 
-    let detached: Option<(i64, Option<String>, Option<String>)> = sqlx::query_as(&format!(
-        "SELECT si.id, si.internal_number, si.supplier_invoice_number \
+    let detached: Option<(i64, Option<String>, Option<String>)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT si.id, si.internal_number, si.supplier_invoice_number \
          FROM {DETACHED_SETTLEMENT_TRACES} \
            AND si.status = 'cancelled' AND {DETACHED_SETTLEMENT_ENTRY} = ? \
          ORDER BY si.id LIMIT 1"
-    ))
-    .bind(company_id)
-    .bind(company_id)
-    .bind(id.to_string())
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(map_db_error)?;
+        )))
+        .bind(company_id)
+        .bind(company_id)
+        .bind(id.to_string())
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(map_db_error)?;
 
     Ok(detached.map(|(supplier_invoice_id, interne, fournisseur)| {
         ModificationGuard::DetachedSupplierSettlement {
@@ -2173,7 +2178,7 @@ async fn lettering_guard(
         Lecture::Verrouillante => format!("{LETTERING_GUARD_SQL} FOR UPDATE"),
         Lecture::Conseil => LETTERING_GUARD_SQL.to_string(),
     };
-    let lignes: Vec<(i64, Option<i64>)> = sqlx::query_as(&sql)
+    let lignes: Vec<(i64, Option<i64>)> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(id)
         .fetch_all(&mut *conn)
         .await
@@ -2279,7 +2284,7 @@ pub(crate) async fn screen_freeze_facts_many(
          WHERE je.company_id = ? AND je.id IN ({marques})"
     );
     type Ligne = (i64, i64, String, NaiveDate, String, NaiveDate);
-    let mut q = sqlx::query_as::<_, Ligne>(&sql).bind(company_id);
+    let mut q = sqlx::query_as::<_, Ligne>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in &ids {
         q = q.bind(id);
     }
@@ -2312,7 +2317,7 @@ pub(crate) async fn screen_freeze_facts_many(
          WHERE entry_id IN ({})",
         vec!["?"; presentes.len()].join(", ")
     );
-    let mut q = sqlx::query_as::<_, (i64, i64, bool)>(&sql);
+    let mut q = sqlx::query_as::<_, (i64, i64, bool)>(sqlx::AssertSqlSafe(sql.as_str()));
     for id in &presentes {
         q = q.bind(id);
     }
@@ -2907,7 +2912,7 @@ async fn update_in_tx(
     // qui porte des lignes a sa devise verrouillée (37-1, AC-4), la jointure
     // ne peut donc pas en lire une autre (revue de code P1).
     let before_lines: Vec<JournalEntryLine> =
-        sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
+        sqlx::query_as::<_, JournalEntryLine>(sqlx::AssertSqlSafe(lines_of_entry_sql()))
             .bind(id)
             .fetch_all(&mut **tx)
             .await
@@ -3054,8 +3059,8 @@ async fn update_in_tx(
 
     // Étape 8 — instantané « avant » ; court-circuit no-op APRÈS toutes les
     // gardes (KF-004).
-    let before_entry: JournalEntry = sqlx::query_as::<_, JournalEntry>(&format!(
-        "SELECT {ENTRY_COLUMNS} FROM journal_entries WHERE id = ?"
+    let before_entry: JournalEntry = sqlx::query_as::<_, JournalEntry>(sqlx::AssertSqlSafe(
+        format!("SELECT {ENTRY_COLUMNS} FROM journal_entries WHERE id = ?"),
     ))
     .bind(id)
     .fetch_one(&mut **tx)
@@ -3111,18 +3116,19 @@ async fn update_in_tx(
     }
 
     // Étape 11 — instantané « après », audit par acteur, dans la transaction.
-    let after_entry = sqlx::query_as::<_, JournalEntry>(&format!(
+    let after_entry = sqlx::query_as::<_, JournalEntry>(sqlx::AssertSqlSafe(format!(
         "SELECT {ENTRY_COLUMNS} FROM journal_entries WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_one(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    let mut after_lines = sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
-        .bind(id)
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(map_db_error)?;
+    let mut after_lines =
+        sqlx::query_as::<_, JournalEntryLine>(sqlx::AssertSqlSafe(lines_of_entry_sql()))
+            .bind(id)
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
     take_controlled_currencies(&mut after_lines, &devises);
     let after_json = entry_snapshot_json(&after_entry, &after_lines);
     let mut details = serde_json::json!({ "before": before_json, "after": after_json });
@@ -3376,7 +3382,7 @@ pub(crate) async fn delete_in_tx(
     // exercice). La garde vit ICI, non chez l'appelant : elle tient quel que
     // soit `enforce_ownership` (la dévalidation d'une facture en hérite).
     let before_lines: Vec<JournalEntryLine> =
-        sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
+        sqlx::query_as::<_, JournalEntryLine>(sqlx::AssertSqlSafe(lines_of_entry_sql()))
             .bind(id)
             .fetch_all(&mut **tx)
             .await
@@ -3447,8 +3453,8 @@ pub(crate) async fn delete_in_tx(
     }
 
     // Étape 4 : snapshot avant suppression (les lignes, lues à 3-ter-bis).
-    let before_entry: JournalEntry = sqlx::query_as::<_, JournalEntry>(&format!(
-        "SELECT {ENTRY_COLUMNS} FROM journal_entries WHERE id = ?"
+    let before_entry: JournalEntry = sqlx::query_as::<_, JournalEntry>(sqlx::AssertSqlSafe(
+        format!("SELECT {ENTRY_COLUMNS} FROM journal_entries WHERE id = ?"),
     ))
     .bind(id)
     .fetch_one(&mut **tx)
@@ -3505,11 +3511,11 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, JournalEntry>(&format!(
+    sqlx::query_as::<_, JournalEntry>(sqlx::AssertSqlSafe(format!(
         "SELECT {ENTRY_COLUMNS} FROM journal_entries \
          WHERE company_id = ? \
          ORDER BY entry_date, id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -3891,7 +3897,7 @@ pub async fn document_owners(
             st = DocumentKind::Settlement.rank(),
             bt = DocumentKind::BankTransaction.rank(),
         );
-        let mut query = sqlx::query_as::<_, OwnerRow>(&sql);
+        let mut query = sqlx::query_as::<_, OwnerRow>(sqlx::AssertSqlSafe(sql.as_str()));
         // Ordre des marqueurs : par bloc, la (ou les deux) liste(s), puis la
         // société — le fournisseur en porte deux.
         for listes in [1, 1, 2, 1, 1, 1] {
@@ -3961,18 +3967,19 @@ pub async fn remedes_des_lignes_non_servies(
     let owners = document_owners(&mut *conn, company_id, &ids).await?;
     // Les paiements détachés d'une facture fournisseur annulée (cf.
     // `modification_guard`) : jamais modifiables.
-    let mut figees: HashSet<i64> = sqlx::query_scalar::<_, Option<i64>>(&format!(
-        "SELECT CAST({DETACHED_SETTLEMENT_ENTRY} AS SIGNED) FROM {DETACHED_SETTLEMENT_TRACES} \
+    let mut figees: HashSet<i64> =
+        sqlx::query_scalar::<_, Option<i64>>(sqlx::AssertSqlSafe(format!(
+            "SELECT CAST({DETACHED_SETTLEMENT_ENTRY} AS SIGNED) FROM {DETACHED_SETTLEMENT_TRACES} \
            AND si.status = 'cancelled'"
-    ))
-    .bind(company_id)
-    .bind(company_id)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(map_db_error)?
-    .into_iter()
-    .flatten()
-    .collect();
+        )))
+        .bind(company_id)
+        .bind(company_id)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(map_db_error)?
+        .into_iter()
+        .flatten()
+        .collect();
     // Ce qui empêche la pièce de l'écriture de repasser en brouillon.
     let mut pieces: HashMap<i64, Vec<E>> = HashMap::new();
     let mut achats: HashSet<i64> = HashSet::new();
@@ -3988,7 +3995,8 @@ pub async fn remedes_des_lignes_non_servies(
                  OR EXISTS (SELECT 1 FROM journal_entry_lines l \
                             WHERE l.entry_id = je.id AND BINARY l.rate_source = ?))"
         );
-        let mut q = sqlx::query_scalar::<_, i64>(&figees_sql).bind(company_id);
+        let mut q =
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(figees_sql.as_str())).bind(company_id);
         for id in tranche {
             q = q.bind(*id);
         }
@@ -4021,9 +4029,10 @@ pub async fn remedes_des_lignes_non_servies(
                FROM invoices i \
               WHERE i.company_id = ? AND i.journal_entry_id IN ({liste})"
         );
-        let mut q =
-            sqlx::query_as::<_, (i64, bool, bool, bool, bool, bool, bool, bool)>(&clients_sql)
-                .bind(company_id);
+        let mut q = sqlx::query_as::<_, (i64, bool, bool, bool, bool, bool, bool, bool)>(
+            sqlx::AssertSqlSafe(clients_sql.as_str()),
+        )
+        .bind(company_id);
         for id in tranche {
             q = q.bind(*id);
         }
@@ -4054,8 +4063,10 @@ pub async fn remedes_des_lignes_non_servies(
               WHERE s.company_id = ? AND s.purchase_journal_entry_id IN ({liste})",
             super::payment_batches::OPEN_BATCH_LINE_SQL
         );
-        let mut q =
-            sqlx::query_as::<_, (i64, bool, bool, bool, bool)>(&fournisseurs_sql).bind(company_id);
+        let mut q = sqlx::query_as::<_, (i64, bool, bool, bool, bool)>(sqlx::AssertSqlSafe(
+            fournisseurs_sql.as_str(),
+        ))
+        .bind(company_id);
         for id in tranche {
             q = q.bind(*id);
         }
@@ -4080,7 +4091,8 @@ pub async fn remedes_des_lignes_non_servies(
             "SELECT r.id {ANNULATION_DE_MEME_DATE} \
                 AND r.company_id = ? AND r.id IN ({liste})"
         );
-        let mut q = sqlx::query_scalar::<_, i64>(&annulations_sql).bind(company_id);
+        let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(annulations_sql.as_str()))
+            .bind(company_id);
         for id in tranche {
             q = q.bind(*id);
         }
@@ -5483,11 +5495,12 @@ async fn reverse_in_tx_inner(
             .iter()
             .map(|l| (l.account_id, l.account_currency.clone()))
             .collect();
-        created.lines = sqlx::query_as::<_, JournalEntryLine>(&lines_of_entry_sql())
-            .bind(created.entry.id)
-            .fetch_all(&mut **tx)
-            .await
-            .map_err(map_db_error)?;
+        created.lines =
+            sqlx::query_as::<_, JournalEntryLine>(sqlx::AssertSqlSafe(lines_of_entry_sql()))
+                .bind(created.entry.id)
+                .fetch_all(&mut **tx)
+                .await
+                .map_err(map_db_error)?;
         take_controlled_currencies(&mut created.lines, &devises);
     }
 
@@ -5692,7 +5705,8 @@ async fn archived_accounts_in_tx(
          WHERE company_id = ? AND active = FALSE AND id IN ({placeholders}) \
          ORDER BY number"
     );
-    let mut q = sqlx::query_as::<_, (i64, String)>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, (i64, String)>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in account_ids {
         q = q.bind(id);
     }

@@ -385,7 +385,7 @@ pub async fn letterable_account(
         "SELECT a.account_type, a.number, {BANK_LINKED_SQL} \
          FROM accounts a WHERE a.id = ? AND a.company_id = ?"
     );
-    let row: Option<(String, String, bool)> = sqlx::query_as(&sql)
+    let row: Option<(String, String, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(account_id)
         .bind(company_id)
         .fetch_optional(conn)
@@ -405,7 +405,7 @@ pub async fn letterable_account_ids(
     let sql = format!(
         "SELECT a.id, a.account_type, {BANK_LINKED_SQL} FROM accounts a WHERE a.company_id = ?"
     );
-    let rows: Vec<(i64, String, bool)> = sqlx::query_as(&sql)
+    let rows: Vec<(i64, String, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .fetch_all(conn)
         .await
@@ -466,7 +466,7 @@ async fn lock_fiscal_years_of_group(
 ) -> Result<BTreeMap<i64, FiscalYearState>, DbError> {
     // (a) Lecture non verrouillante, triée par `start_date` (immuable).
     let sql = with_placeholders(FISCAL_YEARS_OF_GROUP_SQL, fiscal_year_ids.len());
-    let mut q = sqlx::query_as::<_, (i64, NaiveDate, String)>(&sql);
+    let mut q = sqlx::query_as::<_, (i64, NaiveDate, String)>(sqlx::AssertSqlSafe(sql.as_str()));
     for id in fiscal_year_ids {
         q = q.bind(*id);
     }
@@ -543,7 +543,8 @@ async fn fiscal_year_names(
     fiscal_year_ids: &BTreeSet<i64>,
 ) -> Result<BTreeMap<i64, String>, DbError> {
     let sql = with_placeholders(LETTERING_FISCAL_YEAR_NAMES_SQL, fiscal_year_ids.len());
-    let mut q = sqlx::query_as::<_, (i64, String)>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, (i64, String)>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in fiscal_year_ids {
         q = q.bind(*id);
     }
@@ -667,7 +668,9 @@ pub async fn open_period_rule(
     let mut exercices = BTreeMap::new();
     if !ids.is_empty() {
         let sql = with_placeholders(OPEN_PERIOD_RULE_FISCAL_YEARS_SQL, ids.len());
-        let mut q = sqlx::query_as::<_, (i64, NaiveDate, String, String)>(&sql);
+        let mut q = sqlx::query_as::<_, (i64, NaiveDate, String, String)>(sqlx::AssertSqlSafe(
+            sql.as_str(),
+        ));
         for id in &ids {
             q = q.bind(*id);
         }
@@ -963,7 +966,7 @@ async fn group_full_freeze(
         "SELECT entry_id, account_id FROM journal_entry_lines WHERE entry_id IN ({ids})",
         ordre.len(),
     );
-    let mut q = sqlx::query_as::<_, (i64, i64)>(&sql);
+    let mut q = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(sql.as_str()));
     for (e, _) in &ordre {
         q = q.bind(*e);
     }
@@ -1214,7 +1217,7 @@ async fn create_group_inner(
 
     // Acte 1 — lecture VERROUILLANTE des lignes et de leurs en-têtes.
     let sql = with_placeholders(LOCK_LINES_BY_ID_SQL, line_ids.len());
-    let mut q = sqlx::query_as::<_, LineRow>(&sql);
+    let mut q = sqlx::query_as::<_, LineRow>(sqlx::AssertSqlSafe(sql.as_str()));
     for id in line_ids {
         q = q.bind(*id);
     }
@@ -1294,7 +1297,9 @@ async fn create_group_inner(
          WHERE id IN ({ids}) AND lettering_key IS NULL",
         lines.len(),
     );
-    let mut q = sqlx::query(&sql).bind(key).bind(origin.as_str());
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(key)
+        .bind(origin.as_str());
     for l in &lines {
         q = q.bind(l.id);
     }
@@ -1716,7 +1721,7 @@ async fn discover_invoice_document(
     entries.extend(avoirs);
 
     let sql = with_placeholders(SYNC_DOCUMENT_LINES_SQL, entries.len());
-    let mut q = sqlx::query_as::<_, LineRow>(&sql);
+    let mut q = sqlx::query_as::<_, LineRow>(sqlx::AssertSqlSafe(sql.as_str()));
     for e in &entries {
         q = q.bind(*e);
     }
@@ -2098,7 +2103,7 @@ async fn discover_supplier_invoice_document(
             })?;
 
     let sql = with_placeholders(SYNC_DOCUMENT_LINES_SQL, entries.len());
-    let mut q = sqlx::query_as::<_, LineRow>(&sql);
+    let mut q = sqlx::query_as::<_, LineRow>(sqlx::AssertSqlSafe(sql.as_str()));
     for e in &entries {
         q = q.bind(*e);
     }

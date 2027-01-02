@@ -128,9 +128,9 @@ pub async fn insert_in_tx(
     let id = i64::try_from(last_id)
         .map_err(|_| DbError::Invariant(format!("last_insert_id {last_id} dépasse i64::MAX")))?;
 
-    let entry = sqlx::query_as::<_, AuditLogEntry>(&format!(
+    let entry = sqlx::query_as::<_, AuditLogEntry>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM audit_log WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_one(&mut **tx)
     .await
@@ -177,12 +177,12 @@ pub async fn find_by_entity(
     entity_id: i64,
     limit: i64,
 ) -> Result<Vec<AuditLogEntry>, DbError> {
-    sqlx::query_as::<_, AuditLogEntry>(&format!(
+    sqlx::query_as::<_, AuditLogEntry>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM audit_log \
          WHERE entity_type = ? AND entity_id = ? \
          ORDER BY created_at DESC, id DESC \
          LIMIT ?"
-    ))
+    )))
     .bind(entity_type)
     .bind(entity_id)
     .bind(limit)
@@ -203,7 +203,7 @@ pub const MAX_LIMIT: i64 = 200;
 /// bornent. `created_at` est un instant **UTC** — ce n'est pas le réglage du
 /// serveur qui le garantit (`@@time_zone` vaut `SYSTEM`) mais **sqlx**, qui
 /// impose `time_zone='+00:00'` à chaque session
-/// (`sqlx-mysql-0.8.6/src/options/mod.rs:112`).
+/// (`sqlx-mysql-0.9.1/src/options/mod.rs:129`).
 #[derive(Debug, Clone, Default)]
 pub struct AuditLogListQuery {
     pub date_from: Option<NaiveDate>,
@@ -264,7 +264,7 @@ pub(crate) fn bornes_du_filtre(
 /// ⛔ **Précondition** : `date_from` et `date_to` sont dans
 /// `[1000-01-01, 9999-12-31]`. Hors de cette plage, le résultat n'est pas
 /// défini (une année hors de `u16` ferait paniquer `push_bind`,
-/// `sqlx-core-0.8.6/src/query_builder.rs:158` ; une année comme 999 s'encode
+/// `sqlx-core-0.9.1/src/query_builder.rs:165` ; une année comme 999 s'encode
 /// sans erreur), et aucun `CatchPanic` n'existe dans `kesh-api` : c'est la route
 /// qui valide et répond 400.
 ///
@@ -278,10 +278,10 @@ pub(crate) fn bornes_du_filtre(
 /// « `< date_to + 1 jour` », essayée d'abord, paniquait au dernier jour
 /// représentable et rendait zéro ligne à l'an 10000. Les bornes viennent de
 /// [`bornes_du_filtre`], la seule écriture du calcul.
-fn push_where_clauses<'a>(
-    qb: &mut QueryBuilder<'a, sqlx::MySql>,
+fn push_where_clauses(
+    qb: &mut QueryBuilder<sqlx::MySql>,
     company_id: i64,
-    query: &'a AuditLogListQuery,
+    query: &AuditLogListQuery,
 ) {
     qb.push(" WHERE company_id = ");
     qb.push_bind(company_id);
@@ -415,9 +415,9 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, AuditLogEntry>(&format!(
+    sqlx::query_as::<_, AuditLogEntry>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM audit_log WHERE company_id = ? ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await

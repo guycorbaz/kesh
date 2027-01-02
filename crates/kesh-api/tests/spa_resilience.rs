@@ -3,7 +3,7 @@
 //!
 //! Stratégie : `#[sqlx::test(migrations = "../kesh-db/test-schema")]` fournit
 //! une base éphémère migrée. La perte de DB est simulée via `pool.close()` (méthode
-//! canonique sqlx 0.8). Les deux tests vérifient que :
+//! canonique de sqlx). Les deux tests vérifient que :
 //!
 //! - (a) Le fallback `ServeDir` (`lib.rs:54+`) continue de servir `index.html`
 //!   sur `GET /` même pool fermé — pure I/O fichier, aucun accès DB.

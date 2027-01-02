@@ -26,7 +26,7 @@ const AVANT_TTC_DERIVED_JOIN: &str = "LEFT JOIN (SELECT invoice_id, SUM(line_tot
 const AVANT_TTC_SUBQUERY: &str = "((SELECT COALESCE(SUM(l.line_total + ROUND(l.line_total * l.vat_rate / 100, 2)), 0) FROM invoice_lines l WHERE l.invoice_id = i.id) + i.rounding_amount)";
 
 async fn explain(pool: &MySqlPool, titre: &str, sql: &str, company_id: i64) {
-    let rows = sqlx::query(&format!("EXPLAIN {sql}"))
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN {sql}")))
         .bind(company_id)
         .fetch_all(pool)
         .await
@@ -102,7 +102,7 @@ async fn explain_du_miroir_sql(pool: MySqlPool) {
         "credit_note_lines",
         "invoice_settlements",
     ] {
-        sqlx::query(&format!("ANALYZE TABLE {t}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("ANALYZE TABLE {t}")))
             .execute(&pool)
             .await
             .unwrap();

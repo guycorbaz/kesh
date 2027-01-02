@@ -117,7 +117,7 @@ sortie=$(DATABASE_URL=mysql://sonde:sonde@sonde.invalid/sonde KESH_ADMIN_BACKUP_
 noms=$(cut -d= -f1 "$d/env.txt" | /usr/bin/grep -vxE 'PWD|SHLVL|_|OLDPWD' | LC_ALL=C sort | tr '\n' ' ')
 attendu="CARGO_HOME CARGO_TARGET_DIR CARGO_TERM_COLOR DATABASE_URL HOME PATH RUSTUP_HOME RUST_BACKTRACE "
 [ "$noms" = "$attendu" ] && ok "liste exacte" || fail "environnement : $noms"
-/usr/bin/grep -qx 'DATABASE_URL=mysql://kesh:kesh_dev@127.0.0.1:3306/kesh_ci_nominal' "$d/env.txt" \
+/usr/bin/grep -qx 'DATABASE_URL=mysql://kesh:kesh_dev@127.0.0.1:3306/kesh_ci_nominal?collation=utf8mb4_unicode_ci' "$d/env.txt" \
   && ok "DATABASE_URL forcée" || fail "DATABASE_URL : $(/usr/bin/grep DATABASE_URL "$d/env.txt")"
 /usr/bin/grep -q sonde "$d/env.txt" && fail "une sonde a traversé" || ok "aucune sonde"
 /usr/bin/grep -qx 'CARGO_TERM_COLOR=always' "$d/env.txt" && /usr/bin/grep -qx 'RUST_BACKTRACE=1' "$d/env.txt" \
@@ -197,9 +197,9 @@ ligne=$(/usr/bin/grep -E '^\s*run: cargo test ' "$CI_YML" | sed -E 's/^\s*run: c
   && ok "ci.yml : le seed" || fail "ci.yml : la ligne du seed a changé"
 /usr/bin/grep -qF 'for migration in crates/kesh-db/migrations/*.sql; do' "$SCRIPT_SRC" \
   && ok "script : la boucle" || fail "script : la boucle"
-/usr/bin/grep -qF 'DATABASE_URL: mysql://kesh:kesh_dev@127.0.0.1:3306/kesh' "$CI_YML" \
-  && /usr/bin/grep -qF 'DATABASE_URL=mysql://kesh:kesh_dev@127.0.0.1:3306/$BASE' "$SCRIPT_SRC" \
-  && ok "même utilisateur" || fail "utilisateur de test différent"
+/usr/bin/grep -qF 'DATABASE_URL: mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci' "$CI_YML" \
+  && /usr/bin/grep -qF 'DATABASE_URL=mysql://kesh:kesh_dev@127.0.0.1:3306/${BASE}?collation=utf8mb4_unicode_ci' "$SCRIPT_SRC" \
+  && ok "même utilisateur, même collation" || fail "utilisateur ou collation de test différents"
 
 # --- AC-7 : aucun chemin de la station ni accès réel, écrit ---------------------------
 echo "  AC-7 : aucun chemin de la station"

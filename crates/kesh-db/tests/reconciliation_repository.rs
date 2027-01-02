@@ -2220,10 +2220,10 @@ async fn exigibility_date_sql_and_rust_agree(pool: MySqlPool) {
         by_id.insert(id, (name, x));
     }
 
-    let rows: Vec<(i64, NaiveDate)> = sqlx::query_as(&format!(
+    let rows: Vec<(i64, NaiveDate)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, {INVOICE_EXIGIBILITY_DATE_SQL} FROM invoices i \
          WHERE i.company_id = ? ORDER BY i.id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(&pool)
     .await
@@ -2716,10 +2716,10 @@ async fn supplier_exigibility_date_sql_and_rust_agree(pool: MySqlPool) {
         .await;
         by_id.insert(id, (name, x));
     }
-    let rows: Vec<(i64, NaiveDate)> = sqlx::query_as(&format!(
+    let rows: Vec<(i64, NaiveDate)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT si.id, {SUPPLIER_INVOICE_EXIGIBILITY_DATE_SQL} FROM supplier_invoices si \
          WHERE si.company_id = ? ORDER BY si.id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(&pool)
     .await

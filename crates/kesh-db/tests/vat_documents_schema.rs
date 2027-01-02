@@ -136,7 +136,7 @@ struct Pieces {
 }
 
 async fn inserer(pool: &MySqlPool, sql: &str, binds: &[i64]) -> i64 {
-    let mut q = sqlx::query(sql);
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
     for b in binds {
         q = q.bind(*b);
     }
@@ -246,9 +246,9 @@ async fn poser(
     cle: &str,
     id: i64,
 ) -> Result<(), String> {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE {table} SET {colonne} = {valeur} WHERE {cle} = ?"
-    ))
+    )))
     .bind(id)
     .execute(pool)
     .await

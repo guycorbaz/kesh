@@ -668,9 +668,9 @@ pub async fn create_in_tx(
     .map_err(map_db_error)?
     .last_insert_id();
 
-    sqlx::query_as::<_, InvoiceSettlement>(&format!(
+    sqlx::query_as::<_, InvoiceSettlement>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM invoice_settlements WHERE id = ?"
-    ))
+    )))
     .bind(id as i64)
     .fetch_one(&mut **tx)
     .await
@@ -686,10 +686,10 @@ pub async fn list_for_invoice<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, InvoiceSettlement>(&format!(
+    sqlx::query_as::<_, InvoiceSettlement>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM invoice_settlements WHERE company_id = ? AND invoice_id = ? \
          ORDER BY settled_on ASC, id ASC"
-    ))
+    )))
     .bind(company_id)
     .bind(invoice_id)
     .fetch_all(executor)
@@ -730,10 +730,10 @@ pub async fn amount_due<'e, E>(executor: E, invoice_id: i64) -> Result<Decimal, 
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_scalar::<_, Decimal>(&format!(
+    sqlx::query_scalar::<_, Decimal>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM invoices i WHERE i.id = ?",
         amount_due_scalar_sql()
-    ))
+    )))
     .bind(invoice_id)
     .fetch_one(executor)
     .await
@@ -749,9 +749,9 @@ pub async fn amount_settled<'e, E>(executor: E, invoice_id: i64) -> Result<Decim
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_scalar::<_, Decimal>(&format!(
+    sqlx::query_scalar::<_, Decimal>(sqlx::AssertSqlSafe(format!(
         "SELECT {INVOICE_SETTLED_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
-    ))
+    )))
     .bind(invoice_id)
     .fetch_one(executor)
     .await
@@ -1422,9 +1422,9 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, InvoiceSettlement>(&format!(
+    sqlx::query_as::<_, InvoiceSettlement>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM invoice_settlements WHERE company_id = ? ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await

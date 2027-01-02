@@ -1042,7 +1042,7 @@ async fn delete_route_during_an_attachment_ends_in_204(pool: MySqlPool) {
             id,
         ),
     ] {
-        let _: Option<i64> = sqlx::query_scalar(sql)
+        let _: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(cle)
             .bind(company)
             .fetch_optional(&mut *a)

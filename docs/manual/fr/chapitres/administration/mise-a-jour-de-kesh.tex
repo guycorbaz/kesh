@@ -468,12 +468,12 @@ sudo docker compose exec -T mariadb sh -c 'mariadb --protocol=TCP \
 
 \keshconcept
 
-Chaque section « Passer à la… » dit ce qu'une version change pour vous et les gestes qu'elle demande. Elles couvrent les versions depuis la 0.23.0, de la plus récente à la plus ancienne. Pour partir d'une version antérieure à la 0.22.0, voir aussi \S\ref{sec:versions-anciennes}.
+Chaque section « Passer à la… » dit ce qu'une version change pour vous et les gestes qu'elle demande. Elles couvrent les versions depuis la 0.23.1, de la plus récente à la plus ancienne. Pour partir d'une version antérieure à la 0.23.1, voir aussi \S\ref{sec:versions-anciennes}.
 
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Trouvez la section de la version qui suit la vôtre. Si vous partez d'avant la 0.22.0, commencez par celle de la 0.23.0.
+    \item Trouvez la section de la version qui suit la vôtre. Si vous partez d'avant la 0.23.1, commencez par la sienne.
     \item Lisez-la, puis remontez de section en section jusqu'à la version que vous installez.
     \item Notez chaque geste, et s'il se fait avant ou après la mise à jour.
     \item Mettez à jour une seule fois, vers la version voulue (\S\ref{sec:mettre-a-jour}).
@@ -487,6 +487,12 @@ Chaque section « Passer à la… » dit ce qu'une version change pour vous et l
     \item Aucune version ci-dessous ne modifie une facture validée, un avoir ni un PDF déjà figé. % R2620
     \item Si un programme se sert de l'API, lisez l'avis en tête des notes de chaque version. Le détail est dans \texttt{docs/api-external.md}. Les sections ne donnent que l'essentiel. % R2621
 \end{itemize}
+
+\subsubsection{Passer à la 0.33.1}\label{sec:maj-0-33-1}
+
+La 0.33.1 ne porte \textbf{aucune migration} et ne demande aucun geste. Elle met à jour, pour la sécurité, la bibliothèque qui relie Kesh à sa base de données. Pour revenir à la 0.33.0, remettez l'image précédente~: ce que vous avez saisi reste.
+
+Si vous partez d'une version antérieure à la 0.33.0, lisez d'abord les sections suivantes.
 
 \subsubsection{Passer à la 0.33.0}\label{sec:maj-0-33-0}
 \sloppy
@@ -824,21 +830,8 @@ La 0.23.1 ne porte \textbf{aucune migration} et ne demande aucun geste. % R2655
 
 \fussy
 
-\subsubsection{Passer à la 0.23.0}\label{sec:maj-0-23-0}
-\sloppy
-
-La 0.23.0 porte \textbf{une migration}~: prenez les trois copies avant la mise à jour (\S\ref{sec:mettre-a-jour}). Elle prépare les comptes miroirs. Aucun compte n'en a après la mise à jour. % R2657
-
-\begin{itemize}
-    \item Le compose fourni ajoute \texttt{init: true} au service \texttt{kesh-api}. Vous pouvez l'ajouter au vôtre, sans y être obligé. % R2658
-    \item Kesh annonce l'échec d'un e-mail après 45~secondes sans réponse. Un envoi de rappels en lot s'arrête après 60~secondes. % R2659
-    \item \textbf{Pour les intégrations.} Dès qu'un compte a un miroir, le bilan et le compte de résultat le présentent ailleurs. Pour recalculer des soldes, lisez la balance. % R2660
-\end{itemize}
-
-\fussy
-
 %%── 11 ──
-\subsection{Depuis une version antérieure à la 0.22.0}\label{sec:versions-anciennes}
+\subsection{Depuis une version antérieure à la 0.23.1}\label{sec:versions-anciennes}
 % Ces étiquettes sont citées par d'autres chapitres : les garder tant qu'ils les citent.
 \label{sec:maj-0-17-0}\label{sec:maj-0-17-4}\label{sec:maj-0-17-5}\label{sec:maj-0-17-6}\label{sec:maj-0-19-0}\label{sec:maj-0-20-0}
 
@@ -879,6 +872,8 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
     0.21.0, avec un programme qui emploie l'API ou lit un export & plusieurs appels sont désormais refusés, et des exports ont gagné des colonnes & Lisez le paragraphe des intégrations dans les notes de chaque version franchie, et adaptez le programme. % R2675
     \\
     0.22.0, avec un programme qui crée des comptes & un compte qui porte des écritures, ou que la facturation emploie, ne reçoit plus de sous-compte, à l'écran comme par l'API & Adaptez le programme. % R2662
+    \\
+    0.23.0, avec un programme qui recalcule des soldes & dès qu'un compte a un compte miroir, le bilan et le compte de résultat le présentent ailleurs & Faites lire la balance au programme. % R2660
     \\
 \end{keshrefus}}
 
@@ -949,7 +944,7 @@ Faites ces gestes à la place des étapes de la partie \emph{Mettre à jour} (\S
     \item Prenez la copie du compose et de \keshpath{.env} faite à la partie \emph{Sauvegarder}. % R2696
     \item Téléchargez le nouveau compose, et lui seul. Tapez ces lignes sans \texttt{sudo}, même sur Synology~: % R2696
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.0
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.1
 curl -fsSL "$DEPOT/docker-compose.yml" -o docker-compose.yml
 \end{lstlisting}
     Sur Synology, la seconde ligne devient~:

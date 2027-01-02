@@ -59,11 +59,11 @@ pub async fn poser_si(pool: &MySqlPool, condition: &str) -> Barriere {
     .execute(pool)
     .await
     .expect("table de lest");
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "CREATE TRIGGER {NOM} BEFORE INSERT ON refresh_tokens FOR EACH ROW \
          BEGIN DECLARE v INT; IF {condition} THEN \
          SELECT id INTO v FROM lest_barriere WHERE id = 1 FOR UPDATE; END IF; END"
-    ))
+    )))
     .execute(pool)
     .await
     .expect("poser le déclencheur de barrière");
@@ -84,7 +84,7 @@ impl Barriere {
 
 /// Retire le déclencheur (avant les assertions d'état).
 pub async fn retirer(pool: &MySqlPool) {
-    sqlx::raw_sql(&format!("DROP TRIGGER {NOM}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP TRIGGER {NOM}")))
         .execute(pool)
         .await
         .expect("retirer le déclencheur de barrière");

@@ -111,8 +111,8 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
 
    ```bash
    mkdir kesh && cd kesh
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.0/docker-compose.yml -o docker-compose.yml
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.0/.env.example -o .env
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.1/docker-compose.yml -o docker-compose.yml
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.1/.env.example -o .env
    ```
 
 2. Dans `.env`, remplissez le secret `KESH_JWT_SECRET`, puis décommentez et remplissez les deux mots de passe MariaDB.
@@ -214,7 +214,7 @@ Les règles de travail (branches, revues, releases) sont dans [`docs/guide-devel
 
 ```bash
 # Tests unitaires et d'intégration du backend
-DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh' \
+DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci' \
   cargo test --workspace -- --test-threads=1
 
 # Tests unitaires du frontend

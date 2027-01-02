@@ -515,7 +515,7 @@ async fn ac3c_second_concurrent_deletion_is_not_found(pool: MySqlPool) {
 /// Le plan de `EXPLAIN <sql>` pour `(company_id, import_id)` : `(type, key)`.
 async fn plan_of(pool: &MySqlPool, sql: &str, company_id: i64, import_id: i64) -> (String, String) {
     use sqlx::Row;
-    let row = sqlx::query(&format!("EXPLAIN {sql}"))
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN {sql}")))
         .bind(company_id)
         .bind(import_id)
         .fetch_one(pool)
@@ -576,11 +576,11 @@ async fn lock_query_uses_the_import_index(pool: MySqlPool) {
             })
             .collect::<Vec<_>>()
             .join(", ");
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO bank_transactions \
              (company_id, import_id, bank_account_id, booking_date, amount, currency, details) \
              VALUES {values}"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();

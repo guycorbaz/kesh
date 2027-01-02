@@ -636,7 +636,7 @@ async fn t32_la_precision_passe_par_l_index_unique(pool: MySqlPool) {
     let lie = VAT_INSTALMENT_BY_PAYMENT_ENTRY_SQL
         .replacen('?', &c.to_string(), 1)
         .replacen('?', &entry.to_string(), 1);
-    let lignes = sqlx::query(&format!("EXPLAIN {lie}"))
+    let lignes = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN {lie}")))
         .fetch_all(&pool)
         .await
         .unwrap();

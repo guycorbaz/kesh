@@ -169,10 +169,11 @@ async fn seed_fresh_produces_expected_db_state(pool: MySqlPool) {
     assert!(is_stub, "fresh preset company must be is_stub=TRUE");
 
     for table in ["accounts", "fiscal_years", "onboarding_state"] {
-        let count: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+        let count: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(count, 0, "{table} must be empty in fresh preset");
     }
     // Story 32-10a-i (AC-i11) — la société provisoire reçoit les standards.
@@ -459,10 +460,11 @@ async fn assert_standards_seuls(pool: &MySqlPool) {
 
 async fn assert_row_counts(pool: &MySqlPool, expected: &[(&str, i64)]) {
     for (table, expected_count) in expected {
-        let actual: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
-            .fetch_one(pool)
-            .await
-            .unwrap_or_else(|e| panic!("SELECT COUNT(*) FROM {table}: {e}"));
+        let actual: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+                .fetch_one(pool)
+                .await
+                .unwrap_or_else(|e| panic!("SELECT COUNT(*) FROM {table}: {e}"));
         assert_eq!(
             actual, *expected_count,
             "table {table}: expected {expected_count} rows, got {actual}"

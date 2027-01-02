@@ -274,7 +274,7 @@ pub async fn generate_project_expenses(
          HAVING amount != 0 \
          ORDER BY a.number ASC"
     );
-    let mut agg_q = sqlx::query_as::<_, ExpenseAggRow>(&agg_sql)
+    let mut agg_q = sqlx::query_as::<_, ExpenseAggRow>(sqlx::AssertSqlSafe(agg_sql.as_str()))
         .bind(company_id)
         .bind(company_id);
     for pid in &scope.project_ids {
@@ -303,7 +303,7 @@ pub async fn generate_project_expenses(
          HAVING amount != 0 \
          ORDER BY je.entry_date ASC, je.entry_number ASC"
     );
-    let mut det_q = sqlx::query_as::<_, ExpenseEntryRow>(&detail_sql)
+    let mut det_q = sqlx::query_as::<_, ExpenseEntryRow>(sqlx::AssertSqlSafe(detail_sql.as_str()))
         .bind(company_id)
         .bind(company_id);
     for pid in &scope.project_ids {
@@ -475,7 +475,7 @@ pub async fn generate_project_return(
            {je_filter} \
          GROUP BY jel.project_id"
     );
-    let mut q = sqlx::query_as::<_, ReturnAggRow>(&sql)
+    let mut q = sqlx::query_as::<_, ReturnAggRow>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(company_id);
     for pid in &scope.project_ids {

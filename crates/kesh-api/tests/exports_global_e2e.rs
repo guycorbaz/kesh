@@ -3543,7 +3543,7 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
 
     macro_rules! ins {
         ($sql:expr $(, $b:expr)* $(,)?) => {{
-            sqlx::query_scalar::<_, i64>($sql)
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe($sql))
                 $(.bind($b))*
                 .fetch_one(&mut *conn)
                 .await
@@ -3850,9 +3850,9 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         } else {
             "id"
         };
-        let attendues: Vec<(i64, Option<String>)> = sqlx::query_as(&format!(
+        let attendues: Vec<(i64, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT CAST(`{cle}` AS SIGNED), CAST(`{colonne}` AS CHAR) FROM `{table}`"
-        ))
+        )))
         .fetch_all(&pool)
         .await
         .unwrap();

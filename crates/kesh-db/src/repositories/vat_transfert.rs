@@ -314,7 +314,8 @@ async fn restes_des_ecritures(
            AND jel.vat_code_id IS NOT NULL \
          ORDER BY jel.entry_id, jel.line_order"
     );
-    let mut q = sqlx::query_as::<_, LigneDifferee>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, LigneDifferee>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for e in &ecritures {
         q = q.bind(*e);
     }
@@ -326,7 +327,8 @@ async fn restes_des_ecritures(
         let places = vec!["?"; ids.len()].join(", ");
         let sql =
             format!("SELECT id, code FROM vat_codes WHERE company_id = ? AND id IN ({places})");
-        let mut q = sqlx::query_as::<_, (i64, String)>(&sql).bind(company_id);
+        let mut q =
+            sqlx::query_as::<_, (i64, String)>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
         for id in &ids {
             q = q.bind(*id);
         }

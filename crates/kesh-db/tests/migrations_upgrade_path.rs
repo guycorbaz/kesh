@@ -8,9 +8,9 @@
 //! ⚠️ Le test `upgrade_path_preserves_data` utilise
 //! `#[sqlx::test(migrations = false)]` — pas `#[sqlx::test]` par défaut,
 //! qui appliquerait `./migrations` automatiquement (`MigrationsOpt::
-//! InferredPath`, cf. `sqlx-macros-core-0.8.6/src/test_attr.rs:196`).
+//! InferredPath`, cf. `sqlx-macros-core-0.9.1/src/test_attr.rs:151`).
 //! Avec `migrations = false` (mapped à `MigrationsOpt::Disabled`, cf.
-//! `test_attr.rs:265`), la DB éphémère reste vide pour que le test
+//! `MigrationsOpt`), la DB éphémère reste vide pour que le test
 //! contrôle l'application progressive des migrations.
 
 // `#[allow(dead_code)]` : ce fichier garde sa propre `apply_migrations_up_to`
@@ -54,10 +54,10 @@ async fn ttc_et_reste_avant_85_3(
     invoice_id: i64,
 ) -> (rust_decimal::Decimal, rust_decimal::Decimal) {
     use kesh_db::repositories::invoice_settlements::INVOICE_SETTLED_SUBQUERY_SQL;
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {TTC_AVANT_85_3}, ({TTC_AVANT_85_3} - {AVOIR_AVANT_85_3} - \
          {INVOICE_SETTLED_SUBQUERY_SQL}) FROM invoices i WHERE i.id = ?"
-    ))
+    )))
     .bind(invoice_id)
     .fetch_one(pool)
     .await
@@ -66,7 +66,7 @@ async fn ttc_et_reste_avant_85_3(
 
 /// Helper : applique les `n` premières migrations historiques via
 /// sub-Migrator. Le champ `Migrator::migrations` est `pub Cow<'static,
-/// [Migration]>` en sqlx 0.8.6 (`migrate/migrator.rs:14-22`, `#[doc(hidden)]`
+/// [Migration]>` en sqlx 0.9.1 (`migrate/migrator.rs`, `#[doc(hidden)]`
 /// + commentaire « semver-exempt »).
 ///
 /// Préserve les checksums SHA-384 réels → `MIGRATOR.run()` final ne
@@ -94,6 +94,7 @@ async fn apply_migrations_up_to(
         ignore_missing: kesh_db::MIGRATOR.ignore_missing,
         locking: kesh_db::MIGRATOR.locking,
         no_tx: kesh_db::MIGRATOR.no_tx,
+        ..Migrator::DEFAULT
     };
     sub.run(pool).await
 }
@@ -1364,10 +1365,10 @@ async fn table_snapshot_on(pool: &MySqlPool, table: &str, columns: &[String]) ->
         .iter()
         .map(|c| format!("'{c}=', IFNULL(CAST(`{c}` AS CHAR), '∅')"))
         .collect();
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT CONCAT_WS('|', {}) FROM `{table}` ORDER BY id",
         parts.join(", ")
-    ))
+    )))
     .fetch_all(pool)
     .await
     .unwrap()
@@ -1538,7 +1539,10 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
         "ALTER TABLE company_invoice_settings ADD COLUMN difference_rounding_threshold \
          DECIMAL(19,4) NOT NULL DEFAULT 0.0500",
     ] {
-        sqlx::query(sql).execute(&pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&pool)
+            .await
+            .unwrap();
     }
     let entry_nullable: String = sqlx::query_scalar(
         "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() \
@@ -1779,7 +1783,10 @@ async fn draft_migration_preserves_a_populated_base(pool: MySqlPool, frontiere: 
         // Story 38-11b — la colonne prêtée au semis (paiements, lot confirmé).
         "ALTER TABLE bank_accounts DROP COLUMN provider",
     ] {
-        sqlx::query(sql).execute(&pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 
     let watched = [
@@ -3218,10 +3225,11 @@ async fn exchange_rates_adds_two_system_tables_and_one_application_table(pool: M
         "_kesh_fetched_exchange_rates",
         "_kesh_exchange_rate_fetch",
     ] {
-        let rows: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {t}"))
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+        let rows: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {t}")))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(rows, 0, "{t} vide : la migration n'écrit aucune donnée");
     }
     let company_after: (String, bool) =
@@ -3424,10 +3432,10 @@ async fn empreinte(pool: &MySqlPool, table: &str, colonnes: &[String]) -> Vec<St
         .iter()
         .map(|c| format!("COALESCE(CAST(`{c}` AS CHAR), '<NULL>')"))
         .collect();
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT CONCAT_WS('|', {}) FROM {table} ORDER BY id",
         exprs.join(", ")
-    ))
+    )))
     .fetch_all(pool)
     .await
     .unwrap()
@@ -3871,9 +3879,9 @@ async fn line_types_migration_keeps_real_invoices(pool: MySqlPool) {
         assert_eq!(&apres, attendu, "facture {f} : TTC ou reste dû changé");
     }
     for t in ["invoice_lines", "credit_note_lines"] {
-        let autres: i64 = sqlx::query_scalar(&format!(
+        let autres: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {t} WHERE line_type <> 'priced'"
-        ))
+        )))
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -4008,7 +4016,7 @@ async fn line_types_migration_keeps_real_invoices(pool: MySqlPool) {
 /// ses deux `ALTER`**, et la reprise que l'en-tête de la migration, l'audit
 /// d'idempotence et le manuel d'administration décrivent.
 ///
-/// sqlx-mysql 0.8.6 inscrit la migration **avant** de l'exécuter (`success =
+/// sqlx-mysql 0.9.1 inscrit la migration **avant** de l'exécuter (`success =
 /// FALSE`, `execution_time = -1`) ; le premier `ALTER` de MariaDB valide
 /// implicitement cette ligne. L'état laissé par une coupure entre les deux
 /// `ALTER` est donc : `invoice_lines` migrée, `credit_note_lines` intacte, une
@@ -4047,10 +4055,11 @@ async fn line_types_migration_resumes_after_a_half_run(pool: MySqlPool) {
     // Le seul premier `ALTER` du fichier (en-tête compris), puis la « coupure ».
     let (premier, reste) = m
         .sql
+        .as_str()
         .split_once("\nALTER TABLE credit_note_lines")
         .expect("le second ALTER porte sur credit_note_lines");
     assert!(premier.contains("ALTER TABLE invoice_lines") && !reste.is_empty());
-    sqlx::raw_sql(premier)
+    sqlx::raw_sql(sqlx::AssertSqlSafe(premier))
         .execute(&pool)
         .await
         .expect("premier ALTER");
@@ -4270,6 +4279,7 @@ async fn compte_miroir_s_applique_sur_une_base_0_20_0(pool: MySqlPool) {
         ignore_missing: kesh_db::MIGRATOR.ignore_missing,
         locking: kesh_db::MIGRATOR.locking,
         no_tx: kesh_db::MIGRATOR.no_tx,
+        ..Migrator::DEFAULT
     };
     base_0_20_0.run(&pool).await.expect("base 0.20.0");
     let colonne = || async {
@@ -4410,10 +4420,10 @@ async fn empreinte_par(
         .iter()
         .map(|c| format!("COALESCE(CAST(`{c}` AS CHAR), '<NULL>')"))
         .collect();
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT CONCAT_WS('|', {}) FROM {table} ORDER BY {cle}",
         exprs.join(", ")
-    ))
+    )))
     .fetch_all(pool)
     .await
     .unwrap()
@@ -4641,9 +4651,9 @@ async fn migration_vat_documents_base_peuplee(pool: MySqlPool) {
     let ttc = |id: i64| {
         let pool = pool.clone();
         async move {
-            sqlx::query_scalar::<_, rust_decimal::Decimal>(&format!(
+            sqlx::query_scalar::<_, rust_decimal::Decimal>(sqlx::AssertSqlSafe(format!(
                 "SELECT {INVOICE_TTC_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
-            ))
+            )))
             .bind(id)
             .fetch_one(&pool)
             .await

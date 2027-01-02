@@ -1762,9 +1762,9 @@ async fn les_comptes_de_tva_sont_juges_avant_l_ecriture(pool: MySqlPool) {
     let regle = |colonne: &'static str, compte: Option<i64>| {
         let pool = pool.clone();
         async move {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE company_invoice_settings SET {colonne} = ? WHERE company_id = ?"
-            ))
+            )))
             .bind(compte)
             .bind(cid)
             .execute(&pool)

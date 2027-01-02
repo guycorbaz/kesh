@@ -1102,7 +1102,7 @@ fn both_import_calls_map_the_archived_account() {
 /// `archive_once`, `close_once`, `reopen_once`, `patch_once`) se termine par
 /// `conclure(tx, result).await`. Tue M29-35 (`rollback` retiré de `conclure`).
 ///
-/// ⚠️ **Textuel, et c'est un choix** : sans `rollback` explicite, sqlx 0.8.6
+/// ⚠️ **Textuel, et c'est un choix** : sans `rollback` explicite, sqlx 0.9.1
 /// (`Transaction::drop`, `sqlx-mysql` `start_rollback`) ne fait que **mettre en
 /// file** le `ROLLBACK`, et la connexion revient au pool par une tâche lancée à
 /// part qui l'envoie (`PoolConnection::drop` → `return_to_pool`, `ping`) : le

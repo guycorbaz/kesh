@@ -443,17 +443,17 @@ async fn a_refused_validation_consumes_nothing(pool: MySqlPool) {
 
     // Compte de charge non imputable, puis archivé.
     for (colonne, motif) in [("postable", "non imputable"), ("active", "archivé")] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE accounts SET {colonne} = FALSE WHERE id = ?"
-        ))
+        )))
         .bind(d.seeded.accounts["4000"])
         .execute(&pool)
         .await
         .unwrap();
         assert_refus_sans_numero(&pool, &d, &b, b.invoice.version, motif).await;
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE accounts SET {colonne} = TRUE WHERE id = ?"
-        ))
+        )))
         .bind(d.seeded.accounts["4000"])
         .execute(&pool)
         .await

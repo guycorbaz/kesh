@@ -37,7 +37,7 @@ pub async fn poser_groupe_document(pool: &MySqlPool, account_id: i64, entry_ids:
         "SELECT id FROM journal_entry_lines WHERE account_id = ? AND entry_id IN ({marqueurs}) \
          ORDER BY id"
     );
-    let mut q = sqlx::query_scalar::<_, i64>(&sql).bind(account_id);
+    let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql.as_str())).bind(account_id);
     for e in entry_ids {
         q = q.bind(*e);
     }
@@ -60,7 +60,7 @@ pub async fn poser_groupe_document(pool: &MySqlPool, account_id: i64, entry_ids:
         "SELECT COUNT(*) FROM journal_entry_lines WHERE id IN ({marqueurs}) \
          AND lettering_key IS NOT NULL"
     );
-    let mut q = sqlx::query_scalar::<_, i64>(&sql);
+    let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql.as_str()));
     for l in &lignes {
         q = q.bind(*l);
     }
@@ -80,7 +80,7 @@ pub async fn poser_groupe_document(pool: &MySqlPool, account_id: i64, entry_ids:
         "UPDATE journal_entry_lines SET lettering_key = ?, lettering_origin = 'document' \
          WHERE id IN ({marqueurs}) AND lettering_key IS NULL"
     );
-    let mut q = sqlx::query(&sql).bind(cle);
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(cle);
     for l in &lignes {
         q = q.bind(*l);
     }

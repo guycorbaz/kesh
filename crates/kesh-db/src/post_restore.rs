@@ -726,7 +726,7 @@ pub async fn replay_with_registry(
             let mut rows = 0u64;
             for (index, statement) in split_statements(entry.sql).into_iter().enumerate() {
                 let position = index + 1;
-                rows += sqlx::query(&statement)
+                rows += sqlx::query(sqlx::AssertSqlSafe(statement.as_str()))
                     .execute(&mut **tx)
                     .await
                     .map_err(|e| {
@@ -974,7 +974,7 @@ mod tests {
             .migrations
             .iter()
             .filter(|m| {
-                split_statements(&m.sql)
+                split_statements(m.sql.as_str())
                     .iter()
                     .any(|st| creates_application_table(st))
             })
@@ -1022,7 +1022,10 @@ mod tests {
     fn every_data_backfill_migration_is_triaged() {
         let mut untriaged = Vec::new();
         for m in crate::MIGRATOR.migrations.iter() {
-            if !split_statements(&m.sql).iter().any(|s| writes_data(s)) {
+            if !split_statements(m.sql.as_str())
+                .iter()
+                .any(|s| writes_data(s))
+            {
                 continue;
             }
             let known = POST_RESTORE_BACKFILLS
@@ -1305,12 +1308,13 @@ mod tests {
     #[test]
     fn extract_statements_are_verbatim_substrings_of_source_migration() {
         for entry in POST_RESTORE_BACKFILLS {
-            let source = &crate::MIGRATOR
+            let source = crate::MIGRATOR
                 .migrations
                 .iter()
                 .find(|m| m.version == entry.version)
                 .expect("migration du registre présente dans le MIGRATOR")
-                .sql;
+                .sql
+                .as_str();
             for statement in split_statements(entry.sql) {
                 assert!(
                     normalize(source).contains(&normalize(&statement)),
@@ -1341,12 +1345,13 @@ mod tests {
     #[test]
     fn extract_carries_every_write_statement_of_its_source_migration() {
         for entry in POST_RESTORE_BACKFILLS {
-            let source = &crate::MIGRATOR
+            let source = crate::MIGRATOR
                 .migrations
                 .iter()
                 .find(|m| m.version == entry.version)
                 .expect("migration du registre présente dans le MIGRATOR")
-                .sql;
+                .sql
+                .as_str();
 
             let in_source = split_statements(source)
                 .iter()
@@ -1425,7 +1430,7 @@ mod tests {
         let offenders: Vec<String> = crate::MIGRATOR
             .migrations
             .iter()
-            .filter(|m| m.sql.contains("/*"))
+            .filter(|m| m.sql.as_str().contains("/*"))
             .map(migration_file_name)
             .collect();
         assert!(
@@ -1536,12 +1541,13 @@ mod tests {
             let BackfillTrigger::Sentinels(sentinels) = entry.trigger else {
                 continue;
             };
-            let source = &crate::MIGRATOR
+            let source = crate::MIGRATOR
                 .migrations
                 .iter()
                 .find(|m| m.version == entry.version)
                 .expect("migration du registre présente dans le MIGRATOR")
-                .sql;
+                .sql
+                .as_str();
             for (table, column) in sentinels {
                 assert!(
                     adds_column(source, table, column),

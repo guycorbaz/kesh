@@ -231,7 +231,7 @@ pub async fn generate(
     // (`balance_en_devise_sur_une_periode_en_cours_d_exercice`,
     // `tests/rapports_en_devise.rs`).
     let (start, end) = (period.start_date, period.end_date);
-    let raw = sqlx::query_as::<_, RawRow>(&sql)
+    let raw = sqlx::query_as::<_, RawRow>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(start) // before_debit
         .bind(start) // before_credit
         .bind(fy_start)

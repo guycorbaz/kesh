@@ -123,7 +123,7 @@ Full-stack : Rust (Axum) backend + Svelte SPA frontend, déployé via Docker.
 | Technologie | Version | Usage |
 |---|---|---|
 | Axum | 0.8.x | Framework HTTP Tokio |
-| SQLx | 0.8.6 | Driver MySQL/MariaDB async |
+| SQLx | 0.9.1 | Driver MySQL/MariaDB async |
 | rust_decimal | 1.39.0 | Arithmétique financière exacte |
 | fluent-bundle | 0.16.x | Internationalisation Fluent |
 | tower-http | 0.5.x | Middleware CORS, compression, tracing, ServeDir |
@@ -706,7 +706,7 @@ Rapports :
 ### Validation de Cohérence ✅
 
 **Compatibilité des décisions :**
-- Axum 0.8.x + tower-http 0.5.x + SQLx 0.8.x + tokio : écosystème Tokio cohérent
+- Axum 0.8.x + tower-http 0.5.x + SQLx 0.9.x + tokio : écosystème Tokio cohérent
 - SvelteKit 2.x + Svelte 5 + shadcn-svelte + Tailwind CSS v4 : compatibilité vérifiée
 - `rust_decimal` 1.39 + SQLx MariaDB : support natif du type Decimal
 - `fluent-bundle` 0.16 : stable, pas de dépendance conflictuelle

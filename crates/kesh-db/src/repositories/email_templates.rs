@@ -114,11 +114,11 @@ pub async fn get_effective(
     language: Language,
     level_number: i16,
 ) -> Result<EffectiveEmailTemplate, DbError> {
-    let row = sqlx::query_as::<_, EmailTemplate>(&format!(
+    let row = sqlx::query_as::<_, EmailTemplate>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM email_templates \
          WHERE company_id = ? AND template_type = ? AND language = ? AND level_number IN (?, 0) \
          ORDER BY level_number DESC LIMIT 1"
-    ))
+    )))
     .bind(company_id)
     .bind(template_type)
     .bind(language)
@@ -145,9 +145,9 @@ pub async fn list_effective_for_company(
     company_id: i64,
     max_reminder_level: i16,
 ) -> Result<Vec<EffectiveEmailTemplate>, DbError> {
-    let rows = sqlx::query_as::<_, EmailTemplate>(&format!(
+    let rows = sqlx::query_as::<_, EmailTemplate>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM email_templates WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(pool)
     .await
@@ -298,9 +298,9 @@ pub async fn upsert_override(
                 }
             };
 
-            let created = sqlx::query_as::<_, EmailTemplate>(&format!(
+            let created = sqlx::query_as::<_, EmailTemplate>(sqlx::AssertSqlSafe(format!(
                 "SELECT {COLUMNS} FROM email_templates WHERE id = ?"
-            ))
+            )))
             .bind(insert_id)
             .fetch_one(&mut *tx)
             .await
@@ -318,9 +318,9 @@ pub async fn upsert_override(
         Some(v) => {
             let mut tx = pool.begin().await.map_err(map_db_error)?;
 
-            let existing = sqlx::query_as::<_, EmailTemplate>(&format!(
+            let existing = sqlx::query_as::<_, EmailTemplate>(sqlx::AssertSqlSafe(format!(
                 "SELECT {COLUMNS} FROM email_templates WHERE company_id = ? AND template_type = ? AND language = ? AND level_number = ? FOR UPDATE"
-            ))
+            )))
             .bind(company_id)
             .bind(template_type)
             .bind(language)
@@ -366,9 +366,9 @@ pub async fn upsert_override(
                 return Err(DbError::OptimisticLockConflict);
             }
 
-            let updated = sqlx::query_as::<_, EmailTemplate>(&format!(
+            let updated = sqlx::query_as::<_, EmailTemplate>(sqlx::AssertSqlSafe(format!(
                 "SELECT {COLUMNS} FROM email_templates WHERE id = ?"
-            ))
+            )))
             .bind(row.id)
             .fetch_one(&mut *tx)
             .await
@@ -394,9 +394,9 @@ pub async fn restore_default(
 ) -> Result<(), DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
-    let existing = sqlx::query_as::<_, EmailTemplate>(&format!(
+    let existing = sqlx::query_as::<_, EmailTemplate>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM email_templates WHERE company_id = ? AND template_type = ? AND language = ? AND level_number = ? FOR UPDATE"
-    ))
+    )))
     .bind(company_id)
     .bind(template_type)
     .bind(language)

@@ -217,7 +217,10 @@ async fn creer(app: &TestApp, jwt: &str, body: Value) -> Value {
 }
 
 async fn compte(pool: &MySqlPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 fn poignees(pool: &MySqlPool) -> (Lecture, Trace) {

@@ -251,11 +251,11 @@ async fn brut_version(
     decided_at: bool,
 ) -> Result<(), String> {
     let at = if decided_at { "NOW(3)" } else { "NULL" };
-    match sqlx::query(&format!(
+    match sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO mcp_prompt_versions (prompt_id, number, origin, state, nature, description, \
          body, author_user_id, author_mcp_key_id, decided_by_user_id, decided_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {at})"
-    ))
+    )))
     .bind(prompt_id)
     .bind(number)
     .bind(origin)

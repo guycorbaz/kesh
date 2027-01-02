@@ -79,9 +79,9 @@ async fn a_settlement_line_without_its_entry_is_refused(pool: MySqlPool) {
     .await;
     assert!(seule.is_err(), "écriture vidée sans sa ligne acceptée");
     // Le fragment partagé : accepté, les deux à NULL.
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE supplier_invoices SET status = 'open', {CLEAR_SETTLEMENT_SQL} WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .execute(&mut *conn)
     .await
@@ -418,7 +418,7 @@ async fn empreinte(pool: &MySqlPool) -> Vec<i64> {
         "SELECT COUNT(*) FROM bank_transactions WHERE matched_entry_id IS NOT NULL",
     ] {
         out.push(
-            sqlx::query_scalar::<_, i64>(sql)
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql))
                 .fetch_one(pool)
                 .await
                 .expect(sql),

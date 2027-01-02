@@ -378,7 +378,7 @@ async fn decompte<'e, E: sqlx::Executor<'e, Database = sqlx::MySql>>(
          VALUES (?, ?, 1, CONCAT(?, '-01-01'), CONCAT(?, '-03-31'), 'initial', 1, ?, 'effective', \
          'quarterly', 'agreed', '{{}}', FALSE, {filed_at}, {filed_by}, {reopened}, ?)"
     );
-    let mut q = sqlx::query(&sql)
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(c)
         .bind(year)
         .bind(year)

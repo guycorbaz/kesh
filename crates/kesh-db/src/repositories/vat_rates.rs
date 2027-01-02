@@ -167,9 +167,9 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, VatRate>(&format!(
+    sqlx::query_as::<_, VatRate>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_RATE_COLS} FROM vat_rates WHERE company_id = ? ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -195,7 +195,7 @@ where
         "SELECT {VAT_RATE_COLS} FROM vat_rates \
          WHERE company_id = ? AND jurisdiction = ? AND {predicat} ORDER BY rate DESC"
     );
-    let mut query = sqlx::query_as::<_, VatRate>(&sql)
+    let mut query = sqlx::query_as::<_, VatRate>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(jurisdiction.as_str());
     for d in dates {
@@ -238,7 +238,7 @@ where
         "SELECT DISTINCT rate FROM vat_rates \
          WHERE company_id = ? AND jurisdiction = ? AND {predicat} AND rate IN ({marques})"
     );
-    let mut query = sqlx::query_scalar::<_, Decimal>(&sql)
+    let mut query = sqlx::query_scalar::<_, Decimal>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(jurisdiction.as_str());
     for d in dates {
@@ -379,7 +379,7 @@ where
         "SELECT {VAT_RATE_COLS} FROM vat_rates \
          WHERE company_id = ? AND jurisdiction = ? AND category = ? AND {predicat}{ordre} LIMIT 1"
     );
-    let mut query = sqlx::query_as::<_, VatRate>(&sql)
+    let mut query = sqlx::query_as::<_, VatRate>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(jurisdiction.as_str())
         .bind(category);
@@ -403,10 +403,10 @@ pub async fn historique_du_decompte<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, VatRate>(&format!(
+    sqlx::query_as::<_, VatRate>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_RATE_COLS} FROM vat_rates WHERE company_id = ? AND jurisdiction = ? \
          ORDER BY category, valid_from, id"
-    ))
+    )))
     .bind(company_id)
     .bind(jurisdiction.as_str())
     .fetch_all(executor)
@@ -447,7 +447,7 @@ where
          WHERE company_id = ? AND jurisdiction = ? AND category IN ({marques}) \
            AND {PREDICAT_A_LA_DATE} ORDER BY category, valid_from, id"
     );
-    let mut query = sqlx::query_as::<_, VatRate>(&sql)
+    let mut query = sqlx::query_as::<_, VatRate>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(jurisdiction.as_str());
     for c in categories {
@@ -563,9 +563,9 @@ pub async fn find_by_id_for_company(
     company_id: i64,
     id: i64,
 ) -> Result<Option<VatRate>, DbError> {
-    sqlx::query_as::<_, VatRate>(&format!(
+    sqlx::query_as::<_, VatRate>(sqlx::AssertSqlSafe(format!(
         "SELECT {VAT_RATE_COLS} FROM vat_rates WHERE company_id = ? AND id = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(id)
     .fetch_optional(&mut **tx)

@@ -552,7 +552,12 @@ impl Ctx {
             "SELECT COUNT(*) FROM bank_transactions WHERE status = 'reconciled'",
             "SELECT COUNT(*) FROM audit_log",
         ] {
-            out.push(sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap());
+            out.push(
+                sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                    .fetch_one(&self.pool)
+                    .await
+                    .unwrap(),
+            );
         }
         out
     }

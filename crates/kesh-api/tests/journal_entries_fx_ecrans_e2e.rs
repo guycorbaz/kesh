@@ -1057,9 +1057,9 @@ async fn conversion_paire_de_la_societe_manquante(pool: MySqlPool) {
         ("fx_loss_account_id", "fxLossAccountId"),
         ("fx_gain_account_id", "fxGainAccountId"),
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE companies SET {colonne} = NULL WHERE id = ?"
-        ))
+        )))
         .bind(ctx.s.company_id)
         .execute(&pool)
         .await

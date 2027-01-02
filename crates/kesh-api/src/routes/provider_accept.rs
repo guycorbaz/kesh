@@ -1430,7 +1430,7 @@ async fn run_batch<P: EngineProposal>(
             continue;
         }
         let savepoint = format!("sp_{primary}");
-        sqlx::query(&format!("SAVEPOINT {savepoint}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("SAVEPOINT {savepoint}")))
             .execute(&mut **tx)
             .await
             .map_err(|e| ReconciliationError::Db(DbError::Sqlx(e)))?;
@@ -1443,18 +1443,22 @@ async fn run_batch<P: EngineProposal>(
         };
         match result {
             Ok(accepted) => {
-                sqlx::query(&format!("RELEASE SAVEPOINT {savepoint}"))
-                    .execute(&mut **tx)
-                    .await
-                    .map_err(|e| ReconciliationError::Db(DbError::Sqlx(e)))?;
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "RELEASE SAVEPOINT {savepoint}"
+                )))
+                .execute(&mut **tx)
+                .await
+                .map_err(|e| ReconciliationError::Db(DbError::Sqlx(e)))?;
                 outcome.accepted.push(accepted);
             }
             Err(Refusal::Abort(e)) => return Err(ReconciliationError::Db(e)),
             Err(Refusal::Failed(f)) => {
-                sqlx::query(&format!("ROLLBACK TO SAVEPOINT {savepoint}"))
-                    .execute(&mut **tx)
-                    .await
-                    .map_err(|e| ReconciliationError::Db(DbError::Sqlx(e)))?;
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "ROLLBACK TO SAVEPOINT {savepoint}"
+                )))
+                .execute(&mut **tx)
+                .await
+                .map_err(|e| ReconciliationError::Db(DbError::Sqlx(e)))?;
                 outcome.failed.push(f);
             }
         }

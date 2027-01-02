@@ -67,7 +67,10 @@ async fn a_b_c_d_ecritures_et_verrous_refuses_lecture_admise(pool: MySqlPool) {
         "UPDATE t326 SET v = 11 WHERE id = 1",
         "DELETE FROM t326 WHERE id = 1",
     ] {
-        assert_refus(sqlx::query(sql).execute(&ro).await, sql);
+        assert_refus(
+            sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&ro).await,
+            sql,
+        );
     }
     // (b) dans une transaction
     for sql in [
@@ -76,7 +79,12 @@ async fn a_b_c_d_ecritures_et_verrous_refuses_lecture_admise(pool: MySqlPool) {
         "DELETE FROM t326 WHERE id = 1",
     ] {
         let mut tx = ro.begin().await.unwrap();
-        assert_refus(sqlx::query(sql).execute(&mut *tx).await, sql);
+        assert_refus(
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .execute(&mut *tx)
+                .await,
+            sql,
+        );
         tx.rollback().await.unwrap();
     }
     // (c) verrou
@@ -160,7 +168,7 @@ async fn f_une_connexion_tuee_n_empeche_pas_l_emprunt_suivant(pool: MySqlPool) {
     let tuee = {
         let mut c = ro.acquire().await.unwrap();
         let id = id_connexion(&mut c).await;
-        sqlx::query(&format!("KILL {id}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("KILL {id}")))
             .execute(&pool)
             .await
             .unwrap();

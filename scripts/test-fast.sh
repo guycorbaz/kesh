@@ -32,8 +32,14 @@ if [ -z "${KESH_MEMGUARD_ACTIVE:-}" ] && [ -z "${KESH_NO_MEMGUARD:-}" ]; then
   exec scripts/mem-guard.sh "$0" "$@"
 fi
 
-: "${DATABASE_URL:=mysql://kesh:kesh_dev@127.0.0.1:3306/kesh}"
+: "${DATABASE_URL:=mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci}"
 export DATABASE_URL
+# Les pools de `#[sqlx::test]` prennent la collation de l'URL, sinon celle du serveur
+# (docs/testing.md, « La collation dans l'URL »).
+case "$DATABASE_URL" in
+  *[?\&]collation=*) ;;
+  *) echo "⚠️  DATABASE_URL ne nomme pas de collation : les tests ne tourneront pas dans celle de la production. Ajouter ?collation=utf8mb4_unicode_ci (ou &collation=… après un autre paramètre)." >&2 ;;
+esac
 
 PROFILE="default"
 RUN_LINT=1

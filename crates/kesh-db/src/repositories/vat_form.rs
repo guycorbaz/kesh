@@ -266,7 +266,7 @@ where
          GROUP BY p.kind, p.id, p.number, p.contact_name, p.document_date, p.entry_id \
          ORDER BY counted_on, p.kind, p.id"
     );
-    let mut q = sqlx::query_as::<_, PieceSansCode>(&requete);
+    let mut q = sqlx::query_as::<_, PieceSansCode>(sqlx::AssertSqlSafe(requete.as_str()));
     for branche in 0..4 {
         q = q.bind(company_id).bind(du).bind(au);
         // L'avoir postérieur à la période (deuxième branche, TDFN).

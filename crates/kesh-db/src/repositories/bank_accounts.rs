@@ -447,7 +447,7 @@ pub async fn upsert_primary_in_tx(
                 sql.push_str(", journal_account_id = ?");
             }
             sql.push_str(", version = version + 1 WHERE id = ? AND version = ?");
-            let mut query = sqlx::query(&sql)
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
                 .bind(&new.bank_name)
                 .bind(&new.iban)
                 .bind(&new.qr_iban);
@@ -1830,7 +1830,8 @@ where
         columns!(),
         vec!["?"; ids.len()].join(", ")
     );
-    let mut q = sqlx::query_as::<_, ProviderBalance>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, ProviderBalance>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in ids {
         q = q.bind(*id);
     }
@@ -1902,7 +1903,8 @@ pub async fn list_provider_balances_locked(
             "SELECT id, currency FROM accounts WHERE company_id = ? AND id IN ({placeholders}) \
              ORDER BY id LOCK IN SHARE MODE"
         );
-        let mut q = sqlx::query_as::<_, (i64, Option<String>)>(&sql).bind(company_id);
+        let mut q = sqlx::query_as::<_, (i64, Option<String>)>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id);
         for id in &ledger_ids {
             q = q.bind(id);
         }

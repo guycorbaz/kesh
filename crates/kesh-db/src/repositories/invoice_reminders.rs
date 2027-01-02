@@ -20,9 +20,9 @@ pub async fn find_by_id_for_company(
     company_id: i64,
     id: i64,
 ) -> Result<Option<InvoiceReminder>, DbError> {
-    sqlx::query_as::<_, InvoiceReminder>(&format!(
+    sqlx::query_as::<_, InvoiceReminder>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM invoice_reminders WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut **tx)
@@ -37,10 +37,10 @@ pub async fn list_for_invoice(
     company_id: i64,
     invoice_id: i64,
 ) -> Result<Vec<InvoiceReminder>, DbError> {
-    sqlx::query_as::<_, InvoiceReminder>(&format!(
+    sqlx::query_as::<_, InvoiceReminder>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM invoice_reminders \
          WHERE company_id = ? AND invoice_id = ? ORDER BY sent_at DESC, id DESC"
-    ))
+    )))
     .bind(company_id)
     .bind(invoice_id)
     .fetch_all(pool)
@@ -56,9 +56,9 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, InvoiceReminder>(&format!(
+    sqlx::query_as::<_, InvoiceReminder>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM invoice_reminders WHERE company_id = ? ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -109,10 +109,10 @@ pub async fn unpaid_fees_joined<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    let v: Option<rust_decimal::Decimal> = sqlx::query_scalar(&format!(
+    let v: Option<rust_decimal::Decimal> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COALESCE(uf.unpaid_fees, 0) FROM invoices i {UNPAID_FEES_JOIN_SQL} \
          WHERE i.id = ? AND i.company_id = ?"
-    ))
+    )))
     .bind(invoice_id)
     .bind(company_id)
     .fetch_optional(executor)
@@ -167,15 +167,16 @@ async fn sum_fees_deduped_inner<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    let sum: Option<rust_decimal::Decimal> =
-        sqlx::query_scalar(&format!("SELECT SUM(r.fee_amount) {LAST_FEES_SCALAR_FROM}"))
-            .bind(company_id)
-            .bind(invoice_id)
-            .bind(exclude_level)
-            .bind(exclude_level)
-            .fetch_one(executor)
-            .await
-            .map_err(map_db_error)?;
+    let sum: Option<rust_decimal::Decimal> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT SUM(r.fee_amount) {LAST_FEES_SCALAR_FROM}"
+    )))
+    .bind(company_id)
+    .bind(invoice_id)
+    .bind(exclude_level)
+    .bind(exclude_level)
+    .fetch_one(executor)
+    .await
+    .map_err(map_db_error)?;
     Ok(sum.unwrap_or(rust_decimal::Decimal::ZERO))
 }
 
@@ -246,13 +247,13 @@ where
         Some((level, fee)) => (Some(level), fee),
         None => (None, rust_decimal::Decimal::ZERO),
     };
-    let v: rust_decimal::Decimal = sqlx::query_scalar(&format!(
+    let v: rust_decimal::Decimal = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT GREATEST( \
              COALESCE((SELECT SUM(r.fee_amount) {LAST_FEES_SCALAR_FROM}), 0) + ? \
              - COALESCE((SELECT SUM(fee_amount) FROM invoice_settlements \
                          WHERE company_id = ? AND invoice_id = ?), 0), \
              0)"
-    ))
+    )))
     .bind(company_id)
     .bind(invoice_id)
     .bind(exclude_level)

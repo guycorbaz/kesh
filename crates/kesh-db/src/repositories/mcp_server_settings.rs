@@ -67,9 +67,9 @@ impl TryFrom<Row> for McpServerSettings {
 
 /// La ligne de réglages de la société, `None` s'il n'y en a pas. N'écrit rien.
 pub async fn get(pool: &MySqlPool, company_id: i64) -> Result<Option<McpServerSettings>, DbError> {
-    sqlx::query_as::<_, Row>(&format!(
+    sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM mcp_server_settings WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .fetch_optional(pool)
     .await
@@ -99,9 +99,9 @@ pub async fn get_or_defaults(
 /// journalise —, et les autres lignes restent servies. Une erreur de la base,
 /// elle, est rendue telle quelle (l'appelant ferme alors l'accès).
 pub async fn list_enabled(pool: &MySqlPool) -> Result<(Vec<McpServerSettings>, Vec<i64>), DbError> {
-    let rows = sqlx::query_as::<_, Row>(&format!(
+    let rows = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM mcp_server_settings WHERE enabled = TRUE ORDER BY company_id"
-    ))
+    )))
     .fetch_all(pool)
     .await
     .map_err(map_db_error)?;
@@ -186,9 +186,9 @@ pub async fn save_in_tx(
         }
     }
 
-    sqlx::query_as::<_, Row>(&format!(
+    sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM mcp_server_settings WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(&mut **tx)
     .await

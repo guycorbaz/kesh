@@ -456,7 +456,7 @@ pub(crate) async fn opening_balance(
         Decimal,
         Decimal,
         Decimal,
-    ) = sqlx::query_as(&sql)
+    ) = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(fy_start)
         .bind(fy_start)
         .bind(fy_start) // sd_fx
@@ -492,7 +492,8 @@ pub(crate) async fn select_accounts(
                 .collect::<Vec<_>>()
                 .join(",");
             let sql = format!("{base} AND a.id IN ({placeholders}) ORDER BY a.number ASC");
-            let mut q = sqlx::query_as::<_, RawAccount>(&sql).bind(company_id);
+            let mut q =
+                sqlx::query_as::<_, RawAccount>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
             for id in ids {
                 q = q.bind(id);
             }
@@ -500,7 +501,7 @@ pub(crate) async fn select_accounts(
         }
         _ => {
             let sql = format!("{base} ORDER BY a.number ASC");
-            sqlx::query_as::<_, RawAccount>(&sql)
+            sqlx::query_as::<_, RawAccount>(sqlx::AssertSqlSafe(sql.as_str()))
                 .bind(company_id)
                 .fetch_all(pool)
                 .await
@@ -572,7 +573,7 @@ async fn focus_rank(
             {LIGNES_DU_COMPTE}
         ) r WHERE r.entry_id = ?"
     );
-    sqlx::query_scalar::<_, Option<i64>>(&sql)
+    sqlx::query_scalar::<_, Option<i64>>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(account_id)
         .bind(company_id)
         .bind(period.from)
@@ -604,7 +605,7 @@ pub(crate) async fn fetch_lines(
         LIMIT ? OFFSET ?"
     );
 
-    sqlx::query_as::<_, RawLine>(&sql)
+    sqlx::query_as::<_, RawLine>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(account_id)
         .bind(company_id)
         .bind(period.from)
@@ -639,7 +640,7 @@ pub(crate) async fn fetch_last_lines(
         ordre = ordre_inverse_des_lignes()
     );
 
-    sqlx::query_as::<_, RawLine>(&sql)
+    sqlx::query_as::<_, RawLine>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(account_id)
         .bind(company_id)
         .bind(period.from)
@@ -715,7 +716,7 @@ pub(crate) async fn fetch_totals(
         Decimal,
         Decimal,
     );
-    let row: Ligne = sqlx::query_as(&sql)
+    let row: Ligne = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(exercice_final)
         .bind(exercice_final)
         .bind(exercice_final) // df_fx
@@ -779,7 +780,7 @@ async fn fetch_counterparts(
          ORDER BY jel.entry_id ASC, jel.line_order ASC"
     );
 
-    let mut q = sqlx::query_as::<_, (i64, String)>(&sql)
+    let mut q = sqlx::query_as::<_, (i64, String)>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(account_id);
     for id in entry_ids {

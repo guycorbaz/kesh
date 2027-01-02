@@ -48,9 +48,9 @@ fn champs(code: &str) -> VatCodeFields {
 }
 
 async fn compter(pool: &MySqlPool, table: &str, company_id: i64) -> i64 {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM {table} WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(pool)
     .await
@@ -844,9 +844,9 @@ async fn la_reinstallation_ne_touche_pas_un_code_a_option_modifie(pool: MySqlPoo
     {
         let a = societe(&pool, &format!("Société {i}")).await;
         installer(&pool, a).await;
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE vat_codes SET {modification} WHERE company_id = ? AND code = 'OPTION'"
-        ))
+        )))
         .bind(a)
         .execute(&pool)
         .await

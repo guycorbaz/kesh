@@ -548,7 +548,7 @@ pub async fn create_if_absent_in_tx(
          SELECT c.id, ?, ?, ?, 'Open', {NEW_FY_DERIVED_COLUMNS} FROM companies c \
          WHERE c.id = ? AND NOT EXISTS (SELECT 1 FROM fiscal_years WHERE company_id = ?)"
     );
-    let rows_affected = match sqlx::query(&sql)
+    let rows_affected = match sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(&new.name)
         .bind(new.start_date)
         .bind(new.end_date)
@@ -1018,13 +1018,15 @@ pub async fn find_open_covering_date(
     company_id: i64,
     date: NaiveDate,
 ) -> Result<Option<FiscalYear>, DbError> {
-    sqlx::query_as::<_, FiscalYear>(&format!("{OPEN_COVERING_DATE_SQL} FOR UPDATE"))
-        .bind(company_id)
-        .bind(date)
-        .bind(date)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)
+    sqlx::query_as::<_, FiscalYear>(sqlx::AssertSqlSafe(format!(
+        "{OPEN_COVERING_DATE_SQL} FOR UPDATE"
+    )))
+    .bind(company_id)
+    .bind(date)
+    .bind(date)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Un exercice **ouvert** couvre-t-il cette date ? **Sans verrou** — pour une
@@ -1130,12 +1132,14 @@ pub async fn find_later_closed_in_tx(
     company_id: i64,
     start_date: NaiveDate,
 ) -> Result<Option<FiscalYear>, DbError> {
-    sqlx::query_as::<_, FiscalYear>(&format!("{FIND_LATER_CLOSED_SQL} FOR UPDATE"))
-        .bind(company_id)
-        .bind(start_date)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)
+    sqlx::query_as::<_, FiscalYear>(sqlx::AssertSqlSafe(format!(
+        "{FIND_LATER_CLOSED_SQL} FOR UPDATE"
+    )))
+    .bind(company_id)
+    .bind(start_date)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Le `SELECT` du plus proche exercice postérieur clos, partagé par
@@ -1375,12 +1379,13 @@ pub async fn lock_with_earlier_in_tx(
 
     // (d) Relecture verrouillante : le plus ancien antérieur ouvert, sur l'état
     // validé le plus récent.
-    let earliest_open = sqlx::query_as::<_, FiscalYear>(&earlier_open_locking_sql())
-        .bind(company_id)
-        .bind(target.start_date)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(map_db_error)?;
+    let earliest_open =
+        sqlx::query_as::<_, FiscalYear>(sqlx::AssertSqlSafe(earlier_open_locking_sql()))
+            .bind(company_id)
+            .bind(target.start_date)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
     Ok(Some(LockedFiscalYear {
         target,
         earliest_open,
@@ -1768,7 +1773,7 @@ async fn insert_fiscal_year_in_tx(
              multi_currency, opening_rate_kind) \
          SELECT c.id, ?, ?, ?, {NEW_FY_DERIVED_COLUMNS} FROM companies c WHERE c.id = ?"
     );
-    let result = sqlx::query(&sql)
+    let result = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(&new.name)
         .bind(new.start_date)
         .bind(new.end_date)

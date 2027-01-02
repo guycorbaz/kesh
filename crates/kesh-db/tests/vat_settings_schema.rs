@@ -51,7 +51,7 @@ async fn annee(
         extra.split('|').next().unwrap_or(""),
         extra.split('|').nth(1).unwrap_or("")
     );
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(c)
         .bind(year)
         .bind(method)

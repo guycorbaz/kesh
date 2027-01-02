@@ -205,7 +205,7 @@ async fn post(c: &Ctx, chemin: &str, corps: Value) -> (u16, Value) {
 }
 
 async fn sql(m: &M, requete: &str, id: Option<i64>) {
-    sqlx::query(requete)
+    sqlx::query(sqlx::AssertSqlSafe(requete))
         .bind(id)
         .bind(m.c.seeded.company_id)
         .execute(&m.c.pool)

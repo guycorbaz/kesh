@@ -767,7 +767,7 @@ async fn t32a_la_precision_passe_par_l_index_du_paiement(pool: MySqlPool) {
     assert!(!lie.contains('?'), "un `?` reste à lier : {lie}");
     // Revue de code P1 (L5) : la lecture est toujours ordinaire, le verrou
     // porte ensuite sur la seule ligne trouvée, par sa clé primaire.
-    let lignes = sqlx::query(&format!("EXPLAIN {lie}"))
+    let lignes = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN {lie}")))
         .fetch_all(&pool)
         .await
         .unwrap();

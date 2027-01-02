@@ -37,11 +37,11 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, BankTransaction>(&format!(
+    sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM bank_transactions \
          WHERE company_id = ? \
          ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -58,11 +58,11 @@ pub async fn list_by_import(
     company_id: i64,
     import_id: i64,
 ) -> Result<Vec<BankTransaction>, DbError> {
-    sqlx::query_as::<_, BankTransaction>(&format!(
+    sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM bank_transactions \
          WHERE company_id = ? AND import_id = ? \
          ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .bind(import_id)
     .fetch_all(pool)
@@ -105,11 +105,11 @@ where
         period_from,
         period_to
     );
-    sqlx::query_as::<_, BankTransaction>(&format!(
+    sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM bank_transactions \
          WHERE company_id = ? AND bank_account_id = ? \
            AND booking_date BETWEEN ? AND ?"
-    ))
+    )))
     .bind(company_id)
     .bind(bank_account_id)
     .bind(period_from)

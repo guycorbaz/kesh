@@ -1296,9 +1296,9 @@ async fn is_stub(pool: &MySqlPool, company_id: i64) -> bool {
 }
 
 async fn count_for_company(pool: &MySqlPool, table: &str, company_id: i64) -> i64 {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM {table} WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .fetch_one(pool)
     .await
@@ -1462,7 +1462,7 @@ async fn seed_demo_last_transaction_is_atomic(pool: MySqlPool, failing_action: &
     let name_before = company_snapshot(&pool, company_id).await.0;
     let state = state_row(&pool).await;
     let audit = audit_count(&pool).await;
-    sqlx::raw_sql(&selective_trigger(failing_action))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(selective_trigger(failing_action)))
         .execute(&pool)
         .await
         .unwrap();
@@ -1758,9 +1758,9 @@ async fn seed_demo_race_with_start_production_is_a_400(pool: MySqlPool) {
 async fn is_seed_retryable_accepts_1213_and_only_it(pool: MySqlPool) {
     use kesh_seed::{SeedAttemptError, is_seed_retryable};
     async fn signal(pool: &MySqlPool, errno: u32) -> SeedAttemptError {
-        let e = sqlx::query(&format!(
+        let e = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = {errno}, MESSAGE_TEXT = '15-7b1'"
-        ))
+        )))
         .execute(pool)
         .await
         .unwrap_err();
@@ -1863,7 +1863,7 @@ async fn reset_without_flag(app: &TestApp, token: &str) -> (u16, Value) {
 async fn table_counts(pool: &MySqlPool) -> std::collections::BTreeMap<&'static str, i64> {
     let mut out = std::collections::BTreeMap::new();
     for t in TABLES_TO_TRUNCATE {
-        let n: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM `{t}`"))
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM `{t}`")))
             .fetch_one(pool)
             .await
             .unwrap();
@@ -1889,9 +1889,9 @@ async fn snapshot(pool: &MySqlPool, table: &str) -> Vec<String> {
         .map(|c| format!("COALESCE(CAST(`{c}` AS CHAR), '∅')"))
         .collect::<Vec<_>>()
         .join(", '|', ");
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT CONCAT({concat}) FROM `{table}` ORDER BY 1"
-    ))
+    )))
     .fetch_all(pool)
     .await
     .unwrap()
@@ -2533,10 +2533,10 @@ async fn reset_restores_the_stub_columns_in_place(pool: MySqlPool) {
         kesh_db::repositories::companies::insert_stub(&mut *tx, kesh_db::entities::Language::Fr)
             .await
             .unwrap();
-    let differing: Option<String> = sqlx::query_scalar(&format!(
+    let differing: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT CONCAT_WS(',', {mismatch}) FROM companies a, companies b \
          WHERE a.id = ? AND b.id = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(reference)
     .fetch_one(&mut *tx)
@@ -2579,11 +2579,13 @@ async fn make_orphans(pool: &MySqlPool, drop_companies: bool) {
             .unwrap();
     }
     for table in ["users", "api_keys", "mcp_keys"] {
-        sqlx::query(&format!("UPDATE {table} SET company_id = ?"))
-            .bind(DEAD_COMPANY_ID)
-            .execute(&mut conn)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET company_id = ?"
+        )))
+        .bind(DEAD_COMPANY_ID)
+        .execute(&mut conn)
+        .await
+        .unwrap();
     }
     conn.close().await.unwrap();
 }
@@ -2650,9 +2652,9 @@ async fn revoked_row_json(pool: &MySqlPool, table: &str, key_id: i64) -> Value {
         i64,
         chrono::NaiveDateTime,
         Option<chrono::NaiveDateTime>,
-    ) = sqlx::query_as(&format!(
+    ) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT name, created_by_user_id, created_at, last_used_at FROM {table} WHERE id = ?"
-    ))
+    )))
     .bind(key_id)
     .fetch_one(pool)
     .await

@@ -1126,12 +1126,12 @@ async fn libelle_avec_nom_maximal(pool: MySqlPool) {
 #[sqlx::test(migrations = "./test-schema")]
 async fn atomicite_toutes_ou_aucune(pool: MySqlPool) {
     let dec = jeu(&pool).await;
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "CREATE TRIGGER refuse_troisieme BEFORE INSERT ON journal_entry_lines FOR EACH ROW \
          BEGIN IF NEW.account_id = {} AND NEW.rate_source = 'revaluation' THEN \
          SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refus du test'; END IF; END",
         dec.usd_passif
-    ))
+    )))
     .execute(&pool)
     .await
     .expect("déclencheur posé");

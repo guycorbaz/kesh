@@ -1825,11 +1825,13 @@ fn avis_tva(raison: &str, annee: i32, tva: &str) -> Value {
 /// La société n'est plus inscrite à la TVA, à aucune date.
 async fn desinscrire(m: &M) {
     for table in ["vat_years", "vat_registrations"] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE company_id = ?"))
-            .bind(m.c.seeded.company_id)
-            .execute(&m.c.pool)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE company_id = ?"
+        )))
+        .bind(m.c.seeded.company_id)
+        .execute(&m.c.pool)
+        .await
+        .unwrap();
     }
 }
 
@@ -1845,8 +1847,12 @@ async fn brouillon(m: &M, date: &str, taux: &str, code: Option<i64>) -> i64 {
 /// des numéros, les écritures et l'audit.
 async fn etat_avant_validation(m: &M, id: i64) -> Value {
     let (_, f) = get(&m.c, &format!("/api/v1/invoices/{id}")).await;
-    let n =
-        async |sql: &str| -> i64 { sqlx::query_scalar(sql).fetch_one(&m.c.pool).await.unwrap() };
+    let n = async |sql: &str| -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&m.c.pool)
+            .await
+            .unwrap()
+    };
     json!([
         f["status"],
         f["version"],

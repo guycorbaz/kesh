@@ -558,7 +558,7 @@ impl Ctx {
     }
 
     async fn scalaire(&self, sql: &str, id: i64) -> i64 {
-        sqlx::query_scalar(sql)
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .fetch_one(&self.pool)
             .await
@@ -576,7 +576,12 @@ impl Ctx {
             "SELECT CAST(COALESCE(SUM(version), 0) AS SIGNED) FROM invoices",
             "SELECT COUNT(*) FROM bank_transactions WHERE status = 'reconciled'",
         ] {
-            out.push(sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap());
+            out.push(
+                sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                    .fetch_one(&self.pool)
+                    .await
+                    .unwrap(),
+            );
         }
         out
     }

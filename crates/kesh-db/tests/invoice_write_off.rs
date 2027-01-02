@@ -1338,9 +1338,9 @@ async fn designate(
     column: &str,
     account_id: Option<i64>,
 ) {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE company_invoice_settings SET {column} = ? WHERE company_id = ?"
-    ))
+    )))
     .bind(account_id)
     .bind(seeded.company_id)
     .execute(pool)
@@ -1744,7 +1744,7 @@ async fn traces(pool: &MySqlPool) -> [i64; 3] {
         .iter()
         .enumerate()
     {
-        out[i] = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+        out[i] = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
             .fetch_one(pool)
             .await
             .unwrap();

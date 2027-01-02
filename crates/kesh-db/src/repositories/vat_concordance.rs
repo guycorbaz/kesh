@@ -398,7 +398,8 @@ where
     E: sqlx::Executor<'e, Database = MySql>,
 {
     let sql = requete_des_ecritures_de_decompte();
-    let mut requete = sqlx::query_as::<_, EcritureDeDecompteBrute>(&sql);
+    let mut requete =
+        sqlx::query_as::<_, EcritureDeDecompteBrute>(sqlx::AssertSqlSafe(sql.as_str()));
     for _ in BRANCHES_DES_ECRITURES_DE_DECOMPTE {
         requete = requete.bind(company_id).bind(du).bind(au);
     }

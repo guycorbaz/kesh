@@ -249,7 +249,7 @@ async fn seed_fiscal_year_and_accounts(
 
 /// Exécute un `EXPLAIN FORMAT=JSON ...` et retourne le JSON parsé.
 async fn explain_json(pool: &MySqlPool, sql: &str, company_id: i64, term: &str) -> JsonValue {
-    let row = sqlx::query(&format!("EXPLAIN FORMAT=JSON {sql}"))
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN FORMAT=JSON {sql}")))
         .bind(company_id)
         .bind(term)
         .fetch_one(pool)

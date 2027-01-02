@@ -93,7 +93,7 @@ pub async fn synthese_par_societe(
     company_id: i64,
     standards: &[Standard],
 ) -> Result<Vec<SynthesePrompt>, DbError> {
-    let rows = sqlx::query_as::<_, SyntheseRow>(&format!(
+    let rows = sqlx::query_as::<_, SyntheseRow>(sqlx::AssertSqlSafe(format!(
         "SELECT p.id, p.name, p.is_standard, p.version, \
                 d.number AS d_numero, d.origin AS d_origine, d.state AS d_etat, \
                 d.nature AS d_nature, \
@@ -108,7 +108,7 @@ pub async fn synthese_par_societe(
               AND v.number = {NUMERO_EN_VIGUEUR_SQL} \
          WHERE p.company_id = ? \
          ORDER BY p.name, p.id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(pool)
     .await
@@ -184,9 +184,9 @@ pub async fn historique(
     company_id: i64,
     prompt_id: i64,
 ) -> Result<Option<(McpPrompt, Vec<VersionHistorique>)>, DbError> {
-    let Some(prompt) = sqlx::query_as::<_, McpPrompt>(&format!(
+    let Some(prompt) = sqlx::query_as::<_, McpPrompt>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES_PROMPT} FROM mcp_prompts p WHERE p.id = ? AND p.company_id = ?"
-    ))
+    )))
     .bind(prompt_id)
     .bind(company_id)
     .fetch_optional(pool)
@@ -195,7 +195,7 @@ pub async fn historique(
     else {
         return Ok(None);
     };
-    let versions = sqlx::query_as::<_, HistoriqueRow>(&format!(
+    let versions = sqlx::query_as::<_, HistoriqueRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES_VERSION}, au.username AS auteur_nom, de.username AS decideur_nom, \
                 k.name AS cle_nom, \
                 CASE WHEN k.id IS NULL THEN NULL \
@@ -205,7 +205,7 @@ pub async fn historique(
          LEFT JOIN users de ON de.id = v.decided_by_user_id \
          LEFT JOIN mcp_keys k ON k.id = v.author_mcp_key_id \
          WHERE v.prompt_id = ? ORDER BY v.number"
-    ))
+    )))
     .bind(prompt.id)
     .fetch_all(pool)
     .await
@@ -275,7 +275,7 @@ pub async fn en_vigueur_par_societe(
     pool: &MySqlPool,
     company_id: i64,
 ) -> Result<Vec<VersionEnVigueur>, DbError> {
-    sqlx::query_as::<_, VigueurRow>(&requete_en_vigueur(""))
+    sqlx::query_as::<_, VigueurRow>(sqlx::AssertSqlSafe(requete_en_vigueur("")))
         .bind(company_id)
         .fetch_all(pool)
         .await
@@ -297,7 +297,7 @@ pub async fn en_vigueur_par_nom(
     if !nom_conforme(nom) {
         return Ok(None);
     }
-    sqlx::query_as::<_, VigueurRow>(&requete_en_vigueur("AND p.name = ?"))
+    sqlx::query_as::<_, VigueurRow>(sqlx::AssertSqlSafe(requete_en_vigueur("AND p.name = ?")))
         .bind(company_id)
         .bind(nom)
         .fetch_optional(pool)
@@ -329,10 +329,10 @@ async fn verrouiller_prompt(
     company_id: i64,
     prompt_id: i64,
 ) -> Result<Option<McpPrompt>, DbError> {
-    sqlx::query_as::<_, McpPrompt>(&format!(
+    sqlx::query_as::<_, McpPrompt>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES_PROMPT} FROM mcp_prompts p \
          WHERE p.id = ? AND p.company_id = ? FOR UPDATE"
-    ))
+    )))
     .bind(prompt_id)
     .bind(company_id)
     .fetch_optional(&mut **tx)
@@ -637,10 +637,10 @@ pub async fn proposer_version_agent_in_tx(
     if a_valider >= i64::from(plafond) {
         return Err(ErreurEcriturePrompt::PlafondAtteint);
     }
-    let existant: Option<McpPrompt> = sqlx::query_as(&format!(
+    let existant: Option<McpPrompt> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES_PROMPT} FROM mcp_prompts p \
          WHERE p.company_id = ? AND p.name = ? FOR UPDATE"
-    ))
+    )))
     .bind(company_id)
     .bind(nom)
     .fetch_optional(&mut **tx)
@@ -917,7 +917,7 @@ async fn amorcer_societe(
     if !verrouiller_societe(tx, company_id).await? {
         return Ok(false);
     }
-    let en_base: Vec<StandardEnBase> = sqlx::query_as(&format!(
+    let en_base: Vec<StandardEnBase> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT p.id, p.name, v.origin AS v_origine, v.nature AS v_nature, \
                 v.description AS v_description, v.body AS v_body \
          FROM mcp_prompts p \
@@ -925,7 +925,7 @@ async fn amorcer_societe(
               AND v.number = {NUMERO_EN_VIGUEUR_SQL} \
          WHERE p.company_id = ? AND p.is_standard = TRUE \
          ORDER BY p.id FOR UPDATE"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(&mut **tx)
     .await

@@ -211,7 +211,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, SeededCompany, i64) {
 /// 0.17.7, ou d'une écriture hors de la route.
 async fn set_format(pool: &MySqlPool, company_id: i64, column: &str, format: &str) {
     let sql = format!("UPDATE company_invoice_settings SET {column} = ? WHERE company_id = ?");
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(format)
         .bind(company_id)
         .execute(pool)
@@ -221,7 +221,7 @@ async fn set_format(pool: &MySqlPool, company_id: i64, column: &str, format: &st
 
 async fn stored_format(pool: &MySqlPool, company_id: i64, column: &str) -> String {
     let sql = format!("SELECT {column} FROM company_invoice_settings WHERE company_id = ?");
-    sqlx::query_scalar(&sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .fetch_one(pool)
         .await
@@ -240,7 +240,7 @@ async fn rename_fiscal_year(pool: &MySqlPool, fiscal_year_id: i64, name: &str) {
 /// Le compteur d'un exercice ; `None` tant qu'aucun numéro n'y a été tiré.
 async fn counter(pool: &MySqlPool, table: &str, fiscal_year_id: i64) -> Option<i64> {
     let sql = format!("SELECT next_number FROM {table} WHERE fiscal_year_id = ?");
-    sqlx::query_scalar(&sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(fiscal_year_id)
         .fetch_optional(pool)
         .await

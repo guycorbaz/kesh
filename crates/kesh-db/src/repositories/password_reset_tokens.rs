@@ -53,9 +53,9 @@ pub async fn create(
     let id = i64::try_from(last_id)
         .map_err(|_| DbError::Invariant(format!("last_insert_id {last_id} dépasse i64::MAX")))?;
 
-    sqlx::query_as::<_, PasswordResetToken>(&format!(
+    sqlx::query_as::<_, PasswordResetToken>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM password_reset_tokens WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_one(pool)
     .await
@@ -71,10 +71,10 @@ pub async fn find_valid_by_hash(
     pool: &MySqlPool,
     token_hash: &str,
 ) -> Result<Option<PasswordResetToken>, DbError> {
-    sqlx::query_as::<_, PasswordResetToken>(&format!(
+    sqlx::query_as::<_, PasswordResetToken>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM password_reset_tokens \
          WHERE token_hash = ? AND used_at IS NULL AND expires_at > NOW(3)"
-    ))
+    )))
     .bind(token_hash)
     .fetch_optional(pool)
     .await

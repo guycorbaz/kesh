@@ -307,7 +307,7 @@ impl Ctx {
     }
 
     async fn compter(&self, sql: &str) -> i64 {
-        sqlx::query_scalar(sql)
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .fetch_one(&self.pool)
             .await
             .unwrap_or_else(|e| panic!("{sql} : {e}"))

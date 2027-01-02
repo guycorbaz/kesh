@@ -27,12 +27,12 @@
 //! (manuel d'administration, § *Exporter (sauvegarde complète)*).
 //!
 //! ⚠️ **Dépendance signalée** : l'ouverture passe par `sqlx::Transaction::begin`,
-//! exportée mais `#[doc(hidden)]` (sqlx 0.8.6, `sqlx-core/src/transaction.rs:98`),
+//! exportée mais `#[doc(hidden)]` (sqlx 0.9.1, `sqlx-core/src/transaction.rs:99`),
 //! donc hors contrat semver. C'est la seule API qui rende une transaction
 //! `'static` sur une connexion où l'on vient de poser le `SET TRANSACTION`
 //! (`Connection::begin_with` emprunte la connexion ; `Pool::begin_with` en prend
-//! une neuve). Non épinglée (`Cargo.toml` porte `0.8`, seul `Cargo.lock` tient
-//! la 0.8.6) : à une montée de sqlx, les tests de `backup::tests` (session
+//! une neuve). Non épinglée (`Cargo.toml` porte `0.9.1`, seul `Cargo.lock` tient
+//! la version exacte) : à une montée de sqlx, les tests de `backup::tests` (session
 //! `READ COMMITTED`, connexion rendue hors transaction, session inchangée) sont
 //! ceux qui diraient qu'un comportement a changé.
 //!

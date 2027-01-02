@@ -1092,7 +1092,7 @@ fn message_propre(message: &str) {
 }
 
 async fn sql(pool: &MySqlPool, requete: &str, valeur: &str, id: i64) {
-    sqlx::query(requete)
+    sqlx::query(sqlx::AssertSqlSafe(requete))
         .bind(valeur)
         .bind(id)
         .execute(pool)

@@ -617,7 +617,7 @@ async fn settlement_fingerprint(
             tx,
         ),
     ] {
-        let v: Option<String> = sqlx::query_scalar(sql)
+        let v: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .fetch_one(pool)
             .await

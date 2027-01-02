@@ -106,7 +106,7 @@ where
         "SELECT {} FROM bank_profiles WHERE id = ? AND company_id = ?",
         COLUMNS
     );
-    sqlx::query_as::<_, BankProfile>(&query)
+    sqlx::query_as::<_, BankProfile>(sqlx::AssertSqlSafe(query.as_str()))
         .bind(id)
         .bind(company_id)
         .fetch_optional(executor)
@@ -123,12 +123,12 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, BankProfile>(&format!(
+    sqlx::query_as::<_, BankProfile>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM bank_profiles \
          WHERE company_id = ? \
          ORDER BY id",
         COLUMNS
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -147,7 +147,7 @@ pub async fn list_by_company(
          ORDER BY updated_at DESC LIMIT ? OFFSET ?",
         COLUMNS
     );
-    let profiles = sqlx::query_as::<_, BankProfile>(&query)
+    let profiles = sqlx::query_as::<_, BankProfile>(sqlx::AssertSqlSafe(query.as_str()))
         .bind(company_id)
         .bind(limit)
         .bind(offset)
@@ -183,7 +183,7 @@ where
          ORDER BY updated_at DESC",
         COLUMNS
     );
-    let candidates = sqlx::query_as::<_, BankProfile>(&query)
+    let candidates = sqlx::query_as::<_, BankProfile>(sqlx::AssertSqlSafe(query.as_str()))
         .bind(company_id)
         .fetch_all(executor)
         .await

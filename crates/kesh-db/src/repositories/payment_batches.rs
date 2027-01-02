@@ -219,9 +219,9 @@ struct Accepted {
 }
 
 async fn fetch_items(pool: &MySqlPool, batch_id: i64) -> Result<Vec<PaymentBatchItem>, DbError> {
-    sqlx::query_as::<_, PaymentBatchItem>(&format!(
+    sqlx::query_as::<_, PaymentBatchItem>(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLS} FROM payment_batch_items WHERE payment_batch_id = ? ORDER BY position"
-    ))
+    )))
     .bind(batch_id)
     .fetch_all(pool)
     .await
@@ -304,7 +304,7 @@ pub async fn create_batch(
         a_verrouiller.dedup();
         if !a_verrouiller.is_empty() {
             let sql = lock_invoices_sql(a_verrouiller.len());
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
             for id in &a_verrouiller {
                 q = q.bind(id);
             }
@@ -509,17 +509,17 @@ pub async fn create_batch(
         }
 
         // (4) Relire + audit.
-        let batch = sqlx::query_as::<_, PaymentBatch>(&format!(
+        let batch = sqlx::query_as::<_, PaymentBatch>(sqlx::AssertSqlSafe(format!(
             "SELECT {BATCH_COLS} FROM payment_batches WHERE id = ? AND company_id = ?"
-        ))
+        )))
         .bind(batch_id)
         .bind(company_id)
         .fetch_one(&mut *tx)
         .await
         .map_err(map_db_error)?;
-        let items = sqlx::query_as::<_, PaymentBatchItem>(&format!(
+        let items = sqlx::query_as::<_, PaymentBatchItem>(sqlx::AssertSqlSafe(format!(
             "SELECT {ITEM_COLS} FROM payment_batch_items WHERE payment_batch_id = ? ORDER BY position"
-        ))
+        )))
         .bind(batch_id)
         .fetch_all(&mut *tx)
         .await
@@ -652,9 +652,9 @@ async fn validate_invoice_for_batch(
     }
 
     // Déjà dans un lot `generated` (ligne non libérée) ?
-    let in_batch: Option<i64> = sqlx::query_scalar(&format!(
+    let in_batch: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT pbi.id {OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ? LIMIT 1"
-    ))
+    )))
     .bind(sid)
     .fetch_optional(&mut **tx)
     .await
@@ -669,10 +669,10 @@ async fn validate_invoice_for_batch(
     // d'un lot `confirmed` ou `cancelled`. Le plus récent est nommé ; la
     // libération se répète lot par lot. `releasable` : faux pour un lot annulé
     // par le motif `debit_on_statement`, dont les factures restent retenues.
-    let held: Option<(i64, Option<String>)> = sqlx::query_as(&format!(
+    let held: Option<(i64, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT pb.id, pb.cancel_declaration {HOLDING_BATCH_LINE_SQL} \
          AND pbi.supplier_invoice_id = ? AND pb.company_id = ? ORDER BY pb.id DESC LIMIT 1"
-    ))
+    )))
     .bind(sid)
     .bind(company_id)
     .fetch_optional(&mut **tx)
@@ -833,9 +833,9 @@ pub async fn confirm_batch(
 
     let result = async {
         // (1) Verrou lot + garde statut.
-        let batch = sqlx::query_as::<_, PaymentBatch>(&format!(
+        let batch = sqlx::query_as::<_, PaymentBatch>(sqlx::AssertSqlSafe(format!(
             "SELECT {BATCH_COLS} FROM payment_batches WHERE id = ? AND company_id = ? FOR UPDATE"
-        ))
+        )))
         .bind(batch_id)
         .bind(company_id)
         .fetch_optional(&mut *tx)
@@ -877,9 +877,9 @@ pub async fn confirm_batch(
         }
 
         // (3) Régler chaque facture du lot (atomique, pay_in_tx GUARD-FREE).
-        let items = sqlx::query_as::<_, PaymentBatchItem>(&format!(
+        let items = sqlx::query_as::<_, PaymentBatchItem>(sqlx::AssertSqlSafe(format!(
             "SELECT {ITEM_COLS} FROM payment_batch_items WHERE payment_batch_id = ? ORDER BY position"
-        ))
+        )))
         .bind(batch_id)
         .fetch_all(&mut *tx)
         .await
@@ -958,9 +958,9 @@ pub async fn confirm_batch(
             return Err(DbError::OptimisticLockConflict);
         }
 
-        let updated = sqlx::query_as::<_, PaymentBatch>(&format!(
+        let updated = sqlx::query_as::<_, PaymentBatch>(sqlx::AssertSqlSafe(format!(
             "SELECT {BATCH_COLS} FROM payment_batches WHERE id = ? AND company_id = ?"
-        ))
+        )))
         .bind(batch_id)
         .bind(company_id)
         .fetch_one(&mut *tx)
@@ -1004,9 +1004,9 @@ async fn lock_batch(
     company_id: i64,
     batch_id: i64,
 ) -> Result<PaymentBatch, DbError> {
-    sqlx::query_as::<_, PaymentBatch>(&format!(
+    sqlx::query_as::<_, PaymentBatch>(sqlx::AssertSqlSafe(format!(
         "SELECT {BATCH_COLS} FROM payment_batches WHERE id = ? AND company_id = ? FOR UPDATE"
-    ))
+    )))
     .bind(batch_id)
     .bind(company_id)
     .fetch_optional(&mut **tx)
@@ -1021,17 +1021,17 @@ async fn reread_in_tx(
     company_id: i64,
     batch_id: i64,
 ) -> Result<PaymentBatchWithItems, DbError> {
-    let batch = sqlx::query_as::<_, PaymentBatch>(&format!(
+    let batch = sqlx::query_as::<_, PaymentBatch>(sqlx::AssertSqlSafe(format!(
         "SELECT {BATCH_COLS} FROM payment_batches WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(batch_id)
     .bind(company_id)
     .fetch_one(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    let items = sqlx::query_as::<_, PaymentBatchItem>(&format!(
+    let items = sqlx::query_as::<_, PaymentBatchItem>(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLS} FROM payment_batch_items WHERE payment_batch_id = ? ORDER BY position"
-    ))
+    )))
     .bind(batch_id)
     .fetch_all(&mut **tx)
     .await
@@ -1294,9 +1294,9 @@ pub async fn releasable_invoices(
     .fetch_all(pool)
     .await
     .map_err(map_db_error)?;
-    let retenant: std::collections::HashSet<i64> = sqlx::query_scalar::<_, i64>(&format!(
+    let retenant: std::collections::HashSet<i64> = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT pbi.id {HOLDING_BATCH_LINE_SQL} AND pbi.payment_batch_id = ? AND pb.company_id = ?"
-    ))
+    )))
     .bind(batch.id)
     .bind(batch.company_id)
     .fetch_all(pool)
@@ -1331,19 +1331,19 @@ async fn release_one_in_tx(
         supplier_invoice_id: sid,
         reason,
     };
-    let item = sqlx::query_as::<_, PaymentBatchItem>(&format!(
+    let item = sqlx::query_as::<_, PaymentBatchItem>(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLS} FROM payment_batch_items \
          WHERE payment_batch_id = ? AND supplier_invoice_id = ?"
-    ))
+    )))
     .bind(batch.id)
     .bind(sid)
     .fetch_optional(&mut **tx)
     .await
     .map_err(map_db_error)?
     .ok_or(DbError::NotFound)?;
-    let holding: Option<i64> = sqlx::query_scalar(&format!(
+    let holding: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT pbi.id {HOLDING_BATCH_LINE_SQL} AND pbi.id = ?"
-    ))
+    )))
     .bind(item.id)
     .fetch_optional(&mut **tx)
     .await
@@ -1476,10 +1476,10 @@ pub async fn download_pain001(
         let (xml, first) = match garde {
             Some(xml) => (xml, false),
             None => {
-                let items = sqlx::query_as::<_, PaymentBatchItem>(&format!(
+                let items = sqlx::query_as::<_, PaymentBatchItem>(sqlx::AssertSqlSafe(format!(
                     "SELECT {ITEM_COLS} FROM payment_batch_items \
                      WHERE payment_batch_id = ? ORDER BY position"
-                ))
+                )))
                 .bind(batch_id)
                 .fetch_all(&mut *tx)
                 .await
@@ -1544,7 +1544,10 @@ pub async fn invoice_numbers(
         "SELECT id, internal_number, supplier_invoice_number FROM supplier_invoices \
          WHERE company_id = ? AND id IN ({marqueurs})"
     );
-    let mut q = sqlx::query_as::<_, (i64, Option<String>, Option<String>)>(&sql).bind(company_id);
+    let mut q = sqlx::query_as::<_, (i64, Option<String>, Option<String>)>(sqlx::AssertSqlSafe(
+        sql.as_str(),
+    ))
+    .bind(company_id);
     for id in supplier_invoice_ids {
         q = q.bind(*id);
     }
@@ -1561,9 +1564,9 @@ pub async fn get(
     company_id: i64,
     batch_id: i64,
 ) -> Result<Option<PaymentBatchWithItems>, DbError> {
-    let batch = sqlx::query_as::<_, PaymentBatch>(&format!(
+    let batch = sqlx::query_as::<_, PaymentBatch>(sqlx::AssertSqlSafe(format!(
         "SELECT {BATCH_COLS} FROM payment_batches WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(batch_id)
     .bind(company_id)
     .fetch_optional(pool)
@@ -1589,10 +1592,10 @@ pub async fn list(
             .fetch_one(pool)
             .await
             .map_err(map_db_error)?;
-    let items = sqlx::query_as::<_, PaymentBatch>(&format!(
+    let items = sqlx::query_as::<_, PaymentBatch>(sqlx::AssertSqlSafe(format!(
         "SELECT {BATCH_COLS} FROM payment_batches WHERE company_id = ? \
          ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
-    ))
+    )))
     .bind(company_id)
     .bind(limit)
     .bind(offset)
@@ -1780,11 +1783,11 @@ pub async fn held_by_confirmed_batch_for_invoice<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT pb.id {HOLDING_BATCH_LINE_SQL} \
          AND pb.status = 'confirmed' AND pbi.supplier_invoice_id = ? AND pb.company_id = ? \
          ORDER BY pb.confirmed_at DESC, pb.id DESC LIMIT 1"
-    ))
+    )))
     .bind(supplier_invoice_id)
     .bind(company_id)
     .fetch_optional(executor)
@@ -1800,9 +1803,9 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, PaymentBatch>(&format!(
+    sqlx::query_as::<_, PaymentBatch>(sqlx::AssertSqlSafe(format!(
         "SELECT {BATCH_COLS} FROM payment_batches WHERE company_id = ? ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await

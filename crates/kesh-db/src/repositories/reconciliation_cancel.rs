@@ -361,7 +361,7 @@ async fn classify(
          WHERE company_id = ? AND journal_entry_id = ? ORDER BY journal_entry_id, invoice_id{}",
         if for_update { " FOR UPDATE" } else { "" }
     );
-    let rows: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(&sql)
+    let rows: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(entry_id)
         .fetch_all(&mut *conn)
@@ -392,7 +392,7 @@ async fn classify(
         "{SUPPLIER_SETTLEMENT_CLASSIFY_SQL}{}",
         if for_update { " FOR UPDATE" } else { "" }
     );
-    let supplier: Vec<(i64, Option<i64>)> = sqlx::query_as(&sql)
+    let supplier: Vec<(i64, Option<i64>)> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(entry_id)
         .fetch_all(&mut *conn)
@@ -439,7 +439,7 @@ async fn find(
         bank_transactions::COLUMNS,
         if for_update { " FOR UPDATE" } else { "" }
     );
-    sqlx::query_as::<_, BankTransaction>(&sql)
+    sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(bank_transaction_id)
         .bind(company_id)
         .fetch_optional(&mut *conn)
@@ -710,7 +710,7 @@ pub struct ReconciliationView {
 /// company_id = ?`), dans l'instantané de la vue.
 async fn number_of(
     conn: &mut MySqlConnection,
-    sql: &str,
+    sql: &'static str,
     id: i64,
     company_id: i64,
 ) -> Result<Option<String>, DbError> {
@@ -1487,13 +1487,13 @@ async fn provider_group_siblings(
     entry_id: i64,
     unlinking: i64,
 ) -> Result<Vec<(i64, i64)>, DbError> {
-    let ids: Vec<i64> = sqlx::query_scalar(&format!(
+    let ids: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT bt.id FROM bank_transactions bt \
          JOIN bank_accounts ba ON ba.id = bt.bank_account_id \
          WHERE bt.company_id = ? AND bt.matched_entry_id = ? AND bt.id <> ? \
            AND bt.status = 'reconciled' AND {PROVIDER_GROUP_SIBLING} \
          ORDER BY bt.id"
-    ))
+    )))
     .bind(company_id)
     .bind(entry_id)
     .bind(unlinking)

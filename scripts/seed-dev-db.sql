@@ -5,7 +5,7 @@
 -- l'exécuterait AVANT les migrations, sur des tables qui n'existent pas encore.
 -- L'ordre est : `sqlx migrate run` d'abord, ce seed ensuite.
 --
---   export DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh'
+--   export DATABASE_URL='mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci'
 --   sqlx migrate run --source crates/kesh-db/migrations
 --   docker exec -i kesh-mariadb-dev mariadb -uroot -pkesh_dev_root kesh \
 --     < scripts/seed-dev-db.sql

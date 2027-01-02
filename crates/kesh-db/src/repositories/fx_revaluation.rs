@@ -198,7 +198,7 @@ pub async fn candidate_currencies(
     let sql = format!(
         "SELECT DISTINCT a.currency FROM accounts a WHERE a.company_id = ? AND {CANDIDATE_PREDICATE}"
     );
-    let rows: Vec<String> = sqlx::query_scalar(&sql)
+    let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .fetch_all(&mut *conn)
         .await
@@ -427,7 +427,7 @@ pub async fn lines_for_fiscal_year(
         "SELECT {ACCOUNT_COLUMNS} FROM accounts a WHERE a.company_id = ? AND {CANDIDATE_PREDICATE} \
          ORDER BY a.number ASC, a.id ASC"
     );
-    let candidates: Vec<RevaluationAccount> = sqlx::query_as(&sql)
+    let candidates: Vec<RevaluationAccount> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .fetch_all(&mut *conn)
         .await
@@ -569,11 +569,12 @@ pub async fn previous_revaluations(
            AND je.entry_date BETWEEN ? AND ? AND jel.account_id IN ({placeholders}) \
          ORDER BY je.entry_date ASC, je.id ASC"
     );
-    let mut q = sqlx::query_as::<_, (i64, i64, Decimal, Decimal)>(&sql)
-        .bind(company_id)
-        .bind(RateProvenance::Revaluation.as_str())
-        .bind(fy.start_date)
-        .bind(fy.end_date);
+    let mut q =
+        sqlx::query_as::<_, (i64, i64, Decimal, Decimal)>(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(company_id)
+            .bind(RateProvenance::Revaluation.as_str())
+            .bind(fy.start_date)
+            .bind(fy.end_date);
     for id in account_ids {
         q = q.bind(id);
     }
@@ -814,7 +815,8 @@ async fn post_in_tx(
         "SELECT {ACCOUNT_COLUMNS} FROM accounts a WHERE a.company_id = ? AND a.id IN ({placeholders}) \
          ORDER BY a.number ASC, a.id ASC LOCK IN SHARE MODE"
     );
-    let mut q = sqlx::query_as::<_, RevaluationAccount>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, RevaluationAccount>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in &request.account_ids {
         q = q.bind(id);
     }
@@ -1067,7 +1069,8 @@ pub async fn find_accounts(
         "SELECT {ACCOUNT_COLUMNS} FROM accounts a WHERE a.company_id = ? AND a.id IN ({placeholders}) \
          ORDER BY a.number ASC, a.id ASC"
     );
-    let mut q = sqlx::query_as::<_, RevaluationAccount>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, RevaluationAccount>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in ids {
         q = q.bind(id);
     }

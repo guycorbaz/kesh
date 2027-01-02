@@ -887,9 +887,11 @@ async fn reattach_without_orphans_writes_nothing(pool: MySqlPool) {
         let mut rows = Vec::new();
         for table in ["api_keys", "mcp_keys"] {
             rows.push(
-                sqlx::query_as::<_, (i64, i64, i32, Option<chrono::NaiveDateTime>)>(&format!(
-                    "SELECT id, company_id, version, revoked_at FROM {table} ORDER BY id"
-                ))
+                sqlx::query_as::<_, (i64, i64, i32, Option<chrono::NaiveDateTime>)>(
+                    sqlx::AssertSqlSafe(format!(
+                        "SELECT id, company_id, version, revoked_at FROM {table} ORDER BY id"
+                    )),
+                )
                 .fetch_all(&pool)
                 .await
                 .unwrap(),
@@ -1226,9 +1228,9 @@ async fn repair_keeps_every_referenced_stub(pool: MySqlPool) {
         ("email_templates", by_email_template),
         ("accounts", by_account),
     ] {
-        let n: i64 = sqlx::query_scalar(&format!(
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {table} WHERE company_id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_one(&pool)
         .await
@@ -1313,16 +1315,16 @@ async fn company_referencing_columns_refuses_an_empty_answer(pool: MySqlPool) {
     use sqlx::Connection;
     let base = format!("kesh_157b3_vide_{}", uuid::Uuid::new_v4().simple());
     let mut conn = pool.acquire().await.unwrap().detach();
-    sqlx::raw_sql(&format!("CREATE DATABASE `{base}`"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE `{base}`")))
         .execute(&mut conn)
         .await
         .unwrap();
-    sqlx::raw_sql(&format!("USE `{base}`"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("USE `{base}`")))
         .execute(&mut conn)
         .await
         .unwrap();
     let result = companies::company_referencing_columns(&mut conn).await;
-    sqlx::raw_sql(&format!("DROP DATABASE `{base}`"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE `{base}`")))
         .execute(&mut conn)
         .await
         .unwrap();

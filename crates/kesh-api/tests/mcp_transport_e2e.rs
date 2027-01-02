@@ -232,11 +232,13 @@ fn jwt(user_id: i64, company_id: i64) -> String {
 }
 
 async fn derniere_utilisation(pool: &MySqlPool, table: &str, id: i64) -> Option<NaiveDateTime> {
-    sqlx::query_scalar(&format!("SELECT last_used_at FROM {table} WHERE id = ?"))
-        .bind(id)
-        .fetch_one(pool)
-        .await
-        .unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT last_used_at FROM {table} WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
 }
 
 const ABSENTE: &str = "/mcp-route-absente-326";
