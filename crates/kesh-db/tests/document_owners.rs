@@ -82,7 +82,7 @@ async fn ecriture(
 }
 
 async fn inserer(pool: &MySqlPool, sql: &str, binds: &[Option<i64>]) -> i64 {
-    let mut q = sqlx::query(sql);
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
     for b in binds {
         q = q.bind(*b);
     }
@@ -968,10 +968,10 @@ async fn owners_are_read_by_batches_of_500(pool: MySqlPool) {
         .map(|n| format!("({}, {}, {n}, '2026-02-01', 'OD', 'lot')", s.company, s.fy))
         .collect::<Vec<_>>()
         .join(",");
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
          journal, description) VALUES {valeurs}"
-    ))
+    )))
     .execute(&mut *conn)
     .await
     .unwrap();

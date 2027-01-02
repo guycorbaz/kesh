@@ -530,7 +530,7 @@ pub async fn truncate_all(pool: &MySqlPool) -> Result<(), FixtureError> {
     // puis on restaure FK_CHECKS=1 AVANT de retourner l'erreur.
     let truncate_result: Result<(), sqlx::Error> = async {
         for table in TABLES_TO_TRUNCATE {
-            sqlx::query(&format!("TRUNCATE TABLE {table}"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("TRUNCATE TABLE {table}")))
                 .execute(&mut *conn)
                 .await?;
         }
@@ -745,7 +745,7 @@ pub async fn attendre_des_requetes_en_cours_depuis(
         if interrompre() {
             return false;
         }
-        let mut q = sqlx::query_scalar::<_, i64>(&sql);
+        let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql.as_str()));
         for m in motifs {
             q = q.bind(*m);
         }
@@ -782,7 +782,11 @@ pub async fn attendre_des_requetes_en_cours_depuis(
 /// En autocommit, le verrou de la sonde est rendu à la fin de l'instruction :
 /// elle ne retient rien après son retour.
 pub async fn sonde_verrou_nowait(pool: &MySqlPool, sql: &str, id: i64) -> bool {
-    match sqlx::query(sql).bind(id).fetch_all(pool).await {
+    match sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_all(pool)
+        .await
+    {
         Ok(_) => true,
         Err(e) => {
             let numero = e

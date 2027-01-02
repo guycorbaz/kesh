@@ -778,7 +778,10 @@ async fn match_to_bank(pool: &MySqlPool, company_id: i64, entry_id: i64, on: Nai
 }
 
 async fn count(pool: &MySqlPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.expect(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .expect(sql)
 }
 
 /// ⛔ **Le geste nominal** : contre-passation datée du règlement (Story 63-1 ;
@@ -1826,7 +1829,7 @@ mod contrepartie_distincte_de_la_creance {
     }
 
     async fn scalar(pool: &MySqlPool, sql: &str, id: i64) -> i64 {
-        sqlx::query_scalar(sql)
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .fetch_one(pool)
             .await

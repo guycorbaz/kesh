@@ -615,26 +615,30 @@ pub async fn create_opening_complement_in_tx(
             .map_err(map_db_error)?
     };
 
-    let retained: Option<RetainedEarningsAccount> =
-        sqlx::query_as(&format!("{RETAINED_SQL} LOCK IN SHARE MODE"))
+    let retained: Option<RetainedEarningsAccount> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{RETAINED_SQL} LOCK IN SHARE MODE"
+    )))
+    .bind(company_id)
+    .bind(RETAINED_EARNINGS_ROLE)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+
+    // --- 3. Les exercices, une ligne chacun. ------------------------------
+    let first: Option<FyRow> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("{FIRST_FY_SQL} FOR UPDATE")))
             .bind(company_id)
-            .bind(RETAINED_EARNINGS_ROLE)
             .fetch_optional(&mut **tx)
             .await
             .map_err(map_db_error)?;
-
-    // --- 3. Les exercices, une ligne chacun. ------------------------------
-    let first: Option<FyRow> = sqlx::query_as(&format!("{FIRST_FY_SQL} FOR UPDATE"))
-        .bind(company_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?;
-    let candidate: Option<FyRow> = sqlx::query_as(&format!("{CANDIDATE_FY_SQL} FOR UPDATE"))
-        .bind(company_id)
-        .bind(today)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?;
+    let candidate: Option<FyRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{CANDIDATE_FY_SQL} FOR UPDATE"
+    )))
+    .bind(company_id)
+    .bind(today)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
 
     // --- 4. Les lectures ordinaires — l'instantané s'ouvre ici. ----------
     let mut moved_qb: QueryBuilder<MySql> = QueryBuilder::new(

@@ -102,7 +102,8 @@ spec. Au-delà des 10 min visées : le cache des navigateurs (D-6-1-A) est le le
 ### L'utilisateur MariaDB de la CI : `kesh`, pas `root` (Story 31-2)
 
 Le job `backend` applique `scripts/mariadb-init/01-dev-grants.sql` en `root` (étape « Apply dev grants », après
-« Install mariadb-client », `-h 127.0.0.1`), puis emploie `DATABASE_URL=mysql://kesh:kesh_dev@127.0.0.1:3306/kesh` :
+« Install mariadb-client », `-h 127.0.0.1`), puis emploie
+`DATABASE_URL=mysql://kesh:kesh_dev@127.0.0.1:3306/kesh?collation=utf8mb4_unicode_ci` (la collation de la production, `docs/testing.md`) :
 `kesh` a exactement les droits du conteneur de dev — `ALL` sur `kesh`.*, `\_sqlx\_test%`.* et `kesh%`.*, aucun droit
 global. Migrations et seed restent en `root` : c'est de l'outillage, pas le chemin de l'application. Les jobs
 `e2e-smoke` et `release.yml` emploient le `kesh` que crée le service (`ALL` sur `kesh`.*, les droits de la production).

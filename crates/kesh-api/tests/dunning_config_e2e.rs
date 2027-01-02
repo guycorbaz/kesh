@@ -406,7 +406,7 @@ async fn archive_account(pool: &MySqlPool, account_id: i64) {
 }
 
 async fn count(pool: &MySqlPool, sql: &str, cid: i64) -> i64 {
-    sqlx::query_scalar::<_, i64>(sql)
+    sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql))
         .bind(cid)
         .fetch_one(pool)
         .await
@@ -1027,7 +1027,11 @@ async fn delete_ignores_invoices_outside_definition(pool: MySqlPool) {
             _ => None,
         };
         if let Some(sql) = sql {
-            sqlx::query(sql).bind(inv).execute(&pool).await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(inv)
+                .execute(&pool)
+                .await
+                .unwrap();
         }
         assert_deleted(delete_level(&app, &token, ids[1], 0).await.status(), cas);
     }

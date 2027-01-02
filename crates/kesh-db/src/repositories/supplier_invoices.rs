@@ -136,9 +136,9 @@ async fn fetch_lines(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     invoice_id: i64,
 ) -> Result<Vec<SupplierInvoiceLine>, DbError> {
-    sqlx::query_as::<_, SupplierInvoiceLine>(&format!(
+    sqlx::query_as::<_, SupplierInvoiceLine>(sqlx::AssertSqlSafe(format!(
         "SELECT {LINE_COLUMNS} FROM supplier_invoice_lines WHERE supplier_invoice_id = ? ORDER BY position"
-    ))
+    )))
     .bind(invoice_id)
     .fetch_all(&mut **tx)
     .await
@@ -313,9 +313,9 @@ pub async fn get(
         return Ok(None);
     };
 
-    let lines = sqlx::query_as::<_, SupplierInvoiceLine>(&format!(
+    let lines = sqlx::query_as::<_, SupplierInvoiceLine>(sqlx::AssertSqlSafe(format!(
         "SELECT {LINE_COLUMNS} FROM supplier_invoice_lines WHERE supplier_invoice_id = ? ORDER BY position"
-    ))
+    )))
     .bind(inv.id)
     .fetch_all(pool)
     .await
@@ -428,7 +428,8 @@ pub async fn list_filtered(
         "SELECT COUNT(*) FROM supplier_invoices si JOIN contacts c ON c.id = si.contact_id \
          WHERE si.company_id = ?{filter}"
     );
-    let mut count = sqlx::query_scalar::<_, i64>(&count_sql).bind(company_id);
+    let mut count =
+        sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql.as_str())).bind(company_id);
     for s in statuses {
         count = count.bind(*s);
     }
@@ -449,7 +450,9 @@ pub async fn list_filtered(
          WHERE si.company_id = ?{filter} ORDER BY {} LIMIT ? OFFSET ?",
         filtre.sort.order_by()
     );
-    let mut q = sqlx::query_as::<_, SupplierInvoiceListItem>(&items_sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, SupplierInvoiceListItem>(sqlx::AssertSqlSafe(items_sql.as_str()))
+            .bind(company_id);
     for s in statuses {
         q = q.bind(*s);
     }
@@ -1360,13 +1363,15 @@ pub async fn lock_draft_in_tx(
     id: i64,
     version: i32,
 ) -> Result<SupplierInvoice, DbError> {
-    let inv = sqlx::query_as::<_, SupplierInvoice>(&format!("{FIND_SCOPED_SQL} FOR UPDATE"))
-        .bind(id)
-        .bind(company_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?
-        .ok_or(DbError::NotFound)?;
+    let inv = sqlx::query_as::<_, SupplierInvoice>(sqlx::AssertSqlSafe(format!(
+        "{FIND_SCOPED_SQL} FOR UPDATE"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .ok_or(DbError::NotFound)?;
     if inv.status != "draft" {
         return Err(DbError::IllegalStateTransition(format!(
             "seul un brouillon se modifie (statut actuel : '{}')",
@@ -1664,13 +1669,15 @@ pub async fn delete_draft_in_tx(
     id: i64,
     user_id: i64,
 ) -> Result<DeletedDraft, DbError> {
-    let inv = sqlx::query_as::<_, SupplierInvoice>(&format!("{FIND_SCOPED_SQL} FOR UPDATE"))
-        .bind(id)
-        .bind(company_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?
-        .ok_or(DbError::NotFound)?;
+    let inv = sqlx::query_as::<_, SupplierInvoice>(sqlx::AssertSqlSafe(format!(
+        "{FIND_SCOPED_SQL} FOR UPDATE"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .ok_or(DbError::NotFound)?;
     match inv.status.as_str() {
         "draft" => {}
         "open" => return Err(DbError::SupplierInvoiceMustBeUnvalidatedFirst),
@@ -2055,13 +2062,15 @@ pub async fn unvalidate_in_tx_with_policy(
     use crate::errors::{SupplierUnvalidationBlocker as B, SupplierUnvalidationHint as Hint};
 
     // (1) La facture, sous verrou.
-    let inv = sqlx::query_as::<_, SupplierInvoice>(&format!("{FIND_SCOPED_SQL} FOR UPDATE"))
-        .bind(id)
-        .bind(company_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?
-        .ok_or(DbError::NotFound)?;
+    let inv = sqlx::query_as::<_, SupplierInvoice>(sqlx::AssertSqlSafe(format!(
+        "{FIND_SCOPED_SQL} FOR UPDATE"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .ok_or(DbError::NotFound)?;
     // Revue P1, E-6 : un numéro vide ou blanc vaut absent (même règle que K8).
     // Story 33-1b (#926) : la forme courte, le numéro interne d'abord.
     let document_label = kesh_core::invoice_format::supplier_invoice_short_label(
@@ -2109,10 +2118,10 @@ pub async fn unvalidate_in_tx_with_policy(
     })?;
 
     // (2) Le lot `generated` (ligne non libérée, lecture verrouillante).
-    let batch: Option<i64> = sqlx::query_scalar(&format!(
+    let batch: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT pb.id {OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ? LIMIT 1 \
          LOCK IN SHARE MODE"
-    ))
+    )))
     .bind(id)
     .fetch_optional(&mut **tx)
     .await
@@ -2188,10 +2197,10 @@ pub async fn unvalidate_in_tx_with_policy(
         // `JSON_VALUE` rend un `LONGBLOB` : converti ici en entier (une valeur
         // illisible vaut 0, qu'aucune écriture ne porte) ; `NULL` pour une
         // annulation sans paiement.
-        let traces: Vec<Option<i64>> = sqlx::query_scalar(&format!(
+        let traces: Vec<Option<i64>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT CAST({DETACHED_SETTLEMENT_ENTRY} AS SIGNED) FROM {DETACHED_SETTLEMENT_TRACES} \
                AND si.id = ? ORDER BY al.id"
-        ))
+        )))
         .bind(company_id)
         .bind(company_id)
         .bind(id)
@@ -2537,13 +2546,15 @@ pub async fn validate_in_tx_avec_avertissements(
     use crate::repositories::{company_invoice_settings, fiscal_years, journal_entries};
 
     // (−1) La facture, sous verrou ; son statut, puis sa version.
-    let inv = sqlx::query_as::<_, SupplierInvoice>(&format!("{FIND_SCOPED_SQL} FOR UPDATE"))
-        .bind(id)
-        .bind(company_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?
-        .ok_or(DbError::NotFound)?;
+    let inv = sqlx::query_as::<_, SupplierInvoice>(sqlx::AssertSqlSafe(format!(
+        "{FIND_SCOPED_SQL} FOR UPDATE"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .ok_or(DbError::NotFound)?;
     if inv.status != "draft" {
         return Err(DbError::IllegalStateTransition(format!(
             "seul un brouillon se valide (statut actuel : '{}')",
@@ -3032,10 +3043,10 @@ async fn in_generated_batch(
     company_id: i64,
     supplier_invoice_id: i64,
 ) -> Result<Option<(i64, chrono::NaiveDate)>, DbError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT pb.id, pb.requested_execution_date {OPEN_BATCH_LINE_SQL} \
          AND pbi.supplier_invoice_id = ? AND pb.company_id = ? ORDER BY pb.id LIMIT 1"
-    ))
+    )))
     .bind(supplier_invoice_id)
     .bind(company_id)
     .fetch_optional(&mut *conn)
@@ -3176,13 +3187,15 @@ pub async fn pay_in_tx_as(
     let user_id = actor.user_id;
 
     // (1) Verrou facture + garde statut.
-    let inv = sqlx::query_as::<_, SupplierInvoice>(&format!("{FIND_SCOPED_SQL} FOR UPDATE"))
-        .bind(id)
-        .bind(company_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?
-        .ok_or(DbError::NotFound)?;
+    let inv = sqlx::query_as::<_, SupplierInvoice>(sqlx::AssertSqlSafe(format!(
+        "{FIND_SCOPED_SQL} FOR UPDATE"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .ok_or(DbError::NotFound)?;
     if inv.status != "open" {
         return Err(DbError::IllegalStateTransition(format!(
             "seule une facture validée peut être réglée (statut actuel : '{}')",
@@ -3607,12 +3620,14 @@ pub async fn lock_for_bank_settlement_in_tx(
     amount: Decimal,
 ) -> Result<Result<LockedForSettlement, SupplierSettlementRefusal>, DbError> {
     // (a) La facture.
-    let invoice = sqlx::query_as::<_, SupplierInvoice>(&format!("{FIND_SCOPED_SQL} FOR UPDATE"))
-        .bind(supplier_invoice_id)
-        .bind(company_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?;
+    let invoice = sqlx::query_as::<_, SupplierInvoice>(sqlx::AssertSqlSafe(format!(
+        "{FIND_SCOPED_SQL} FOR UPDATE"
+    )))
+    .bind(supplier_invoice_id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
     let Some(invoice) = invoice else {
         return Ok(Err(SupplierSettlementRefusal::NotFound));
     };
@@ -3643,10 +3658,10 @@ pub async fn lock_for_bank_settlement_in_tx(
 
     // (c) L'appartenance à un lot `generated` (ligne non libérée), en lecture
     //     verrouillante.
-    let in_batch: Option<i64> = sqlx::query_scalar(&format!(
+    let in_batch: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT pb.id {OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ? LIMIT 1 \
          LOCK IN SHARE MODE"
-    ))
+    )))
     .bind(supplier_invoice_id)
     .fetch_optional(&mut **tx)
     .await
@@ -3875,13 +3890,15 @@ pub async fn cancel_in_tx(
     use crate::repositories::journal_entries::{self, ReversalAuthority};
 
     // (1) Verrou facture, puis verrou de l'écriture d'achat ET de son exercice.
-    let inv = sqlx::query_as::<_, SupplierInvoice>(&format!("{FIND_SCOPED_SQL} FOR UPDATE"))
-        .bind(id)
-        .bind(company_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?
-        .ok_or(DbError::NotFound)?;
+    let inv = sqlx::query_as::<_, SupplierInvoice>(sqlx::AssertSqlSafe(format!(
+        "{FIND_SCOPED_SQL} FOR UPDATE"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .ok_or(DbError::NotFound)?;
     //     Story v017-4a (AC-13) — un brouillon n'a pas d'écriture d'achat : le
     //     rang 1 le refuse avant toute lecture de l'écriture.
     if inv.status == "draft" {
@@ -3984,11 +4001,11 @@ pub async fn cancel_in_tx(
     //     facture validée). ⛔ L'écriture de règlement n'est PAS contre-passée.
     //     Story 43-1a (M2) : la ligne de règlement avec l'écriture, par le
     //     fragment partagé.
-    let rows = sqlx::query(&format!(
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE supplier_invoices SET status = 'cancelled', {CLEAR_SETTLEMENT_SQL}, \
          version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND status IN ('open', 'paid')"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .bind(inv.version)
@@ -4212,13 +4229,15 @@ pub async fn cancel_settlement_in_tx(
     use crate::repositories::journal_entries::{self, ReversalAuthority};
 
     // (1) Verrou facture.
-    let inv = sqlx::query_as::<_, SupplierInvoice>(&format!("{FIND_SCOPED_SQL} FOR UPDATE"))
-        .bind(id)
-        .bind(company_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)?
-        .ok_or(DbError::NotFound)?;
+    let inv = sqlx::query_as::<_, SupplierInvoice>(sqlx::AssertSqlSafe(format!(
+        "{FIND_SCOPED_SQL} FOR UPDATE"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .ok_or(DbError::NotFound)?;
 
     // (1-bis) ⛔ Verrou sur l'écriture de règlement ET son exercice — même
     // raison que l'étape 2-bis du geste client (Story 25-3-a-1, passe 1 de
@@ -4317,11 +4336,11 @@ pub async fn cancel_settlement_in_tx(
     //     le lien survit dans l'audit et au grand livre (`reverses_entry_id`).
     //     Story 43-1a (M2) : la ligne de règlement avec l'écriture, par le
     //     fragment partagé.
-    let rows = sqlx::query(&format!(
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE supplier_invoices SET status = 'open', {CLEAR_SETTLEMENT_SQL}, \
          version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND status = 'paid'"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .bind(inv.version)

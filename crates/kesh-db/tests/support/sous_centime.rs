@@ -24,7 +24,7 @@ const MONTAGE: &str = include_str!("montage-sous-centime.sql");
 /// multi-instructions : `onboarding_audit_e2e.rs:3022`, `:3085`).
 pub async fn amener_sous_le_centime(pool: &MySqlPool, invoice_id: i64) {
     let texte = format!("SET @invoice_id := {invoice_id};\n{MONTAGE}");
-    sqlx::raw_sql(&texte)
+    sqlx::raw_sql(sqlx::AssertSqlSafe(texte.as_str()))
         .execute(pool)
         .await
         .expect("montage sous le centime");

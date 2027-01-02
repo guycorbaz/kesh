@@ -1242,11 +1242,11 @@ async fn no_document_ever_points_at_a_reversed_entry(pool: MySqlPool) {
         ("invoice_settlements", "journal_entry_id"),
         ("bank_transactions", "matched_entry_id"),
     ] {
-        let n: i64 = sqlx::query_scalar(&format!(
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {table} t \
              JOIN journal_entries r ON r.reverses_entry_id = t.{colonne} \
              WHERE t.company_id = ?"
-        ))
+        )))
         .bind(company_id)
         .fetch_one(&pool)
         .await
@@ -1701,9 +1701,9 @@ async fn the_put_replays_a_deadlock_it_lost(pool: MySqlPool) {
     // ne verrouille pas), puis l'exercice de l'écriture.
     let mut b = pool.begin().await.unwrap();
     let valeurs = vec!["(1, 'test.weight', 'test', 0)"; 500].join(", ");
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO audit_log (user_id, action, entity_type, entity_id) VALUES {valeurs}"
-    ))
+    )))
     .execute(&mut *b)
     .await
     .unwrap();
@@ -2390,9 +2390,9 @@ async fn each_screen_code_maps_to_its_put_and_delete_refusal(pool: MySqlPool) {
         )
         .await;
         let id = make_entry(&pool, company_id, fy_id, x, c, (None, None)).await;
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE accounts SET {colonne} = FALSE WHERE id = ?"
-        ))
+        )))
         .bind(x)
         .execute(&pool)
         .await

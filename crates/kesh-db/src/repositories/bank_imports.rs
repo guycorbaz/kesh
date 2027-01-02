@@ -173,9 +173,9 @@ pub async fn create_with_transactions(
 
     // Étape 3 : SELECT-back pour récupérer les entités complètes (avec
     // status, version, timestamps DEFAULT). Ordre par id pour stabilité.
-    let header = sqlx::query_as::<_, BankImport>(&format!(
+    let header = sqlx::query_as::<_, BankImport>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM bank_imports WHERE id = ?"
-    ))
+    )))
     .bind(import_id)
     .fetch_one(&mut **tx)
     .await
@@ -184,11 +184,11 @@ pub async fn create_with_transactions(
     let inserted_txs = if transactions.is_empty() {
         Vec::new()
     } else {
-        sqlx::query_as::<_, BankTransaction>(&format!(
+        sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(format!(
             "SELECT {TX_COLUMNS} FROM bank_transactions \
              WHERE company_id = ? AND import_id = ? \
              ORDER BY id"
-        ))
+        )))
         .bind(new.company_id)
         .bind(import_id)
         .fetch_all(&mut **tx)
@@ -214,12 +214,12 @@ pub async fn find_by_company_id(
     let offset = offset.max(0);
 
     match bank_account_id {
-        Some(bank_id) => sqlx::query_as::<_, BankImport>(&format!(
+        Some(bank_id) => sqlx::query_as::<_, BankImport>(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM bank_imports \
              WHERE company_id = ? AND bank_account_id = ? \
              ORDER BY imported_at DESC, id DESC \
              LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(company_id)
         .bind(bank_id)
         .bind(limit)
@@ -227,12 +227,12 @@ pub async fn find_by_company_id(
         .fetch_all(pool)
         .await
         .map_err(map_db_error),
-        None => sqlx::query_as::<_, BankImport>(&format!(
+        None => sqlx::query_as::<_, BankImport>(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM bank_imports \
              WHERE company_id = ? \
              ORDER BY imported_at DESC, id DESC \
              LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(company_id)
         .bind(limit)
         .bind(offset)
@@ -254,11 +254,11 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, BankImport>(&format!(
+    sqlx::query_as::<_, BankImport>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM bank_imports \
          WHERE company_id = ? \
          ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -316,11 +316,11 @@ pub async fn find_by_company_and_hash<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, BankImport>(&format!(
+    sqlx::query_as::<_, BankImport>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM bank_imports \
          WHERE company_id = ? AND file_hash = ? \
          LIMIT 1"
-    ))
+    )))
     .bind(company_id)
     .bind(file_hash)
     .fetch_optional(executor)
@@ -336,11 +336,11 @@ pub async fn find_by_id_for_company(
     company_id: i64,
     id: i64,
 ) -> Result<Option<BankImport>, DbError> {
-    sqlx::query_as::<_, BankImport>(&format!(
+    sqlx::query_as::<_, BankImport>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM bank_imports \
          WHERE company_id = ? AND id = ? \
          LIMIT 1"
-    ))
+    )))
     .bind(company_id)
     .bind(id)
     .fetch_optional(pool)
@@ -396,12 +396,12 @@ pub async fn overlapping_statements<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, BankImport>(&format!(
+    sqlx::query_as::<_, BankImport>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM bank_imports \
          WHERE company_id = ? AND bank_account_id = ? \
            AND period_from <= ? AND period_to >= ? \
          ORDER BY period_from, id"
-    ))
+    )))
     .bind(company_id)
     .bind(bank_account_id)
     .bind(to)
@@ -708,9 +708,9 @@ pub async fn delete_unreconciled_in_tx(
     import_id: i64,
 ) -> Result<DeleteBankImportOutcome, DbError> {
     // Étape 1 — l'entête, sous verrou : première instruction de la transaction.
-    let import = sqlx::query_as::<_, BankImport>(&format!(
+    let import = sqlx::query_as::<_, BankImport>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM bank_imports WHERE id = ? AND company_id = ? FOR UPDATE"
-    ))
+    )))
     .bind(import_id)
     .bind(company_id)
     .fetch_optional(&mut **tx)

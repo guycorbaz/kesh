@@ -749,7 +749,7 @@ impl Ctx {
     }
 
     async fn compter(&self, sql: &str) -> i64 {
-        sqlx::query_scalar(sql)
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(self.company_id())
             .fetch_one(&self.pool)
             .await
@@ -2721,7 +2721,7 @@ async fn rapprocher_ailleurs(ctx: &Ctx, bank: i64, premier: i64, dernier: i64, f
         .fetch_one(&ctx.pool)
         .await
         .unwrap();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, booking_date, \
          amount, currency, details, status, matched_entry_id) \
          SELECT e.company_id, ?, ?, e.entry_date, \
@@ -2730,7 +2730,7 @@ async fn rapprocher_ailleurs(ctx: &Ctx, bank: i64, premier: i64, dernier: i64, f
                 'CHF', 'Rapprochée ailleurs (forgé)', 'reconciled', e.id \
            FROM journal_entries e \
           WHERE e.company_id = ? AND e.entry_number BETWEEN ? AND ? AND {filtre}"
-    ))
+    )))
     .bind(import)
     .bind(bank)
     .bind(ctx.ledger)
@@ -2772,11 +2772,11 @@ async fn forger_historique(ctx: &Ctx, premier: i64, dernier: i64, montant_fixe: 
                 )
             })
             .collect();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
              journal, description) VALUES {}",
             valeurs.join(", ")
-        ))
+        )))
         .execute(&ctx.pool)
         .await
         .unwrap();
@@ -2788,12 +2788,12 @@ async fn forger_historique(ctx: &Ctx, premier: i64, dernier: i64, montant_fixe: 
         (1, ctx.ledger, ctx.compte("4000"), "debit"),
         (2, ctx.compte("3000"), ctx.ledger, "credit"),
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, {colonne}) \
              SELECT e.id, IF({sens_banque_au_debit}, ?, ?), {ordre}, {montant} \
                FROM journal_entries e \
               WHERE e.company_id = ? AND e.fiscal_year_id = ? AND e.entry_number BETWEEN ? AND ?"
-        ))
+        )))
         .bind(compte_pair)
         .bind(compte_impair)
         .bind(ctx.company_id())

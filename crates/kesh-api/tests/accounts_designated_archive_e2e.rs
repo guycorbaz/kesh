@@ -145,9 +145,9 @@ async fn clear_designations(pool: &MySqlPool, company_id: i64) {
         .map(|(c, _)| format!("{c} = NULL"))
         .collect::<Vec<_>>()
         .join(", ");
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE company_invoice_settings SET {set} WHERE company_id = ?"
-    ))
+    )))
     .bind(company_id)
     .execute(pool)
     .await
@@ -155,9 +155,9 @@ async fn clear_designations(pool: &MySqlPool, company_id: i64) {
 }
 
 async fn designate(pool: &MySqlPool, company_id: i64, column: &str, account_id: i64) {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE company_invoice_settings SET {column} = ? WHERE company_id = ?"
-    ))
+    )))
     .bind(account_id)
     .bind(company_id)
     .execute(pool)

@@ -6,7 +6,7 @@
 //!
 //! Stratégie : `#[sqlx::test(migrations = "../kesh-db/test-schema")]` fournit
 //! une base éphémère migrée. Le cas "DB down" est simulé via `pool.close()` —
-//! la méthode canonique sqlx 0.8 pour fermer les connexions sans intervention
+//! la méthode canonique de sqlx pour fermer les connexions sans intervention
 //! infrastructure (cf. AC #4).
 
 use std::sync::Arc;
@@ -134,7 +134,7 @@ async fn health_endpoint_returns_degraded_when_db_down(pool: MySqlPool) {
         .expect("health request (up)");
     assert_eq!(resp_up.status(), 200);
 
-    // Simulate DB failure: close the pool (canonical sqlx 0.8 method).
+    // Simulate DB failure: close the pool (canonical sqlx method).
     pool.close().await;
 
     let resp_down = app

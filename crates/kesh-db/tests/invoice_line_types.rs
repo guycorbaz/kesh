@@ -179,7 +179,7 @@ async fn insert_raw(
         t.name(),
         t.parent()
     );
-    let mut q = sqlx::query(&sql)
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(parent_id)
         .bind(pos)
         .bind(raw.description)
@@ -348,11 +348,11 @@ async fn constraints_by_type(pool: MySqlPool) {
         )
         .await
         .expect("INSERT de forme 0.19.0");
-        let lt: String = sqlx::query_scalar(&format!(
+        let lt: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT line_type FROM {} WHERE {} = ? AND position = ?",
             t.name(),
             t.parent()
-        ))
+        )))
         .bind(parent)
         .bind(p)
         .fetch_one(&pool)

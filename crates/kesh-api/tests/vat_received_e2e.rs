@@ -169,7 +169,7 @@ async fn post(c: &Ctx, chemin: &str, corps: Value) -> (u16, Value) {
 }
 
 async fn sql(m: &M, requete: &str, id: i64) {
-    sqlx::query(requete)
+    sqlx::query(sqlx::AssertSqlSafe(requete))
         .bind(id)
         .execute(&m.c.pool)
         .await
@@ -321,10 +321,10 @@ async fn compteurs(m: &M) -> (i64, i64, i64, i64) {
     let somme = |table: &'static str| {
         let pool = m.c.pool.clone();
         async move {
-            sqlx::query_scalar::<_, i64>(&format!(
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
                 "SELECT CAST(COALESCE(SUM(next_number), 0) AS SIGNED) FROM {table} \
                  WHERE company_id = ?"
-            ))
+            )))
             .bind(cid)
             .fetch_one(&pool)
             .await

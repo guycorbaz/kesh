@@ -561,10 +561,10 @@ async fn largeurs_des_pieges(pool: MySqlPool) {
         );
         let seme = pieges::texte_seme('A', c);
         assert!(seme.chars().count() <= c.largeur as usize, "{}", c.cle);
-        let n: i64 = sqlx::query_scalar(&format!(
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {} WHERE {} = ?",
             c.table, c.colonne
-        ))
+        )))
         .bind(&seme)
         .fetch_one(&pool)
         .await

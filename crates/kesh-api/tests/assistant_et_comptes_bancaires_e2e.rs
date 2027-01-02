@@ -215,7 +215,10 @@ impl Banc {
     }
 
     async fn compter(&self, sql: &str) -> i64 {
-        sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap()
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
     }
 
     /// Envoie `corps` pendant qu'une transaction tient la ligne du compte `lien`,
@@ -235,11 +238,13 @@ impl Banc {
             .execute(&mut *tenue)
             .await
             .unwrap();
-        sqlx::query(&format!("UPDATE accounts SET {changement} WHERE id = ?"))
-            .bind(lien)
-            .execute(&mut *tenue)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE accounts SET {changement} WHERE id = ?"
+        )))
+        .bind(lien)
+        .execute(&mut *tenue)
+        .await
+        .unwrap();
         let requete = self.requete(chemin, &corps);
         let envoi = tokio::spawn(async move {
             let r = requete.send().await.unwrap();

@@ -101,7 +101,7 @@ impl Decompte {
             noms.join(", "),
             valeurs.join(", ")
         );
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .execute(pool)
             .await
             .map(|r| r.last_insert_id() as i64)
@@ -359,7 +359,7 @@ async fn ligne(
          base_amount) VALUES (?, ?, 1, 1, 1, '2026-02-01', 1, '3200', 1, 'V81', 'normal', {vat_role}, \
          -100, {form_box}, {rate}, {amount}, {base})"
     );
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(vr)
         .bind(c)
         .execute(pool)

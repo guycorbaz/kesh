@@ -713,10 +713,10 @@ pub async fn create_credit_note(
 
     let result = async {
         // (1) Lock facture d'origine + checks métier.
-        let invoice = sqlx::query_as::<_, crate::entities::Invoice>(&format!(
+        let invoice = sqlx::query_as::<_, crate::entities::Invoice>(sqlx::AssertSqlSafe(format!(
             "{} FOR UPDATE",
             super::invoices::FIND_INVOICE_SCOPED_SQL
-        ))
+        )))
         .bind(invoice_id)
         .bind(company_id)
         .fetch_optional(&mut *tx)
@@ -789,10 +789,10 @@ pub async fn create_credit_note(
         // (2) Snapshot des lignes de la facture. Liste de colonnes partagée
         // avec `invoices` (Story 16-1a) : dupliquée, elle avait déjà manqué
         // l'ajout d'une colonne sans que la compilation le signale.
-        let invoice_lines = sqlx::query_as::<_, InvoiceLine>(&format!(
+        let invoice_lines = sqlx::query_as::<_, InvoiceLine>(sqlx::AssertSqlSafe(format!(
             "SELECT {} FROM invoice_lines WHERE invoice_id = ? ORDER BY position",
             super::invoices::LINE_COLUMNS
-        ))
+        )))
         .bind(invoice_id)
         .fetch_all(&mut *tx)
         .await

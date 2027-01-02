@@ -62,6 +62,7 @@ pub async fn apply_migrations_up_to(
         ignore_missing: kesh_db::MIGRATOR.ignore_missing,
         locking: kesh_db::MIGRATOR.locking,
         no_tx: kesh_db::MIGRATOR.no_tx,
+        ..Migrator::DEFAULT
     };
     sub.run(pool).await
 }
@@ -345,7 +346,7 @@ async fn tables_decomptes_tva(pool: &MySqlPool, poser: bool) {
         &["DROP TABLE vat_return_lines", "DROP TABLE vat_returns"]
     };
     for sql in requetes {
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(*sql))
             .execute(pool)
             .await
             .unwrap_or_else(|e| panic!("tables des décomptes de TVA ({sql}) : {e}"));
@@ -363,7 +364,7 @@ async fn poser_ou_retirer<'a>(
         } else {
             format!("ALTER TABLE {table} DROP COLUMN {colonne}")
         };
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .execute(pool)
             .await
             .unwrap_or_else(|e| panic!("colonne {table}.{colonne} : {e}"));
@@ -388,7 +389,7 @@ pub async fn colonnes_types_de_ligne(pool: &MySqlPool, poser: bool) {
         } else {
             format!("ALTER TABLE {table} DROP COLUMN line_type")
         };
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .execute(pool)
             .await
             .unwrap_or_else(|e| panic!("colonne {table}.line_type : {e}"));

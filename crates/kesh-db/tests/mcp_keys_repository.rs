@@ -128,7 +128,7 @@ async fn raw_key_insert(
         },
         if send_validation.is_some() { ", ?" } else { "" },
     );
-    let query = sqlx::query(&sql)
+    let query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(user_id)
         .bind(name)

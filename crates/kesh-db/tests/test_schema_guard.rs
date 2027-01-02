@@ -103,11 +103,13 @@ async fn mount_squash(label: &str) -> (MySqlConnection, String) {
         .await
         .expect("connexion admin");
     admin
-        .execute(format!("DROP DATABASE IF EXISTS `{db}`").as_str())
+        .execute(sqlx::AssertSqlSafe(format!(
+            "DROP DATABASE IF EXISTS `{db}`"
+        )))
         .await
         .expect("drop préalable");
     admin
-        .execute(format!("CREATE DATABASE `{db}`").as_str())
+        .execute(sqlx::AssertSqlSafe(format!("CREATE DATABASE `{db}`")))
         .await
         .expect("create");
     admin.close().await.ok();
@@ -115,7 +117,7 @@ async fn mount_squash(label: &str) -> (MySqlConnection, String) {
     let mut conn = MySqlConnection::connect_with(&swap_database(&url, &db))
         .await
         .expect("connexion squash");
-    SQUASH.run_direct(&mut conn).await.expect(
+    SQUASH.run_direct(None, &mut conn, false).await.expect(
         "le squash doit s'appliquer — s'il échoue ici, régénérez : scripts/regen-test-schema.sh",
     );
     (conn, db)
@@ -135,7 +137,9 @@ async fn drop_db(db: &str) {
     let url = std::env::var("DATABASE_URL").expect("DATABASE_URL requis");
     if let Ok(mut admin) = MySqlConnection::connect(&url).await {
         let _ = admin
-            .execute(format!("DROP DATABASE IF EXISTS `{db}`").as_str())
+            .execute(sqlx::AssertSqlSafe(format!(
+                "DROP DATABASE IF EXISTS `{db}`"
+            )))
             .await;
         let _ = admin.close().await;
     }
@@ -318,7 +322,7 @@ async fn schema_facts(conn: &mut MySqlConnection, db: &str) -> Vec<String> {
              AND TABLE_TYPE = 'SEQUENCE' ORDER BY TABLE_NAME",
         ),
     ] {
-        let rows = sqlx::query(sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(db)
             .fetch_all(&mut *conn)
             .await

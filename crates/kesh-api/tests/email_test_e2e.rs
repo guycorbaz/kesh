@@ -607,7 +607,7 @@ async fn ac4b_societe_incomplete_refusee_comme_une_facture(pool: MySqlPool) {
     ];
     for (nom, colonne, valeur, code) in cas {
         let sql = format!("UPDATE companies SET {colonne} = {valeur} WHERE id = ?");
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
         if valeur == "?" {
             q = q.bind(&lignes_longues);
         }

@@ -65,10 +65,10 @@ pub async fn list_by_year_on(
     company_id: i64,
     year: i32,
 ) -> Result<Vec<VatInstalmentRecord>, DbError> {
-    sqlx::query_as::<_, VatInstalmentRecord>(&format!(
+    sqlx::query_as::<_, VatInstalmentRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_instalments WHERE company_id = ? AND year = ? \
          ORDER BY sequence, id"
-    ))
+    )))
     .bind(company_id)
     .bind(year)
     .fetch_all(&mut *conn)
@@ -86,9 +86,9 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
-    sqlx::query_as::<_, VatInstalmentRecord>(&format!(
+    sqlx::query_as::<_, VatInstalmentRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_instalments WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut *conn)
@@ -108,10 +108,10 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
-    sqlx::query_as::<_, VatInstalmentRecord>(&format!(
+    sqlx::query_as::<_, VatInstalmentRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_instalments \
          WHERE company_id = ? AND year = ? AND sequence = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(year)
     .bind(sequence)
@@ -158,9 +158,9 @@ async fn relire_in_tx(
     company_id: i64,
     id: i64,
 ) -> Result<Option<VatInstalmentRecord>, DbError> {
-    sqlx::query_as::<_, VatInstalmentRecord>(&format!(
+    sqlx::query_as::<_, VatInstalmentRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_instalments WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut **tx)
@@ -176,9 +176,9 @@ pub async fn lock_for_update_in_tx(
     id: i64,
 ) -> Result<Option<VatInstalmentRecord>, DbError> {
     acquire_company_sentinel_lock(tx, company_id).await?;
-    sqlx::query_as::<_, VatInstalmentRecord>(&format!(
+    sqlx::query_as::<_, VatInstalmentRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_instalments WHERE id = ? AND company_id = ? FOR UPDATE"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut **tx)
@@ -424,9 +424,9 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, VatInstalmentRecord>(&format!(
+    sqlx::query_as::<_, VatInstalmentRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_instalments WHERE company_id = ? ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await

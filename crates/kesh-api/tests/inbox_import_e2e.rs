@@ -3566,9 +3566,9 @@ async fn invoice_with_iban(
         .unwrap();
     assert_eq!(resp.status(), 200, "validation");
     if let Some((column, value)) = stored {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE supplier_invoices SET creditor_iban = NULL, {column} = ? WHERE id = ?"
-        ))
+        )))
         .bind(value)
         .bind(id)
         .execute(pool)
@@ -4220,8 +4220,8 @@ fn inbox_files(app: &TestApp) -> Vec<String> {
 /// production pose depuis la 0.17.4 (#842), pour que ce test prouve la
 /// fermeture de la connexion du verrou (`close_on_drop`) à elle seule —, et non
 /// le pool de `#[sqlx::test]`, qui ferme toute connexion
-/// inactive au bout d'**une seconde** (`idle_timeout`, `sqlx-mysql-0.8.6/src/
-/// testing/mod.rs:181`) : avec lui, une connexion rendue au pool en tenant le
+/// inactive au bout d'**une seconde** (`idle_timeout`, `sqlx-mysql-0.9.1/src/
+/// testing/mod.rs:173`) : avec lui, une connexion rendue au pool en tenant le
 /// verrou était fermée avant la lecture d'`IS_FREE_LOCK`, et la fuite ne se
 /// voyait pas (premier essai, vert à tort).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

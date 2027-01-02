@@ -338,7 +338,7 @@ async fn revoke_live_statements_go_through_the_user_id_index(pool: MySqlPool) {
         refresh_tokens::REVOKE_LIVE_FOR_USER_SQL,
         refresh_tokens::REVOKE_REST_FOR_USER_SQL,
     ] {
-        let lignes = sqlx::query(&format!("EXPLAIN {sql}"))
+        let lignes = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN {sql}")))
             .bind("theft_detected")
             .bind(1_i64)
             .fetch_all(&pool)
@@ -967,15 +967,17 @@ async fn compte_retenu_et_jeton_revoque_dans_la_transaction_de_l_appelant(pool: 
     assert_eq!(apres.revoked_reason.as_deref(), Some("rotation"));
 
     // L'instruction passe par la clé primaire.
-    let plan: Vec<sqlx::mysql::MySqlRow> =
-        sqlx::query(&format!("EXPLAIN {}", refresh_tokens::REVOKE_SESSION_SQL))
-            .bind("rotation")
-            .bind(lue.id)
-            .bind(lue.user_id)
-            .bind(&lue.token_digest)
-            .fetch_all(&pool)
-            .await
-            .unwrap();
+    let plan: Vec<sqlx::mysql::MySqlRow> = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "EXPLAIN {}",
+        refresh_tokens::REVOKE_SESSION_SQL
+    )))
+    .bind("rotation")
+    .bind(lue.id)
+    .bind(lue.user_id)
+    .bind(&lue.token_digest)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
     assert_eq!(plan.len(), 1);
     let cle: Option<String> = sqlx::Row::try_get(&plan[0], "key").unwrap();
     assert_eq!(cle.as_deref(), Some("PRIMARY"));
@@ -1118,10 +1120,10 @@ async fn reglage_motif_et_echeance_sur_la_ligne_lue(pool: MySqlPool) {
     );
 
     // L'écriture de l'échéance passe par la clé primaire.
-    let plan: Vec<sqlx::mysql::MySqlRow> = sqlx::query(&format!(
+    let plan: Vec<sqlx::mysql::MySqlRow> = sqlx::query(sqlx::AssertSqlSafe(format!(
         "EXPLAIN {}",
         refresh_tokens::SET_IDLE_DEADLINE_SQL
-    ))
+    )))
     .bind(nouvelle)
     .bind(lue.id)
     .bind(lue.user_id)

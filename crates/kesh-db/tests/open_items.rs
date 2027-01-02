@@ -1142,12 +1142,12 @@ async fn proposals_cap_counts_candidates_after_filters(pool: MySqlPool) {
         .map(|c| format!("i.{c}"))
         .collect::<Vec<_>>()
         .join(", ");
-    let n = sqlx::query(&format!(
+    let n = sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO invoices ({liste}, journal_entry_id, invoice_number) \
          SELECT {copie}, je.id, CONCAT('VOL-', je.entry_number) FROM invoices i \
          JOIN journal_entries je ON je.company_id = i.company_id AND je.description = 'volume' \
          WHERE i.id = ?"
-    ))
+    )))
     .bind(modele)
     .execute(&pool)
     .await
@@ -1174,10 +1174,10 @@ async fn proposals_cap_counts_candidates_after_filters(pool: MySqlPool) {
         let pool = pool.clone();
         let compte = m.creance();
         async move {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit) \
                  SELECT ?, ?, ? + seq, 3, 0 FROM seq_1_to_{k}"
-            ))
+            )))
             .bind(e)
             .bind(compte)
             .bind(depuis)
@@ -1298,11 +1298,11 @@ async fn copier(pool: &MySqlPool, table: &str, id: i64, n: u32, remplacer: &[(&s
                 .unwrap_or_else(|| format!("x.{c}"))
         })
         .collect();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO {table} ({}) SELECT {} FROM {table} x JOIN seq_1_to_{n} s WHERE x.id = ?",
         colonnes.join(", "),
         exprs.join(", ")
-    ))
+    )))
     .bind(id)
     .execute(pool)
     .await
@@ -1480,7 +1480,7 @@ async fn explain_plans(pool: MySqlPool) {
         }
     };
     let sql = format!("EXPLAIN {}", letterings::OPEN_ITEMS_TOTALS_SQL);
-    let rows = sqlx::query(&sql)
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(compte)
         .bind(company)
         .bind(compte)
@@ -1492,7 +1492,7 @@ async fn explain_plans(pool: MySqlPool) {
         .unwrap();
     afficher("A totaux", rows);
     let sql = format!("EXPLAIN {}", letterings::OPEN_ITEMS_PAGE_SQL);
-    let rows = sqlx::query(&sql)
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(compte)
         .bind(company)
         .bind(compte)
@@ -1506,7 +1506,7 @@ async fn explain_plans(pool: MySqlPool) {
         .unwrap();
     afficher("A page", rows);
     let sql = format!("EXPLAIN {}", letterings::OPEN_ITEMS_BALANCE_SQL);
-    let rows = sqlx::query(&sql)
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(compte)
         .bind(company)
         .bind(x)
@@ -1520,7 +1520,7 @@ async fn explain_plans(pool: MySqlPool) {
         "EXPLAIN {}",
         letterings::open_items_invoice_states_sql(ids.len())
     );
-    let mut q = sqlx::query(&sql);
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
     for id in &ids {
         q = q.bind(*id);
     }
@@ -1541,7 +1541,7 @@ async fn explain_plans(pool: MySqlPool) {
     );
     let debut = std::time::Instant::now();
     let sql = letterings::open_items_invoice_states_sql(ids.len());
-    let mut q = sqlx::query(&sql);
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
     for id in &ids {
         q = q.bind(*id);
     }

@@ -109,6 +109,17 @@ pub fn lancer(pool: &MySqlPool, prepare: impl Fn(&std::path::Path)) -> Lance {
     )
     .expect("DATABASE_URL lisible");
     url.set_path(&base);
+    // Sans la collation que porte l'URL des tests, comme une installation existante :
+    // c'est à Kesh de la poser (`kesh_db::pool::options_de_connexion`).
+    let autres: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(cle, _)| cle != "collation")
+        .map(|(cle, valeur)| (cle.into_owned(), valeur.into_owned()))
+        .collect();
+    url.set_query(None);
+    if !autres.is_empty() {
+        url.query_pairs_mut().extend_pairs(autres);
+    }
     let locales = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../kesh-i18n/locales")
         .canonicalize()

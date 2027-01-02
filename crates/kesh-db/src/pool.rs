@@ -2,11 +2,31 @@
 
 use std::time::Duration;
 
-use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
+use sqlx::mysql::{MySqlConnectOptions, MySqlPool, MySqlPoolOptions};
 use sqlx::pool::PoolConnection;
 use sqlx::{Executor, MySql};
 
 use crate::errors::{DbError, map_db_error};
+
+/// La collation des sessions de Kesh, celle de ses tables.
+const COLLATION_DE_SESSION: &str = "utf8mb4_unicode_ci";
+
+/// Les options de connexion de Kesh, lues dans `database_url`.
+///
+/// Pose la collation de session `utf8mb4_unicode_ci`, que sqlx 0.8 posait de
+/// lui-même (`SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci`). Depuis la 0.9, il
+/// n'envoie plus que `SET NAMES 'utf8mb4'` et laisse la collation au serveur :
+/// elle dépendrait alors de la version de MariaDB et de son réglage (#1385).
+/// Une URL qui nomme sa collation garde son choix. Celle qui nomme un autre jeu
+/// de caractères sans collation prend celle du serveur pour ce jeu (la 0.8
+/// posait `utf8_unicode_ci` pour `utf8`).
+pub fn options_de_connexion(database_url: &str) -> Result<MySqlConnectOptions, sqlx::Error> {
+    let options: MySqlConnectOptions = database_url.parse()?;
+    if options.get_collation().is_none() && options.get_charset() == "utf8mb4" {
+        return Ok(options.collation(COLLATION_DE_SESSION));
+    }
+    Ok(options)
+}
 
 /// Crée un pool SQLx connecté à MariaDB.
 ///
@@ -34,6 +54,7 @@ pub async fn create_pool(
     max_connections: u32,
     connect_timeout: Duration,
 ) -> Result<MySqlPool, DbError> {
+    let options = options_de_connexion(database_url).map_err(map_db_error)?;
     avec_remise_a_zero_de_session(MySqlPoolOptions::new())
         .max_connections(max_connections)
         .acquire_timeout(connect_timeout)
@@ -47,7 +68,7 @@ pub async fn create_pool(
                 Ok(())
             })
         })
-        .connect(database_url)
+        .connect_with(options)
         .await
         .map_err(map_db_error)
 }
@@ -73,10 +94,12 @@ pub async fn create_pool(
 ///
 /// 1. `ROLLBACK` (#1666) — annule une transaction que le serveur tient ouverte
 ///    **à l'insu de sqlx**. Un `BEGIN` abandonné entre son envoi et la lecture
-///    de sa réponse (sqlx-mysql 0.8.6, `transaction.rs` : la profondeur de
-///    transaction n'est augmentée qu'après `conn.execute("BEGIN").await?`) ne
-///    construit aucun `Transaction` : sqlx ne met donc aucun `ROLLBACK` en
-///    file, et la connexion revenait au pool en transaction. L'emprunteur
+///    de sa réponse (sqlx-mysql 0.9.1, `transaction.rs` : la profondeur de
+///    transaction n'est augmentée qu'après `conn.execute("BEGIN").await?`)
+///    laisse cette profondeur à 0. Le `Transaction`, construit avant le
+///    `BEGIN` depuis la 0.9, est bien lâché, mais son annulation ne fait rien
+///    à profondeur 0 (`start_rollback`) : aucun `ROLLBACK` n'est mis en file,
+///    et la connexion revenait au pool en transaction. L'emprunteur
 ///    suivant qui écrivait hors transaction (`execute(&pool)`) écrivait dans
 ///    celle-ci : rien de visible des autres connexions, puis tout perdu à la
 ///    fermeture de la connexion (ou validé par le `BEGIN` suivant, qui valide
@@ -90,6 +113,10 @@ pub async fn create_pool(
 ///    MariaDB 10.11, voir [`begin_read_committed`]) : sur ce pool, un tel
 ///    niveau ne survit pas à la restitution. Il vient en tête parce qu'il est
 ///    ce qui protège les données.
+///
+///    ⛔ Ne jamais ouvrir un `begin()` imbriqué (un `SAVEPOINT`) : s'il échoue,
+///    sqlx 0.9.1 annule la transaction **extérieure**, dont le `commit` rend
+///    ensuite `Ok` sans rien envoyer (sqlx-core, `transaction.rs`, `begin`).
 /// 2. `DO RELEASE_ALL_LOCKS()` — les verrous nommés sont de session, le
 ///    `ROLLBACK` ne les rend pas.
 /// 3. `SET SESSION foreign_key_checks = 1`.
@@ -108,7 +135,7 @@ pub async fn create_pool(
 /// **Le crochet est borné à [`DELAI_REMISE_A_ZERO`]** (#1666). sqlx ne borne
 /// pas `after_release`, et la connexion n'est ni rendue ni fermée tant qu'il
 /// n'a pas fini. Or une requête abandonnée **pendant la préparation de son
-/// instruction** (sqlx-mysql 0.8.6, `prepare_statement` : `COM_STMT_PREPARE`
+/// instruction** (sqlx-mysql 0.9.1, `prepare_statement` : `COM_STMT_PREPARE`
 /// envoyé, réponse pas encore lue en entier) laisse cette réponse dans le
 /// flux sans que sqlx le sache : la première instruction du crochet la prend
 /// pour la sienne, puis attend une suite qui ne vient jamais. Sans la borne,
@@ -117,7 +144,7 @@ pub async fn create_pool(
 /// (qu'il soit celui des cascades relevées n'est pas prouvé par rejeu). Passé
 /// le délai, le crochet rend une erreur : sqlx ferme la connexion, que le pool
 /// remplace, et journalise un avertissement dont le message est, mot pour mot
-/// (sqlx-core 0.8.6, `pool/connection.rs`, `return_to_pool`),
+/// (sqlx-core 0.9.1, `pool/connection.rs`, `return_to_pool`),
 /// ``error from `after_release` `` — accents graves compris — suivi du champ
 /// `error`, qui porte le texte de Kesh « remise à zéro de la session non
 /// terminée dans le délai : connexion fermée ». Pour le trouver :
@@ -189,7 +216,7 @@ pub const DELAI_REMISE_A_ZERO: Duration = Duration::from_secs(5);
 ///   l'évite par construction : l'outil s'exécute dans une tâche qui garde ses
 ///   connexions jusqu'à la fin de l'instruction (C-32-6-56) ;
 /// - `after_release` rend **toujours** `Ok(false)` : **chaque connexion est
-///   fermée à sa restitution** (`sqlx-core` 0.8.6, `pool/connection.rs`), si
+///   fermée à sa restitution** (`sqlx-core` 0.9.1, `pool/connection.rs`), si
 ///   bien que chaque emprunt part d'une connexion neuve, passée par
 ///   `after_connect`. Aucun état de session ne survit d'un emprunt à l'autre,
 ///   quelle que soit l'instruction qui l'aurait défait — la forme sans
@@ -228,7 +255,7 @@ pub fn pool_lecture_seule(
             let borne = borne.clone();
             Box::pin(async move {
                 conn.execute("SET SESSION TRANSACTION READ ONLY").await?;
-                conn.execute(borne.as_str()).await?;
+                conn.execute(sqlx::AssertSqlSafe(borne)).await?;
                 Ok(())
             })
         })
@@ -318,7 +345,7 @@ pub(crate) async fn begin_avec_niveau(
         conn.close_on_drop();
         return Err(map_db_error(e));
     }
-    sqlx::Transaction::begin(conn, debut.map(Into::into))
+    sqlx::Transaction::begin(conn, debut.map(sqlx::SqlSafeStr::into_sql_str))
         .await
         .map_err(map_db_error)
 }
@@ -326,6 +353,65 @@ pub(crate) async fn begin_avec_niveau(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1385 : la collation de session ne dépend pas du serveur, et l'URL garde
+    /// le dernier mot.
+    #[test]
+    fn options_de_connexion_posent_la_collation_sauf_choix_de_l_url() {
+        let collation = |suffixe: &str| {
+            options_de_connexion(&format!("mysql://k:s@localhost/kesh{suffixe}"))
+                .expect("URL valide")
+                .get_collation()
+                .map(str::to_owned)
+        };
+        assert_eq!(collation("").as_deref(), Some("utf8mb4_unicode_ci"));
+        assert_eq!(
+            collation("?collation=utf8mb4_bin").as_deref(),
+            Some("utf8mb4_bin")
+        );
+        assert_eq!(collation("?charset=latin1"), None);
+        assert!(options_de_connexion("pas une URL").is_err());
+    }
+
+    /// #1385 : la même session que sous sqlx 0.8 — jeu de caractères, collation,
+    /// fuseau, `PIPES_AS_CONCAT` posé par sqlx.
+    ///
+    /// L'URL est prise **sans** ses paramètres : celle des tests nomme déjà la
+    /// collation, et le test ne prouverait plus que Kesh la pose.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn la_session_est_celle_de_sqlx_0_8(pool: MySqlPool) {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+        let nue = url.split('?').next().expect("URL");
+        let sans = nue.parse::<MySqlConnectOptions>().expect("URL lisible");
+        assert_eq!(sans.get_collation(), None, "montage : URL sans collation");
+        let options = options_de_connexion(nue)
+            .expect("options")
+            .database(pool.connect_options().get_database().expect("base du test"));
+        let p = MySqlPoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .expect("connexion");
+        let (client, resultats, connexion, fuseau, pipes): (String, String, String, String, bool) =
+            sqlx::query_as(
+                "SELECT @@character_set_client, @@character_set_results, @@collation_connection, \
+                 @@time_zone, FIND_IN_SET('PIPES_AS_CONCAT', @@sql_mode) > 0",
+            )
+            .fetch_one(&p)
+            .await
+            .expect("variables de session");
+        assert_eq!(
+            (
+                client.as_str(),
+                resultats.as_str(),
+                connexion.as_str(),
+                fuseau.as_str(),
+                pipes
+            ),
+            ("utf8mb4", "utf8mb4", "utf8mb4_unicode_ci", "+00:00", true)
+        );
+        p.close().await;
+    }
 
     /// `CONNECTION_ID()` (`BIGINT UNSIGNED`, d'où le `CAST`).
     async fn id_de_connexion(conn: &mut sqlx::MySqlConnection) -> i64 {

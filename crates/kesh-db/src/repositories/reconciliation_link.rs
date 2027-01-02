@@ -209,7 +209,7 @@ where
     E: sqlx::Executor<'e, Database = MySql>,
 {
     let sql = candidates_sql(settlement_id.is_some());
-    let mut q = sqlx::query_as::<_, CandidateRow>(&sql)
+    let mut q = sqlx::query_as::<_, CandidateRow>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(t.amount)
         .bind(payment_date(t))
         .bind(bank_ledger_account_id)
@@ -900,13 +900,13 @@ pub async fn transfer_other_side(
     entry_id: i64,
     t: &BankTransaction,
 ) -> Result<Option<i64>, DbError> {
-    sqlx::query_scalar::<_, i64>(&format!(
+    sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT bt.id FROM bank_transactions bt \
           WHERE bt.company_id = ? AND bt.matched_entry_id = ? AND bt.id <> ? \
             AND {} \
           ORDER BY bt.id LIMIT 1",
         other_side_predicate("?")
-    ))
+    )))
     .bind(company_id)
     .bind(entry_id)
     .bind(t.id)
@@ -1000,7 +1000,7 @@ where
     E: sqlx::Executor<'e, Database = MySql>,
 {
     let sql = entry_sql(mode, MovementKind::of(ledger_currency));
-    let mut q = sqlx::query_as::<_, EntryCandidateRow>(&sql)
+    let mut q = sqlx::query_as::<_, EntryCandidateRow>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(payment_date(t))
         .bind(bank_ledger_account_id)
         .bind(company_id)
@@ -1336,14 +1336,15 @@ pub async fn count_already_booked_for_page(
 
     // Les règlements rattachables du compte (conditions 2 et 3, `M > 0`) : leur
     // seul `M` ; la condition 4 (`0 ≤ t.amount − M ≤ tolérance`) passe en Rust.
-    let settlements: Vec<Decimal> =
-        sqlx::query_scalar(&format!("SELECT m.movement {LINKABLE_SETTLEMENTS}"))
-            .bind(bank_ledger_account_id)
-            .bind(company_id)
-            .bind(bank_account_id)
-            .fetch_all(pool)
-            .await
-            .map_err(map_db_error)?;
+    let settlements: Vec<Decimal> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT m.movement {LINKABLE_SETTLEMENTS}"
+    )))
+    .bind(bank_ledger_account_id)
+    .bind(company_id)
+    .bind(bank_account_id)
+    .fetch_all(pool)
+    .await
+    .map_err(map_db_error)?;
 
     // Les écritures dont `M` égale le montant d'une transaction de la page
     // (conditions 2, 3, 5, 6), avec la condition 4 de la liste (Story 34-11b :
@@ -1544,7 +1545,7 @@ where
     // livre après la condition 1), le lien à l'autre côté (les trois mêmes),
     // le lien au compte de la page (compte bancaire), `entry_movements` (grand
     // livre), société, montants, condition 6 (compte bancaire).
-    let mut q = sqlx::query_as::<_, PageEntrySqlRow>(&sql);
+    let mut q = sqlx::query_as::<_, PageEntrySqlRow>(sqlx::AssertSqlSafe(sql.as_str()));
     if usage == PageUse::All {
         q = q
             .bind(bank_account_id)
@@ -1805,9 +1806,11 @@ pub async fn received_elsewhere_for_page(
          WHERE company_id = ? AND id <> ? AND journal_account_id IN ({})",
         vec!["?"; ledgers.len()].join(", "),
     );
-    let mut qa = sqlx::query_as::<_, (i64, i64, String, Option<String>)>(&sql_accounts)
-        .bind(company_id)
-        .bind(bank_account_id);
+    let mut qa = sqlx::query_as::<_, (i64, i64, String, Option<String>)>(sqlx::AssertSqlSafe(
+        sql_accounts.as_str(),
+    ))
+    .bind(company_id)
+    .bind(bank_account_id);
     for l in &ledgers {
         qa = qa.bind(*l);
     }
@@ -1838,8 +1841,10 @@ pub async fn received_elsewhere_for_page(
         vec!["?"; accounts.len()].join(", "),
         vec!["?"; amounts.len()].join(", "),
     );
-    let mut q = sqlx::query_as::<_, (i64, i64, NaiveDate, Decimal, String, i64, i64)>(&sql)
-        .bind(company_id);
+    let mut q = sqlx::query_as::<_, (i64, i64, NaiveDate, Decimal, String, i64, i64)>(
+        sqlx::AssertSqlSafe(sql.as_str()),
+    )
+    .bind(company_id);
     for a in &accounts {
         q = q.bind(a.0);
     }

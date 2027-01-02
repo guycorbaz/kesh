@@ -786,10 +786,10 @@ pub async fn write_off_invoice(
         // Story 49-1a (AC10 c) : les lignes chiffrées seules. Une ligne neutre
         // ne changerait rien (le prorata écarte le taux 0) ; le filtre dit
         // l'intention.
-        let lines: Vec<InvoiceLine> = sqlx::query_as(&format!(
+        let lines: Vec<InvoiceLine> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {} FROM invoice_lines WHERE invoice_id = ? AND line_type = 'priced'",
             crate::repositories::invoices::LINE_COLUMNS
-        ))
+        )))
         .bind(invoice_id)
         .fetch_all(&mut *tx)
         .await

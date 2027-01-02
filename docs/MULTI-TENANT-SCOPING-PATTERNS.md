@@ -509,7 +509,7 @@ let query = format!(
     "SELECT * FROM invoices WHERE company_id = {}",
     company_id  // ← Not parameterized!
 );
-sqlx::query_as::<_, Invoice>(&query).fetch_one(pool).await
+sqlx::query_as::<_, Invoice>(sqlx::AssertSqlSafe(query)).fetch_one(pool).await
 ```
 
 **Why bad:**

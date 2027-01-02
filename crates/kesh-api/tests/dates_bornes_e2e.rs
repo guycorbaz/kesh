@@ -182,7 +182,7 @@ impl Monde {
             req = req.json(&c);
         }
         // ⛔ Une date hors plage liée par `QueryBuilder::push_bind` **panique**
-        // (`sqlx-core-0.8.6/src/query_builder.rs:158`) : aucune réponse, la
+        // (`sqlx-core-0.9.1/src/query_builder.rs:165`) : aucune réponse, la
         // connexion tombe. Le relevé l'écrit 0, sans quoi le test mourrait ici.
         match req.send().await {
             Ok(resp) => {

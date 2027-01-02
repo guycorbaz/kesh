@@ -44,12 +44,12 @@ pub(super) async fn revoke_cle_in_tx(
     id: i64,
     version: i32,
 ) -> Result<(), DbError> {
-    let rows = sqlx::query(&format!(
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE {} \
          SET revoked_at = NOW(3), version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND revoked_at IS NULL",
         table.nom()
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .bind(version)

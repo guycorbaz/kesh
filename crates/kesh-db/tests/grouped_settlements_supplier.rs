@@ -274,7 +274,7 @@ async fn empreinte(pool: &MySqlPool) -> Vec<i64> {
         "SELECT COUNT(*) FROM bank_transactions WHERE matched_entry_id IS NOT NULL",
     ] {
         out.push(
-            sqlx::query_scalar::<_, i64>(sql)
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql))
                 .fetch_one(pool)
                 .await
                 .expect(sql),
@@ -836,10 +836,10 @@ async fn a_version_moved_after_the_lock_is_an_invariant(pool: MySqlPool) {
     let b = facture(&pool, &m, "V-2", dec!(50.00), jour(6, 1), None).await;
     let bt = transaction(&pool, &m, dec!(-150.00), jour(6, 15)).await;
     // Posé après les factures, dont la validation écrit aussi au journal.
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "CREATE TRIGGER bouge_la_version AFTER INSERT ON journal_entries FOR EACH ROW \
          UPDATE supplier_invoices SET version = version + 1 WHERE id = {a}"
-    ))
+    )))
     .execute(&pool)
     .await
     .expect("déclencheur posé");

@@ -490,12 +490,14 @@ async fn second_expense_account(pool: &MySqlPool, ctx: &Ctx, number: &str) -> i6
 }
 
 async fn set_flag(pool: &MySqlPool, account_id: i64, column: &str, value: bool) {
-    sqlx::query(&format!("UPDATE accounts SET {column} = ? WHERE id = ?"))
-        .bind(value)
-        .bind(account_id)
-        .execute(pool)
-        .await
-        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE accounts SET {column} = ? WHERE id = ?"
+    )))
+    .bind(value)
+    .bind(account_id)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 /// Story 15-5a (AC4) — un compte de charge ARCHIVÉ reste
@@ -1324,7 +1326,10 @@ async fn paid_invoice(
 }
 
 async fn count(pool: &MySqlPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.expect(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .expect(sql)
 }
 
 /// ⛔ **Le geste nominal** : `paid → open`, colonnes de règlement vidées,
@@ -2556,7 +2561,7 @@ mod garde_usage_comptes_reglage {
             "SELECT COUNT(*) FROM supplier_invoices WHERE company_id = ?",
             "SELECT COUNT(*) FROM journal_entries WHERE company_id = ?",
         ] {
-            let n: i64 = sqlx::query_scalar(sql)
+            let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
                 .bind(ctx.seeded.company_id)
                 .fetch_one(pool)
                 .await
@@ -4418,9 +4423,9 @@ async fn s969_liste_ne_rend_pas_ce_que_le_predicat_ne_retient_pas(pool: MySqlPoo
     for lot in retenus {
         let (id, _) = s969_facture(&pool, &ctx, dec!(10)).await;
         s969_lot(&pool, &ctx, compte, id, lot).await;
-        let retenue: i64 = sqlx::query_scalar(&format!(
+        let retenue: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) {HOLDING_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_one(&pool)
         .await
@@ -4451,9 +4456,9 @@ async fn s969_liste_ne_rend_pas_ce_que_le_predicat_ne_retient_pas(pool: MySqlPoo
             .fetch_one(&pool)
             .await
             .unwrap();
-            let retenue: i64 = sqlx::query_scalar(&format!(
+            let retenue: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT COUNT(*) {HOLDING_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = ?"
-            ))
+            )))
             .bind(id)
             .fetch_one(&pool)
             .await

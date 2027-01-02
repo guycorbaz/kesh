@@ -4628,7 +4628,11 @@ async fn contre_passation_d_une_transition_empechee_puis_admise(pool: MySqlPool)
         r
     };
     let executer = async |sql: &str| {
-        sqlx::query(sql).bind(cid).execute(&pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(cid)
+            .execute(&pool)
+            .await
+            .unwrap();
     };
     statut_de_l_exercice(&m, 2027, "Closed").await;
     refuse(400, "FISCAL_YEAR_CLOSED").await;
@@ -6086,9 +6090,9 @@ async fn deplacer_le_role(m: &M, ancien: i64, numero: &str) -> i64 {
         "default_vat_payable_account_id",
         "default_vat_recoverable_account_id",
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE company_invoice_settings SET {colonne} = ? WHERE {colonne} = ?"
-        ))
+        )))
         .bind(neuf)
         .bind(ancien)
         .execute(&m.c.pool)
@@ -8503,7 +8507,11 @@ async fn annee_anterieure_sans_transition(pool: MySqlPool) {
          WHERE company_id = ? AND year = 2026",
         "DELETE FROM vat_years WHERE company_id = ? AND year = 2026",
     ] {
-        sqlx::query(sql).bind(cid).execute(&pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(cid)
+            .execute(&pool)
+            .await
+            .unwrap();
         let v = transition(&m, 2028).await;
         assert_eq!(v["blockers"], json!([]), "{sql} : {v}");
         assert_eq!(v["pendingYears"], json!([]), "{sql}");
@@ -8975,7 +8983,11 @@ async fn recu_vers_convenu_paiement_en_taux_net_annule(pool: MySqlPool) {
         "UPDATE vat_years SET consideration = 'agreed', received_authorized_on = NULL \
          WHERE company_id = ? AND year = 2027",
     ] {
-        sqlx::query(sql).bind(cid).execute(&pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(cid)
+            .execute(&pool)
+            .await
+            .unwrap();
     }
     let id = facture_1081(&m, "2026-11-10").await;
     let un = regle(&m, id, "1081", "2028-04-10").await;

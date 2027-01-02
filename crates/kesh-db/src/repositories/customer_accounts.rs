@@ -104,7 +104,7 @@ pub async fn open_invoices(
                 OR (i.status = 'validated' AND COALESCE(uf.unpaid_fees, 0) > 0))",
         joins = amount_due_derived_joins(),
     );
-    let mut rows = sqlx::query_as::<_, OpenInvoiceRow>(&sql)
+    let mut rows = sqlx::query_as::<_, OpenInvoiceRow>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(contact_id)
         .fetch_all(pool)
@@ -245,16 +245,17 @@ pub async fn chronology_rows(
     let mut rows = Vec::new();
 
     // (1) Les factures.
-    let factures: Vec<(i64, Option<String>, NaiveDate, Decimal)> = sqlx::query_as(&format!(
-        "SELECT i.id, i.invoice_number, i.date, {INVOICE_TTC_DERIVED_SQL} \
+    let factures: Vec<(i64, Option<String>, NaiveDate, Decimal)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT i.id, i.invoice_number, i.date, {INVOICE_TTC_DERIVED_SQL} \
          FROM invoices i {INVOICE_TTC_DERIVED_JOIN_SQL} \
          WHERE i.company_id = ? AND i.contact_id = ? AND {CHRONOLOGY_INVOICE_SQL}"
-    ))
-    .bind(company_id)
-    .bind(contact_id)
-    .fetch_all(pool)
-    .await
-    .map_err(map_db_error)?;
+        )))
+        .bind(company_id)
+        .bind(contact_id)
+        .fetch_all(pool)
+        .await
+        .map_err(map_db_error)?;
     for (id, numero, date, ttc) in factures {
         rows.push(ChronologyRow {
             kind: ChronologyKind::Invoice,
@@ -271,12 +272,12 @@ pub async fn chronology_rows(
     }
 
     // (2) Les règlements et les soldes d'un reste.
-    let reglements: Vec<LigneReglement> = sqlx::query_as(&format!(
+    let reglements: Vec<LigneReglement> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT s.id, s.invoice_id, i.invoice_number, s.settled_on, s.amount, s.fee_amount, \
                 s.settlement_type, s.write_off_nature \
          FROM invoice_settlements s INNER JOIN invoices i ON i.id = s.invoice_id \
          WHERE i.company_id = ? AND i.contact_id = ? AND {CHRONOLOGY_INVOICE_SQL}"
-    ))
+    )))
     .bind(company_id)
     .bind(contact_id)
     .fetch_all(pool)
@@ -302,7 +303,7 @@ pub async fn chronology_rows(
     }
 
     // (3) Les avoirs émis.
-    let avoirs: Vec<LigneAvoir> = sqlx::query_as(&format!(
+    let avoirs: Vec<LigneAvoir> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT cn.id, cn.invoice_id, cn.credit_note_number, i.invoice_number, cn.date, {ttc} \
              FROM credit_notes cn {cl_ttc} \
              INNER JOIN invoices i ON i.id = cn.invoice_id \
@@ -310,7 +311,7 @@ pub async fn chronology_rows(
                AND {CHRONOLOGY_INVOICE_SQL}",
         ttc = credit_note_ttc_sql!(),
         cl_ttc = credit_note_ttc_derived_sql!(),
-    ))
+    )))
     .bind(company_id)
     .bind(contact_id)
     .fetch_all(pool)
@@ -333,12 +334,12 @@ pub async fn chronology_rows(
 
     // (4) Les rappels non annulés, datés de leur jour suisse.
     let rappels: Vec<(i64, i64, Option<String>, i16, Decimal, NaiveDateTime)> =
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT r.id, r.invoice_id, i.invoice_number, r.level_number, r.fee_amount, r.sent_at \
              FROM invoice_reminders r INNER JOIN invoices i ON i.id = r.invoice_id \
              WHERE i.company_id = ? AND i.contact_id = ? AND r.cancelled_at IS NULL \
                AND {CHRONOLOGY_INVOICE_SQL}"
-        ))
+        )))
         .bind(company_id)
         .bind(contact_id)
         .fetch_all(pool)

@@ -432,9 +432,9 @@ pub async fn total_ttc<'e, E>(executor: E, invoice_id: i64) -> Result<Decimal, D
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_scalar::<_, Decimal>(&format!(
+    sqlx::query_scalar::<_, Decimal>(sqlx::AssertSqlSafe(format!(
         "SELECT {INVOICE_TTC_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
-    ))
+    )))
     .bind(invoice_id)
     .fetch_one(executor)
     .await
@@ -626,10 +626,10 @@ pub struct InvoiceListResult {
 /// Les clauses `WHERE` de la liste et de l'export. `aujourd_hui` borne le
 /// filtre « échues » (`due_date < aujourd_hui`) : la date du jour de Zurich,
 /// lue **une fois** par l'appelant (Story 35-5b, #929), liée par `push_bind`.
-fn push_where_clauses<'a>(
-    qb: &mut QueryBuilder<'a, sqlx::MySql>,
+fn push_where_clauses(
+    qb: &mut QueryBuilder<sqlx::MySql>,
     company_id: i64,
-    query: &'a InvoiceListQuery,
+    query: &InvoiceListQuery,
     aujourd_hui: NaiveDate,
 ) {
     qb.push(" WHERE i.company_id = ");
@@ -842,9 +842,9 @@ async fn insert_lines(
         let id = i64::try_from(res.last_insert_id())
             .map_err(|_| DbError::Invariant("last_insert_id dépasse i64::MAX".into()))?;
 
-        let line = sqlx::query_as::<_, InvoiceLine>(&format!(
+        let line = sqlx::query_as::<_, InvoiceLine>(sqlx::AssertSqlSafe(format!(
             "SELECT {LINE_COLUMNS} FROM invoice_lines WHERE id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_one(&mut **tx)
         .await
@@ -859,9 +859,9 @@ async fn fetch_lines(
     executor: &mut Transaction<'_, MySql>,
     invoice_id: i64,
 ) -> Result<Vec<InvoiceLine>, DbError> {
-    sqlx::query_as::<_, InvoiceLine>(&format!(
+    sqlx::query_as::<_, InvoiceLine>(sqlx::AssertSqlSafe(format!(
         "SELECT {LINE_COLUMNS} FROM invoice_lines WHERE invoice_id = ? ORDER BY position ASC"
-    ))
+    )))
     .bind(invoice_id)
     .fetch_all(&mut **executor)
     .await
@@ -952,7 +952,10 @@ async fn validate_line_revenue_accounts_in_tx(
         "SELECT id, number, active, account_type, postable FROM accounts \
          WHERE company_id = ? AND id IN ({placeholders})"
     );
-    let mut q = sqlx::query_as::<_, (i64, String, bool, AccountType, bool)>(&sql).bind(company_id);
+    let mut q = sqlx::query_as::<_, (i64, String, bool, AccountType, bool)>(sqlx::AssertSqlSafe(
+        sql.as_str(),
+    ))
+    .bind(company_id);
     for id in &ids {
         q = q.bind(id);
     }
@@ -1251,9 +1254,9 @@ pub async fn find_by_number(
     company_id: i64,
     number: &str,
 ) -> Result<Option<Invoice>, DbError> {
-    sqlx::query_as::<_, Invoice>(&format!(
+    sqlx::query_as::<_, Invoice>(sqlx::AssertSqlSafe(format!(
         "SELECT {INVOICE_COLUMNS} FROM invoices WHERE company_id = ? AND invoice_number = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(number)
     .fetch_optional(pool)
@@ -1323,12 +1326,14 @@ pub async fn find_scoped_for_update_in_tx(
     company_id: i64,
     id: i64,
 ) -> Result<Option<Invoice>, DbError> {
-    sqlx::query_as::<_, Invoice>(&format!("{FIND_INVOICE_SCOPED_SQL} FOR UPDATE"))
-        .bind(id)
-        .bind(company_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(map_db_error)
+    sqlx::query_as::<_, Invoice>(sqlx::AssertSqlSafe(format!(
+        "{FIND_INVOICE_SCOPED_SQL} FOR UPDATE"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Retourne une facture par ID, sans ses lignes, scopée par `company_id`.
@@ -1360,11 +1365,11 @@ pub async fn count_issued_by_contact<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_scalar::<_, i64>(&format!(
+    sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM invoices i \
          WHERE i.company_id = ? AND i.contact_id = ? AND {}",
         crate::repositories::customer_accounts::CHRONOLOGY_INVOICE_SQL
-    ))
+    )))
     .bind(company_id)
     .bind(contact_id)
     .fetch_one(executor)
@@ -1438,9 +1443,9 @@ pub async fn find_with_lines_in_tx(
         return Ok(None);
     };
 
-    let lines = sqlx::query_as::<_, InvoiceLine>(&format!(
+    let lines = sqlx::query_as::<_, InvoiceLine>(sqlx::AssertSqlSafe(format!(
         "SELECT {LINE_COLUMNS} FROM invoice_lines WHERE invoice_id = ? ORDER BY position ASC"
-    ))
+    )))
     .bind(id)
     .fetch_all(&mut *conn)
     .await
@@ -1808,13 +1813,14 @@ pub async fn update_avec_avertissements(
     // snapshot stale en `200 OK`. Avec FOR UPDATE, le X-lock attend la fin de
     // la tx concurrente et la lecture post-lock retourne v=N+1 → la
     // version-check applicative déclenche le 409 attendu.
-    let before_invoice_opt =
-        sqlx::query_as::<_, Invoice>(&format!("{FIND_INVOICE_SCOPED_SQL} FOR UPDATE"))
-            .bind(id)
-            .bind(company_id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(map_db_error)?;
+    let before_invoice_opt = sqlx::query_as::<_, Invoice>(sqlx::AssertSqlSafe(format!(
+        "{FIND_INVOICE_SCOPED_SQL} FOR UPDATE"
+    )))
+    .bind(id)
+    .bind(company_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(map_db_error)?;
 
     let before_invoice = match before_invoice_opt {
         None => {
@@ -2217,13 +2223,14 @@ pub async fn unvalidate(
 
     let result = async {
         // Étape 1 : verrouiller la facture. Tout ce qui suit lit son état.
-        let current =
-            sqlx::query_as::<_, Invoice>(&format!("{FIND_INVOICE_SCOPED_SQL} FOR UPDATE"))
-                .bind(invoice_id)
-                .bind(company_id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(map_db_error)?;
+        let current = sqlx::query_as::<_, Invoice>(sqlx::AssertSqlSafe(format!(
+            "{FIND_INVOICE_SCOPED_SQL} FOR UPDATE"
+        )))
+        .bind(invoice_id)
+        .bind(company_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
 
         let current = match current {
             None => return Err(DbError::NotFound),
@@ -2996,13 +3003,14 @@ pub async fn validate_invoice_confirmed(
 
     let result = async {
         // (1) Lock facture + check draft.
-        let invoice_before =
-            sqlx::query_as::<_, Invoice>(&format!("{FIND_INVOICE_SCOPED_SQL} FOR UPDATE"))
-                .bind(invoice_id)
-                .bind(company_id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(map_db_error)?;
+        let invoice_before = sqlx::query_as::<_, Invoice>(sqlx::AssertSqlSafe(format!(
+            "{FIND_INVOICE_SCOPED_SQL} FOR UPDATE"
+        )))
+        .bind(invoice_id)
+        .bind(company_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
 
         let invoice_before = match invoice_before {
             None => return Err(DbError::NotFound),
@@ -3765,13 +3773,14 @@ pub async fn set_dunning_pause(
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
     let result = async {
-        let before_opt =
-            sqlx::query_as::<_, Invoice>(&format!("{FIND_INVOICE_SCOPED_SQL} FOR UPDATE"))
-                .bind(id)
-                .bind(company_id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(map_db_error)?;
+        let before_opt = sqlx::query_as::<_, Invoice>(sqlx::AssertSqlSafe(format!(
+            "{FIND_INVOICE_SCOPED_SQL} FOR UPDATE"
+        )))
+        .bind(id)
+        .bind(company_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
 
         let before = match before_opt {
             None => return Err(DbError::NotFound),

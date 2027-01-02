@@ -609,7 +609,7 @@ pub async fn export_table(snap: &mut ReadSnapshot, table: &str) -> Result<TableE
         .join(", ");
     let sql = format!("SELECT {select_cols} FROM `{table}`");
 
-    let rows = sqlx::query(&sql)
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .fetch_all(snap.conn())
         .await
         .map_err(map_db_error)?;
@@ -861,10 +861,10 @@ async fn read_referenced_files(
         } else {
             "NULL".to_string()
         };
-        let lignes: Vec<(String, Option<String>)> = sqlx::query_as(&format!(
+        let lignes: Vec<(String, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT `{col_chemin}`, {empreinte} FROM `{table}` \
              WHERE `{col_chemin}` IS NOT NULL"
-        ))
+        )))
         .fetch_all(snap.conn())
         .await
         .map_err(map_db_error)?;
@@ -1260,7 +1260,7 @@ async fn restore_body(
         if table == "onboarding_state" || table == "audit_log" {
             continue;
         }
-        sqlx::query(&format!("DELETE FROM `{table}`"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM `{table}`")))
             .execute(&mut **tx)
             .await
             .map_err(map_db_error)?;
@@ -1312,6 +1312,15 @@ async fn restore_body(
             .map(|&i| format!("`{}`", data.column_names[i]))
             .collect::<Vec<_>>()
             .join(", ");
+        // Les noms de colonnes viennent du manifeste de l'archive. `parse_and_verify`
+        // (kesh-api) refuse déjà tout accent grave ; ce refus se répète ici, au
+        // plus près du texte SQL qu'ils composent.
+        if let Some(&i) = kept.iter().find(|&&i| data.column_names[i].contains('`')) {
+            return Err(DbError::Invariant(format!(
+                "restore: table '{table}', colonne '{}' contient un backtick",
+                data.column_names[i]
+            )));
+        }
         let placeholders = vec!["?"; kept.len()].join(", ");
         let sql = format!("INSERT INTO `{table}` ({cols_sql}) VALUES ({placeholders})");
         // ⛔ Story 110-1 (#1964) — une entrée de l'archive identique (hors `id`) à
@@ -1347,7 +1356,7 @@ async fn restore_body(
             // ⚠️ Les valeurs suivent `kept`, pas `row` : sur `audit_log` la
             // colonne `id` est écartée des DEUX côtés, faute de quoi le nombre de
             // paramètres ne correspondrait plus aux placeholders.
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
             for &i in &kept {
                 q = bind_json_value(q, &row[i])?;
             }
@@ -1425,10 +1434,12 @@ async fn cles_du_journal_local(
         .map(|(n, _)| format!("`{n}`"))
         .collect::<Vec<_>>()
         .join(", ");
-    let rows = sqlx::query(&format!("SELECT {select} FROM `audit_log`"))
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(map_db_error)?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {select} FROM `audit_log`"
+    )))
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
     let mut presentes: HashMap<String, usize> = HashMap::new();
     for row in &rows {
         let mut valeurs = Vec::with_capacity(colonnes.len());
@@ -1637,7 +1648,7 @@ mod tests {
                 .iter()
                 .find(|m| m.version == entree.migration)
                 .unwrap_or_else(|| panic!("{entree:?} : migration absente du MIGRATOR"));
-            let sql = sql_normalise(&migration.sql);
+            let sql = sql_normalise(migration.sql.as_str());
             match entree.absence {
                 Absence::Table(table) => {
                     assert!(
@@ -2240,6 +2251,26 @@ mod tests {
         );
     }
 
+    /// #1385 : un nom de colonne vient du manifeste de l'archive ; l'accent
+    /// grave, qui fermerait l'identifiant, est refusé avant tout `INSERT`.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn restore_refuse_un_accent_grave_dans_un_nom_de_colonne(pool: MySqlPool) {
+        let mut tables = BTreeMap::new();
+        tables.insert(
+            "companies".to_string(),
+            TableRestore {
+                column_names: vec!["name`) VALUES ('x') -- ".to_string()],
+                rows: vec![vec![Value::from("x")]],
+            },
+        );
+        let mut tx = pool.begin().await.expect("begin");
+        let refus = restore_tables_in_tx(&mut tx, &tables).await;
+        assert!(
+            matches!(&refus, Err(DbError::Invariant(m)) if m.contains("backtick")),
+            "{refus:?}"
+        );
+    }
+
     #[sqlx::test(migrations = "./test-schema")]
     async fn restore_tables_in_tx_round_trips_companies(pool: MySqlPool) {
         for (name, ide) in [("Acme SA", Some("CHE123456789")), ("Beta GmbH", None)] {
@@ -2247,10 +2278,10 @@ mod tests {
                 Some(v) => format!("'{v}'"),
                 None => "NULL".to_string(),
             };
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO companies (name, address, ide_number, org_type, accounting_language, instance_language) \
                  VALUES ('{name}', 'Rue 1', {ide_sql}, 'Pme', 'FR', 'FR')"
-            ))
+            )))
             .execute(&pool)
             .await
             .expect("insert company");
@@ -2824,7 +2855,7 @@ mod tests {
         let mut snap = ReadSnapshot::begin(&pool).await.expect("instantané");
         read_min_required(&mut snap).await.expect("lecture");
         let id = id_de_connexion(snap.conn()).await;
-        sqlx::Executor::execute(&pool, format!("KILL {id}").as_str())
+        sqlx::Executor::execute(&pool, sqlx::AssertSqlSafe(format!("KILL {id}")))
             .await
             .expect("assertion de montage : KILL de la connexion de l'instantané");
         assert!(

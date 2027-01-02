@@ -317,7 +317,10 @@ async fn insert_bank_account(
 }
 
 async fn count(pool: &MySqlPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 async fn bank_account_count(pool: &MySqlPool) -> i64 {

@@ -149,9 +149,9 @@ async fn ecriture(pool: &MySqlPool, entry_id: i64) -> String {
 }
 
 async fn ttc_sql(pool: &MySqlPool, inv: i64) -> Decimal {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT {INVOICE_TTC_SUBQUERY_SQL} FROM invoices i WHERE i.id = ?"
-    ))
+    )))
     .bind(inv)
     .fetch_one(pool)
     .await

@@ -184,12 +184,14 @@ pub async fn create_in_tx(
     let id = i64::try_from(last_id)
         .map_err(|_| DbError::Invariant(format!("last_insert_id {last_id} dépasse i64::MAX")))?;
 
-    sqlx::query_as::<_, KeyRow>(&format!("SELECT {COLUMNS} FROM mcp_keys WHERE id = ?"))
-        .bind(id)
-        .fetch_one(&mut **tx)
-        .await
-        .map(McpKey::from)
-        .map_err(map_db_error)
+    sqlx::query_as::<_, KeyRow>(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM mcp_keys WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_one(&mut **tx)
+    .await
+    .map(McpKey::from)
+    .map_err(map_db_error)
 }
 
 /// Liste les clés d'une société, les plus récentes d'abord ; les révoquées
@@ -204,10 +206,10 @@ pub async fn list_by_company(
     } else {
         " AND revoked_at IS NULL"
     };
-    Ok(sqlx::query_as::<_, KeyRow>(&format!(
+    Ok(sqlx::query_as::<_, KeyRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM mcp_keys WHERE company_id = ?{filtre} \
          ORDER BY created_at DESC, id DESC"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(pool)
     .await
@@ -224,9 +226,9 @@ pub async fn find_by_id_for_company(
     company_id: i64,
     id: i64,
 ) -> Result<Option<McpKey>, DbError> {
-    sqlx::query_as::<_, KeyRow>(&format!(
+    sqlx::query_as::<_, KeyRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM mcp_keys WHERE company_id = ? AND id = ? LIMIT 1"
-    ))
+    )))
     .bind(company_id)
     .bind(id)
     .fetch_optional(pool)

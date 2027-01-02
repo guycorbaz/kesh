@@ -18,7 +18,7 @@ async fn monter(pool: &MySqlPool) -> (SeededCompany, i64) {
         "UPDATE companies SET multi_currency_enabled = TRUE WHERE id = ?",
         "UPDATE fiscal_years SET multi_currency = TRUE WHERE company_id = ?",
     ] {
-        sqlx::query(sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(s.company_id)
             .execute(pool)
             .await

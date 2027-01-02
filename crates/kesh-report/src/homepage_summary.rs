@@ -344,7 +344,7 @@ async fn fetch_months(
            {REVERSAL_PAIR_EXCLUSION}\
          GROUP BY month"
     );
-    let rows = sqlx::query_as::<_, MonthRow>(&sql)
+    let rows = sqlx::query_as::<_, MonthRow>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(company_id)
         .bind(fiscal_year_id)
@@ -385,7 +385,7 @@ async fn fetch_expense_balances(
          GROUP BY a.id, a.number, a.name \
          HAVING balance != 0"
     );
-    let rows = sqlx::query_as::<_, ExpenseBalance>(&sql)
+    let rows = sqlx::query_as::<_, ExpenseBalance>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(company_id)
         .bind(fiscal_year_id)

@@ -690,10 +690,10 @@ where
     // Story 67-1a (D6, H2) : en plus du reste dû, le montant **exact** `reste dû +
     // frais` — à l'arrondi au centime près, la tolérance sous le reste dû ne
     // s'appliquant pas à `R + F`. Un montant entre les deux n'est jamais proposé.
-    sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
+    sqlx::query_as::<_, UnpaidInvoiceCandidate>(sqlx::AssertSqlSafe(unpaid_invoices_in_window_sql(
         "(amount_due BETWEEN ? AND ? + ?) \
          OR (dunning_fees > 0 AND amount_due + dunning_fees >= ? AND amount_due + dunning_fees < ?)",
-    ))
+    )))
     .bind(company_id)
     .bind(window.latest_invoice_date)
     .bind(e)
@@ -749,12 +749,12 @@ where
     // aucune place de la bande élargie. Les deux intervalles (candidates / lues ici)
     // restent disjoints : la bande « exacte » de `R + F` est exclue de la première
     // alternative, et la seconde exige `R + F` au moins un demi-centime au-dessus.
-    sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
+    sqlx::query_as::<_, UnpaidInvoiceCandidate>(sqlx::AssertSqlSafe(unpaid_invoices_in_window_sql(
         "(amount_due >= ? - ? AND amount_due < ? \
            AND NOT (dunning_fees > 0 AND amount_due + dunning_fees >= ? \
                     AND amount_due + dunning_fees < ?)) \
          OR (dunning_fees > 0 AND amount_due < ? AND amount_due + dunning_fees >= ?)",
-    ))
+    )))
     .bind(company_id)
     .bind(window.latest_invoice_date)
     .bind(e)
@@ -883,7 +883,7 @@ where
     E: sqlx::Executor<'e, Database = MySql>,
 {
     use super::supplier_invoices::SUPPLIER_INVOICE_COLUMNS_SI;
-    sqlx::query_as::<_, SupplierInvoice>(&format!(
+    sqlx::query_as::<_, SupplierInvoice>(sqlx::AssertSqlSafe(format!(
         "SELECT {SUPPLIER_INVOICE_COLUMNS_SI} FROM supplier_invoices si \
          WHERE si.company_id = ? AND si.status = 'open' AND si.total_amount = ? \
            AND NOT EXISTS ({in_batch}) \
@@ -891,7 +891,7 @@ where
          ORDER BY {order} LIMIT 50",
         in_batch = supplier_invoice_in_generated_batch_sql(),
         order = supplier_imputation_order_sql(),
-    ))
+    )))
     .bind(company_id)
     .bind(amount)
     .bind(window.latest_invoice_date)
@@ -953,7 +953,7 @@ where
         "{OPEN_BATCH_LINE_SQL} AND pbi.supplier_invoice_id = si.id \
          AND pb.company_id = si.company_id AND pb.bank_account_id = ?"
     );
-    sqlx::query_as::<_, SupplierInvoiceInAccountBatch>(&format!(
+    sqlx::query_as::<_, SupplierInvoiceInAccountBatch>(sqlx::AssertSqlSafe(format!(
         "SELECT si.id AS supplier_invoice_id, si.supplier_invoice_number, si.internal_number, \
                 (SELECT pb.id {du_lot} ORDER BY pb.id LIMIT 1) AS payment_batch_id \
          FROM supplier_invoices si \
@@ -961,7 +961,7 @@ where
            AND EXISTS (SELECT 1 {du_lot}) \
          ORDER BY {order} LIMIT 1",
         order = supplier_imputation_order_sql(),
-    ))
+    )))
     .bind(bank_account_id)
     .bind(company_id)
     .bind(amount)
@@ -1005,13 +1005,13 @@ where
 {
     use super::supplier_invoices::SUPPLIER_INVOICE_COLUMNS_SI;
     let tolerance = supplier_masking_tolerance();
-    sqlx::query_as::<_, SupplierInvoice>(&format!(
+    sqlx::query_as::<_, SupplierInvoice>(sqlx::AssertSqlSafe(format!(
         "SELECT {SUPPLIER_INVOICE_COLUMNS_SI} FROM supplier_invoices si \
          WHERE si.company_id = ? AND si.status = 'open' \
            AND si.total_amount BETWEEN ? AND ? \
          ORDER BY (si.total_amount = ?) DESC, {order} LIMIT ?",
         order = supplier_imputation_order_sql(),
-    ))
+    )))
     .bind(company_id)
     .bind(amount - tolerance)
     .bind(amount + tolerance)
@@ -1043,7 +1043,7 @@ pub async fn find_pending_transactions_for_account<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, BankTransaction>(&format!(
+    sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(format!(
         "SELECT {BANK_TX_COLUMNS} FROM bank_transactions \
          WHERE company_id = ? \
            AND bank_account_id = ? \
@@ -1051,7 +1051,7 @@ where
            AND auto_match_rejected_at IS NULL \
          ORDER BY booking_date DESC, id DESC \
          LIMIT ?",
-    ))
+    )))
     .bind(company_id)
     .bind(bank_account_id)
     .bind(limit)
@@ -1095,7 +1095,7 @@ where
          WHERE company_id = ? AND id IN ({placeholders})",
         cols = super::contacts::COLUMNS,
     );
-    let mut q = sqlx::query_as::<_, Contact>(&sql).bind(company_id);
+    let mut q = sqlx::query_as::<_, Contact>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in ids {
         q = q.bind(id);
     }
@@ -1135,9 +1135,9 @@ pub async fn find_invoice_by_id_for_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, Invoice>(&format!(
+    sqlx::query_as::<_, Invoice>(sqlx::AssertSqlSafe(format!(
         "SELECT {INVOICE_COLUMNS} FROM invoices WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(executor)
@@ -1162,13 +1162,13 @@ pub async fn find_invoice_by_external_qrr<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, Invoice>(&format!(
+    sqlx::query_as::<_, Invoice>(sqlx::AssertSqlSafe(format!(
         "SELECT {INVOICE_COLUMNS} FROM invoices \
          WHERE company_id = ? AND external_payment_reference IS NOT NULL \
            AND REGEXP_REPLACE(external_payment_reference, ?, '') = ? \
          ORDER BY (status = 'validated' AND paid_at IS NULL) DESC, id \
          LIMIT 1"
-    ))
+    )))
     .bind(company_id)
     .bind(r"[\h\v]+")
     .bind(qrr)
@@ -1237,7 +1237,7 @@ where
          WHERE company_id = ? AND bank_account_id = ? \
            AND id IN ({placeholders})"
     );
-    let mut q = sqlx::query_as::<_, BankTransaction>(&sql)
+    let mut q = sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(bank_account_id);
     for id in ids {
@@ -1278,7 +1278,7 @@ pub async fn find_pending_by_id_for_account<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, BankTransaction>(&bank_tx_by_id_for_account_sql(""))
+    sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(bank_tx_by_id_for_account_sql("")))
         .bind(company_id)
         .bind(bank_account_id)
         .bind(id)
@@ -1333,13 +1333,15 @@ pub async fn find_by_id_for_account_for_update<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, BankTransaction>(&bank_tx_by_id_for_account_sql(" FOR UPDATE"))
-        .bind(company_id)
-        .bind(bank_account_id)
-        .bind(id)
-        .fetch_optional(executor)
-        .await
-        .map_err(map_db_error)
+    sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(bank_tx_by_id_for_account_sql(
+        " FOR UPDATE",
+    )))
+    .bind(company_id)
+    .bind(bank_account_id)
+    .bind(id)
+    .fetch_optional(executor)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Charge UNE `BankTransaction` **strictement** `status='pending'` par
@@ -1362,11 +1364,11 @@ pub async fn find_strictly_pending_by_id_for_account<'e, E>(
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
-    sqlx::query_as::<_, BankTransaction>(&format!(
+    sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(format!(
         "SELECT {BANK_TX_COLUMNS} FROM bank_transactions \
          WHERE company_id = ? AND bank_account_id = ? AND id = ? \
            AND status = 'pending'"
-    ))
+    )))
     .bind(company_id)
     .bind(bank_account_id)
     .bind(id)

@@ -292,7 +292,10 @@ async fn publier(pool: &MySqlPool, u: RateUnit, cours: &[(&str, i32, Decimal)]) 
 }
 
 async fn compter(pool: &MySqlPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 /// Les détails des entrées d'audit d'une action, par id croissant.

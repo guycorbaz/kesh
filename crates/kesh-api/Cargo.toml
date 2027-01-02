@@ -34,7 +34,7 @@ tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 tower-http = { version = "0.6", features = ["fs", "cors", "trace"] }
 dotenvy = "0.15"
-sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "mysql"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls-ring-webpki", "mysql", "mysql-rsa"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 # Story v011-1 — logs fichier avec rotation native (alternative à `docker logs`).
@@ -72,7 +72,7 @@ zip = { version = "9.9", default-features = false, features = ["deflate"] }
 tokio-util = { version = "0.7", features = ["io"] }
 
 # Story 17-4b — envoi d'email transactionnel SMTP (recovery, DC2). rustls
-# (PAS native-tls) pour réutiliser la stack TLS de sqlx (runtime-tokio-rustls)
+# (PAS native-tls) pour réutiliser la stack TLS de sqlx (tls-rustls-ring-webpki)
 # sans dép OpenSSL système. default-features = false exclut native-tls.
 lettre = { version = "0.11", default-features = false, features = [
     "tokio1-rustls-tls",

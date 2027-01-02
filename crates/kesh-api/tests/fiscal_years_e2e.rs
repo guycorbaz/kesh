@@ -2236,9 +2236,9 @@ async fn path_b_finalize_designates_the_charts_marked_accounts(pool: MySqlPool) 
         ("default_bank_fees_account_id", "6900"),
         ("default_bad_debt_account_id", "3805"),
     ] {
-        let designated: Option<i64> = sqlx::query_scalar(&format!(
+        let designated: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT {column} FROM company_invoice_settings WHERE company_id = ?"
-        ))
+        )))
         .bind(company_id)
         .fetch_one(&pool)
         .await

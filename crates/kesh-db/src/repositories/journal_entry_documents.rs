@@ -133,9 +133,9 @@ pub async fn find_by_id(
     company_id: i64,
     id: i64,
 ) -> Result<Option<JournalEntryDocument>, DbError> {
-    sqlx::query_as::<_, JournalEntryDocument>(&format!(
+    sqlx::query_as::<_, JournalEntryDocument>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM journal_entry_documents WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(pool)
@@ -159,10 +159,10 @@ pub async fn find_in_tx(
     id: i64,
     lecture: Lecture,
 ) -> Result<Option<JournalEntryDocument>, DbError> {
-    sqlx::query_as::<_, JournalEntryDocument>(&format!(
+    sqlx::query_as::<_, JournalEntryDocument>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM journal_entry_documents WHERE id = ? AND company_id = ?{}",
         verrou(lecture)
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut **tx)
@@ -183,11 +183,11 @@ pub async fn find_same_in_tx(
     sha256: &str,
     lecture: Lecture,
 ) -> Result<Option<JournalEntryDocument>, DbError> {
-    sqlx::query_as::<_, JournalEntryDocument>(&format!(
+    sqlx::query_as::<_, JournalEntryDocument>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM journal_entry_documents \
          WHERE company_id = ? AND journal_entry_id = ? AND sha256 = ?{}",
         verrou(lecture)
-    ))
+    )))
     .bind(company_id)
     .bind(entry_id)
     .bind(sha256)
@@ -219,10 +219,10 @@ pub async fn list_unattached(
     pool: &MySqlPool,
     company_id: i64,
 ) -> Result<Vec<JournalEntryDocument>, DbError> {
-    sqlx::query_as::<_, JournalEntryDocument>(&format!(
+    sqlx::query_as::<_, JournalEntryDocument>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM journal_entry_documents \
          WHERE company_id = ? AND journal_entry_id IS NULL ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(pool)
     .await
@@ -318,9 +318,9 @@ pub async fn list_all_by_company_on(
     conn: &mut MySqlConnection,
     company_id: i64,
 ) -> Result<Vec<JournalEntryDocument>, DbError> {
-    sqlx::query_as::<_, JournalEntryDocument>(&format!(
+    sqlx::query_as::<_, JournalEntryDocument>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM journal_entry_documents WHERE company_id = ? ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(conn)
     .await

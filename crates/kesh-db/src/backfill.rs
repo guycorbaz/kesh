@@ -183,7 +183,7 @@ async fn load_rows(
     if company_id.is_some() {
         sql.push_str(" AND company_id = ?");
     }
-    let mut q = sqlx::query_as(&sql);
+    let mut q = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()));
     if let Some(c) = company_id {
         q = q.bind(c);
     }

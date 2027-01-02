@@ -24,9 +24,9 @@ pub async fn list_all_by_company<'e, E>(
 where
     E: sqlx::Executor<'e, Database = sqlx::MySql>,
 {
-    sqlx::query_as::<_, DunningLevel>(&format!(
+    sqlx::query_as::<_, DunningLevel>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM dunning_levels WHERE company_id = ? ORDER BY level_number"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -50,9 +50,9 @@ pub async fn find_by_level_number(
     company_id: i64,
     level_number: i16,
 ) -> Result<Option<DunningLevel>, DbError> {
-    sqlx::query_as::<_, DunningLevel>(&format!(
+    sqlx::query_as::<_, DunningLevel>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM dunning_levels WHERE company_id = ? AND level_number = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(level_number)
     .fetch_optional(pool)
@@ -77,9 +77,9 @@ pub async fn find_by_id_for_company(
     company_id: i64,
     id: i64,
 ) -> Result<Option<DunningLevel>, DbError> {
-    sqlx::query_as::<_, DunningLevel>(&format!(
+    sqlx::query_as::<_, DunningLevel>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM dunning_levels WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut **tx)

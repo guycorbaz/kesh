@@ -386,7 +386,7 @@ async fn select_company_rate(
          WHERE x.company_id = ? AND x.currency = ? AND x.kind = ? AND x.rate_date = ?{}",
         if for_update { " FOR UPDATE" } else { "" }
     );
-    sqlx::query_as::<_, CompanyRate>(&sql)
+    sqlx::query_as::<_, CompanyRate>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(currency)
         .bind(kind.as_str())
@@ -410,7 +410,7 @@ pub async fn find_fetched_rate_in_tx(
         "SELECT {FETCHED_COLUMNS} FROM _kesh_fetched_exchange_rates f \
          WHERE f.source = ? AND f.currency = ? AND f.kind = ? AND f.rate_date = ?"
     );
-    sqlx::query_as::<_, FetchedRate>(&sql)
+    sqlx::query_as::<_, FetchedRate>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(source)
         .bind(currency)
         .bind(kind.as_str())
@@ -437,7 +437,7 @@ pub async fn list_cells_in_tx(
         "SELECT {COMPANY_RATE_COLUMNS} FROM exchange_rates x \
          WHERE x.company_id = ? AND x.kind = ? AND x.rate_date BETWEEN ? AND ?"
     );
-    let rows = sqlx::query_as::<_, CompanyRate>(&sql)
+    let rows = sqlx::query_as::<_, CompanyRate>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(kind.as_str())
         .bind(from)
@@ -449,7 +449,7 @@ pub async fn list_cells_in_tx(
         "SELECT {FETCHED_COLUMNS} FROM _kesh_fetched_exchange_rates f \
          WHERE f.source = ? AND f.kind = ? AND f.rate_date BETWEEN ? AND ?"
     );
-    let published = sqlx::query_as::<_, FetchedRate>(&sql)
+    let published = sqlx::query_as::<_, FetchedRate>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(SOURCE_AFC)
         .bind(kind.as_str())
         .bind(from)
@@ -513,7 +513,7 @@ pub async fn list_all_by_company(
         "SELECT {COMPANY_RATE_COLUMNS} FROM exchange_rates x WHERE x.company_id = ? \
          ORDER BY x.rate_date, x.kind, x.currency"
     );
-    sqlx::query_as::<_, CompanyRate>(&sql)
+    sqlx::query_as::<_, CompanyRate>(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .fetch_all(conn)
         .await
@@ -630,7 +630,8 @@ pub async fn missing_units(
          WHERE source = ? AND (kind, rate_date) IN ({})",
         vec!["(?, ?)"; units.len()].join(", ")
     );
-    let mut q = sqlx::query_as::<_, (String, NaiveDate)>(&sql).bind(SOURCE_AFC);
+    let mut q = sqlx::query_as::<_, (String, NaiveDate)>(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(SOURCE_AFC);
     for u in units {
         q = q.bind(u.kind.as_str()).bind(u.date);
     }
@@ -984,7 +985,10 @@ pub async fn copy_fetched_in_tx(
             ""
         }
     );
-    let mut q = sqlx::query_as::<_, (String, String, NaiveDate, Decimal)>(&sql).bind(SOURCE_AFC);
+    let mut q = sqlx::query_as::<_, (String, String, NaiveDate, Decimal)>(sqlx::AssertSqlSafe(
+        sql.as_str(),
+    ))
+    .bind(SOURCE_AFC);
     for u in units {
         q = q.bind(u.kind.as_str()).bind(u.date);
     }
@@ -1028,7 +1032,7 @@ pub async fn copy_fetched_in_tx(
 /// Vide les deux tables système des cours (`_test/seed`, `_test/reset`).
 pub async fn clear_fetched_state(conn: &mut MySqlConnection) -> Result<(), DbError> {
     for table in ["_kesh_fetched_exchange_rates", "_kesh_exchange_rate_fetch"] {
-        sqlx::query(&format!("DELETE FROM {table}"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}")))
             .execute(&mut *conn)
             .await
             .map_err(map_db_error)?;

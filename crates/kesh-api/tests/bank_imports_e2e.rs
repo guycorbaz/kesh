@@ -2490,7 +2490,7 @@ async fn write_counts(pool: &MySqlPool) -> (i64, i64, i64) {
         .iter()
         .enumerate()
     {
-        out[k] = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+        out[k] = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
             .fetch_one(pool)
             .await
             .unwrap();
@@ -3018,9 +3018,9 @@ async fn create_refuses_when_any_profile_column_changed_since_preview(pool: MySq
     for (column, value) in changes {
         let fp = ubs_preview_fingerprint(&app, &s, profile_id).await;
         let before = write_counts(&pool).await;
-        let updated = sqlx::query(&format!(
+        let updated = sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE bank_profiles SET {column} = {value} WHERE id = ?"
-        ))
+        )))
         .bind(profile_id)
         .execute(&pool)
         .await
@@ -4225,7 +4225,7 @@ async fn table_counts_922(pool: &MySqlPool) -> (i64, i64, i64) {
         .iter()
         .enumerate()
     {
-        out[i] = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+        out[i] = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
             .fetch_one(pool)
             .await
             .unwrap();

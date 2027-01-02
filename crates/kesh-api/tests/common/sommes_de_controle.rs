@@ -48,9 +48,9 @@ pub async fn sommes_de_controle(pool: &MySqlPool) -> BTreeMap<String, (i64, Opti
             .map(|c| format!("COALESCE(CAST(`{c}` AS CHAR), '<nul>')"))
             .collect::<Vec<_>>()
             .join(", ");
-        let (n, somme): (i64, Option<i64>) = sqlx::query_as(&format!(
+        let (n, somme): (i64, Option<i64>) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*), CAST(BIT_XOR(CRC32(CONCAT_WS('|', {liste}))) AS SIGNED) FROM `{t}`"
-        ))
+        )))
         .fetch_one(pool)
         .await
         .unwrap();

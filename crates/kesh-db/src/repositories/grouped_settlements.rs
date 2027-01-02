@@ -604,7 +604,7 @@ pub struct GroupedSettlement {
 // ---------------------------------------------------------------------------
 
 async fn savepoint(tx: &mut sqlx::Transaction<'_, sqlx::MySql>) -> Result<(), DbError> {
-    sqlx::query(&format!("SAVEPOINT {SAVEPOINT}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("SAVEPOINT {SAVEPOINT}")))
         .execute(&mut **tx)
         .await
         .map_err(map_db_error)?;
@@ -619,10 +619,12 @@ async fn refuse<T>(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     refusal: GroupRefusal,
 ) -> Result<Result<T, GroupRefusal>, DbError> {
-    sqlx::query(&format!("ROLLBACK TO SAVEPOINT {SAVEPOINT}"))
-        .execute(&mut **tx)
-        .await
-        .map_err(DbError::Sqlx)?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "ROLLBACK TO SAVEPOINT {SAVEPOINT}"
+    )))
+    .execute(&mut **tx)
+    .await
+    .map_err(DbError::Sqlx)?;
     Ok(Err(refusal))
 }
 
@@ -772,10 +774,12 @@ pub async fn settle_invoices_in_tx(
     .await?
     {
         Ok(done) => {
-            sqlx::query(&format!("RELEASE SAVEPOINT {SAVEPOINT}"))
-                .execute(&mut **tx)
-                .await
-                .map_err(DbError::Sqlx)?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "RELEASE SAVEPOINT {SAVEPOINT}"
+            )))
+            .execute(&mut **tx)
+            .await
+            .map_err(DbError::Sqlx)?;
             Ok(Ok(done))
         }
         Err(r) => refuse(tx, r).await,
@@ -1724,10 +1728,10 @@ pub(crate) async fn supplier_members(
 ) -> Result<Vec<SupplierGroupMember>, DbError> {
     /// `(facture, numéro interne, numéro du fournisseur, total, ligne)`.
     type Row = (i64, Option<String>, Option<String>, Decimal, Option<i64>);
-    let rows: Vec<Row> = sqlx::query_as(&format!(
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT id, internal_number, supplier_invoice_number, total_amount, \
              settlement_journal_entry_line_id FROM supplier_invoices {SUPPLIER_MEMBERS_WHERE}"
-    ))
+    )))
     .bind(company_id)
     .bind(entry_id)
     .fetch_all(&mut *conn)
@@ -1985,11 +1989,11 @@ async fn detached_debt_lines(
     entry_id: i64,
 ) -> Result<Vec<i64>, DbError> {
     use super::journal_entries::{DETACHED_SETTLEMENT_ENTRY, DETACHED_SETTLEMENT_TRACES};
-    let lines: Vec<Option<i64>> = sqlx::query_scalar(&format!(
+    let lines: Vec<Option<i64>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT CAST(JSON_VALUE(al.details_json, '$.settlementJournalEntryLineId') \
          AS SIGNED) FROM {DETACHED_SETTLEMENT_TRACES} \
            AND si.status = 'cancelled' AND {DETACHED_SETTLEMENT_ENTRY} = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(company_id)
     .bind(entry_id.to_string())
@@ -2485,11 +2489,11 @@ async fn supplier_cancel_in_tx(
     // (4) Chaque facture rouverte, à la version lue sous verrou : l'écriture
     //     n'a plus de propriétaire.
     for (id, version, _) in &tenus {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE supplier_invoices SET status = 'open', {CLEAR_SETTLEMENT_SQL}, \
              version = version + 1 \
              WHERE id = ? AND company_id = ? AND version = ? AND status = 'paid'"
-        ))
+        )))
         .bind(id)
         .bind(company_id)
         .bind(version)
@@ -2814,10 +2818,12 @@ pub async fn pay_supplier_invoices_in_tx(
     .await?
     {
         Ok(done) => {
-            sqlx::query(&format!("RELEASE SAVEPOINT {SAVEPOINT}"))
-                .execute(&mut **tx)
-                .await
-                .map_err(DbError::Sqlx)?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "RELEASE SAVEPOINT {SAVEPOINT}"
+            )))
+            .execute(&mut **tx)
+            .await
+            .map_err(DbError::Sqlx)?;
             Ok(Ok(done))
         }
         Err(r) => refuse(tx, r).await,
@@ -2879,7 +2885,7 @@ async fn pay_supplier_inner(
     ids.sort_unstable();
     {
         let sql = super::payment_batches::lock_invoices_sql(ids.len());
-        let mut q = sqlx::query(&sql);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
         for id in &ids {
             q = q.bind(id);
         }

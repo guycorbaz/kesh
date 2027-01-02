@@ -575,10 +575,12 @@ mod tests {
     async fn bootstrap_no_env_restarts_add_no_second_stub(pool: MySqlPool) {
         let config = test_config_no_env();
         let count = |pool: MySqlPool, table: &'static str| async move {
-            sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {table}"))
-                .fetch_one(&pool)
-                .await
-                .expect("count")
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
+                "SELECT COUNT(*) FROM {table}"
+            )))
+            .fetch_one(&pool)
+            .await
+            .expect("count")
         };
         for start in 1..=2 {
             assert_eq!(ensure_admin_user(&pool, &config).await.unwrap(), 0);

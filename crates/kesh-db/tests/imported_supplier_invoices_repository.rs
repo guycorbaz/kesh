@@ -281,21 +281,27 @@ async fn qr_columns_are_all_or_nothing(pool: MySqlPool) {
     let company_id = create_test_company(&pool, "Tout ou rien SA").await;
     let all: Vec<&str> = QR_COLUMNS.iter().map(|(c, _)| *c).collect();
 
-    sqlx::query(&staging_insert_sql(company_id, "all-null", &all))
-        .execute(&pool)
-        .await
-        .expect("un document sans QR : les sept colonnes à NULL");
-    sqlx::query(&staging_insert_sql(company_id, "none-null", &[]))
-        .execute(&pool)
-        .await
-        .expect("un document avec QR : les sept renseignées");
+    sqlx::query(sqlx::AssertSqlSafe(staging_insert_sql(
+        company_id, "all-null", &all,
+    )))
+    .execute(&pool)
+    .await
+    .expect("un document sans QR : les sept colonnes à NULL");
+    sqlx::query(sqlx::AssertSqlSafe(staging_insert_sql(
+        company_id,
+        "none-null",
+        &[],
+    )))
+    .execute(&pool)
+    .await
+    .expect("un document avec QR : les sept renseignées");
 
     for (column, _) in QR_COLUMNS {
-        let err = sqlx::query(&staging_insert_sql(
+        let err = sqlx::query(sqlx::AssertSqlSafe(staging_insert_sql(
             company_id,
             &format!("one-null-{column}"),
             &[column],
-        ))
+        )))
         .execute(&pool)
         .await
         .expect_err(&format!("{column} seule à NULL doit être refusée"));
@@ -320,10 +326,14 @@ async fn supplier_invoice_id_is_unique(pool: MySqlPool) {
         .await
         .unwrap();
     for hash in ["n1", "n2"] {
-        sqlx::query(&staging_insert_sql(company_id, hash, &[]))
-            .execute(&mut *conn)
-            .await
-            .expect("plusieurs NULL permis");
+        sqlx::query(sqlx::AssertSqlSafe(staging_insert_sql(
+            company_id,
+            hash,
+            &[],
+        )))
+        .execute(&mut *conn)
+        .await
+        .expect("plusieurs NULL permis");
     }
     sqlx::query(
         "UPDATE imported_supplier_invoices SET supplier_invoice_id = 999999 WHERE file_hash = 'n1'",

@@ -186,7 +186,10 @@ async fn id_du_prompt(pool: &MySqlPool, c: i64, nom: &str) -> i64 {
 }
 
 async fn compte(pool: &MySqlPool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 /// Les détails d'audit d'une action, dans l'ordre.

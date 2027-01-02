@@ -3992,9 +3992,9 @@ async fn s1188_lot_mixte_quota_intact(pool: MySqlPool) {
 async fn s1188_payee_suspendue_dernier_niveau_l_emportent(pool: MySqlPool) {
     let (company_id, ids) = decor_118_8(&pool, 3).await;
     for (id, colonne) in [(ids[0], "paid_at"), (ids[1], "dunning_paused_at")] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE invoices SET {colonne} = '2026-05-12 10:00:00' WHERE id = ?"
-        ))
+        )))
         .bind(id)
         .execute(&pool)
         .await

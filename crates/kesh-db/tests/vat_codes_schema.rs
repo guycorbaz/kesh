@@ -28,7 +28,7 @@ async fn inserer(
         extra.split('|').next().unwrap_or(""),
         extra.split('|').nth(1).unwrap_or("")
     );
-    sqlx::query_scalar(&sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(company_id)
         .bind(code)
         .fetch_one(pool)

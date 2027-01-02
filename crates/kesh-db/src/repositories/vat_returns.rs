@@ -245,10 +245,10 @@ async fn verrouiller_rangs_2_a_4(
     // Rang 4 — les versions de la période (ou de l'année).
     let versions = match period {
         Some(p) => {
-            sqlx::query_as::<_, VatReturnRecord>(&format!(
+            sqlx::query_as::<_, VatReturnRecord>(sqlx::AssertSqlSafe(format!(
                 "SELECT {COLONNES} FROM vat_returns \
                  WHERE company_id = ? AND year = ? AND period = ? FOR UPDATE"
-            ))
+            )))
             .bind(company_id)
             .bind(year)
             .bind(p)
@@ -256,10 +256,10 @@ async fn verrouiller_rangs_2_a_4(
             .await
         }
         None => {
-            sqlx::query_as::<_, VatReturnRecord>(&format!(
+            sqlx::query_as::<_, VatReturnRecord>(sqlx::AssertSqlSafe(format!(
                 "SELECT {COLONNES} FROM vat_returns \
                  WHERE company_id = ? AND year = ? FOR UPDATE"
-            ))
+            )))
             .bind(company_id)
             .bind(year)
             .fetch_all(&mut **tx)
@@ -295,9 +295,9 @@ async fn relire_pour_maj(
     company_id: i64,
     id: i64,
 ) -> Result<VatReturnRecord, DbError> {
-    sqlx::query_as::<_, VatReturnRecord>(&format!(
+    sqlx::query_as::<_, VatReturnRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_returns WHERE id = ? AND company_id = ? FOR UPDATE"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut **tx)
@@ -886,12 +886,14 @@ where
         "SELECT {} FROM vat_returns vr WHERE vr.company_id = ? AND vr.settlement_entry_id = ?",
         super::vat_concordance::COLONNES_DE_LA_REFERENCE
     );
-    let ligne = sqlx::query_as::<_, super::vat_concordance::ReferenceDeDecompteBrute>(&sql)
-        .bind(company_id)
-        .bind(entry_id)
-        .fetch_optional(executor)
-        .await
-        .map_err(map_db_error)?;
+    let ligne = sqlx::query_as::<_, super::vat_concordance::ReferenceDeDecompteBrute>(
+        sqlx::AssertSqlSafe(sql.as_str()),
+    )
+    .bind(company_id)
+    .bind(entry_id)
+    .fetch_optional(executor)
+    .await
+    .map_err(map_db_error)?;
     ligne.map(|l| l.lue()).transpose()
 }
 
@@ -1136,7 +1138,8 @@ pub async fn settlement_accounts_on(
          FROM accounts a WHERE a.company_id = ? AND a.id IN ({}) ORDER BY a.id{verrou}",
         vec!["?"; ids.len()].join(",")
     );
-    let mut q = sqlx::query_as::<_, CompteDuDecompte>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, CompteDuDecompte>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for id in &ids {
         q = q.bind(id);
     }
@@ -1197,10 +1200,10 @@ pub async fn settled_annual_of_year_on(
     company_id: i64,
     year: i16,
 ) -> Result<Option<(VatReturnRecord, Vec<VatReturnLineRecord>)>, DbError> {
-    let v = sqlx::query_as::<_, VatReturnRecord>(&format!(
+    let v = sqlx::query_as::<_, VatReturnRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_returns WHERE company_id = ? AND year = ? AND kind = ? \
          AND settlement_entry_id IS NOT NULL ORDER BY id LIMIT 1"
-    ))
+    )))
     .bind(company_id)
     .bind(year)
     .bind(VatReturnKind::Annual.as_str())
@@ -1257,9 +1260,9 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
-    sqlx::query_as::<_, VatReturnRecord>(&format!(
+    sqlx::query_as::<_, VatReturnRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_returns WHERE id = ? AND company_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(company_id)
     .fetch_optional(&mut *conn)
@@ -1289,10 +1292,10 @@ pub async fn list_by_year_on(
     company_id: i64,
     year: i32,
 ) -> Result<Vec<VatReturnRecord>, DbError> {
-    sqlx::query_as::<_, VatReturnRecord>(&format!(
+    sqlx::query_as::<_, VatReturnRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_returns WHERE company_id = ? AND year = ? \
          ORDER BY period, revision, id"
-    ))
+    )))
     .bind(company_id)
     .bind(year)
     .fetch_all(conn)
@@ -1312,10 +1315,10 @@ pub async fn filed_snapshots_of_year_in_tx(
     company_id: i64,
     year: i32,
 ) -> Result<Vec<VatReturnRecord>, DbError> {
-    sqlx::query_as::<_, VatReturnRecord>(&format!(
+    sqlx::query_as::<_, VatReturnRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_returns WHERE company_id = ? AND year = ? AND status = ? \
          ORDER BY period, revision, id"
-    ))
+    )))
     .bind(company_id)
     .bind(year)
     .bind(VatReturnStatus::Filed.as_str())
@@ -1336,10 +1339,10 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
-    sqlx::query_as::<_, VatReturnRecord>(&format!(
+    sqlx::query_as::<_, VatReturnRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_returns WHERE company_id = ? AND year = ? AND period = ? \
          AND status IN (?, ?)"
-    ))
+    )))
     .bind(company_id)
     .bind(year)
     .bind(period)
@@ -1372,12 +1375,12 @@ pub async fn list_lines_on(
     company_id: i64,
     vat_return_id: i64,
 ) -> Result<Vec<VatReturnLineRecord>, DbError> {
-    sqlx::query_as::<_, VatReturnLineRecord>(&format!(
+    sqlx::query_as::<_, VatReturnLineRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES_LIGNES} FROM vat_return_lines \
          WHERE vat_return_id = ? AND company_id = ? \
          ORDER BY entry_date, entry_number, journal_entry_line_id, form_box IS NULL, form_box, \
          rate IS NULL, rate DESC, id"
-    ))
+    )))
     .bind(vat_return_id)
     .bind(company_id)
     .fetch_all(conn)
@@ -1403,9 +1406,9 @@ pub async fn list_all_by_company_on(
     conn: &mut MySqlConnection,
     company_id: i64,
 ) -> Result<Vec<VatReturnRecord>, DbError> {
-    sqlx::query_as::<_, VatReturnRecord>(&format!(
+    sqlx::query_as::<_, VatReturnRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES} FROM vat_returns WHERE company_id = ? ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(conn)
     .await
@@ -1429,9 +1432,9 @@ pub async fn list_all_lines_by_company_on(
     conn: &mut MySqlConnection,
     company_id: i64,
 ) -> Result<Vec<VatReturnLineRecord>, DbError> {
-    sqlx::query_as::<_, VatReturnLineRecord>(&format!(
+    sqlx::query_as::<_, VatReturnLineRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES_LIGNES} FROM vat_return_lines WHERE company_id = ? ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(conn)
     .await
@@ -1455,9 +1458,9 @@ pub async fn list_all_documents_by_company_on(
     conn: &mut MySqlConnection,
     company_id: i64,
 ) -> Result<Vec<VatReturnDocumentRecord>, DbError> {
-    sqlx::query_as::<_, VatReturnDocumentRecord>(&format!(
+    sqlx::query_as::<_, VatReturnDocumentRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLONNES_PIECES} FROM vat_return_documents WHERE company_id = ? ORDER BY id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(conn)
     .await

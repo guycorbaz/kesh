@@ -590,12 +590,14 @@ async fn validation_refusee(
 
 /// Pose `colonne` (`active` ou `postable`) du compte `compte`.
 async fn poser_compte(pool: &MySqlPool, compte: i64, colonne: &str, valeur: bool) {
-    sqlx::query(&format!("UPDATE accounts SET {colonne} = ? WHERE id = ?"))
-        .bind(valeur)
-        .bind(compte)
-        .execute(pool)
-        .await
-        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE accounts SET {colonne} = ? WHERE id = ?"
+    )))
+    .bind(valeur)
+    .bind(compte)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 /// Pose le type du compte `compte`.

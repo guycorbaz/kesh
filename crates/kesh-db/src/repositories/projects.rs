@@ -32,10 +32,10 @@ where
     } else {
         " AND archived = FALSE"
     };
-    sqlx::query_as::<_, Project>(&format!(
+    sqlx::query_as::<_, Project>(sqlx::AssertSqlSafe(format!(
         "SELECT {PROJECT_COLS} FROM projects WHERE company_id = ?{filter} \
          ORDER BY COALESCE(parent_id, id), parent_id IS NOT NULL, id"
-    ))
+    )))
     .bind(company_id)
     .fetch_all(executor)
     .await
@@ -48,9 +48,9 @@ pub async fn get_for_company(
     company_id: i64,
     id: i64,
 ) -> Result<Option<Project>, DbError> {
-    sqlx::query_as::<_, Project>(&format!(
+    sqlx::query_as::<_, Project>(sqlx::AssertSqlSafe(format!(
         "SELECT {PROJECT_COLS} FROM projects WHERE company_id = ? AND id = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(id)
     .fetch_optional(pool)
@@ -64,9 +64,9 @@ pub async fn find_by_id_in_tx(
     company_id: i64,
     id: i64,
 ) -> Result<Option<Project>, DbError> {
-    sqlx::query_as::<_, Project>(&format!(
+    sqlx::query_as::<_, Project>(sqlx::AssertSqlSafe(format!(
         "SELECT {PROJECT_COLS} FROM projects WHERE company_id = ? AND id = ?"
-    ))
+    )))
     .bind(company_id)
     .bind(id)
     .fetch_optional(&mut **tx)
@@ -108,7 +108,8 @@ pub async fn validate_taggable_in_tx(
         "SELECT id, archived FROM projects \
          WHERE company_id = ? AND id IN ({placeholders}) FOR UPDATE"
     );
-    let mut q = sqlx::query_as::<_, (i64, bool)>(&sql).bind(company_id);
+    let mut q =
+        sqlx::query_as::<_, (i64, bool)>(sqlx::AssertSqlSafe(sql.as_str())).bind(company_id);
     for pid in &ids {
         q = q.bind(pid);
     }

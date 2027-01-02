@@ -1135,7 +1135,7 @@ async fn backfill_is_idempotent(pool: MySqlPool) {
         .expect("migration de backfill introuvable dans le MIGRATOR")
         .sql
         .clone();
-    sqlx::raw_sql(&sql)
+    sqlx::raw_sql(sql)
         .execute(&pool)
         .await
         .expect("re-jeu du backfill");
@@ -1346,7 +1346,7 @@ async fn validated_invoice_from_the_real_engine_is_recovered_by_the_backfill(poo
         .expect("migration de backfill introuvable dans le MIGRATOR")
         .sql
         .clone();
-    sqlx::raw_sql(&backfill_sql)
+    sqlx::raw_sql(backfill_sql)
         .execute(&pool)
         .await
         .expect("re-jeu du backfill");

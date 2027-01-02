@@ -135,10 +135,12 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
 async fn table_counts(pool: &MySqlPool) -> BTreeMap<&'static str, i64> {
     let mut counts = BTreeMap::new();
     for &table in TABLES_TO_TRUNCATE {
-        let c: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM `{table}`"))
-            .fetch_one(pool)
-            .await
-            .unwrap_or_else(|e| panic!("count {table}: {e}"));
+        let c: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM `{table}`"
+        )))
+        .fetch_one(pool)
+        .await
+        .unwrap_or_else(|e| panic!("count {table}: {e}"));
         counts.insert(table, c);
     }
     counts
@@ -286,9 +288,9 @@ async fn column_snapshot(
         .map(|c| format!("CAST(`{c}` AS CHAR)"))
         .collect::<Vec<_>>()
         .join(", ");
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "SELECT {select} FROM `{table}` ORDER BY {order_by}"
-    ))
+    )))
     .fetch_all(pool)
     .await
     .unwrap_or_else(|e| panic!("instantané {table}: {e}"))
