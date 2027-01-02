@@ -23,6 +23,8 @@ export interface TransactionSummary {
 	amount: string;
 	currency: string;
 	counterpartyName: string | null;
+	// Story 116-5 (#223) — la communication du virement, texte brut du relevé ; vide si absente.
+	details: string;
 }
 
 // Story 8-5b — discriminator candidate_type. Les fields invoice/rule
@@ -104,6 +106,19 @@ export interface AcceptedVatLiability {
 	notices?: VatReturnNotice[];
 }
 
+/** Story 116-2b (#223, AC-5) — un loyer ouvert du locataire ; `amountDue` : au centime, sans les frais de rappel. */
+export interface OpenRent {
+	invoiceId: number;
+	invoiceNumber: string | null;
+	leaseId: number;
+	unitLabel: string;
+	buildingName: string;
+	periodStart: string;
+	periodEnd: string;
+	amountDue: string;
+	dueDate: string | null;
+}
+
 export interface ReconciliationCandidate {
 	candidateType: CandidateType;
 	// Invoice candidate fields
@@ -127,6 +142,32 @@ export interface ReconciliationCandidate {
 	 * serveur antérieur ne l'envoie pas (zéro).
 	 */
 	unpaidReminderFees?: string | null;
+	/**
+	 * Story 116-6 (#223) — l'échéance, le client, son numéro et sa localité, pour choisir entre des
+	 * factures client ; `null` si la donnée manque et hors facture client. Facultatifs : un serveur
+	 * antérieur ne les envoie pas.
+	 */
+	dueDate?: string | null;
+	contactId?: number | null;
+	clientNumber?: string | null;
+	contactCity?: string | null;
+	/**
+	 * Story 116-2a (#223) — pour une facture née d'un bail : son genre (`rent`, `statement`) et sa
+	 * période ; `null` hors bail. `leaseAbandonedCount`, pour un loyer seulement : les loyers de ce bail
+	 * dont une différence a été abandonnée sur douze mois. Facultatifs : un serveur antérieur ne les
+	 * envoie pas.
+	 */
+	leaseKind?: string | null;
+	leasePeriodStart?: string | null;
+	leasePeriodEnd?: string | null;
+	leaseAbandonedCount?: number | null;
+	/**
+	 * Story 116-2b (#223) — le bail d'une facture de bail (`null` hors bail), et, pour un loyer, tous les
+	 * loyers ouverts du même locataire, lui compris, du plus tôt exigible au plus tard (vide sinon).
+	 * Facultatifs : un serveur antérieur ne les envoie pas.
+	 */
+	leaseId?: number | null;
+	openRents?: OpenRent[];
 	// Story 8-5b — Rule candidate fields
 	ruleId: number | null;
 	ruleLabel: string | null;
@@ -184,14 +225,29 @@ export type ProposalNotice =
  *   prestataire. `> 0` si et seulement si le serveur **refuse** les gestes qui passeraient une
  *   écriture sur la transaction (écriture manuelle, éclatement, acceptation de tout genre,
  *   règlement groupé : `RECONCILIATION_ALREADY_POSTED_BY_PROVIDER`) ; le rattachement reste ouvert.
- *   Les trois autres nombres ne font demander qu'une confirmation : rien n'y est refusé.
+ *   Les trois autres nombres font demander une confirmation ;
+ * - `journalEntryIds` (#2370, D1) : les écritures semblables elles-mêmes, de la plus récente à la
+ *   plus ancienne, 50 au plus. L'écran les renvoie avec le geste (`acknowledgedEntryIds`) : le
+ *   serveur refuse d'écrire s'il en trouve une autre
+ *   (`RECONCILIATION_POSSIBLY_ALREADY_BOOKED`).
  */
 export interface AlreadyBooked {
 	settlementCount: number;
 	entryCount: number;
 	matchedElsewhereCount: number;
 	providerPostedCount: number;
+	journalEntryIds: number[];
 }
+
+/**
+ * Story 116-6 (#223, AC-4) — ce que la ligne demande avant d'être acceptée : choisir une facture
+ * (le nom du payeur correspond à plusieurs clients), ou confirmer le client (nom douteux). Story 116-2b :
+ * un loyer n'est pas la seule facture possible, ou un ancien loyer dont le payeur n'est pas reconnu.
+ * Story 116-2c : le nom du payeur désigne plutôt un client étranger au bail (`payerCustomerName`).
+ */
+export type ProposalReview =
+	| { kind: 'choose'; reason: 'several_customers' | 'rent_uncertain' }
+	| { kind: 'confirm'; reason: 'doubtful_name' | 'old_rent_unknown_payer' | 'rent_other_customer' };
 
 export interface ReconciliationProposal {
 	bankTransactionId: number;
@@ -199,6 +255,18 @@ export interface ReconciliationProposal {
 	candidates: ReconciliationCandidate[];
 	/** Story 30-1b — posée, elle va de pair avec `candidates` vide. */
 	notice: ProposalNotice | null;
+	/** Story 116-6 — `null` si rien ne fait doute ; facultatif : un serveur antérieur ne l'envoie pas. */
+	review?: ProposalReview | null;
+	/**
+	 * Story 116-2c (#223) — le client que nomme la raison `rent_other_customer`, `null` pour toute autre ;
+	 * facultatif : un serveur antérieur ne l'envoie pas.
+	 */
+	payerCustomerName?: string | null;
+	/**
+	 * Story 116-2a (#223) — trop de loyers ouverts dépassent ce paiement pour être tous comparés, et
+	 * aucune facture client n'est sûrement identifiée ; facultatif : un serveur antérieur ne l'envoie pas.
+	 */
+	rentsTruncated?: boolean;
 	/**
 	 * Story 34-4 (#828) — `null` quand la transaction n'a rien à quoi se rattacher (hors CHF,
 	 * montant nul) ou que le compte bancaire n'est relié à aucun compte du grand livre.
@@ -226,7 +294,11 @@ export interface GetProposalsResponse {
 // Story 8-5a-bis Q2 — breaking change : discriminated union sur `type`.
 // 'invoice' (8-4 héritée) et 'split' (8-5a-bis FR48). 'manual' réservé v0.2,
 // 'rule' réservé 8-5b.
-export type AcceptProposalInput =
+// #2370 (D2) — `acknowledgedEntryIds` : les écritures semblables que la ligne a montrées, quel que
+// soit le genre ; omis s'il n'y en a pas (`acknowledgment`, `already-booked.ts`).
+export type AcceptProposalInput = AcceptProposalKind & { acknowledgedEntryIds?: number[] };
+
+type AcceptProposalKind =
 	| { type: 'invoice'; bankTransactionId: number; invoiceId: number }
 	| {
 			type: 'split';
@@ -338,6 +410,11 @@ export type GroupCandidate =
 			 * rappel) : la part d'un excédent du groupe qui irait au produit des frais.
 			 */
 			unpaidReminderFees?: string;
+			/** Story 116-2a (#223) — les mêmes champs de bail que `ReconciliationCandidate`. */
+			leaseKind?: string | null;
+			leasePeriodStart?: string | null;
+			leasePeriodEnd?: string | null;
+			leaseAbandonedCount?: number | null;
 	  }
 	| {
 			kind: 'supplier_invoice';
@@ -558,6 +635,11 @@ export interface LinkCandidate {
 export interface LinkCandidatesResponse {
 	bankTransactionId: number;
 	candidates: LinkCandidate[];
+	/**
+	 * #2370 (D5) — les écritures semblables à la transaction, comme `alreadyBooked.journalEntryIds`,
+	 * lues à l'instant de l'appel ; vide sur le compte d'un prestataire.
+	 */
+	similarEntryIds: number[];
 }
 
 /** `POST /api/v1/reconciliation/transactions/{id}/link`. */

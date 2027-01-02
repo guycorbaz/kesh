@@ -28,6 +28,8 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { importByScreen, mount } from './helpers/bank-import-fixtures';
+import { wiredBankAccountViaApi } from './helpers/api-fixtures';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -430,9 +432,14 @@ test('warns about an unread state column, then about an operation already import
 	await expect(page.getByTestId('warning-set-aside-row')).toContainText('05.03.2022');
 	await expect(page.getByTestId('warning-set-aside-row')).toContainText('semble déjà importée');
 	await capture(page, 'warning-set-aside-rows', '2372-apercu-operation-deja-importee');
+	// Le lien s'ouvre dans un nouvel onglet : l'aperçu reste.
+	const onglet = page.waitForEvent('popup');
 	await page.getByTestId('warning-set-aside-existing').getByRole('link').click();
-	await expect(page).toHaveURL(/\/bank-import\/\d+$/);
-	await expect(page.getByText('Example shop')).toBeVisible();
+	const detail = await onglet;
+	await expect(detail).toHaveURL(/\/bank-import\/\d+$/);
+	await expect(detail.getByText('Example shop')).toBeVisible();
+	await detail.close();
+	await expect(page.getByTestId('bank-import-preview')).toBeVisible();
 
 	// Un mot inconnu : la ligne et le mot sont nommés, et rien ne part sans la case.
 	const inconnu = csv.replaceAll('2022-03', '2022-04').replace('REVERTED', 'ON HOLD');
@@ -924,4 +931,46 @@ test('warns when every fee of the file is negative', async ({ page }) => {
 	await expect(page.getByTestId('warning-all-fees-negative-profile')).toBeVisible();
 	await expect(page.getByTestId('bank-import-confirm')).toBeEnabled();
 	await capture(page, 'warning-all-fees-negative', '2371-apercu-frais-tous-negatifs');
+});
+
+// #2380 — supprimer un import : la boîte demande de vérifier d'abord le fichier ; une
+// transaction rapprochée rend le bouton inactif, et le texte renvoie au manuel.
+test('deletion dialog, then deletion blocked by a reconciled transaction', async ({ page }) => {
+	await login(page);
+	await mount(page);
+	const bankAccountId = await wiredBankAccountViaApi(page, TEST_IBAN);
+	await importByScreen(page);
+	await page.getByTestId('bank-import-confirm').click();
+	await expect(page.getByTestId('bank-import-preview')).toBeHidden();
+	const importId = await page.getByTestId('bank-import-list-row').first().getAttribute('data-import-id');
+
+	await page.goto(`/bank-import/${importId}`);
+	await page.getByTestId('bank-import-delete-button').click();
+	await expect(page.getByTestId('bank-import-delete-dialog-body')).toContainText('accepte encore ce fichier');
+	await capture(page, 'bank-import-delete-dialog', '2380-boite-de-suppression');
+	await page.keyboard.press('Escape');
+
+	const ctx = await authedApiContext(page);
+	try {
+		const detail = await (await ctx.get(`/api/v1/bank-imports/${importId}`)).json();
+		const comptes = (await (await ctx.get('/api/v1/accounts')).json()) as Array<{
+			id: number;
+			number: string;
+		}>;
+		const matched = await ctx.post('/api/v1/reconciliation/manual', {
+			data: {
+				bankAccountId,
+				bankTransactionId: detail.transactions[0].id,
+				counterpartyAccountId: comptes.find((c) => c.number === '3000')!.id,
+				description: 'Recette E2E',
+			},
+		});
+		expect(matched.status(), await matched.text()).toBe(200);
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+	await page.reload();
+	await expect(page.getByTestId('bank-import-delete-button')).toBeDisabled();
+	await expect(page.getByTestId('bank-import-delete-blocked')).toContainText('lisez le manuel');
+	await capture(page, 'bank-import-delete-blocked', '2380-import-rapproche-suppression-bloquee');
 });

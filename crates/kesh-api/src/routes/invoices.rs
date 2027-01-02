@@ -16,6 +16,8 @@
 //! during an active session. See `middleware/auth.rs` for staleness window (proportional to
 //! `KESH_JWT_EXPIRY_MINUTES`, default 15 min).
 
+use std::collections::HashMap;
+
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -32,13 +34,12 @@ use kesh_core::listing::SortDirection;
 use kesh_db::entities::invoice::{
     ExternalOriginal, Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine,
 };
-use kesh_db::entities::{LineType, PdfOrigin};
+use kesh_db::entities::{LeaseKind, LeaseLineNature, LineType, PdfOrigin};
 use kesh_db::errors::{DbError, RefusDocumentTva, VatRateBasis};
 use kesh_db::repositories::sale_documents_vat::{
     self, BrouillonPrepare, ClientDuDocument, LigneDeBrouillon,
 };
 use kesh_db::repositories::{
-    contacts,
     invoices::{
         self, DueDatesSummary, InvoiceListItem, InvoiceSortBy, PausedFilter, PaymentStatusFilter,
     },
@@ -243,6 +244,9 @@ pub struct InvoiceLineResponse {
     pub vat_code_id: Option<i64>,
     /// Story 85-4a — le type du prix (`net`).
     pub price_type: PriceType,
+    /// Story 80-5a — ce que la ligne facture sur la facture d'un bail ; `null`
+    /// ailleurs. En lecture seule : un corps qui le porte est ignoré.
+    pub lease_nature: Option<LeaseLineNature>,
     /// Story 85-4a (AC-4) — d'où vient le code (`entered`, `article`, `account`,
     /// `equivalence`), **non persisté** : présent dans la réponse de `POST` et de
     /// `PUT` pour une ligne codée à l'enregistrement, absent ailleurs.
@@ -266,6 +270,7 @@ impl From<InvoiceLine> for InvoiceLineResponse {
             line_type: l.line_type,
             vat_code_id: l.vat_code_id,
             price_type: l.price_type,
+            lease_nature: l.lease_nature,
             vat_code_source: None,
             created_at: l.created_at,
         }
@@ -430,6 +435,12 @@ pub struct InvoiceResponse {
     /// qu'enregistrée : `null` = suivre la proposition (brouillon ; facture validée
     /// avant l'Epic 85, lue décochée), sinon le choix ou la valeur figée.
     pub reverse_charge: Option<bool>,
+    /// Story 80-5a — le lien au bail d'une facture préparée par le lot : le bail, le
+    /// genre (`rent`, `statement`) et la période facturée. Les quatre, ou aucun.
+    pub lease_id: Option<i64>,
+    pub lease_kind: Option<LeaseKind>,
+    pub lease_period_start: Option<NaiveDate>,
+    pub lease_period_end: Option<NaiveDate>,
     /// Story 85-6b1 (AC-6) — la proposition de la case, calculée sur les codes des
     /// lignes et le contact du moment : rendue par `POST`, `PUT` et `GET` d'un
     /// **brouillon** seulement ; **absente** ailleurs (non calculée : l'absence se
@@ -455,6 +466,12 @@ pub struct InvoiceResponse {
     /// même présence que `sale_form`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sale_vat_included: Option<bool>,
+    /// Story 116-1 (AC-9) — le premier jour où un règlement est admis **avant** la
+    /// date de la facture : un mois plus tôt pour un loyer sans TVA, validé et non
+    /// soldé ; `null` pour toute autre facture. Calculé par le `GET` seulement,
+    /// **absent** des autres réponses (l'absence se lit, un `null` mentirait).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settlement_allowed_from: Option<Option<NaiveDate>>,
     /// P6 (review pass 2) : `is_overdue` calculé backend (source unique de
     /// vérité pour « aujourd'hui » — évite la désync TZ client/serveur).
     /// `true` ssi `status == 'validated' && paid_at IS NULL && due_date < today_utc`.
@@ -664,11 +681,16 @@ impl InvoiceResponse {
             supply_country: invoice.supply_country,
             customer_vat_number: invoice.customer_vat_number,
             reverse_charge: invoice.reverse_charge,
+            lease_id: invoice.lease_id,
+            lease_kind: invoice.lease_kind,
+            lease_period_start: invoice.lease_period_start,
+            lease_period_end: invoice.lease_period_end,
             reverse_charge_proposed: None,
             warnings: None,
             sale_form: None,
             sale_has_activity_code: None,
             sale_vat_included: None,
+            settlement_allowed_from: None,
             is_overdue,
             amount_settled: None,
             amount_due: None,
@@ -713,6 +735,8 @@ pub struct InvoiceListItemResponse {
     /// pas ajouté à cette page en 21-6a.
     pub dunning_paused_at: Option<NaiveDateTime>,
     pub dunning_paused_note: Option<String>,
+    /// Story 116-1 (AC-9) — comme sur la fiche ; toujours calculé dans une liste.
+    pub settlement_allowed_from: Option<NaiveDate>,
     /// B22 (review pass 2 G2 B) : exposé sur la liste standard pour cohérence
     /// avec `InvoiceResponse` et `DueDateItemResponse` — le frontend ne doit
     /// jamais recalculer le statut overdue côté client (désync TZ possible).
@@ -731,7 +755,11 @@ impl InvoiceListItemResponse {
     /// Un élément de liste, « échu » jugé au jour `aujourd_hui` — la date que le
     /// service a employée pour lire la page (Story 35-5b, #929) : une route ne
     /// relit pas l'horloge pour convertir ce qu'un service lui a rendu.
-    fn depuis(i: InvoiceListItem, aujourd_hui: NaiveDate) -> Self {
+    fn depuis(
+        i: InvoiceListItem,
+        aujourd_hui: NaiveDate,
+        reglables_d_avance: &HashMap<i64, NaiveDate>,
+    ) -> Self {
         let is_overdue = is_invoice_overdue(&i.status, i.paid_at, i.due_date, aujourd_hui);
         Self {
             id: i.id,
@@ -750,6 +778,7 @@ impl InvoiceListItemResponse {
             paid_at: i.paid_at,
             dunning_paused_at: i.dunning_paused_at,
             dunning_paused_note: i.dunning_paused_note,
+            settlement_allowed_from: reglables_d_avance.get(&i.id).copied(),
             is_overdue,
             created_as_external: i.created_as_external.then_some(true),
             version: i.version,
@@ -948,7 +977,7 @@ fn taux_des_lignes_chiffrees(lines: &[NewInvoiceLine]) -> Vec<Decimal> {
 /// reçue** de la facture (un `PUT` qui change la date est jugé à la nouvelle),
 /// par le contrôle unique du dépôt : refus `400 VAT_RATE_NOT_VALID_AT_DATE`,
 /// `basis = "documentDate"`, avant toute écriture.
-async fn controler_les_taux(
+pub(super) async fn controler_les_taux(
     state: &AppState,
     company_id: i64,
     date: NaiveDate,
@@ -981,19 +1010,20 @@ fn validate_payment_terms(pt: Option<String>) -> Result<Option<String>, AppError
 /// Vérifie le scoping du contact et **retourne l'entité** (Story 21-1) —
 /// le contact y est déjà chargé, `create_invoice` lit ses conditions de
 /// paiement (#245) sans second fetch.
+///
+/// Story 80-1a : enveloppe de la garde partagée
+/// [`crate::contact_guard::contact_of_company`], qui rend un refus neutre ; la
+/// facture le traduit en ses messages et son `VALIDATION_ERROR`, inchangés.
 async fn ensure_contact_belongs_to_company(
     state: &AppState,
     contact_id: i64,
     company_id: i64,
 ) -> Result<kesh_db::entities::contact::Contact, AppError> {
-    let contact = contacts::find_by_id(&state.pool, contact_id).await?;
-    match contact {
-        None => Err(AppError::Validation("Contact introuvable".into())),
-        Some(c) if c.company_id != company_id => {
-            Err(AppError::Validation("Contact introuvable".into()))
-        }
-        Some(c) if !c.active => Err(AppError::Validation("Contact archivé".into())),
-        Some(c) => Ok(c),
+    use crate::contact_guard::{ContactRefusal, contact_of_company};
+    match contact_of_company(&state.pool, contact_id, company_id).await? {
+        Ok(c) => Ok(c),
+        Err(ContactRefusal::Unknown) => Err(AppError::Validation("Contact introuvable".into())),
+        Err(ContactRefusal::Archived) => Err(AppError::Validation("Contact archivé".into())),
     }
 }
 
@@ -1046,20 +1076,19 @@ pub async fn list_invoices(
         limit: params.limit,
         offset: params.offset,
     };
-    let liste = factures::lister(
-        &ContexteAcces::depuis_api(&current_user),
-        &state.lecture(),
-        demande,
-    )
-    .await?;
+    let acces = ContexteAcces::depuis_api(&current_user);
+    let lecture = state.lecture();
+    let liste = factures::lister(&acces, &lecture, demande).await?;
     // Story 35-5b : « échue » au jour que le service a lu, sans relire l'horloge.
     let aujourd_hui = liste.aujourd_hui;
     let result = liste.page;
+    let ids: Vec<i64> = result.items.iter().map(|i| i.id).collect();
+    let d_avance = factures::reglables_d_avance(&acces, &lecture, &ids).await?;
     Ok(Json(ListResponse {
         items: result
             .items
             .into_iter()
-            .map(|i| InvoiceListItemResponse::depuis(i, aujourd_hui))
+            .map(|i| InvoiceListItemResponse::depuis(i, aujourd_hui, &d_avance))
             .collect(),
         total: result.total,
         limit: result.limit,
@@ -1100,10 +1129,18 @@ async fn lire_la_fiche(
     let forme_vente =
         factures::forme_de_la_vente(&ContexteAcces::depuis_api(current_user), lecture, &fiche)
             .await?;
+    // Story 116-1 (AC-9) — le premier jour de règlement d'un loyer.
+    let d_avance = factures::reglables_d_avance(
+        &ContexteAcces::depuis_api(current_user),
+        lecture,
+        &[fiche.facture.id],
+    )
+    .await?;
     // Story 35-5b : « échue » au jour que le service a lu (D1).
     let mut response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)?
         .with_settlement(fiche.montant_regle, fiche.reste_du)
         .with_unpaid_reminder_fees(fiche.frais_non_encaisses);
+    response.settlement_allowed_from = Some(d_avance.get(&response.id).copied());
     if let Some(p) = proposee {
         response = response.with_reverse_charge_proposed(p);
     }
@@ -1314,7 +1351,7 @@ pub async fn create_invoice(
 /// Story 85-4a (AC-3 à AC-5, AC-12) — la préparation des lignes d'un brouillon
 /// par le dépôt, le client lu sur le contact du moment (rien n'est figé avant la
 /// validation).
-async fn preparer_les_lignes(
+pub(super) async fn preparer_les_lignes(
     state: &AppState,
     company_id: i64,
     date: NaiveDate,
@@ -1447,6 +1484,27 @@ pub async fn delete_invoice(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Refuse, avant toute écriture, un **brouillon** dont une ligne ne tient pas sur une page
+/// de son PDF, si `concerne` le retient : la validation, seule ou en lot (Story
+/// 80-5a-bis). Une facture absente ou d'un autre statut passe : la validation la juge.
+pub(crate) async fn controler_la_capacite(
+    state: &AppState,
+    company_id: i64,
+    id: i64,
+    concerne: impl Fn(&Invoice) -> bool,
+) -> Result<(), AppError> {
+    if let Some((facture, lignes)) =
+        invoices::find_by_id_with_lines(&state.pool, company_id, id).await?
+        && facture.status == "draft"
+        // Story 115-3b : Kesh ne rend jamais le PDF d'une facture émise ailleurs.
+        && facture.external_request_sha256.is_none()
+        && concerne(&facture)
+    {
+        crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(&lignes)?;
+    }
+    Ok(())
+}
+
 /// `POST /api/v1/invoices/:id/validate` (Story 5.2 — comptable_routes).
 ///
 /// Transition atomique `draft → validated` : attribue un numéro,
@@ -1481,14 +1539,7 @@ pub async fn validate_invoice_handler(
 ) -> Result<Json<InvoiceResponse>, AppError> {
     let accord = super::reconciliation::booleen_facultatif_du_corps(&body, "acknowledgeVatStatus")?;
     let company = get_company_for(&current_user, &state.pool).await?;
-    if let Some((brouillon, lignes)) =
-        invoices::find_by_id_with_lines(&state.pool, company.id, id).await?
-        && brouillon.status == "draft"
-        // Story 115-3b : Kesh ne rend jamais le PDF d'une facture émise ailleurs.
-        && brouillon.external_request_sha256.is_none()
-    {
-        crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(&lignes)?;
-    }
+    controler_la_capacite(&state, company.id, id, |_| true).await?;
     // Review P3 : utiliser directement le résultat transactionnel au lieu
     // d'un re-fetch post-commit (évite une fenêtre de race + DB roundtrip).
     let validated = kesh_db::retry::retry_on_deadlock("invoices::validate", || {
@@ -1697,28 +1748,31 @@ pub async fn list_due_dates_handler(
 ) -> Result<Json<DueDatesResponse>, AppError> {
     // Story 32-4b — la validation, la page et le résumé passent par le service
     // (`services::factures::echeances`).
-    let echeancier = factures::echeances(
-        &ContexteAcces::depuis_api(&current_user),
-        &state.lecture(),
-        demande_echeances(params),
-    )
-    .await?;
-    Ok(Json(reponse_echeancier(echeancier)))
+    let acces = ContexteAcces::depuis_api(&current_user);
+    let lecture = state.lecture();
+    let echeancier = factures::echeances(&acces, &lecture, demande_echeances(params)).await?;
+    let ids: Vec<i64> = echeancier.page.items.iter().map(|i| i.id).collect();
+    let d_avance = factures::reglables_d_avance(&acces, &lecture, &ids).await?;
+    Ok(Json(reponse_echeancier(echeancier, d_avance)))
 }
 
-/// La réponse de l'échéancier, de l'[`Echeancier`] **seul** : chaque élément
+/// La réponse de l'échéancier, de l'[`Echeancier`] et des loyers réglables
+/// d'avance (`d_avance`, Story 116-1), sans autre lecture : chaque élément
 /// porte son `isOverdue`, jugé au jour que le service a employé pour le filtre
 /// « échues » et pour le résumé (`Echeancier::aujourd_hui`, Story 35-5b, #929)
 /// — la page, ses drapeaux et le résumé disent le même jour, même à minuit
 /// (l'ancienne « race midnight » de la conversion est fermée).
-fn reponse_echeancier(echeancier: factures::Echeancier) -> DueDatesResponse {
+fn reponse_echeancier(
+    echeancier: factures::Echeancier,
+    d_avance: HashMap<i64, NaiveDate>,
+) -> DueDatesResponse {
     let aujourd_hui = echeancier.aujourd_hui;
     let list = echeancier.page;
     let summary = echeancier.resume;
     let items = list
         .items
         .into_iter()
-        .map(|i| InvoiceListItemResponse::depuis(i, aujourd_hui))
+        .map(|i| InvoiceListItemResponse::depuis(i, aujourd_hui, &d_avance))
         .collect();
     DueDatesResponse {
         items,
@@ -2451,7 +2505,9 @@ mod tests {
             resume: factures::DueDatesSummary::default(),
             aujourd_hui,
         };
-        let echue = |aujourd_hui| reponse_echeancier(echeancier(aujourd_hui)).items[0].is_overdue;
+        let echue = |aujourd_hui| {
+            reponse_echeancier(echeancier(aujourd_hui), HashMap::new()).items[0].is_overdue
+        };
         assert_eq!((echue(d(3, 11)), echue(d(3, 10))), (true, false));
     }
 

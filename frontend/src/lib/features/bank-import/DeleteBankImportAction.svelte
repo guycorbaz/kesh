@@ -106,13 +106,13 @@
 				{#if manual}
 					{i18nMsg(
 						'bank-import-manual-delete-blocked',
-						"{ $count } transaction(s) de ce relevé sont rapprochées. Pour supprimer le relevé, annulez d'abord leur rapprochement.",
+						"{ $count } transaction(s) de ce relevé sont rapprochées : il ne peut pas être supprimé. Avant d'annuler un rapprochement, lisez le manuel, « Supprimer un import ».",
 						{ count: blocked },
 					)}
 				{:else}
 					{i18nMsg(
 						'bank-import-delete-blocked',
-						"{ $count } transaction(s) de cet import sont rapprochées. Pour supprimer l'import, annulez d'abord leur rapprochement.",
+						"{ $count } transaction(s) de cet import sont rapprochées : il ne peut pas être supprimé. Avant d'annuler un rapprochement, lisez le manuel, « Supprimer un import ».",
 						{ count: blocked },
 					)}
 				{/if}
@@ -158,7 +158,7 @@
 				{:else}
 					{i18nMsg(
 						'bank-import-delete-dialog-body',
-						'Le fichier { $filename } (période du { $from } au { $to }) et ses { $count } transaction(s) seront supprimés. Vous pourrez ensuite réimporter le même fichier. Cette suppression ne peut pas être annulée.',
+						"Le fichier { $filename } (période du { $from } au { $to }) et ses { $count } transaction(s) seront supprimés. Cette suppression ne peut pas être annulée. Pour refaire l'import, vérifiez d'abord que Kesh accepte encore ce fichier : manuel, « Supprimer un import ».",
 						{
 							filename: isolateName(detail.filename),
 							from: formatSwissDate(detail.periodFrom),

@@ -486,7 +486,9 @@ describe('liste du journal — liste des comptes en échec (Story 89-8, AC4b)', 
 });
 
 describe('journal — Ctrl+N pendant une saisie (relecture de la Story 121-5, M1)', () => {
+	beforeEach(() => authState.login({ userId: '1', username: 'x', role: 'Comptable', expiresIn: 3600 }));
 	afterEach(() => {
+		authState.clearSession();
 		adresse.url = new URL('http://localhost/journal-entries');
 	});
 
@@ -505,6 +507,17 @@ describe('journal — Ctrl+N pendant une saisie (relecture de la Story 121-5, M1
 		const { container } = render(Page);
 		await waitFor(() => expect(container.querySelector('#entry-description')).toBeTruthy());
 		expect((container.querySelector('#entry-description') as HTMLInputElement).value).toBe('');
+		const adresses = gotoMock.mock.calls.map(([u]) => String(u));
+		expect(adresses.length).toBeGreaterThan(0);
+		expect(adresses.every((u) => !u.includes('new'))).toBe(true);
+	});
+
+	it('`?new=1` pour Consultation : la liste reste, l’adresse est quittée (#2340)', async () => {
+		authState.login({ userId: '1', username: 'x', role: 'Consultation', expiresIn: 3600 });
+		adresse.url = new URL('http://localhost/journal-entries?new=1');
+		const { container } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		expect(container.querySelector('#entry-description')).toBeNull();
 		const adresses = gotoMock.mock.calls.map(([u]) => String(u));
 		expect(adresses.length).toBeGreaterThan(0);
 		expect(adresses.every((u) => !u.includes('new'))).toBe(true);
@@ -602,5 +615,26 @@ describe('liste du journal — réglages de la société non lus (#2134)', () =>
 		await new Promise((r) => setTimeout(r, 0));
 		expect(queryByTestId(AVIS)).toBeNull();
 		expect(queryByTestId('books-locked-banner')).toBeNull();
+	});
+});
+
+describe('saisir une écriture, selon le rôle : le bouton et Ctrl+N (#2340)', () => {
+	afterEach(() => authState.clearSession());
+
+	it.each([
+		['Comptable', true],
+		['Consultation', false],
+	] as const)('%s : saisit une écriture = %s', async (role, peutSaisir) => {
+		authState.login({ userId: '1', username: 'x', role, expiresIn: 3600 });
+		const { container, queryByText } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		expect(queryByText('Nouvelle écriture') !== null).toBe(peutSaisir);
+		// `fireEvent` rend `false` quand un écouteur a annulé l'événement : sans droit de saisie, la
+		// touche reste au navigateur.
+		const toucheLaissee = await fireEvent.keyDown(window, { key: 'n', ctrlKey: true });
+		expect(toucheLaissee).toBe(!peutSaisir);
+		// La saisie ouverte remplace la liste.
+		if (peutSaisir) expect(container.textContent).not.toContain('Écriture 2');
+		else expect(container.textContent).toContain('Écriture 2');
 	});
 });

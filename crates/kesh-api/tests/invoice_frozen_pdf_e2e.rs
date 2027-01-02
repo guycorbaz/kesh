@@ -27,12 +27,12 @@ use kesh_api::mail::MockMailer;
 use kesh_api::middleware::rate_limit::RateLimiter;
 use kesh_api::routes::issued_invoice_pdf::{self, IssuedPdf, PdfContext, PoseOutcome, Usage};
 use kesh_api::{AppState, build_router};
-use kesh_db::entities::Language;
 use kesh_db::entities::bank_account::NewBankAccount;
 use kesh_db::entities::contact::{ContactType, NewContact, Salutation};
 use kesh_db::entities::credit_note::NewCreditNote;
 use kesh_db::entities::invoice::{Invoice, NewInvoice, NewInvoiceLine};
 use kesh_db::entities::user::{NewUser, Role};
+use kesh_db::entities::{Language, PdfOrigin};
 use kesh_db::repositories::{bank_accounts, companies, contacts, credit_notes, invoices, users};
 use kesh_db::test_fixtures::seed_accounting_company;
 use rust_decimal_macros::dec;
@@ -790,6 +790,7 @@ async fn la_pose_perdante_sert_le_document_de_l_autre(pool: MySqlPool) {
     let autre = IssuedPdf {
         bytes: b"%PDF-1.7 autre rendu".to_vec(),
         filename_base: "x".into(),
+        origin: PdfOrigin::Kesh,
     };
     match issued_invoice_pdf::pose(&ctx, id, version, autre, Language::Fr, Usage::Download)
         .await
@@ -834,6 +835,7 @@ async fn un_rendu_perime_est_refuse_puis_refait(pool: MySqlPool) {
     let rendu = IssuedPdf {
         bytes: b"%PDF-1.7 ancien rendu".to_vec(),
         filename_base: "x".into(),
+        origin: PdfOrigin::Kesh,
     };
     let outcome = issued_invoice_pdf::pose(&ctx, id, v_rendu, rendu, Language::Fr, Usage::Download)
         .await
@@ -871,6 +873,7 @@ async fn une_devalidation_intercalee_ne_laisse_rien_de_fige(pool: MySqlPool) {
     let rendu = IssuedPdf {
         bytes: b"%PDF-1.7 rendu".to_vec(),
         filename_base: "x".into(),
+        origin: PdfOrigin::Kesh,
     };
     let res = issued_invoice_pdf::pose(&ctx, id, v, rendu, Language::Fr, Usage::Download).await;
     assert!(matches!(res, Err(AppError::InvoiceNotValidated)), "{res:?}");
@@ -1209,6 +1212,7 @@ async fn un_envoi_n_adopte_pas_le_gel_d_une_facture_annulee_entre_temps(pool: My
     let rendu = || IssuedPdf {
         bytes: b"%PDF-1.7 rendu de l'envoi".to_vec(),
         filename_base: "x".into(),
+        origin: PdfOrigin::Kesh,
     };
     let res = issued_invoice_pdf::pose(&ctx, id, version, rendu(), Language::Fr, Usage::Send).await;
     assert!(matches!(res, Err(AppError::InvoiceNotValidated)), "{res:?}");

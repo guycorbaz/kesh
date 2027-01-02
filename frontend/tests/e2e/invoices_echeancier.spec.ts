@@ -6,6 +6,7 @@ import { invoiceVersionViaApi, todayInZurich } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
 import { tabJusqua } from './helpers/clavier';
 import { verifierLargeurDeMain } from './helpers/largeur';
+import { reglerParCompte } from './helpers/reglement';
 
 test.beforeAll(async () => {
 	// Story 6.4 : preset `with-data` (= with-company + 1 contact + 1 product,
@@ -141,21 +142,18 @@ test.describe('Échéancier factures — Story 5.4', () => {
 		// Story 24-3 (#372) — « Régler » remplace « Marquer payée » : le règlement
 		// produit son écriture, il lui faut donc une contrepartie et un montant.
 		//
-		// ⚠️ Les contrôles du dialogue se ciblent par `data-testid` et non par
+		// ⚠️ Les contrôles du panneau se ciblent par `data-testid` et non par
 		// leur libellé : un libellé est traduit, et un sélecteur figé dessus
 		// casse à la première relecture de la langue (règle du dépôt, #326).
 		await overdueRow.getByRole('button', { name: /Régler|Settle|Pagare|Erfassen/i }).click();
-		await expect(page.getByRole('dialog')).toBeVisible();
-		await page.getByTestId('settle-type').selectOption('internal_account');
-		// Le premier compte proposé suffit : ce cas porte sur le PARCOURS, pas sur
-		// le choix du compte — celui-ci est couvert par les tests Rust.
-		await page.getByTestId('settle-account').selectOption({ index: 1 });
+		await expect(page.getByTestId('settle-panel')).toBeVisible();
+		await reglerParCompte(page);
 		// Story 25-4-b1 (#416) — le montant n'est plus SAISI : l'échéancier porte
-		// le reste dû, et le dialogue le pré-remplit. Sans règlement, le reste dû
+		// le reste dû, et le panneau le pré-remplit. Sans règlement, le reste dû
 		// est le TTC : 100.00 HT à 8.10 % ⇒ 108.10 (cf. `createAndValidateInvoice`).
 		// Le cas d'une facture PARTIELLEMENT réglée, où reste dû ≠ TTC, est le
 		// test suivant.
-		await expect(page.getByLabel(/Montant|Amount|Importo|Betrag/i)).toHaveValue("108.10");
+		await expect(page.locator('#settle-amount')).toHaveValue('108.10');
 		await page.getByTestId('settle-confirm').click();
 
 		// Après reload, la facture en retard disparaît du filtre "Impayées".
@@ -198,9 +196,9 @@ test.describe('Échéancier factures — Story 5.4', () => {
 	});
 
 	// Story 25-4-b1 (#416) — une facture réglée en partie montre son reste dû,
-	// son statut « partiellement payée », et le dialogue se pré-remplit au reste
+	// son statut « partiellement payée », et le panneau se pré-remplit au reste
 	// dû — pas au TTC, qui conduirait à un trop-perçu refusé.
-	test('facture réglée en partie : reste dû, statut, dialogue pré-rempli', async ({ page }) => {
+	test('facture réglée en partie : reste dû, statut, panneau pré-rempli', async ({ page }) => {
 		await login(page);
 		const contactName = uniq('EchPartiel');
 		const contactId = await createContactViaApi(page, contactName);
@@ -252,8 +250,8 @@ test.describe('Échéancier factures — Story 5.4', () => {
 		).toBeVisible();
 
 		await row.getByRole('button', { name: /Régler|Settle|Pagare|Erfassen/i }).click();
-		await expect(page.getByRole('dialog')).toBeVisible();
-		await expect(page.getByLabel(/Montant|Amount|Importo|Betrag/i)).toHaveValue("68.10");
+		await expect(page.getByTestId('settle-panel')).toBeVisible();
+		await expect(page.locator('#settle-amount')).toHaveValue('68.10');
 	});
 
 	// Story 21-2a (#246) — la colonne Total de l'échéancier affiche le TTC émis ;

@@ -38,8 +38,8 @@ use kesh_db::entities::{
 };
 use kesh_db::repositories::{bank_accounts, bank_imports, reconciliation, reconciliation_link};
 use kesh_db::test_fixtures::{
-    SeededCompany, disable_rounding_to_5_centimes, mark_onboarding_complete,
-    seed_accounting_company,
+    SeededCompany, attendre_des_requetes_en_cours_depuis, attendre_une_requete_en_cours,
+    disable_rounding_to_5_centimes, mark_onboarding_complete, seed_accounting_company,
 };
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
@@ -51,6 +51,7 @@ const TEST_ADMIN_PASSWORD: &str = "e2e-test-admin-password";
 const IBAN_BANQUE: &str = "CH4431999123000889012";
 const IBAN_PAYPAL: &str = "CH9300762011623852957";
 const IBAN_STRIPE: &str = "CH5604835012345678009";
+const IBAN_AUTRE: &str = "CH5800791123000889012";
 const IBAN_EPARGNE: &str = "CH3908704016075473007";
 
 /// Le code du refus que la story pose.
@@ -190,6 +191,40 @@ struct Ctx {
     paypal_ledger: i64,
     frais: i64,
     regle: i64,
+}
+
+/// D'où part un geste, et où il écrit : le compte bancaire de la transaction,
+/// les comptes du plan des deux parts d'un éclatement — la **seconde** est la
+/// contrepartie d'un geste qui n'en a qu'une —, et la règle vers cette seconde.
+#[derive(Debug, Clone, Copy)]
+struct Cote {
+    compte: i64,
+    parts: [i64; 2],
+    regle: i64,
+}
+
+impl Cote {
+    fn corps_manuel(&self, tx: i64) -> Value {
+        json!({
+            "bankAccountId": self.compte,
+            "bankTransactionId": tx,
+            "counterpartyAccountId": self.parts[1],
+            "description": "Encaissement",
+        })
+    }
+
+    /// Les lignes de l'éclatement d'une transaction de 50.00.
+    fn lignes_eclatement(&self) -> Value {
+        json!([
+            { "counterpartyAccountId": self.parts[0], "amount": "20.00", "description": "Part A" },
+            { "counterpartyAccountId": self.parts[1], "amount": "30.00", "description": "Part B" }
+        ])
+    }
+
+    fn regle_sur(&self, tx: i64) -> Value {
+        json!({ "type": "rule", "bankTransactionId": tx, "ruleId": self.regle,
+                "counterpartyAccountId": self.parts[1] })
+    }
 }
 
 /// Un versement de prestataire : l'écriture, la transaction du prestataire
@@ -486,13 +521,18 @@ impl Ctx {
         self.proposition(tx).await.expect("ligne absente")["alreadyBooked"].clone()
     }
 
+    /// Le côté des gestes ordinaires : la banque, vers des comptes de charge et
+    /// de produit.
+    fn cote_ordinaire(&self) -> Cote {
+        Cote {
+            compte: self.banque,
+            parts: [self.frais, self.seeded.accounts["4000"]],
+            regle: self.regle,
+        }
+    }
+
     fn corps_manuel(&self, tx: i64) -> Value {
-        json!({
-            "bankAccountId": self.banque,
-            "bankTransactionId": tx,
-            "counterpartyAccountId": self.seeded.accounts["4000"],
-            "description": "Encaissement",
-        })
+        self.cote_ordinaire().corps_manuel(tx)
     }
 
     async fn manuel(&self, tx: i64) -> (u16, Value) {
@@ -514,16 +554,11 @@ impl Ctx {
     }
 
     fn lignes_eclatement(&self) -> Value {
-        json!([
-            { "counterpartyAccountId": self.frais, "amount": "20.00", "description": "Part A" },
-            { "counterpartyAccountId": self.seeded.accounts["4000"], "amount": "30.00",
-              "description": "Part B" }
-        ])
+        self.cote_ordinaire().lignes_eclatement()
     }
 
     fn regle_sur(&self, tx: i64) -> Value {
-        json!({ "type": "rule", "bankTransactionId": tx, "ruleId": self.regle,
-                "counterpartyAccountId": self.seeded.accounts["4000"] })
+        self.cote_ordinaire().regle_sur(tx)
     }
 
     async fn accepter(&self, proposals: Value) -> (u16, Value) {
@@ -607,7 +642,7 @@ async fn ac1_ac2_ac3_ac5_reception_d_un_versement_stripe(pool: MySqlPool) {
     assert_eq!(
         ctx.deja(v.reception).await,
         json!({ "settlementCount": 0, "entryCount": 1, "matchedElsewhereCount": 1,
-                "providerPostedCount": 1 })
+                "providerPostedCount": 1, "journalEntryIds": [v.ecriture] })
     );
     let avant = ctx.empreinte().await;
     let etat = ctx.etat(v.reception).await;
@@ -762,7 +797,16 @@ async fn ac6_sondes_positives(pool: MySqlPool) {
     for tx in [a.reception, b_tx, c_tx, d_tx, e_tx] {
         let deja = ctx.deja(tx).await;
         assert_eq!(deja["providerPostedCount"], 0, "{tx} : {deja}");
-        let (s, corps) = ctx.manuel(tx).await;
+        // #2370 — en (a) et (b), une écriture semblable existe : le geste la nomme, comme l'écran
+        // après confirmation. En (c), (d), (e), rien de semblable : le champ reste absent.
+        let mut demande = ctx.corps_manuel(tx);
+        if [a.reception, b_tx].contains(&tx) {
+            assert_ne!(deja["journalEntryIds"], json!([]), "{tx} : {deja}");
+            demande["acknowledgedEntryIds"] = deja["journalEntryIds"].clone();
+        } else {
+            assert_eq!(deja["journalEntryIds"], json!([]), "{tx} : {deja}");
+        }
+        let (s, corps) = ctx.post("/api/v1/reconciliation/manual", demande).await;
         assert_eq!(s, 200, "{tx} : {corps}");
     }
 }
@@ -771,11 +815,37 @@ async fn ac6_sondes_positives(pool: MySqlPool) {
 // AC7 — la course, sous le verrou nommé du compte
 // ============================================================
 
+/// Prend sur `conn` le verrou nommé du compte bancaire `compte` et rend son
+/// nom, recopié de `account_lock_name` (`kesh-reconciliation/src/mutex.rs`,
+/// privée) : `reconcile:{base}:{société}:{compte}`.
+async fn prendre_verrou(ctx: &Ctx, conn: &mut sqlx::MySqlConnection, compte: i64) -> String {
+    let nom: String = sqlx::query_scalar("SELECT CONCAT('reconcile:', DATABASE(), ':', ?, ':', ?)")
+        .bind(ctx.company_id())
+        .bind(compte)
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    let pris: i32 = sqlx::query_scalar("SELECT GET_LOCK(?, 5)")
+        .bind(&nom)
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(pris, 1, "verrou du test");
+    nom
+}
+
+async fn rendre_verrou(conn: &mut sqlx::MySqlConnection, nom: &str) {
+    let rendu: i32 = sqlx::query_scalar("SELECT RELEASE_LOCK(?)")
+        .bind(nom)
+        .fetch_one(&mut *conn)
+        .await
+        .unwrap();
+    assert_eq!(rendu, 1);
+}
+
 /// Joue la course : (1) une connexion du test prend le verrou nommé de la
-/// banque — nom recopié de `account_lock_name`
-/// (`kesh-reconciliation/src/mutex.rs`, privée) : `reconcile:{base}:{société}:
-/// {compte}` ; (2) la requête est lancée et vue **en attente du verrou** (son
-/// pré-vol a lu un état sans rapprochement) ; (3) si `rapprocher`, la même
+/// banque ([`prendre_verrou`]) ; (2) la requête est lancée et vue **en attente
+/// du verrou** (son pré-vol a lu un état sans rapprochement) ; (3) si `rapprocher`, la même
 /// connexion rapproche le côté Stripe de l'écriture (autocommit) ; (4) elle
 /// rend le verrou. Rend `(vue en attente, statut, corps)`.
 async fn course(
@@ -787,18 +857,7 @@ async fn course(
     corps: Value,
 ) -> (bool, u16, Value) {
     let mut conn = ctx.pool.acquire().await.unwrap();
-    let nom: String = sqlx::query_scalar("SELECT CONCAT('reconcile:', DATABASE(), ':', ?, ':', ?)")
-        .bind(ctx.company_id())
-        .bind(ctx.banque)
-        .fetch_one(&mut *conn)
-        .await
-        .unwrap();
-    let pris: i32 = sqlx::query_scalar("SELECT GET_LOCK(?, 5)")
-        .bind(&nom)
-        .fetch_one(&mut *conn)
-        .await
-        .unwrap();
-    assert_eq!(pris, 1, "verrou du test");
+    let nom = prendre_verrou(ctx, &mut conn, ctx.banque).await;
     let requete = ctx.lancer(chemin, corps);
     // Sonde partagée (#1580) : le motif passe tel quel (elle l'enrobe de
     // `%…%`) ; `vue` est `false` si la requête a fini sans attendre. Écart
@@ -807,10 +866,7 @@ async fn course(
     // rendre `false` — même verdict (échec), aucune assertion ne dépend de ce
     // chemin.
     let vue =
-        kesh_db::test_fixtures::attendre_une_requete_en_cours(&ctx.pool, &["%GET_LOCK%"], || {
-            requete.is_finished()
-        })
-        .await;
+        attendre_une_requete_en_cours(&ctx.pool, &["%GET_LOCK%"], || requete.is_finished()).await;
     if rapprocher {
         sqlx::query(
             "UPDATE bank_transactions SET status = 'reconciled', matched_entry_id = ?, \
@@ -822,12 +878,7 @@ async fn course(
         .await
         .unwrap();
     }
-    let rendu: i32 = sqlx::query_scalar("SELECT RELEASE_LOCK(?)")
-        .bind(&nom)
-        .fetch_one(&mut *conn)
-        .await
-        .unwrap();
-    assert_eq!(rendu, 1);
+    rendre_verrou(&mut conn, &nom).await;
     let (s, b) = requete.await.expect("tâche de la requête");
     (vue, s, b)
 }
@@ -872,15 +923,17 @@ async fn ac7_course_ecriture_manuelle(pool: MySqlPool) {
     assert_refus(s, &b, reception, ecriture);
     assert_eq!(ctx.ecritures().await, avant, "rien d'écrit");
 
-    // Sonde : sans rapprochement, la même séquence écrit.
+    // Sonde : sans rapprochement, la même séquence écrit, l'écriture semblable confirmée (#2370).
     let (ecriture2, cote2, reception2) = versement_en_cours(&ctx, "51.00").await;
+    let mut confirme = ctx.corps_manuel(reception2);
+    confirme["acknowledgedEntryIds"] = json!([ecriture2]);
     let (vue, s, b) = course(
         &ctx,
         cote2,
         ecriture2,
         false,
         "/api/v1/reconciliation/manual",
-        ctx.corps_manuel(reception2),
+        confirme,
     )
     .await;
     assert!(vue);
@@ -913,7 +966,10 @@ async fn ac7_course_lot(pool: MySqlPool) {
     assert_eq!(b["accepted"], json!([]), "{b}");
 
     let (ecriture2, cote2, reception2) = versement_en_cours(&ctx, "51.00").await;
-    let corps = json!({ "bankAccountId": ctx.banque, "proposals": [ctx.regle_sur(reception2)] });
+    // #2370 — l'écriture semblable est confirmée.
+    let mut proposition = ctx.regle_sur(reception2);
+    proposition["acknowledgedEntryIds"] = json!([ecriture2]);
+    let corps = json!({ "bankAccountId": ctx.banque, "proposals": [proposition] });
     let (vue, s, b) = course(
         &ctx,
         cote2,
@@ -925,6 +981,266 @@ async fn ac7_course_lot(pool: MySqlPool) {
     .await;
     assert!(vue);
     assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+// ============================================================
+// Le rattachement verrouille aussi l'autre compte bancaire de l'écriture
+// (fiche `fix-verrou-rattachement.md`)
+// ============================================================
+
+/// L'issue de [`banque_pendant_le_rattachement`].
+struct PendantRattachement {
+    ecriture: i64,
+    reception: i64,
+    /// Les écritures passées **par** le geste de la banque.
+    ecritures_de_plus: i64,
+    rattachement: (u16, Value),
+    geste: (u16, Value),
+    /// Le geste de la banque a été vu en attente d'un verrou nommé.
+    geste_en_attente: bool,
+}
+
+/// AC-1 — le rattachement du côté Stripe est arrêté sur la ligne de
+/// l'écriture (tenue par le test), ses verrous nommés pris, sans pouvoir
+/// commiter ; le geste `chemin` sur la réception est lancé ; puis la ligne est
+/// rendue. Rien n'est jugé ici : l'appelant juge d'abord les livres.
+///
+/// ⚠️ Une écriture **plus récente** du même exercice est passée d'abord : la
+/// numérotation (`MAX(entry_number) … FOR UPDATE`) attendrait sinon la ligne
+/// tenue, et la sonde paniquerait au lieu de laisser juger les livres.
+///
+/// ⚠️ Les 200 ms de la seconde sonde écartent un `GET_LOCK` servi aussitôt,
+/// qui ferait rendre la ligne trop tôt.
+async fn banque_pendant_le_rattachement(
+    ctx: &Ctx,
+    montant: &str,
+    chemin: &str,
+    corps: impl FnOnce(i64) -> Value,
+) -> PendantRattachement {
+    let (ecriture, cote, reception) = versement_en_cours(ctx, montant).await;
+    ctx.ecriture(
+        "Plus récente",
+        ctx.frais,
+        ctx.epargne_ledger,
+        "999.00",
+        "2026-06-19",
+    )
+    .await;
+    let avant = ctx.ecritures().await;
+
+    let mut tenue = ctx.pool.begin().await.unwrap();
+    let prise: i64 = sqlx::query_scalar("SELECT id FROM journal_entries WHERE id = ? FOR UPDATE")
+        .bind(ecriture)
+        .fetch_one(&mut *tenue)
+        .await
+        .unwrap();
+    assert_eq!(prise, ecriture);
+
+    let rattachement = ctx.lancer(
+        &format!("/api/v1/reconciliation/transactions/{cote}/link-entry"),
+        json!({ "journalEntryId": ecriture }),
+    );
+    assert!(
+        attendre_une_requete_en_cours(&ctx.pool, &["journal_entries", "FOR UPDATE"], || {
+            rattachement.is_finished()
+        })
+        .await,
+        "montage : le rattachement attend la ligne de l'écriture"
+    );
+
+    let geste = ctx.lancer(chemin, corps(reception));
+    let geste_en_attente =
+        attendre_des_requetes_en_cours_depuis(&ctx.pool, &["GET_LOCK"], 1, 200, || {
+            geste.is_finished()
+        })
+        .await;
+    tenue.commit().await.unwrap();
+
+    let rattachement = rattachement.await.expect("tâche du rattachement");
+    let geste = geste.await.expect("tâche du geste de la banque");
+    PendantRattachement {
+        ecriture,
+        reception,
+        ecritures_de_plus: ctx.ecritures().await - avant,
+        rattachement,
+        geste,
+        geste_en_attente,
+    }
+}
+
+/// AC-1, écriture manuelle — pendant le rattachement du versement, la
+/// réception ne s'écrit pas : le geste attend, puis `409`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn rattachement_en_cours_puis_ecriture_manuelle_de_la_reception(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let issue =
+        banque_pendant_le_rattachement(&ctx, "50.00", "/api/v1/reconciliation/manual", |r| {
+            ctx.corps_manuel(r)
+        })
+        .await;
+    assert_eq!(
+        issue.ecritures_de_plus, 0,
+        "une écriture de trop dans les livres ; rattachement {:?}, geste {:?}",
+        issue.rattachement, issue.geste
+    );
+    assert_eq!(issue.rattachement.0, 200, "{}", issue.rattachement.1);
+    assert_refus(
+        issue.geste.0,
+        &issue.geste.1,
+        issue.reception,
+        issue.ecriture,
+    );
+    let (statut, lien, _) = ctx.etat(issue.reception).await;
+    assert_eq!((statut.as_str(), lien), ("pending", None));
+    assert!(issue.geste_en_attente, "le geste a attendu un verrou nommé");
+}
+
+/// AC-1, lot — de même pour `POST …/accept` : `200`, la réception dans
+/// `failed[]`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn rattachement_en_cours_puis_acceptation_de_la_reception(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let issue = banque_pendant_le_rattachement(
+        &ctx,
+        "50.00",
+        "/api/v1/reconciliation/accept",
+        |r| json!({ "bankAccountId": ctx.banque, "proposals": [ctx.regle_sur(r)] }),
+    )
+    .await;
+    assert_eq!(
+        issue.ecritures_de_plus, 0,
+        "une écriture de trop dans les livres ; rattachement {:?}, geste {:?}",
+        issue.rattachement, issue.geste
+    );
+    assert_eq!(issue.rattachement.0, 200, "{}", issue.rattachement.1);
+    let (s, b) = &issue.geste;
+    assert_eq!(*s, 200, "{b}");
+    assert_eq!(
+        b["failed"],
+        json!([refus_du_lot(issue.reception, issue.ecriture)]),
+        "{b}"
+    );
+    assert_eq!(b["accepted"], json!([]), "{b}");
+    let (statut, lien, _) = ctx.etat(issue.reception).await;
+    assert_eq!((statut.as_str(), lien), ("pending", None));
+    assert!(issue.geste_en_attente, "le geste a attendu un verrou nommé");
+}
+
+/// AC-2 — la banque, déliée de son compte du grand livre, y est reliée pendant
+/// que le rattachement attend le verrou de Stripe : son compte n'est pas
+/// verrouillé, `409 OPTIMISTIC_LOCK_CONFLICT`, ni lien ni trace ; une seconde
+/// demande aboutit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn compte_relie_pendant_le_rattachement(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (ecriture, cote, _) = versement_en_cours(&ctx, "50.00").await;
+    let relier = async |ledger: Option<i64>| {
+        sqlx::query("UPDATE bank_accounts SET journal_account_id = ? WHERE id = ?")
+            .bind(ledger)
+            .bind(ctx.banque)
+            .execute(&ctx.pool)
+            .await
+            .unwrap();
+    };
+    relier(None).await;
+    let avant = ctx.empreinte().await;
+
+    let mut conn = ctx.pool.acquire().await.unwrap();
+    let nom = prendre_verrou(&ctx, &mut conn, ctx.stripe).await;
+    let rattachement = ctx.lancer(
+        &format!("/api/v1/reconciliation/transactions/{cote}/link-entry"),
+        json!({ "journalEntryId": ecriture }),
+    );
+    assert!(
+        attendre_une_requete_en_cours(&ctx.pool, &["GET_LOCK"], || rattachement.is_finished())
+            .await,
+        "montage : le rattachement attend le verrou de Stripe"
+    );
+    relier(Some(ctx.banque_ledger)).await;
+    rendre_verrou(&mut conn, &nom).await;
+
+    let (s, b) = rattachement.await.expect("tâche du rattachement");
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(b["error"]["code"], "OPTIMISTIC_LOCK_CONFLICT", "{b}");
+    assert_eq!(ctx.empreinte().await, avant, "ni lien ni trace");
+
+    let (s, b) = ctx.rattacher(cote, ecriture).await;
+    assert_eq!(s, 200, "{b}");
+}
+
+/// L'autre compte de l'écriture reste occupé : le rattachement du côté Stripe
+/// est refusé au bout du délai, `409 RECONCILIATION_ACCOUNT_LOCKED`, qui nomme
+/// la **banque** ; rien d'écrit. Libre, il aboutit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn rattachement_refuse_si_l_autre_compte_est_occupe(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (ecriture, cote, _) = versement_en_cours(&ctx, "50.00").await;
+    let avant = ctx.empreinte().await;
+
+    let mut conn = ctx.pool.acquire().await.unwrap();
+    let nom = prendre_verrou(&ctx, &mut conn, ctx.banque).await;
+    let (s, b) = ctx.rattacher(cote, ecriture).await;
+    assert_eq!(s, 409, "{b}");
+    assert_eq!(b["error"]["code"], "RECONCILIATION_ACCOUNT_LOCKED", "{b}");
+    assert_eq!(b["error"]["details"]["bankAccountId"], ctx.banque, "{b}");
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
+
+    rendre_verrou(&mut conn, &nom).await;
+    let (s, b) = ctx.rattacher(cote, ecriture).await;
+    assert_eq!(s, 200, "{b}");
+}
+
+/// AC-3 — les comptes à verrouiller : tous les comptes bancaires d'un compte du
+/// grand livre de l'écriture, partagé, clos et archivé compris, et eux seuls ;
+/// aucun pour l'écriture lue depuis une autre société ou pour une écriture
+/// absente.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn comptes_bancaires_d_une_ecriture(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let ecriture = ctx
+        .ecriture(
+            "Versement",
+            ctx.banque_ledger,
+            ctx.stripe_ledger,
+            "50.00",
+            "2026-06-17",
+        )
+        .await;
+    // L'épargne et PayPal passent sur le compte de la banque : l'une close,
+    // l'autre archivé.
+    for (compte, etat) in [
+        (ctx.epargne, "closed_on = '2026-06-30'"),
+        (ctx.paypal, "archived = 1"),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE bank_accounts SET journal_account_id = ?, {etat} WHERE id = ?"
+        )))
+        .bind(ctx.banque_ledger)
+        .bind(compte)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    // Un compte étranger à l'écriture.
+    let autre = ctx.compte_bancaire(IBAN_AUTRE, ctx.epargne_ledger).await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    let mut attendus = vec![ctx.banque, ctx.epargne, ctx.paypal, ctx.stripe];
+    attendus.sort_unstable();
+    assert!(!attendus.contains(&autre));
+    for (societe, id, attendu) in [
+        (ctx.company_id(), ecriture, attendus),
+        (ctx.company_id() + 1, ecriture, vec![]),
+        (ctx.company_id(), ecriture + 1_000, vec![]),
+    ] {
+        assert_eq!(
+            reconciliation_link::bank_accounts_of_entry(&mut conn, societe, id)
+                .await
+                .unwrap(),
+            attendu,
+            "société {societe}, écriture {id}"
+        );
+    }
 }
 
 // ============================================================
@@ -1008,7 +1324,7 @@ async fn ac1_ac4_la_page_le_lot_et_le_dialogue_disent_la_meme_chose(pool: MySqlP
     .await
     .unwrap();
     let page = reconciliation_link::count_already_booked_for_page(
-        &pool,
+        &mut conn,
         ctx.company_id(),
         ctx.banque,
         ctx.banque_ledger,
@@ -1047,4 +1363,722 @@ async fn ac1_ac4_la_page_le_lot_et_le_dialogue_disent_la_meme_chose(pool: MySqlP
     );
     // Le dialogue, lui, propose bien l'écriture du virement de l'épargne.
     assert_eq!(page[&aucun].matched_elsewhere_count, 1);
+}
+
+// ============================================================
+// #2370 — « déjà comptabilisée » se revérifie au moment d'écrire
+// (fiche `fix-2370-deja-comptabilisee.md`)
+// ============================================================
+
+/// Le code du refus qui se confirme.
+const CODE_SEMBLABLE: &str = "RECONCILIATION_POSSIBLY_ALREADY_BOOKED";
+
+/// Une route d'écriture de la réconciliation. `Lot` porte une proposition
+/// `rule`, `LotEclate` une proposition `split`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Geste {
+    Manuel,
+    Eclater,
+    Lot,
+    LotEclate,
+}
+
+const GESTES: [Geste; 4] = [Geste::Manuel, Geste::Eclater, Geste::Lot, Geste::LotEclate];
+
+/// Ce que rend un geste, quelle que soit sa route.
+#[derive(Debug, PartialEq)]
+enum Issue {
+    Ecrit,
+    /// Refusé par une écriture semblable : la liste rendue.
+    Semblables(Vec<i64>),
+    Autre(u16, String),
+}
+
+fn liste(v: &Value) -> Vec<i64> {
+    v.as_array()
+        .unwrap_or_else(|| panic!("liste attendue : {v}"))
+        .iter()
+        .map(|i| i.as_i64().unwrap())
+        .collect()
+}
+
+impl Ctx {
+    /// [`Ctx::requete_de`] du côté ordinaire.
+    fn requete(&self, geste: Geste, tx: i64, vus: Option<Value>) -> (&'static str, Value) {
+        self.requete_de(&self.cote_ordinaire(), geste, tx, vus)
+    }
+
+    /// Le chemin et le corps du geste de `cote` sur `tx` (50.00 pour un
+    /// éclatement), `acknowledgedEntryIds` valant `vus` (`None` : champ absent).
+    fn requete_de(
+        &self,
+        cote: &Cote,
+        geste: Geste,
+        tx: i64,
+        vus: Option<Value>,
+    ) -> (&'static str, Value) {
+        let avec = |mut corps: Value| {
+            if let Some(v) = &vus {
+                corps["acknowledgedEntryIds"] = v.clone();
+            }
+            corps
+        };
+        let lot = |p: Value| json!({ "bankAccountId": cote.compte, "proposals": [avec(p)] });
+        match geste {
+            Geste::Manuel => ("/api/v1/reconciliation/manual", avec(cote.corps_manuel(tx))),
+            Geste::Eclater => (
+                "/api/v1/reconciliation/split",
+                avec(
+                    json!({ "bankAccountId": cote.compte, "bankTransactionId": tx,
+                             "splits": cote.lignes_eclatement() }),
+                ),
+            ),
+            Geste::Lot => ("/api/v1/reconciliation/accept", lot(cote.regle_sur(tx))),
+            Geste::LotEclate => (
+                "/api/v1/reconciliation/accept",
+                lot(json!({ "type": "split", "bankTransactionId": tx,
+                            "splits": cote.lignes_eclatement() })),
+            ),
+        }
+    }
+
+    async fn geste(&self, geste: Geste, tx: i64, vus: Option<Value>) -> Issue {
+        self.geste_de(&self.cote_ordinaire(), geste, tx, vus).await
+    }
+
+    async fn geste_de(&self, cote: &Cote, geste: Geste, tx: i64, vus: Option<Value>) -> Issue {
+        let (chemin, corps) = self.requete_de(cote, geste, tx, vus);
+        let (s, b) = self.post(chemin, corps).await;
+        issue(geste, tx, s, &b)
+    }
+
+    /// Une écriture de `montant` au débit de la banque, saisie au journal.
+    async fn recette(&self, montant: &str, le: &str) -> i64 {
+        self.ecriture("Recette", self.banque_ledger, self.frais, montant, le)
+            .await
+    }
+
+    /// `alreadyBooked.journalEntryIds` de la ligne de `tx`.
+    async fn vues(&self, tx: i64) -> Vec<i64> {
+        liste(&self.deja(tx).await["journalEntryIds"])
+    }
+
+    /// `similarEntryIds` de `…/link-candidates`.
+    async fn semblables(&self, tx: i64) -> Vec<i64> {
+        let (s, b) = self
+            .get(&format!(
+                "/api/v1/reconciliation/transactions/{tx}/link-candidates"
+            ))
+            .await;
+        assert_eq!(s, 200, "{b}");
+        liste(&b["similarEntryIds"])
+    }
+}
+
+/// Lit la réponse d'un geste ; la forme du refus (`409` et `details`, ou
+/// `200` et `failed[]`) est jugée ici, une fois pour toutes les routes.
+fn issue(geste: Geste, tx: i64, s: u16, b: &Value) -> Issue {
+    match geste {
+        Geste::Manuel | Geste::Eclater => {
+            if s == 200 {
+                return Issue::Ecrit;
+            }
+            let code = b["error"]["code"].as_str().unwrap_or("").to_string();
+            if code != CODE_SEMBLABLE {
+                return Issue::Autre(s, code);
+            }
+            assert_eq!(s, 409, "{b}");
+            assert_eq!(b["error"]["details"]["bankTransactionId"], tx, "{b}");
+            assert!(
+                b["error"]["message"]
+                    .as_str()
+                    .is_some_and(|m| m.starts_with("Rien n’a été enregistré")),
+                "message traduit : {b}"
+            );
+            Issue::Semblables(liste(&b["error"]["details"]["journalEntryIds"]))
+        }
+        Geste::Lot | Geste::LotEclate => {
+            let Some(echec) = b["failed"].get(0) else {
+                return if s == 200 {
+                    assert_eq!(b["accepted"].as_array().unwrap().len(), 1, "{b}");
+                    Issue::Ecrit
+                } else {
+                    let code = b["error"]["code"].as_str().unwrap_or("").to_string();
+                    Issue::Autre(s, code)
+                };
+            };
+            assert_eq!((s, &b["accepted"]), (200, &json!([])), "{b}");
+            let code = echec["errorCode"].as_str().unwrap().to_string();
+            if code != CODE_SEMBLABLE {
+                return Issue::Autre(s, code);
+            }
+            assert_eq!(echec["bankTransactionId"], tx, "{b}");
+            Issue::Semblables(liste(&echec["details"]["journalEntryIds"]))
+        }
+    }
+}
+
+/// AC-1 à AC-4 — l'écriture naît après la lecture de la page : refusé, rien
+/// d'écrit ; une seconde naît entre le refus et le renvoi : refusé, la liste des
+/// deux ; renvoyé avec la liste du refus : écrit. Par les trois routes.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac1_a_ac4_refus_puis_confirmation(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    for geste in GESTES {
+        let tx = ctx.transaction(ctx.banque, "50.00", "2026-06-18").await;
+        // La page est lue : rien ne ressemble encore à la transaction.
+        assert_eq!(ctx.deja(tx).await["entryCount"], 0, "{geste:?}");
+        let premiere = ctx.recette("50.00", "2026-06-17").await;
+        let avant = ctx.empreinte().await;
+        let etat = ctx.etat(tx).await;
+
+        let refus = ctx.geste(geste, tx, None).await;
+        assert_eq!(ctx.empreinte().await, avant, "{geste:?} : rien d'écrit");
+        assert_eq!(ctx.etat(tx).await, etat, "{geste:?} : en attente");
+        let mut attendue = vec![premiere];
+        assert_eq!(refus, Issue::Semblables(attendue.clone()), "{geste:?}");
+        assert_eq!(
+            ctx.vues(tx).await,
+            attendue,
+            "la page relue dit la même liste"
+        );
+
+        // AC-4 — une seconde écriture entre le refus et le renvoi.
+        let seconde = ctx.recette("50.00", "2026-06-16").await;
+        let avant = ctx.empreinte().await;
+        let refus = ctx.geste(geste, tx, Some(json!(attendue))).await;
+        assert_eq!(ctx.empreinte().await, avant, "{geste:?} : rien d'écrit");
+        attendue.insert(0, seconde);
+        assert_eq!(refus, Issue::Semblables(attendue.clone()), "{geste:?}");
+
+        // AC-3 — la liste du refus, renvoyée, aboutit ; une écriture de plus.
+        let ecritures = ctx.ecritures().await;
+        assert_eq!(
+            ctx.geste(geste, tx, Some(json!(attendue))).await,
+            Issue::Ecrit,
+            "{geste:?}"
+        );
+        assert_eq!(ctx.ecritures().await, ecritures + 1);
+        assert_eq!(ctx.etat(tx).await.0, "reconciled");
+        // Les deux recettes sont contre-passées : le tour suivant repart à neuf.
+        for e in [premiere, seconde] {
+            let (s, b) = ctx
+                .post(&format!("/api/v1/journal-entries/{e}/reverse"), json!({}))
+                .await;
+            assert_eq!(s, 201, "{b}");
+        }
+        assert_eq!(
+            ctx.vues(ctx.transaction(ctx.banque, "50.00", "2026-06-18").await)
+                .await,
+            Vec::<i64>::new(),
+            "ni les contre-passées, ni l'écriture du geste"
+        );
+    }
+}
+
+/// AC-1 — dans un lot, le refus ne vaut que pour sa proposition.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac1_les_autres_propositions_suivent_leur_cours(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let visee = ctx.transaction(ctx.banque, "81.00", "2026-06-18").await;
+    let autre = ctx.transaction(ctx.banque, "77.00", "2026-06-18").await;
+    let semblable = ctx.recette("81.00", "2026-06-17").await;
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx
+        .accepter(json!([ctx.regle_sur(visee), ctx.regle_sur(autre)]))
+        .await;
+    assert_eq!(ctx.ecritures().await, avant + 1, "une seule écriture : {b}");
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        b["failed"],
+        json!([{ "bankTransactionId": visee, "errorCode": CODE_SEMBLABLE,
+                 "details": { "journalEntryIds": [semblable] } }])
+    );
+    assert_eq!(b["accepted"].as_array().unwrap().len(), 1, "{b}");
+    assert_eq!(b["accepted"][0]["bankTransactionId"], autre, "{b}");
+}
+
+/// AC-1, lecture unique du lot — deux transactions du même montant dans un lot,
+/// sans écriture semblable avant lui : l'écriture de la première ne fait pas
+/// refuser la seconde (elle est rapprochée de ce compte).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_deux_montants_egaux_dans_un_lot(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let a = ctx.transaction(ctx.banque, "81.00", "2026-06-18").await;
+    let b = ctx.transaction(ctx.banque, "81.00", "2026-06-19").await;
+    let (s, corps) = ctx
+        .accepter(json!([ctx.regle_sur(a), ctx.regle_sur(b)]))
+        .await;
+    assert_eq!((s, &corps["failed"]), (200, &json!([])), "{corps}");
+    let c = ctx.transaction(ctx.banque, "81.00", "2026-06-20").await;
+    assert_eq!(ctx.geste(Geste::Lot, c, None).await, Issue::Ecrit);
+}
+
+/// AC-4, variante — l'écriture vue est contre-passée et une autre naît : même
+/// nombre, autre écriture ; refusé, la seule seconde.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac4_une_autre_ecriture_au_meme_nombre(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    for (geste, montant) in [
+        (Geste::Manuel, "82.00"),
+        (Geste::Eclater, "50.00"),
+        (Geste::Lot, "83.00"),
+    ] {
+        let vue = ctx.recette(montant, "2026-06-17").await;
+        let tx = ctx.transaction(ctx.banque, montant, "2026-06-18").await;
+        assert_eq!(ctx.deja(tx).await["entryCount"], 1, "{geste:?}");
+        let (s, b) = ctx
+            .post(&format!("/api/v1/journal-entries/{vue}/reverse"), json!({}))
+            .await;
+        assert_eq!(s, 201, "{b}");
+        let neuve = ctx.recette(montant, "2026-06-16").await;
+        let avant = ctx.empreinte().await;
+        let refus = ctx.geste(geste, tx, Some(json!([vue]))).await;
+        assert_eq!(ctx.empreinte().await, avant, "{geste:?} : rien d'écrit");
+        assert_eq!(refus, Issue::Semblables(vec![neuve]), "{geste:?}");
+    }
+}
+
+/// AC-5 — l'écriture d'un virement entre comptes ordinaires, déjà rapprochée de
+/// l'autre côté, est semblable (le règlement d'une fiche :
+/// `reconciliation_group_e2e.rs`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac5_virement_rapproche_de_l_autre_cote(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    for (geste, montant) in [(Geste::Manuel, "84.00"), (Geste::Lot, "85.00")] {
+        let v = ctx
+            .virement_vers_la_banque(ctx.epargne, ctx.epargne_ledger, montant, "2026-06-18")
+            .await;
+        let avant = ctx.empreinte().await;
+        let refus = ctx.geste(geste, v.reception, None).await;
+        assert_eq!(ctx.empreinte().await, avant, "{geste:?} : rien d'écrit");
+        assert_eq!(refus, Issue::Semblables(vec![v.ecriture]), "{geste:?}");
+        assert_eq!(
+            ctx.geste(geste, v.reception, Some(json!([v.ecriture])))
+                .await,
+            Issue::Ecrit
+        );
+    }
+}
+
+/// AC-6 — cinquante écritures au plus, les plus récentes ; `similarEntryIds`
+/// rend la même liste ; la 51ᵉ, née après la lecture, est refusée, puis la
+/// confirmation aboutit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac6_les_cinquante_plus_recentes(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let mut toutes = Vec::new();
+    for k in 0..50 {
+        let le = format!("2026-{:02}-{:02}", 1 + k / 25, 1 + k % 25);
+        toutes.insert(0, ctx.recette("86.00", &le).await);
+    }
+    let tx = ctx.transaction(ctx.banque, "86.00", "2026-06-18").await;
+    let vues = ctx.vues(tx).await;
+    assert_eq!(vues, toutes, "décroissantes");
+    assert_eq!(ctx.semblables(tx).await, vues);
+
+    let neuve = ctx.recette("86.00", "2026-06-17").await;
+    toutes.insert(0, neuve);
+    toutes.truncate(50);
+    let avant = ctx.empreinte().await;
+    let refus = ctx.geste(Geste::Manuel, tx, Some(json!(vues))).await;
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
+    assert_eq!(refus, Issue::Semblables(toutes.clone()));
+    assert_eq!(ctx.vues(tx).await, toutes);
+    assert_eq!(ctx.semblables(tx).await, toutes);
+    assert_eq!(
+        ctx.geste(Geste::Manuel, tx, Some(json!(toutes))).await,
+        Issue::Ecrit
+    );
+}
+
+/// AC-6, `similarEntryIds` — un débit n'a aucun règlement à quoi se rattacher,
+/// mais une écriture peut lui ressembler ; un compte de prestataire rend une
+/// liste vide.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac6_debit_et_compte_de_prestataire(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let depense = ctx
+        .ecriture("Achat", ctx.frais, ctx.banque_ledger, "87.00", "2026-06-17")
+        .await;
+    let debit = ctx.transaction(ctx.banque, "-87.00", "2026-06-18").await;
+    assert_eq!(ctx.vues(debit).await, vec![depense]);
+    assert_eq!(ctx.semblables(debit).await, vec![depense]);
+    let stripe = ctx
+        .ecriture("Vente", ctx.stripe_ledger, ctx.frais, "88.00", "2026-06-17")
+        .await;
+    assert!(stripe > 0);
+    let tx = ctx.transaction(ctx.stripe, "88.00", "2026-06-18").await;
+    assert_eq!(ctx.semblables(tx).await, Vec::<i64>::new());
+}
+
+/// AC-7 — le versement de prestataire déjà passé garde son code, qui ne se
+/// confirme pas : sans le champ, puis avec le champ nommant son écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac7_le_versement_de_prestataire_prime(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let v = ctx.versement_stripe("50.00").await;
+    let avant = ctx.empreinte().await;
+    for geste in GESTES {
+        for vus in [None, Some(json!([v.ecriture]))] {
+            let attendu = match geste {
+                Geste::Manuel | Geste::Eclater => 409,
+                Geste::Lot | Geste::LotEclate => 200,
+            };
+            assert_eq!(
+                ctx.geste(geste, v.reception, vus).await,
+                Issue::Autre(attendu, CODE.to_string()),
+                "{geste:?}"
+            );
+        }
+    }
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
+}
+
+/// AC-8 — le geste attend le verrou du compte ; une écriture semblable est
+/// commitée entre-temps ; le verrou rendu, le geste est refusé. Tue la garde
+/// placée avant le verrou.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac8_ecriture_nee_pendant_l_attente_du_verrou(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    for (geste, montant) in [
+        (Geste::Manuel, "89.00"),
+        (Geste::Eclater, "50.00"),
+        (Geste::Lot, "90.00"),
+    ] {
+        let tx = ctx.transaction(ctx.banque, montant, "2026-06-18").await;
+        assert_eq!(ctx.deja(tx).await["entryCount"], 0, "rien avant");
+        let mut conn = ctx.pool.acquire().await.unwrap();
+        let nom = prendre_verrou(&ctx, &mut conn, ctx.banque).await;
+        let (chemin, corps) = ctx.requete(geste, tx, None);
+        let requete = ctx.lancer(chemin, corps);
+        let vue =
+            attendre_une_requete_en_cours(&ctx.pool, &["%GET_LOCK%"], || requete.is_finished())
+                .await;
+        let neuve = ctx.recette(montant, "2026-06-17").await;
+        let avant = ctx.empreinte().await;
+        rendre_verrou(&mut conn, &nom).await;
+        let (s, b) = requete.await.expect("tâche de la requête");
+        assert!(vue, "{geste:?} : la requête a attendu le verrou");
+        assert_eq!(ctx.empreinte().await, avant, "{geste:?} : rien d'écrit");
+        assert_eq!(
+            issue(geste, tx, s, &b),
+            Issue::Semblables(vec![neuve]),
+            "{geste:?}"
+        );
+    }
+}
+
+/// AC-9 — sans écriture semblable, rien ne change : champ absent, `null`, vide,
+/// ou nommant une écriture qui ne ressemble pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac9_sans_ecriture_semblable(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let etrangere = ctx.recette("12.00", "2026-06-17").await;
+    for geste in GESTES {
+        for vus in [
+            None,
+            Some(Value::Null),
+            Some(json!([])),
+            Some(json!([etrangere, 999_999_999])),
+        ] {
+            let tx = ctx.transaction(ctx.banque, "50.00", "2026-06-18").await;
+            assert_eq!(
+                ctx.geste(geste, tx, vus.clone()).await,
+                Issue::Ecrit,
+                "{geste:?} {vus:?}"
+            );
+        }
+    }
+}
+
+/// AC-9 — les bornes du champ, au pré-vol : cinquante identifiants au plus, tous
+/// strictement positifs ; et un identifiant étranger ne confirme rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac9_bornes_du_champ(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let tx = ctx.transaction(ctx.banque, "50.00", "2026-06-18").await;
+    let semblable = ctx.recette("50.00", "2026-06-17").await;
+    let avant = ctx.empreinte().await;
+    let cinquante_et_un: Vec<i64> = (1..=51).collect();
+    for geste in GESTES {
+        for vus in [json!(cinquante_et_un), json!([0]), json!([semblable, -1])] {
+            assert_eq!(
+                ctx.geste(geste, tx, Some(vus.clone())).await,
+                Issue::Autre(400, "VALIDATION_ERROR".into()),
+                "{geste:?} {vus}"
+            );
+        }
+        let cinquante: Vec<i64> = (900_000_001..=900_000_050).collect();
+        assert_eq!(
+            ctx.geste(geste, tx, Some(json!(cinquante))).await,
+            Issue::Semblables(vec![semblable]),
+            "{geste:?}"
+        );
+    }
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
+}
+
+/// AC-9 — un compte clos est refusé au pré-vol, avant cette garde, même s'il
+/// existe une écriture semblable.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2370_ac9_compte_clos(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let tx = ctx.transaction(ctx.banque, "50.00", "2026-06-18").await;
+    ctx.recette("50.00", "2026-06-17").await;
+    sqlx::query("UPDATE bank_accounts SET closed_on = '2026-06-30' WHERE id = ?")
+        .bind(ctx.banque)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = ctx.empreinte().await;
+    for geste in GESTES {
+        let attendu = match geste {
+            Geste::Manuel | Geste::Eclater => 409,
+            Geste::Lot | Geste::LotEclate => 200,
+        };
+        assert_eq!(
+            ctx.geste(geste, tx, None).await,
+            Issue::Autre(attendu, "BANK_ACCOUNT_CLOSED".into()),
+            "{geste:?}"
+        );
+    }
+    assert_eq!(ctx.empreinte().await, avant, "rien d'écrit");
+}
+
+// ============================================================
+// #2378 — les deux côtés d'un virement ne s'écrivent plus en même temps
+// (fiche `fix-2378-virement-deux-cotes.md`)
+// ============================================================
+
+/// Un virement de 50.00 de l'épargne vers la banque, ses deux côtés en attente,
+/// et le geste de chaque côté dont **toute** la contrepartie est l'autre banque.
+struct Virement {
+    depart: i64,
+    arrivee: i64,
+    cote_epargne: Cote,
+    cote_banque: Cote,
+}
+
+impl Ctx {
+    /// Une règle vers `compte`, qui reconnaît « Banque payeuse » par `valeur`
+    /// (autre que « payeuse », prise par le montage : une valeur active est
+    /// unique).
+    async fn regle_vers(&self, valeur: &str, compte: i64) -> i64 {
+        let (s, b) = self
+            .post(
+                "/api/v1/reconciliation/rules",
+                json!({
+                    "label": format!("Vers {compte}"),
+                    "matchType": "counterparty_contains",
+                    "matchValue": valeur,
+                    "counterpartyAccountId": compte,
+                }),
+            )
+            .await;
+        assert_eq!(s, 201, "règle : {b}");
+        b["id"].as_i64().unwrap()
+    }
+
+    async fn virement(&self) -> Virement {
+        Virement {
+            depart: self.transaction(self.epargne, "-50.00", "2026-06-18").await,
+            arrivee: self.transaction(self.banque, "50.00", "2026-06-18").await,
+            cote_epargne: Cote {
+                compte: self.epargne,
+                parts: [self.banque_ledger; 2],
+                regle: self.regle_vers("banque", self.banque_ledger).await,
+            },
+            cote_banque: Cote {
+                compte: self.banque,
+                parts: [self.epargne_ledger; 2],
+                regle: self.regle_vers("que pay", self.epargne_ledger).await,
+            },
+        }
+    }
+}
+
+/// AC-1 à AC-3 — le geste de l'épargne a écrit sans avoir commité ; celui de la
+/// banque, de `cote_banque`, est lancé ; puis le premier commite. Les livres
+/// d'abord : **une** écriture ; le second est refusé en la nommant, sa
+/// transaction en attente ; renvoyé avec la liste du refus, il écrit.
+///
+/// Le premier est arrêté sur la ligne `bank_accounts` de l'épargne, tenue par
+/// le test : le rejugement du compte, sa **dernière** prise de verrou.
+///
+/// ⚠️ La seconde sonde compte deux `SELECT` en cours depuis 200 ms, le premier
+/// geste compris, sans nommer `GET_LOCK` : avant le correctif, le second
+/// attendait l'exercice et non un verrou nommé, et la sonde aurait paniqué au
+/// lieu de laisser juger les livres.
+async fn deux_cotes_ensemble(ctx: &Ctx, geste: Geste, v: &Virement, cote_banque: &Cote) {
+    let avant = ctx.ecritures().await;
+
+    let mut tenue = ctx.pool.begin().await.unwrap();
+    let prise: i64 = sqlx::query_scalar("SELECT id FROM bank_accounts WHERE id = ? FOR UPDATE")
+        .bind(ctx.epargne)
+        .fetch_one(&mut *tenue)
+        .await
+        .unwrap();
+    assert_eq!(prise, ctx.epargne);
+
+    let (chemin, corps) = ctx.requete_de(&v.cote_epargne, geste, v.depart, None);
+    let premier = ctx.lancer(chemin, corps);
+    assert!(
+        attendre_une_requete_en_cours(&ctx.pool, &["bank_accounts", "LOCK IN SHARE MODE"], || {
+            premier.is_finished()
+        })
+        .await,
+        "montage : le premier geste attend la ligne de l'épargne"
+    );
+
+    let (chemin, corps) = ctx.requete_de(cote_banque, geste, v.arrivee, None);
+    let second = ctx.lancer(chemin, corps);
+    let en_attente = attendre_des_requetes_en_cours_depuis(&ctx.pool, &["SELECT"], 2, 200, || {
+        second.is_finished()
+    })
+    .await;
+    tenue.commit().await.unwrap();
+
+    let (s1, b1) = premier.await.expect("tâche du premier geste");
+    let (s2, b2) = second.await.expect("tâche du second geste");
+    assert_eq!(
+        ctx.ecritures().await - avant,
+        1,
+        "{geste:?} : le virement est compté deux fois ; premier {s1} {b1}, second {s2} {b2}"
+    );
+    assert_eq!(issue(geste, v.depart, s1, &b1), Issue::Ecrit, "{geste:?}");
+    let (statut, ecriture, _) = ctx.etat(v.depart).await;
+    assert_eq!(statut, "reconciled", "{geste:?}");
+    let ecriture = ecriture.expect("écriture du premier geste");
+    assert_eq!(
+        issue(geste, v.arrivee, s2, &b2),
+        Issue::Semblables(vec![ecriture]),
+        "{geste:?}"
+    );
+    let (statut, lien, _) = ctx.etat(v.arrivee).await;
+    assert_eq!((statut.as_str(), lien), ("pending", None), "{geste:?}");
+    assert!(en_attente, "{geste:?} : le second geste a attendu");
+
+    // AC-2 — la confirmation reste possible.
+    assert_eq!(
+        ctx.geste_de(cote_banque, geste, v.arrivee, Some(json!([ecriture])))
+            .await,
+        Issue::Ecrit,
+        "{geste:?}"
+    );
+}
+
+/// AC-1, AC-2, écriture manuelle.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2378_ac1_deux_cotes_ecriture_manuelle(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let v = ctx.virement().await;
+    deux_cotes_ensemble(&ctx, Geste::Manuel, &v, &v.cote_banque).await;
+}
+
+/// AC-1, AC-2, éclatement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2378_ac1_deux_cotes_eclatement(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let v = ctx.virement().await;
+    deux_cotes_ensemble(&ctx, Geste::Eclater, &v, &v.cote_banque).await;
+}
+
+/// AC-1, AC-2, lot d'une règle.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2378_ac1_deux_cotes_lot_regle(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let v = ctx.virement().await;
+    deux_cotes_ensemble(&ctx, Geste::Lot, &v, &v.cote_banque).await;
+}
+
+/// AC-1, AC-2, lot d'un éclatement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2378_ac1_deux_cotes_lot_eclatement(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let v = ctx.virement().await;
+    deux_cotes_ensemble(&ctx, Geste::LotEclate, &v, &v.cote_banque).await;
+}
+
+/// AC-3 — le second geste écrit vers un compte de produit : seul le **premier**
+/// tient un verrou commun, et cela suffit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2378_ac3_le_second_geste_ecrit_ailleurs(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let v = ctx.virement().await;
+    deux_cotes_ensemble(&ctx, Geste::Manuel, &v, &ctx.cote_ordinaire()).await;
+}
+
+/// AC-4 — le compte bancaire de la contrepartie reste occupé : `409
+/// RECONCILIATION_ACCOUNT_LOCKED` pour toute la requête, qui nomme **ce**
+/// compte ; rien d'écrit. Un geste vers un autre compte n'attend pas. Libre, le
+/// geste refusé aboutit.
+///
+/// ⚠️ Des deux parts d'un éclatement, la **seconde** seule va à l'épargne : une
+/// lecture de la seule première ligne ne verrouillerait rien. De même, le lot
+/// porte **en tête** une proposition vers `4000` : la sienne ne touche pas
+/// l'épargne, et le lot entier est refusé.
+async fn contrepartie_occupee(ctx: &Ctx, geste: Geste) {
+    let v = ctx.virement().await;
+    let cote = Cote {
+        parts: [ctx.frais, ctx.epargne_ledger],
+        ..v.cote_banque
+    };
+    let tete = ctx.transaction(ctx.banque, "30.00", "2026-06-18").await;
+    let avant = ctx.empreinte().await;
+    let mut conn = ctx.pool.acquire().await.unwrap();
+    let nom = prendre_verrou(ctx, &mut conn, ctx.epargne).await;
+
+    let (chemin, mut corps) = ctx.requete_de(&cote, geste, v.arrivee, None);
+    if matches!(geste, Geste::Lot | Geste::LotEclate) {
+        let lot = corps["proposals"].as_array_mut().expect("lot");
+        lot.insert(0, ctx.regle_sur(tete));
+    }
+    let (s, b) = ctx.post(chemin, corps).await;
+    assert_eq!(
+        ctx.empreinte().await,
+        avant,
+        "{geste:?} : rien d'écrit ; {b}"
+    );
+    assert_eq!(s, 409, "{geste:?} : {b}");
+    assert_eq!(b["error"]["code"], "RECONCILIATION_ACCOUNT_LOCKED", "{b}");
+    assert_eq!(b["error"]["details"]["bankAccountId"], ctx.epargne, "{b}");
+
+    let autre = ctx.transaction(ctx.banque, "50.00", "2026-06-19").await;
+    assert_eq!(
+        ctx.geste(geste, autre, None).await,
+        Issue::Ecrit,
+        "{geste:?} : la contrepartie ne touche pas le compte occupé"
+    );
+
+    rendre_verrou(&mut conn, &nom).await;
+    assert_eq!(
+        ctx.geste_de(&cote, geste, v.arrivee, None).await,
+        Issue::Ecrit,
+        "{geste:?}"
+    );
+}
+
+/// AC-4, écriture manuelle.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2378_ac4_contrepartie_occupee_ecriture_manuelle(pool: MySqlPool) {
+    contrepartie_occupee(&monter(&pool).await, Geste::Manuel).await;
+}
+
+/// AC-4, éclatement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2378_ac4_contrepartie_occupee_eclatement(pool: MySqlPool) {
+    contrepartie_occupee(&monter(&pool).await, Geste::Eclater).await;
+}
+
+/// AC-4, lot d'une règle.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2378_ac4_contrepartie_occupee_lot_regle(pool: MySqlPool) {
+    contrepartie_occupee(&monter(&pool).await, Geste::Lot).await;
+}
+
+/// AC-4, lot d'un éclatement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn p2378_ac4_contrepartie_occupee_lot_eclatement(pool: MySqlPool) {
+    contrepartie_occupee(&monter(&pool).await, Geste::LotEclate).await;
 }

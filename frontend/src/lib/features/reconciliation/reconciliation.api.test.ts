@@ -161,6 +161,25 @@ describe('reconciliation.api', () => {
 		expect(body.projectId).toBeUndefined();
 	});
 
+	// #2370 (D2) — les écritures vues : dans le corps s'il y en a, champ omis sinon.
+	it('manualMatchTransaction et splitTransaction : acknowledgedEntryIds, omis si vide ou absent', async () => {
+		const splits = [
+			{ counterpartyAccountId: 5000, amount: '100', description: 'A' },
+			{ counterpartyAccountId: 6900, amount: '50', description: 'B' },
+		];
+		const corps = () => JSON.parse(mockFetch.mock.calls.at(-1)![1].body as string);
+		await manualMatchTransaction(17, 42, 6810, undefined, undefined, null, [31, 30]);
+		expect(corps().acknowledgedEntryIds).toEqual([31, 30]);
+		await splitTransaction(17, 42, splits, undefined, [31, 30]);
+		expect(corps().acknowledgedEntryIds).toEqual([31, 30]);
+		await manualMatchTransaction(17, 42, 6810, undefined, undefined, null, []);
+		expect(corps()).not.toHaveProperty('acknowledgedEntryIds');
+		await splitTransaction(17, 42, splits, undefined, []);
+		expect(corps()).not.toHaveProperty('acknowledgedEntryIds');
+		await splitTransaction(17, 42, splits);
+		expect(corps()).not.toHaveProperty('acknowledgedEntryIds');
+	});
+
 	// Story 19-5 — tag analytique par ligne de ventilation dans le body split.
 	it('splitTransaction propage projectId par ligne', async () => {
 		await splitTransaction(17, 42, [

@@ -191,6 +191,11 @@ async fn colonne_posterieure(pool: &MySqlPool, poser: bool) {
     // Story 49-1a : `line_type` (`20261118000002`), écrit et lu par les gestes
     // vivants de la facture et de l'avoir.
     common::colonnes_types_de_ligne(pool, poser).await;
+    // Story 80-5a : le lien au bail (`20261226000001`). Un `INSERT` de la facture aux
+    // colonnes de l'époque ne suffirait pas : ces tests comparent le rattrapage au lettrage
+    // posé par les gestes vivants (validation, règlement, avoir), qui lisent ces colonnes ;
+    // les écrire en SQL viderait la comparaison.
+    common::colonnes_du_lien_au_bail(pool, poser).await;
     tables_du_reglage_tva(pool, poser).await;
     // Story 38-11b — le paiement fournisseur lit `bank_accounts.provider`
     // (refus d'un compte PayPal), colonne de `20261120000001` : même geste.

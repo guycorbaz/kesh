@@ -10,7 +10,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, within, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { expectColonnesEspacees } from '$lib/shared/utils/colonnes-espacees.test-helper';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
@@ -145,6 +144,7 @@ function makeProposalWithCandidate(
 			amount: '100.00',
 			currency: 'CHF',
 			counterpartyName: 'ACME GMBH',
+			details: '',
 		},
 		candidates: [
 			{
@@ -188,6 +188,7 @@ function makeProposalWithoutCandidate(
 			amount: '50.00',
 			currency: 'CHF',
 			counterpartyName: 'UNKNOWN',
+			details: '',
 		},
 		candidates: [],
 		notice: null,
@@ -1213,7 +1214,7 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		expect(avis.textContent).toMatch(/\b100\b/);
 		expect(getByTestId('reconciliation-show-older-btn').textContent).toMatch(/\b500\b/);
 		expect(mockApi.getProposals).toHaveBeenCalledWith(17, 100);
-	});
+	}, 30_000);
 
 	it('V3 — un clic recharge au plafond, en UNE requête (M2, M3, M5)', async () => {
 		mockApi.getProposals
@@ -1226,7 +1227,7 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		await tick();
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(2);
 		expect(mockApi.getProposals.mock.calls[1]).toEqual([17, 500]);
-	});
+	}, 30_000);
 
 	it('V4 — au plafond, il en reste encore ⇒ avis plafonné, aucun bouton, et il ne conseille pas le rejet (M4)', async () => {
 		mockApi.getProposals
@@ -1265,7 +1266,8 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		await fireEvent.click(getByTestId('reconciliation-accept-btn'));
 		await vi.waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(3));
 		expect(mockApi.getProposals.mock.calls[2]).toEqual([17, 500]);
-	});
+		// Cent lignes ou plus : le délai par défaut est trop juste sous la charge du gate complet (voir V4).
+	}, 30_000);
 
 	it('V12 — hasMore retombe après un lot ⇒ ni avis, ni bouton, ni avis plafonné (M14)', async () => {
 		mockApi.getProposals
@@ -1288,7 +1290,7 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		expect(queryByTestId('reconciliation-more')).toBeNull();
 		expect(queryByTestId('reconciliation-show-older-btn')).toBeNull();
 		expect(queryByTestId('reconciliation-more-capped')).toBeNull();
-	});
+	}, 30_000);
 
 	it('V18 — pendant un lot, le bouton est grisé et ne relance rien (M21)', async () => {
 		mockApi.getProposals.mockResolvedValue({
@@ -1314,7 +1316,7 @@ describe('ReconciliationProposals — la suite de la liste (Story 29-9, #649)', 
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(1);
 		resolveAccept({ accepted: [], failed: [] });
 		await vi.waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
-	});
+	}, 30_000);
 });
 
 // Story 29-9 (#678, AC11) — chaque case nomme sa transaction pour un lecteur d'écran, et
@@ -1341,7 +1343,7 @@ describe('ReconciliationProposals — cases nommées et indication annoncée (St
 
 	function sansContrepartie(id: number, counterpartyName: string | null) {
 		const p = makeProposalWithoutCandidate(id);
-		return { ...p, transaction: { ...p.transaction, counterpartyName } };
+		return { ...p, transaction: { ...p.transaction, counterpartyName, details: '' } };
 	}
 
 	it('V19 — chaque case porte le nom de sa transaction : date, montant et devise, contrepartie (M22)', async () => {
@@ -1437,18 +1439,17 @@ describe('ReconciliationProposals — cases nommées et indication annoncée (St
 	});
 });
 
-// Story 58-5 (#1016) — « -1450.00 CHF » ne touche plus « Contrepartie » : l'en-tête et chaque
-// `reconciliation-row` portent `pr-4` sur toutes les colonnes sauf la dernière (Actions), les
-// `td colspan="2"` de la notice et de « Aucune correspondance » compris (ils précèdent Actions).
-// La rangée `already-booked-row` (case vide + un `td colspan="6"`) est hors règle. Mutations :
-// `pr-4` retiré du `td` Montant seul ; du `th` Montant ; de la deuxième colonne ; du `td colspan`
-// de la notice ; du `td colspan` sans candidate.
+// Story 58-5 (#1016) — « -1450.00 CHF » ne touche plus « Contrepartie ». Depuis la Story 116-4b, la gouttière
+// est celle de `ui/table` (`px-2` de part et d'autre, 16 px entre deux colonnes) : le `pr-4` écrit à l'écran
+// l'élargissait à 24 px aux dépens du texte. La garde : aucune cellule ne retire la sienne, sauf la dernière
+// (Actions) sa marge de droite, au bord de la table : les boutons en ont besoin pour tenir sur deux rangs.
+// Mutation jouée : `px-0` sur le `td` Montant.
 describe('ReconciliationProposals — espacement des colonnes (#1016)', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
 
-	it('l’en-tête et chaque rangée (avec candidate, notice, sans candidate) portent pr-4 sauf la dernière colonne', async () => {
+	it('l’en-tête et chaque rangée (avec candidate, notice, sans candidate) gardent la gouttière de `ui/table`', async () => {
 		mockApi.getProposals.mockResolvedValue({
 			proposals: [
 				makeProposalWithCandidate(1, 101, 1.0),
@@ -1464,8 +1465,16 @@ describe('ReconciliationProposals — espacement des colonnes (#1016)', () => {
 		if (!table) throw new Error('pas de table');
 		const entetes = table.querySelectorAll('thead tr');
 		expect(entetes.length).toBe(1);
-		expectColonnesEspacees(entetes[0], 'réconciliation (en-tête)');
-		rangees.forEach((tr, i) => expectColonnesEspacees(tr, `réconciliation (rangée ${i + 1})`));
+		for (const tr of [entetes[0], ...rangees]) {
+			const cellules = [...tr.children];
+			for (const [i, cellule] of cellules.entries()) {
+				// La colonne Actions peut retirer sa marge de droite ; un avis ou un panneau (`colspan="6"`), non.
+				const derniere = tr.parentElement!.tagName === 'TBODY' && i === cellules.length - 1 && cellule.getAttribute('colspan') !== '6';
+				const classes = [...cellule.classList].filter((c) => !(derniere && c === 'pr-0'));
+				expect(classes, cellule.outerHTML).toContain('px-2');
+				expect(classes.filter((c) => /^(p|px|pl|pr)-/.test(c) && c !== 'px-2')).toEqual([]);
+			}
+		}
 		// Le montant ne passe pas à la ligne à 1280 px (#1016).
 		rangees.forEach((tr) => {
 			const montant = tr.querySelector('td.text-right');
@@ -1813,17 +1822,19 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 		id: number,
 		compte: [number, number, number] | [number, number, number, number] | null,
 		counterpartyName = 'ACME GMBH',
+		journalEntryIds: number[] = [],
 	): GetProposalsResponse['proposals'][number] {
 		const p = makeProposalWithCandidate(id, 100 + id, 1.0);
 		return {
 			...p,
-			transaction: { ...p.transaction, counterpartyName },
+			transaction: { ...p.transaction, counterpartyName, details: '' },
 			alreadyBooked: compte
 				? {
 						settlementCount: compte[0],
 						entryCount: compte[1],
 						matchedElsewhereCount: compte[2],
 						providerPostedCount: compte[3] ?? 0,
+						journalEntryIds,
 					}
 				: null,
 		};
@@ -1938,6 +1949,90 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 		await vi.waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
 		const [, items] = mockApi.acceptProposals.mock.calls[0];
 		expect(items.map((i) => i.bankTransactionId).sort()).toEqual([1, 2]);
+	});
+
+	// #2370 (D2) — chaque élément nomme les écritures que SA ligne a montrées ; une ligne sans
+	// écriture semblable, ou refusée d'avance (versement de prestataire), n'envoie pas le champ.
+	it('#2370 Accepter joint à chaque ligne les écritures vues, champ omis sinon', async () => {
+		const view = await monter([
+			signalee(1, [0, 2, 0], undefined, [31, 30]),
+			signalee(2, null),
+			signalee(3, [0, 0, 0]),
+			signalee(4, [0, 1, 1, 1], undefined, [40]),
+		]);
+		for (const c of view.getAllByTestId('tx-checkbox')) await fireEvent.click(c);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		await fireEvent.click(await view.findByTestId('already-booked-confirm-continue'));
+		await vi.waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+		const [, items] = mockApi.acceptProposals.mock.calls[0];
+		expect(items).toEqual([
+			{ type: 'invoice', bankTransactionId: 1, invoiceId: 101, acknowledgedEntryIds: [31, 30] },
+			{ type: 'invoice', bankTransactionId: 2, invoiceId: 102 },
+			{ type: 'invoice', bankTransactionId: 3, invoiceId: 103 },
+			{ type: 'invoice', bankTransactionId: 4, invoiceId: 104 },
+		]);
+	});
+
+	// #2370 (D4) — le refus : le bilan le dit, la ligne relue revient signalée, et *Accepter* passe
+	// alors par la confirmation, avec les écritures relues.
+	it('#2370 lot refusé : bilan, ligne relue signalée, puis confirmation et envoi de la liste relue', async () => {
+		const view = await monter([signalee(1, [0, 0, 0])]);
+		mockApi.acceptProposals.mockResolvedValueOnce({
+			accepted: [],
+			failed: [
+				{
+					bankTransactionId: 1,
+					errorCode: 'RECONCILIATION_POSSIBLY_ALREADY_BOOKED',
+					details: { journalEntryIds: [30] },
+				},
+			],
+		});
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [signalee(1, [0, 1, 0], undefined, [30])],
+			hasMore: false,
+		});
+		await fireEvent.click(view.getByTestId('tx-checkbox'));
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		await vi.waitFor(() => expect(avertissement(view, 1)).toBe(TEXTE_UNE));
+		expect(view.container.textContent).toContain('Rien n’a été enregistré : une écriture qui ressemble');
+		expect(mockApi.acceptProposals.mock.calls[0][1][0]).not.toHaveProperty('acknowledgedEntryIds');
+
+		await fireEvent.click(view.getByTestId('tx-checkbox'));
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1);
+		await fireEvent.click(await view.findByTestId('already-booked-confirm-continue'));
+		await vi.waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(2));
+		expect(mockApi.acceptProposals.mock.calls[1][1]).toEqual([
+			{ type: 'invoice', bankTransactionId: 1, invoiceId: 101, acknowledgedEntryIds: [30] },
+		]);
+	});
+
+	// #2370 (D4) — les trois fenêtres : fermée sur ce refus, la liste est relue une fois, et la
+	// fenêtre se rouvre par la confirmation, sur la ligne relue.
+	it.each([
+		['manual-match-button', 'manual'],
+		['split-button', 'split'],
+		['group-settlement-button', 'group'],
+	])('#2370 %s refusé : fenêtre fermée, liste relue, réouverture par la confirmation (« %s »)', async (bouton, modale) => {
+		const view = await monter([signalee(1, null)]);
+		await fireEvent.click(view.getByTestId(bouton));
+		expect((await view.findByTestId('stub-modal-success')).getAttribute('data-seen')).toBe('');
+		mockApi.getProposals.mockClear();
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [signalee(1, [0, 1, 0], undefined, [30])],
+			hasMore: false,
+		});
+		await fireEvent.click(view.getByTestId('stub-modal-stale'));
+		await vi.waitFor(() => expect(avertissement(view, 1)).toBe(TEXTE_UNE));
+		expect(mockApi.getProposals).toHaveBeenCalledTimes(1);
+		expect(view.queryByTestId('stub-modal-success')).toBeNull();
+		expect(view.queryByTestId('reconciliation-success')).toBeNull();
+
+		await fireEvent.click(view.getByTestId(bouton));
+		await fireEvent.click(await view.findByTestId('already-booked-confirm-continue'));
+		const rouverte = await view.findByTestId('stub-modal-success');
+		expect(rouverte.getAttribute('data-modal')).toBe(modale);
+		expect(rouverte.getAttribute('data-seen')).toBe('30');
 	});
 
 	it('AC-6 Accepter sans ligne signalée ⇒ aucun dialogue, le lot part aussitôt', async () => {
@@ -2236,7 +2331,7 @@ describe('ReconciliationProposals — transaction déjà comptabilisée (Story 3
 // Story 74-2 (#1596, D6, AC10) — la réception d'un versement de prestataire déjà comptabilisée
 // (`providerPostedCount > 0`) : le serveur refuse les gestes d'écriture ; l'écran le dit d'avance.
 // Forme « versement » de l'avertissement, *Écriture manuelle*, *Éclater* et *Régler des
-// factures…* désactivés (`title` et `aria-describedby` vers l'avertissement), *Accepter* sans
+// factures…* désactivés (`aria-describedby` vers l'avertissement), *Accepter* sans
 // confirmation pour une ligne seulement « versement » (le serveur la rend dans `failed[]`),
 // *Rejeter* avec sa confirmation.
 describe('ReconciliationProposals — versement de prestataire déjà comptabilisé (Story 74-2, #1596)', () => {
@@ -2261,6 +2356,7 @@ describe('ReconciliationProposals — versement de prestataire déjà comptabili
 						entryCount: compte[1],
 						matchedElsewhereCount: compte[2],
 						providerPostedCount: compte[3],
+						journalEntryIds: [],
 					}
 				: null,
 		};
@@ -2300,15 +2396,17 @@ describe('ReconciliationProposals — versement de prestataire déjà comptabili
 	});
 
 	it.each(['manual-match-button', 'split-button', 'group-settlement-button'])(
-		'%s est désactivé sur la ligne « versement », avec la phrase en title et l’avertissement en aria-describedby',
+		'%s est désactivé sur la ligne « versement », et l’avertissement sous la ligne, qu’il désigne, dit pourquoi',
 		async (bouton) => {
 			const view = await monter([ligne(1, [0, 1, 1, 1]), ligne(2, [0, 1, 1, 0])]);
 			const b = de(view, bouton, 1) as HTMLButtonElement;
 			expect(b.disabled).toBe(true);
-			expect(b.getAttribute('title')).toBe(VERSEMENT_UNE);
+			// Story 116-4b (D2) — plus de bulle : un bouton éteint ne reçoit pas la souris.
+			expect(b.hasAttribute('title')).toBe(false);
 			const decrit = b.getAttribute('aria-describedby');
 			expect(decrit).not.toBeNull();
 			expect(document.getElementById(decrit!)).toBe(de(view, 'already-booked-warning', 1));
+			expect(document.getElementById(decrit!)?.textContent?.trim()).toBe(VERSEMENT_UNE);
 			await fireEvent.click(b);
 			expect(view.queryByTestId('already-booked-confirm')).toBeNull();
 			expect(view.queryByTestId('stub-modal-success')).toBeNull();
@@ -2388,23 +2486,11 @@ describe('ReconciliationProposals — versement de prestataire déjà comptabili
 	});
 });
 
-// Story 48-14 (#1262, D3, AC7, T5) — un règlement groupé abouti alors que sa fenêtre a été
-// fermée pendant l'envoi (`onSettledInBackground`) : sans modale ouverte, la liste est relue
-// aussitôt, avec le bilan ; une modale ouverte — l'une des cinq : règlement groupé, écriture
-// manuelle, éclatement, rattachement, confirmation « déjà comptabilisée » — n'est ni démontée ni
-// refermée, et la relecture part à sa fermeture, une seule fois. Les attentes portent sur le
-// NOMBRE d'appels de `getProposals` : une doublure remonte après une relecture, sa présence seule
-// ne prouve rien.
-describe('ReconciliationProposals — règlement groupé abouti en arrière-plan (Story 48-14, #1262)', () => {
-	function ligne(id: number, alreadyBooked = false): GetProposalsResponse['proposals'][number] {
-		const p = makeProposalWithCandidate(id, 100 + id, 1.0);
-		return {
-			...p,
-			alreadyBooked: alreadyBooked
-				? { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 0, providerPostedCount: 0 }
-				: null,
-		};
-	}
+// Revue P3 de la 116-2a (M1) — la fenêtre du groupe ne se ferme plus pendant l'envoi : la relecture
+// différée de la 48-14 (#1262) n'a plus d'objet. Restent les deux fins de la fenêtre, dans l'ordre
+// réel de leurs appels : une seule relecture, et le bilan de ce geste seul.
+describe('ReconciliationProposals — la fenêtre du groupe se ferme : une relecture, son bilan', () => {
+	const ligne = (id: number) => makeProposalWithCandidate(id, 100 + id, 1.0);
 
 	async function monter(proposals = [ligne(1), ligne(2)]) {
 		mockApi.getProposals.mockResolvedValue({ proposals, hasMore: false } satisfies GetProposalsResponse);
@@ -2424,12 +2510,6 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		return (view.getByTestId('reconciliation-success').textContent ?? '').replace(/\s+/g, ' ').trim();
 	}
 
-	function stub(view: Awaited<ReturnType<typeof monter>>, testid: string, modal: string): HTMLElement {
-		const el = view.getAllByTestId(testid).find((b) => b.getAttribute('data-modal') === modal);
-		expect(el, `${testid} de la modale ${modal}`).toBeTruthy();
-		return el as HTMLElement;
-	}
-
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] } satisfies AcceptResponse);
@@ -2437,304 +2517,48 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 
 	afterEach(() => cleanup());
 
-	it('aucune modale ouverte : la liste est relue aussitôt, et le bilan dit « 1 opération(s) réussie(s). »', async () => {
+	// Revue P2, L2 et L3 : les échecs d'un lot restent ; le compte de ses succès tombe.
+	it('après un lot en partie refusé, paiement non abouti : les échecs restent, le succès ancien tombe', async () => {
 		const view = await monter();
-		const avant = mockApi.getProposals.mock.calls.length;
-		await fireEvent.click(view.getByTestId('stub-group-background'));
-		await vi.waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1));
-		await vi.waitFor(() => expect(bilan(view)).toContain('1 opération(s) réussie(s).'));
-	});
-
-	it.each([
-		['manual-match-button', 'manual'],
-		['split-button', 'split'],
-		['link-settlement-button', 'link'],
-		['group-settlement-button', 'group'],
-	])(
-		'%s ouverte : pas de relecture, la modale reste ; fermée, une relecture et le bilan',
-		async (bouton, modale) => {
-			const view = await monter();
-			await fireEvent.click(view.getAllByTestId(bouton)[0]);
-			await view.findByTestId('stub-modal-success');
-			const avant = mockApi.getProposals.mock.calls.length;
-			await fireEvent.click(view.getByTestId('stub-group-background'));
-			await laisser();
-			expect(mockApi.getProposals).toHaveBeenCalledTimes(avant);
-			expect(stub(view, 'stub-modal-success', modale)).toBeTruthy();
-			expect(view.queryByTestId('reconciliation-success')).toBeNull();
-			await fireEvent.click(stub(view, 'stub-modal-close', modale));
-			await laisser();
-			expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
-			await vi.waitFor(() => expect(bilan(view)).toContain('1 opération(s) réussie(s).'));
-			await laisser();
-			expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
-		},
-	);
-
-	it('confirmation « déjà comptabilisée » ouverte : ni refermée ni relue, la sélection gardée ; Annuler relit une fois', async () => {
-		const view = await monter([ligne(1, true), ligne(2)]);
-		await fireEvent.click(view.getAllByTestId('tx-checkbox')[1]);
-		await fireEvent.click(view.getAllByTestId('manual-match-button')[0]);
-		await view.findByTestId('already-booked-confirm');
-		const avant = mockApi.getProposals.mock.calls.length;
-		await fireEvent.click(view.getByTestId('stub-group-background'));
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant);
-		expect(view.getByTestId('already-booked-confirm')).toBeTruthy();
-		expect((view.getAllByTestId('tx-checkbox')[1] as HTMLInputElement).checked).toBe(true);
-		await fireEvent.click(view.getByTestId('already-booked-confirm-cancel'));
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
-	});
-
-	// Revue P2 (P2-3) : le bilan aussi — le succès du groupe compte son règlement et celui qui
-	// attendait (2) ; la fenêtre périmée ouvre un nouveau bilan, celui du règlement en attente (1).
-	it.each([
-		['stub-group-success-then-close', '2 opération(s) réussie(s).'],
-		['stub-group-close-then-stale', '1 opération(s) réussie(s).'],
-	])(
-		'règlement en attente, la fenêtre du groupe fermée par %s : une seule relecture, bilan « %s »',
-		async (fermeture, attendu) => {
-			const view = await monter();
-			await fireEvent.click(view.getAllByTestId('group-settlement-button')[0]);
-			await view.findByTestId('stub-modal-success');
-			const avant = mockApi.getProposals.mock.calls.length;
-			await fireEvent.click(view.getByTestId('stub-group-background'));
-			await laisser();
-			expect(mockApi.getProposals).toHaveBeenCalledTimes(avant);
-			await fireEvent.click(view.getByTestId(fermeture));
-			await laisser();
-			await laisser();
-			expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
-			await vi.waitFor(() => expect(bilan(view)).toContain(attendu));
-		},
-	);
-
-	// Revue P1 (E2) — un lot *Accepter* en cours retient la relecture comme une modale : le
-	// relevé du lot n'est pas effacé (le refus nomme sa transaction, jamais « TX #… »), et la
-	// relecture du lot, une seule, compte aussi le règlement (B4).
-	it('lot Accepter en cours : la relecture attend la fin du lot, le relevé est gardé, le bilan compte le règlement', async () => {
-		const view = await monter();
-		const cases = view.getAllByTestId('tx-checkbox');
-		await fireEvent.click(cases[0]);
-		await fireEvent.click(cases[1]);
-		let repondre!: (r: AcceptResponse) => void;
-		mockApi.acceptProposals.mockImplementation(() => new Promise((res) => (repondre = res)));
-		const avant = mockApi.getProposals.mock.calls.length;
-		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
-		await laisser();
-		await fireEvent.click(view.getByTestId('stub-group-background'));
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant);
-		repondre({
-			accepted: [
-				{
-					bankTransactionId: 1,
-					invoiceId: 101,
-					supplierInvoiceId: null,
-					journalEntryId: 9,
-					score: { total: 1, amountScore: 1, referenceScore: 1, contactScore: 0 },
-				},
-			],
-			failed: [{ bankTransactionId: 2, errorCode: 'PERIOD_LOCKED', details: null }],
-		} satisfies AcceptResponse);
-		await vi.waitFor(() => expect(bilan(view)).toContain('2 opération(s) réussie(s).'));
-		await laisser();
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
-		const refus = view.getByTestId('reconciliation-failed-item').textContent ?? '';
-		expect(refus).not.toContain('TX #');
-	});
-
-	// Revue P2 (P2-1) — le lot échoue : son message d'échec reste ; la fin du lot ne relit pas (une
-	// relecture effacerait l'erreur), le règlement attend la relecture suivante, qui le compte.
-	it('lot Accepter en échec : le message d’échec reste, aucune relecture à la fin du lot ; la relecture suivante compte le règlement', async () => {
-		const view = await monter();
-		const rappel = (globalThis as { __stubGroupBackground?: () => void }).__stubGroupBackground;
-		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
-		let echouer!: (e: unknown) => void;
-		mockApi.acceptProposals.mockImplementation(() => new Promise((_, rej) => (echouer = rej)));
-		const avant = mockApi.getProposals.mock.calls.length;
-		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
-		await laisser();
-		await fireEvent.click(view.getByTestId('stub-group-background'));
-		await laisser();
-		echouer({ code: 'DATABASE_ERROR', message: 'échec du lot', status: 500 });
-		await laisser();
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant);
-		expect(view.getByTestId('reconciliation-gesture-error')).toBeTruthy();
-		// Un second règlement abouti : sa relecture consomme aussi le premier.
-		rappel!();
-		await vi.waitFor(() => expect(bilan(view)).toContain('2 opération(s) réussie(s).'));
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
-	});
-
-	// Revue P2 (P2-1) — un règlement abouti PENDANT la relecture finale du lot (`busy` encore vrai)
-	// attend : la fin du lot ne relit pas, le bilan et les refus du lot restent.
-	it('règlement abouti pendant la relecture finale du lot : le bilan et les refus du lot restent', async () => {
-		const view = await monter();
-		const rappel = (globalThis as { __stubGroupBackground?: () => void }).__stubGroupBackground;
 		const cases = view.getAllByTestId('tx-checkbox');
 		await fireEvent.click(cases[0]);
 		await fireEvent.click(cases[1]);
 		mockApi.acceptProposals.mockResolvedValue({
-			accepted: [
-				{
-					bankTransactionId: 1,
-					invoiceId: 101,
-					supplierInvoiceId: null,
-					journalEntryId: 9,
-					score: { total: 1, amountScore: 1, referenceScore: 1, contactScore: 0 },
-				},
-			],
-			failed: [{ bankTransactionId: 2, errorCode: 'PERIOD_LOCKED', details: null }],
-		} satisfies AcceptResponse);
-		const liste = { proposals: [ligne(1), ligne(2)], hasMore: false } satisfies GetProposalsResponse;
-		let relire!: (r: GetProposalsResponse) => void;
-		mockApi.getProposals.mockImplementation(
-			() => new Promise<GetProposalsResponse>((res) => (relire = res)),
-		);
-		const avant = mockApi.getProposals.mock.calls.length;
+			accepted: [{ bankTransactionId: 1, journalEntryId: 9, invoiceId: 101 }],
+			failed: [{ bankTransactionId: 2, errorCode: 'RECONCILIATION_ALREADY_RECONCILED', details: null }],
+		} as never);
 		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
-		await vi.waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1));
-		rappel!();
-		mockApi.getProposals.mockResolvedValue(liste);
-		relire(liste);
-		await laisser();
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
-		expect(bilan(view)).toContain('1 opération(s) réussie(s).');
-		expect(view.getByTestId('reconciliation-failed-item')).toBeTruthy();
-	});
-
-	// Revue P1 (B4) — la relecture différée consommée par un autre geste (succès d'*Écriture
-	// manuelle*) garde le bilan du règlement groupé.
-	it('relecture consommée par le succès d’une autre modale : une relecture, le bilan compte le règlement', async () => {
-		const view = await monter();
-		await fireEvent.click(view.getAllByTestId('manual-match-button')[0]);
-		await view.findByTestId('stub-modal-success');
-		const avant = mockApi.getProposals.mock.calls.length;
-		await fireEvent.click(view.getByTestId('stub-group-background'));
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant);
-		await fireEvent.click(stub(view, 'stub-modal-success', 'manual'));
 		await vi.waitFor(() => expect(bilan(view)).toContain('1 opération(s) réussie(s).'));
-		await laisser();
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
-	});
-
-	// Revue P2 (P2-3) — une relecture en échec rend son règlement à l'attente : la relecture
-	// suivante le compte.
-	it('relecture en échec : le règlement attend, la relecture suivante le compte', async () => {
-		const view = await monter();
-		const rappel = (globalThis as { __stubGroupBackground?: () => void }).__stubGroupBackground;
-		const liste = { proposals: [ligne(1), ligne(2)], hasMore: false } satisfies GetProposalsResponse;
-		mockApi.getProposals.mockRejectedValueOnce({ code: 'DATABASE_ERROR', message: 'x', status: 500 });
-		const avant = mockApi.getProposals.mock.calls.length;
-		await fireEvent.click(view.getByTestId('stub-group-background'));
-		await vi.waitFor(() => expect(view.getByTestId('reconciliation-error')).toBeTruthy());
-		mockApi.getProposals.mockResolvedValue(liste);
-		rappel!();
-		await vi.waitFor(() => expect(bilan(view)).toContain('2 opération(s) réussie(s).'));
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
-	});
-
-	// Revue P2 (P2-3) — une relecture dépassée qui échoue compte aussi son règlement au bilan.
-	it('relecture dépassée en échec : son règlement compte au bilan, sans relecture de plus', async () => {
-		const view = await monter();
-		const rappel = (globalThis as { __stubGroupBackground?: () => void }).__stubGroupBackground;
-		const resoudre: Array<(r: GetProposalsResponse) => void> = [];
-		const rejeter: Array<(e: unknown) => void> = [];
-		mockApi.getProposals.mockImplementation(
-			() =>
-				new Promise<GetProposalsResponse>((res, rej) => {
-					resoudre.push(res);
-					rejeter.push(rej);
-				}),
-		);
-		const avant = mockApi.getProposals.mock.calls.length;
-		await fireEvent.click(view.getByTestId('stub-group-background'));
-		await laisser();
-		rappel!();
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
-		const liste = { proposals: [ligne(1), ligne(2)], hasMore: false } satisfies GetProposalsResponse;
-		resoudre[1](liste);
-		await laisser();
-		rejeter[0]({ code: 'DATABASE_ERROR', message: 'x', status: 500 });
-		await vi.waitFor(() => expect(bilan(view)).toContain('2 opération(s) réussie(s).'));
-		mockApi.getProposals.mockResolvedValue(liste);
-		await fireEvent.click(view.getAllByTestId('manual-match-button')[0]);
-		await view.findByTestId('stub-modal-success');
-		await fireEvent.click(stub(view, 'stub-modal-close', 'manual'));
-		await laisser();
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
-	});
-
-	// Revue P2 (P2-3) — la fenêtre du groupe périmée consomme un règlement en attente : elle ouvre
-	// un nouveau bilan, au lieu d'ajouter au bilan d'un lot ancien.
-	it('fenêtre périmée qui consomme un règlement en attente : nouveau bilan, pas celui du lot d’avant', async () => {
-		const view = await monter();
-		const cases = view.getAllByTestId('tx-checkbox');
-		await fireEvent.click(cases[0]);
-		await fireEvent.click(cases[1]);
-		const accepte = (id: number) => ({
-			bankTransactionId: id,
-			invoiceId: 100 + id,
-			supplierInvoiceId: null,
-			journalEntryId: 9 + id,
-			score: { total: 1, amountScore: 1, referenceScore: 1, contactScore: 0 },
-		});
-		mockApi.acceptProposals.mockResolvedValue({
-			accepted: [accepte(1), accepte(2)],
-			failed: [],
-		} satisfies AcceptResponse);
-		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
-		await vi.waitFor(() => expect(bilan(view)).toContain('2 opération(s) réussie(s).'));
+		expect(view.container.textContent).toContain('Échecs partiels');
 		await fireEvent.click(view.getAllByTestId('group-settlement-button')[0]);
 		await view.findByTestId('stub-modal-success');
-		await fireEvent.click(view.getByTestId('stub-group-background'));
-		await laisser();
 		await fireEvent.click(view.getByTestId('stub-group-close-then-stale'));
-		await vi.waitFor(() => expect(bilan(view)).toContain('1 opération(s) réussie(s).'));
+		await vi.waitFor(() => expect(view.queryByTestId('reconciliation-success')).toBeNull());
+		await laisser();
+		expect(view.container.textContent).toContain('Échecs partiels');
 	});
 
-	// Reprise de la revue P1 (B4) — deux relectures en vol : la fin d'un envoi survit au démontage
-	// de sa modale (`{#if loading}`), si bien qu'un second règlement peut aboutir pendant la
-	// relecture du premier. La relecture dépassée compte son règlement au bilan sans le rendre à
-	// l'attente : la plus récente, partie après elle, le voit déjà — aucune relecture de plus.
-	it('relecture dépassée : son règlement compte au bilan, sans relecture de plus ensuite', async () => {
+	it('fenêtre du groupe fermée sur un refus : la liste est relue une fois, aucun succès annoncé', async () => {
 		const view = await monter();
-		const rappel = (globalThis as { __stubGroupBackground?: () => void }).__stubGroupBackground;
-		expect(rappel, 'la doublure garde onSettledInBackground').toBeTruthy();
-		const reponses: Array<(r: GetProposalsResponse) => void> = [];
-		mockApi.getProposals.mockImplementation(
-			() => new Promise<GetProposalsResponse>((res) => reponses.push(res)),
-		);
+		await fireEvent.click(view.getAllByTestId('group-settlement-button')[0]);
+		await view.findByTestId('stub-modal-success');
 		const avant = mockApi.getProposals.mock.calls.length;
-		await fireEvent.click(view.getByTestId('stub-group-background'));
+		await fireEvent.click(view.getByTestId('stub-group-close-then-stale'));
+		await laisser();
 		await laisser();
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
-		rappel!();
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
-		const liste = { proposals: [ligne(1), ligne(2)], hasMore: false } satisfies GetProposalsResponse;
-		reponses[1](liste);
-		await laisser();
-		reponses[0](liste);
-		await vi.waitFor(() => expect(bilan(view)).toContain('2 opération(s) réussie(s).'));
-		mockApi.getProposals.mockResolvedValue(liste);
-		await fireEvent.click(view.getAllByTestId('manual-match-button')[0]);
+		expect(view.queryByTestId('reconciliation-success')).toBeNull();
+	});
+
+	it('fenêtre du groupe fermée sur un succès : une seule relecture, bilan de ce règlement', async () => {
+		const view = await monter();
+		await fireEvent.click(view.getAllByTestId('group-settlement-button')[0]);
 		await view.findByTestId('stub-modal-success');
-		await fireEvent.click(stub(view, 'stub-modal-close', 'manual'));
+		const avant = mockApi.getProposals.mock.calls.length;
+		await fireEvent.click(view.getByTestId('stub-group-success-then-close'));
+		await vi.waitFor(() => expect(bilan(view)).toContain('1 opération(s) réussie(s).'));
 		await laisser();
-		await laisser();
-		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
+		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
 	});
 });
 
@@ -2798,8 +2622,9 @@ describe('ReconciliationProposals — la contrepartie d’une règle ouvre le gr
 		const v = monter(ruleCandidate(9, 3000), '2026-05-15', null);
 		await lien(v);
 		const top = v.getByTestId('candidate-top-1');
-		// Relevé sur le composant d'avant la story (2026-11-28, même cas) : la même chaîne, blancs compris.
-		expect(top.textContent).toBe('Dubois\n\t\t\t\t\t\t\t\t\t\t→ 3000 Ventes');
+		// Relevé sur le composant d'avant la story (2026-11-28, même cas). Les blancs du source, que l'écran réduit
+		// à une espace, ne comptent plus (Story 116-4b : le tableau est d'un cran plus à droite dans le fichier).
+		expect(top.textContent?.replace(/\s+/g, ' ')).toBe('Dubois → 3000 Ventes');
 		expect(top.getAttribute('data-candidate-type')).toBe('rule');
 		expect(top.getAttribute('data-rule-id')).toBe('9');
 	});
@@ -2821,7 +2646,7 @@ describe('ReconciliationProposals — montants à deux décimales (Story 71-2b, 
 			invoiceAmount: '600',
 			invoiceTotalTtc: '1000',
 		});
-		return { ...p, transaction: { ...p.transaction, amount: montant, counterpartyName } };
+		return { ...p, transaction: { ...p.transaction, amount: montant, counterpartyName, details: '' } };
 	}
 
 	async function rendre(proposals: GetProposalsResponse['proposals']) {
@@ -3250,7 +3075,7 @@ describe('ReconciliationProposals — paiement d’un décompte de TVA (Story tv
 	it('(g) ligne signalée « déjà comptabilisée » : la confirmation existante', async () => {
 		const p = makeProposalWithCandidates(1, [vatCandidate()]);
 		const view = await monterTva([
-			{ ...p, alreadyBooked: { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 0, providerPostedCount: 0 } },
+			{ ...p, alreadyBooked: { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 0, providerPostedCount: 0, journalEntryIds: [30] } },
 		]);
 		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
 		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
@@ -3259,7 +3084,13 @@ describe('ReconciliationProposals — paiement d’un décompte de TVA (Story tv
 		await fireEvent.click(view.getByTestId('already-booked-confirm-continue'));
 		await vi.waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
 		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
-			{ type: 'vat_liability', bankTransactionId: 1, target: { kind: 'vat_return', id: 12 } },
+			// #2370 — avec l'écriture que la ligne a montrée.
+			{
+				type: 'vat_liability',
+				bankTransactionId: 1,
+				target: { kind: 'vat_return', id: 12 },
+				acknowledgedEntryIds: [30],
+			},
 		]);
 	});
 
@@ -3991,7 +3822,7 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 	it('AC5 — traitée et « déjà comptabilisée » : la confirmation existante s’ouvre, Annuler n’envoie rien', async () => {
 		const p = {
 			...ligne(1, '99.97'),
-			alreadyBooked: { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 0, providerPostedCount: 0 },
+			alreadyBooked: { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 0, providerPostedCount: 0, journalEntryIds: [30] },
 		};
 		const view = await monter([p]);
 		await ouvrirPanneau(view, 1);
@@ -4082,6 +3913,940 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 				'Écart de 0.03 au compte 6960',
 			);
 		});
+	});
+});
+
+// Story 116-5 (#223, AC-10) — la communication du virement sur la ligne de la transaction.
+describe('ReconciliationProposals — la communication du virement (Story 116-5)', () => {
+	beforeEach(() => vi.clearAllMocks());
+	afterEach(() => {
+		vi.restoreAllMocks();
+		cleanup();
+	});
+
+	async function renderWithDetails(details: string) {
+		const proposal = makeProposalWithCandidate(1, 101, 1.0);
+		proposal.transaction.details = details;
+		mockApi.getProposals.mockResolvedValue({ proposals: [proposal], hasMore: false });
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await waitFor(() => expect(view.getByTestId('reconciliation-row')).toBeTruthy());
+		return view;
+	}
+
+	/** jsdom ne met rien en page : la hauteur du texte entier et celle de la zone coupée sont posées. */
+	function stubHeights(full: number, visible: number): void {
+		vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(full);
+		vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(visible);
+	}
+
+	it('affiche la communication, sans contrôle quand elle tient en deux lignes', async () => {
+		stubHeights(40, 40);
+		const view = await renderWithDetails('Facture F-2026-0012');
+		const details = view.getByTestId('transaction-details');
+		expect(details.textContent?.trim()).toBe('Communication : Facture F-2026-0012');
+		expect(details.tagName).toBe('SPAN');
+	});
+
+	it.each(['', '   '])('n’affiche rien pour une communication vide (« %s »)', async (details) => {
+		const view = await renderWithDetails(details);
+		expect(view.queryByTestId('transaction-details')).toBeNull();
+	});
+
+	it('échappe les balises et ne résout aucune variable du texte', async () => {
+		const text = '<img src=x onerror=alert(1)> <b>F-2026-0012</b> { $text } $&';
+		const view = await renderWithDetails(text);
+		const details = view.getByTestId('transaction-details');
+		expect(details.querySelector('img, b')).toBeNull();
+		expect(details.textContent?.trim()).toBe(`Communication : ${text}`);
+	});
+
+	it('coupe un texte long à deux lignes et le déplie par un bouton, au clavier comme à la souris', async () => {
+		stubHeights(80, 40);
+		const long = 'Loyer du mois de mai et charges '.repeat(6) + 'F-2026-0012';
+		const view = await renderWithDetails(long);
+		const button = await waitFor(() => {
+			const el = view.getByTestId('transaction-details');
+			expect(el.tagName).toBe('BUTTON');
+			return el;
+		});
+		// Le texte entier est au nom accessible, replié ou non.
+		expect(button.textContent?.trim()).toBe(`Communication : ${long}`);
+		expect(button.getAttribute('aria-expanded')).toBe('false');
+		expect(button.querySelector('.line-clamp-2')).not.toBeNull();
+		await fireEvent.click(button);
+		expect(button.getAttribute('aria-expanded')).toBe('true');
+		expect(button.querySelector('.line-clamp-2')).toBeNull();
+		await fireEvent.click(button);
+		expect(button.getAttribute('aria-expanded')).toBe('false');
+	});
+});
+
+// Story 116-6 (#223) — la ligne en attente d'un geste : choisir une facture, confirmer un client.
+describe('ReconciliationProposals — la ligne en attente d’un geste (Story 116-6)', () => {
+	type P = GetProposalsResponse['proposals'][number];
+	const CHOOSE = { kind: 'choose', reason: 'several_customers' } as const;
+	const CONFIRM = { kind: 'confirm', reason: 'doubtful_name' } as const;
+
+	/** Une ligne de `amount`, payée par « Rossi Marc », aux factures `[id, client, reste dû]`. */
+	function ligne(
+		tx: number,
+		review: P['review'],
+		factures: [number, string, string?][],
+		amount = '100.00',
+	): P {
+		const p = makeProposalWithCandidate(tx, 0, 0.6);
+		return {
+			...p,
+			transaction: { ...p.transaction, amount, counterpartyName: 'Rossi Marc' },
+			review,
+			candidates: factures.map(([id, contactName, due = '100.00']) => ({
+				...p.candidates[0],
+				invoiceId: id,
+				invoiceNumber: `F-${id}`,
+				invoiceAmount: due,
+				contactName,
+				contactId: id,
+				dueDate: id === 21 ? '2026-06-09' : null,
+			})),
+		};
+	}
+
+	const homonymes = (tx = 1) => ligne(tx, CHOOSE, [[21, 'Marc Rossi'], [22, 'Marc Rossi'], [23, 'Marc Rossini']]);
+	const douteux = (tx = 1) => ligne(tx, CONFIRM, [[21, 'Marc Antonio Rossi'], [22, 'Anna Müller']]);
+
+	async function monter(proposals: P[], suite?: P[]) {
+		mockApi.getProposals
+			.mockResolvedValueOnce({ proposals, hasMore: false })
+			.mockResolvedValue({ proposals: suite ?? proposals, hasMore: false });
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+	type V = Awaited<ReturnType<typeof monter>>;
+
+	function rangee(view: V, tx: number) {
+		return within(
+			view.getAllByTestId('reconciliation-row').find((e) => e.dataset.txId === String(tx)) as HTMLElement,
+		);
+	}
+	const cocher = (view: V, tx: number) => fireEvent.click(rangee(view, tx).getByTestId('tx-checkbox'));
+	const accepter = (view: V) => view.getByTestId('reconciliation-accept-btn') as HTMLButtonElement;
+	const texte = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+	/** Les textes que désigne `aria-describedby`, tous présents à l'écran. */
+	function decrit(el: Element): string[] {
+		return (el.getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.filter(Boolean)
+			.map((id) => {
+				const cible = document.getElementById(id);
+				if (!cible) throw new Error(`description absente : ${id}`);
+				return texte(cible);
+			});
+	}
+	async function choisir(view: V, tx: number, bouton: string, invoiceId: number) {
+		await fireEvent.click(rangee(view, tx).getByTestId(bouton));
+		const panneau = within(await view.findByTestId('invoice-choice-panel'));
+		await fireEvent.click(panneau.getAllByRole('radio').find((r) => (r as HTMLInputElement).value === String(invoiceId))!);
+		await fireEvent.click(panneau.getByTestId('invoice-choice-confirm'));
+		await waitFor(() => expect(view.queryByTestId('invoice-choice-panel')).toBeNull());
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockApi.getProposals.mockReset();
+		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] } satisfies AcceptResponse);
+	});
+	afterEach(() => cleanup());
+
+	it('nom douteux : les deux noms ; Accepter grisé, sa raison visible et reliée, puis actif', async () => {
+		const view = await monter([douteux()]);
+		const phrase = 'Le nom du payeur ne correspond pas exactement. Banque : Rossi Marc. Client : Marc Antonio Rossi.';
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toBe(phrase);
+		expect(rangee(view, 1).getByTestId('candidate-top-1')).toBeTruthy();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		expect(decrit(accepter(view))).toEqual([
+			'Des lignes cochées attendent votre choix ou votre confirmation : répondez, ou décochez-les, avant d’accepter.',
+			phrase,
+		]);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-confirm'));
+		expect(accepter(view).disabled).toBe(false);
+		expect(accepter(view).getAttribute('aria-describedby')).toBeNull();
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 21 },
+			]),
+		);
+	});
+
+	it('la confirmation se retire ; un nom absent du relevé se dit', async () => {
+		const p = douteux();
+		p.transaction.counterpartyName = null;
+		const view = await monter([p]);
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toContain('Banque : non indiqué.');
+		await cocher(view, 1);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-confirm'));
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-confirm'));
+		expect(accepter(view).disabled).toBe(true);
+	});
+
+	it('lot mixte : la ligne en attente retient le lot, même par un clic forcé ; décochée, elle ne retient plus', async () => {
+		const view = await monter([homonymes(1), ligne(2, null, [[31, 'Zoé Favre']])]);
+		await cocher(view, 1);
+		await cocher(view, 2);
+		expect(accepter(view).disabled).toBe(true);
+		// `onAccept` a sa propre garde : le bouton dégrisé de force ne fait rien partir (M5).
+		accepter(view).disabled = false;
+		await fireEvent.click(accepter(view));
+		await Promise.resolve();
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+		// *Rejeter*, *Régler des factures…* et l'écriture manuelle restent offerts.
+		expect((view.getByTestId('reconciliation-reject-btn') as HTMLButtonElement).disabled).toBe(false);
+		for (const t of ['group-settlement-button', 'manual-match-button']) {
+			expect((rangee(view, 1).getByTestId(t) as HTMLButtonElement).disabled, t).toBe(false);
+		}
+		await cocher(view, 1);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 2, invoiceId: 31 },
+			]),
+		);
+	});
+
+	it('avant le choix, ni facture, ni score, ni écart ; après, ceux de la facture choisie', async () => {
+		const view = await monter([ligne(1, CHOOSE, [[21, 'Marc Rossi', '100.05'], [22, 'Marc Rossi', '100.10']])]);
+		const sans = ['candidate-top-1', 'score-badge', 'proposal-gap-mark', 'proposal-gap-notice'];
+		for (const t of sans) expect(rangee(view, 1).queryByTestId(t), t).toBeNull();
+		expect(texte(view.getAllByTestId('reconciliation-row')[0])).not.toMatch(/F-2\d|100\.05|Marc Rossi/);
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toBe(
+			'Le nom du payeur correspond à plusieurs clients. Choisissez la bonne facture.',
+		);
+		await choisir(view, 1, 'proposal-review-choose', 22);
+		for (const t of sans) expect(rangee(view, 1).getByTestId(t), t).toBeTruthy();
+		expect(texte(rangee(view, 1).getByTestId('candidate-top-1'))).toContain('Marc Rossi — F-22');
+		expect(texte(rangee(view, 1).getByTestId('proposal-gap-notice'))).toContain('100.10');
+		// Le choix reste modifiable, et l'écart de la facture choisie attend à son tour.
+		expect(rangee(view, 1).getByTestId('proposal-review-other')).toBeTruthy();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		expect(view.getByTestId('reconciliation-gap-accept-blocked')).toBeTruthy();
+		expect(view.queryByTestId('reconciliation-review-missing')).toBeNull();
+	});
+
+	it('le panneau : rien de coché, bouton grisé et sa raison reliée ; cocher ne ferme rien ; le choix rend le focus à la ligne', async () => {
+		const view = await monter([homonymes()]);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-choose'));
+		const panneau = within(await view.findByTestId('invoice-choice-panel'));
+		const radios = panneau.getAllByRole('radio') as HTMLInputElement[];
+		expect(radios.map((r) => r.checked)).toEqual([false, false, false]);
+		expect(document.activeElement).toBe(radios[0]);
+		expect(texte(radios[0].closest('label'))).toBe('Marc Rossi, facture F-21 du 10.05.2026, 100.00 dû, échéance 09.06.2026');
+		expect(texte(radios[1].closest('label'))).toContain('échéance —');
+		const bouton = panneau.getByTestId('invoice-choice-confirm') as HTMLButtonElement;
+		expect(bouton.disabled).toBe(true);
+		expect(decrit(bouton)).toEqual(['Choisissez la facture que ce paiement règle.']);
+		// Annuler, puis l'action (BO1).
+		expect(panneau.getAllByRole('button').map((b) => texte(b))).toEqual(['Annuler', 'Choisir la facture']);
+		await fireEvent.click(radios[2]);
+		expect(view.getByTestId('invoice-choice-panel')).toBeTruthy();
+		expect(rangee(view, 1).queryByTestId('candidate-top-1')).toBeNull();
+		expect(bouton.disabled).toBe(false);
+		await fireEvent.click(bouton);
+		await waitFor(() => expect(view.queryByTestId('invoice-choice-panel')).toBeNull());
+		expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId).toBe('23');
+		await waitFor(() => expect(document.activeElement).toBe(view.getByTestId('reconciliation-row')));
+		// Rouvert, il montre la facture en cours.
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-other'));
+		await view.findByTestId('invoice-choice-panel');
+		const encore = within(view.getByTestId('invoice-choice-panel')).getAllByRole('radio') as HTMLInputElement[];
+		expect(encore.map((r) => r.checked)).toEqual([false, false, true]);
+	});
+
+	it.each(['Échap', 'Annuler'])('%s : rien ne change, le focus revient au bouton d’ouverture', async (geste) => {
+		const view = await monter([douteux()]);
+		const ouvrir = rangee(view, 1).getByTestId('proposal-review-other');
+		await fireEvent.click(ouvrir);
+		const panneau = await view.findByTestId('invoice-choice-panel');
+		const radios = within(panneau).getAllByRole('radio') as HTMLInputElement[];
+		// Rien n'est coché sans choix, même la facture en cours.
+		expect(radios.some((r) => r.checked)).toBe(false);
+		await fireEvent.click(radios[0]);
+		if (geste === 'Échap') await fireEvent.keyDown(radios[0], { key: 'Escape' });
+		else await fireEvent.click(within(panneau).getByTestId('invoice-choice-cancel'));
+		await waitFor(() => expect(view.queryByTestId('invoice-choice-panel')).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(ouvrir));
+		expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId).toBe('21');
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+	});
+
+	it('un choix vaut confirmation ; « Choisir une autre facture » seulement s’il y en a une autre', async () => {
+		const view = await monter([douteux(1), ligne(2, CONFIRM, [[31, 'Marc Antonio Rossi']])]);
+		expect(rangee(view, 2).queryByTestId('proposal-review-other')).toBeNull();
+		await choisir(view, 1, 'proposal-review-other', 22);
+		expect(rangee(view, 1).queryByTestId('proposal-review-confirm')).toBeNull();
+		await cocher(view, 1);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 22 },
+			]),
+		);
+	});
+
+	it('un seul panneau ouvert à la fois, choix ou écart', async () => {
+		const view = await monter([homonymes(1), ligne(2, null, [[31, 'Zoé Favre', '100.05']])]);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-choose'));
+		await view.findByTestId('invoice-choice-panel');
+		await fireEvent.click(rangee(view, 2).getByTestId('proposal-gap-treat'));
+		await view.findByTestId('gap-panel');
+		expect(view.queryByTestId('invoice-choice-panel')).toBeNull();
+	});
+
+	/** Répond aux deux premières lignes, puis accepte la troisième : la liste se relit. */
+	async function repondrePuisRelire(suite: P[]) {
+		const view = await monter([homonymes(1), douteux(2), ligne(3, null, [[31, 'Zoé Favre']])], suite);
+		await choisir(view, 1, 'proposal-review-choose', 22);
+		await fireEvent.click(rangee(view, 2).getByTestId('proposal-review-confirm'));
+		await cocher(view, 3);
+		await fireEvent.click(accepter(view));
+		await waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(view.getAllByTestId('reconciliation-row')).toHaveLength(2));
+		return view;
+	}
+
+	it('après rechargement, le geste est gardé', async () => {
+		const view = await repondrePuisRelire([homonymes(1), douteux(2)]);
+		expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId).toBe('22');
+		expect((rangee(view, 2).getByTestId('proposal-review-confirm') as HTMLInputElement).checked).toBe(true);
+		expect(view.queryAllByTestId('proposal-review-lost')).toHaveLength(0);
+		await cocher(view, 1);
+		await cocher(view, 2);
+		expect(accepter(view).disabled).toBe(false);
+	});
+
+	it('après rechargement, l’écart traité sur une facture choisie non première tient (AC-8)', async () => {
+		vi.mocked(fetchAccountsMock).mockResolvedValue([
+			{ id: 6960, number: '6960', name: 'Différences d’arrondi', accountType: 'Expense', active: true, postable: true },
+		] as never);
+		invoicesMock.getInvoiceSettings.mockResolvedValue({
+			defaultRoundingAccountId: 6960,
+			defaultBankFeesAccountId: null,
+			defaultBadDebtAccountId: null,
+			differenceRoundingThreshold: '0.05',
+			groupSettlementMaxDifference: '5.00',
+		});
+		const aEcart = () => ligne(1, CHOOSE, [[21, 'Marc Rossi'], [22, 'Marc Rossi', '100.05']]);
+		const view = await monter([aEcart(), ligne(3, null, [[31, 'Zoé Favre']])], [aEcart()]);
+		await choisir(view, 1, 'proposal-review-choose', 22);
+		await cocher(view, 1);
+		expect(accepter(view).disabled, 'écart non traité').toBe(true);
+		await cocher(view, 1);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-gap-treat'));
+		const confirmer = (await view.findByTestId('gap-panel-confirm')) as HTMLButtonElement;
+		await waitFor(() => expect(confirmer.disabled).toBe(false));
+		await fireEvent.click(confirmer);
+		await waitFor(() => expect(view.queryByTestId('gap-panel')).toBeNull());
+
+		// La troisième ligne part : la liste se relit, l'ordre du serveur en tête.
+		await cocher(view, 3);
+		await fireEvent.click(accepter(view));
+		await waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(view.getAllByTestId('reconciliation-row')).toHaveLength(1));
+		expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId).toBe('22');
+		await cocher(view, 1);
+		expect(view.queryByTestId('reconciliation-gap-accept-blocked')).toBeNull();
+		expect(accepter(view).disabled).toBe(false);
+	});
+
+	it('après rechargement, le geste tombe si le reste dû a changé, et la ligne le dit jusqu’au suivant', async () => {
+		const view = await repondrePuisRelire([
+			ligne(1, CHOOSE, [[21, 'Marc Rossi'], [22, 'Marc Rossi', '60.00']]),
+			ligne(2, CONFIRM, [[21, 'Marc Antonio Rossi', '60.00']], '60.00'),
+		]);
+		for (const tx of [1, 2]) {
+			expect(texte(rangee(view, tx).getByTestId('proposal-review-lost'))).toBe(
+				'Ce que Kesh propose pour ce paiement a changé : votre réponse n’est plus valable. Vérifiez la ligne.',
+			);
+		}
+		expect(rangee(view, 1).queryByTestId('candidate-top-1')).toBeNull();
+		await cocher(view, 1);
+		await cocher(view, 2);
+		expect(accepter(view).disabled).toBe(true);
+		await choisir(view, 1, 'proposal-review-choose', 21);
+		await fireEvent.click(rangee(view, 2).getByTestId('proposal-review-confirm'));
+		expect(view.queryAllByTestId('proposal-review-lost')).toHaveLength(0);
+		expect(accepter(view).disabled).toBe(false);
+	});
+
+	it('la facture partie, plus aucune candidate : la ligne le dit ; la cocher lève la phrase', async () => {
+		const view = await repondrePuisRelire([ligne(1, null, []), ligne(2, null, [[22, 'Anna Müller']])]);
+		for (const tx of [1, 2]) {
+			expect(texte(rangee(view, tx).getByTestId('proposal-review-lost')), `${tx}`).toContain('votre réponse n’est plus valable');
+		}
+		// Plus aucun choix ni confirmation n'est demandé : cocher la ligne vaut geste, et d'elle seule.
+		await cocher(view, 1);
+		expect(rangee(view, 1).queryByTestId('proposal-review-lost')).toBeNull();
+		expect(rangee(view, 2).getByTestId('proposal-review-lost')).toBeTruthy();
+		await cocher(view, 2);
+		expect(rangee(view, 2).queryByTestId('proposal-review-lost')).toBeNull();
+	});
+
+	it('la facture payée entre-temps, l’avis de la référence QR à sa place : la ligne dit aussi la réponse tombée', async () => {
+		const view = await repondrePuisRelire([designatedRow(1, 'paid', 'L-2026-0001'), ligne(2, null, [])]);
+		expect(rangee(view, 1).getByTestId('proposal-notice')).toBeTruthy();
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-lost'))).toContain('votre réponse n’est plus valable');
+	});
+
+	it('réponse tombée : la case de la ligne la désigne, jusqu’au geste qui lève la phrase', async () => {
+		const view = await repondrePuisRelire([ligne(1, null, []), ligne(2, null, [[22, 'Anna Müller']])]);
+		for (const tx of [1, 2]) {
+			const caseLigne = rangee(view, tx).getByTestId('tx-checkbox');
+			expect(decrit(caseLigne), `${tx}`).toEqual([texte(rangee(view, tx).getByTestId('proposal-review-lost'))]);
+			await cocher(view, tx);
+			expect(caseLigne.getAttribute('aria-describedby'), `${tx}`).toBeNull();
+		}
+	});
+
+	it('homonymes : la ligne dit lequel est retenu, comme la liste', async () => {
+		const p = homonymes();
+		p.candidates[0].clientNumber = 'C-7';
+		p.candidates[0].contactCity = 'Lausanne';
+		p.candidates[1].contactCity = 'Vevey';
+		const view = await monter([p]);
+		await choisir(view, 1, 'proposal-review-choose', 22);
+		expect(texte(rangee(view, 1).getByTestId('candidate-top-1'))).toContain('Marc Rossi (Vevey) — F-22');
+		await choisir(view, 1, 'proposal-review-other', 21);
+		expect(texte(rangee(view, 1).getByTestId('candidate-top-1'))).toContain('Marc Rossi (C-7, Lausanne) — F-21');
+	});
+
+	it('la phrase tient à la coche tant que la ligne attend une réponse', async () => {
+		const view = await repondrePuisRelire([
+			ligne(1, CHOOSE, [[21, 'Marc Rossi'], [23, 'Marc Rossini']]),
+			ligne(2, CONFIRM, [[22, 'Anna Maria Müller']]),
+		]);
+		for (const tx of [1, 2]) {
+			await cocher(view, tx);
+			expect(rangee(view, tx).getByTestId('proposal-review-lost'), `${tx}`).toBeTruthy();
+		}
+	});
+});
+
+// Story 116-2a (#223, AC-3, AC-6 à AC-8, AC-10) — la ligne d'un loyer payé en moins. Montants inventés,
+// seuil 0.05, plafond 5.00, arrondi 6960.
+describe('ReconciliationProposals — un loyer payé en moins (Story 116-2a)', () => {
+	type P = GetProposalsResponse['proposals'][number];
+	const reglages = (over: Record<string, unknown> = {}) => ({
+		defaultRoundingAccountId: 6960,
+		defaultBankFeesAccountId: null,
+		defaultBadDebtAccountId: 3805,
+		differenceRoundingThreshold: '0.05',
+		groupSettlementMaxDifference: '5.00',
+		...over,
+	});
+
+	/** Le loyer de novembre de « Rossi Marc », dû 1500.00, payé `amount`. */
+	function loyer(tx: number, amount: string, over: Partial<P['candidates'][number]> = {}, id = 20 + tx): P {
+		const p = makeProposalWithCandidate(tx, id, 0.6, { invoiceAmount: '1500.00', invoiceTotalTtc: null });
+		return {
+			...p,
+			transaction: { ...p.transaction, amount },
+			candidates: [
+				{
+					...p.candidates[0],
+					invoiceNumber: `F-${id}`,
+					contactName: 'Marc Rossi',
+					contactId: 5,
+					leaseKind: 'rent' as const,
+					leasePeriodStart: '2026-11-01',
+					leasePeriodEnd: '2026-11-30',
+					leaseAbandonedCount: 0,
+					...over,
+				},
+			],
+		};
+	}
+
+	async function monter(proposals: P[], suite?: P[]) {
+		mockApi.getProposals
+			.mockResolvedValueOnce({ proposals, hasMore: false })
+			.mockResolvedValue({ proposals: suite ?? proposals, hasMore: false });
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+	type V = Awaited<ReturnType<typeof monter>>;
+	const rangee = (view: V, tx: number) =>
+		within(view.getAllByTestId('reconciliation-row').find((e) => e.dataset.txId === String(tx)) as HTMLElement);
+	const cocher = (view: V, tx: number) => fireEvent.click(rangee(view, tx).getByTestId('tx-checkbox'));
+	const accepter = (view: V) => view.getByTestId('reconciliation-accept-btn') as HTMLButtonElement;
+	const texte = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+	const decrit = (el: Element) =>
+		(el.getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.filter(Boolean)
+			.map((id) => texte(document.getElementById(id)))
+			.join(' ');
+
+	async function ouvrir(view: V, tx: number) {
+		await fireEvent.click(await rangee(view, tx).findByTestId('proposal-gap-treat'));
+		return within(await view.findByTestId('rent-rest-panel'));
+	}
+	async function repondre(view: V, tx: number, sort: 'keep' | 'drop') {
+		const panneau = await ouvrir(view, tx);
+		await waitFor(() => expect((panneau.getByTestId(`rent-rest-${sort}`) as HTMLInputElement).disabled).toBe(false));
+		await fireEvent.click(panneau.getByTestId(`rent-rest-${sort}`));
+		await fireEvent.click(panneau.getByTestId('rent-rest-confirm'));
+		await waitFor(() => expect(view.queryByTestId('rent-rest-panel')).toBeNull());
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockApi.getProposals.mockReset();
+		vi.mocked(fetchAccountsMock).mockResolvedValue([
+			{ id: 6960, number: '6960', name: 'Différences d’arrondi', accountType: 'Expense', active: true, postable: true },
+		] as never);
+		invoicesMock.getInvoiceSettings.mockReset();
+		invoicesMock.getInvoiceSettings.mockResolvedValue(reglages());
+		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] } satisfies AcceptResponse);
+	});
+	afterEach(() => cleanup());
+
+	it('au-delà du seuil : locataire, période et reste dit, sans marque ; Accepter actif, envoi en `invoice`', async () => {
+		const view = await monter([loyer(1, '1400.00')]);
+		const phrase = await rangee(view, 1).findByTestId('proposal-rent-partial');
+		expect(texte(phrase)).toMatch(/^1.?400\.00 payé pour 1.?500\.00 dû ; il restera 100\.00 à payer\.$/);
+		expect(texte(rangee(view, 1).getByTestId('candidate-top-1'))).toContain(
+			'Loyer du 01.11.2026 au 30.11.2026, Marc Rossi — F-21',
+		);
+		for (const t of ['proposal-gap-mark', 'proposal-gap-treat', 'proposal-gap-notice']) {
+			expect(rangee(view, 1).queryByTestId(t), t).toBeNull();
+		}
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(false);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 21 },
+			]),
+		);
+		expect(invoicesMock.writeOffInvoice).not.toHaveBeenCalled();
+	});
+
+	it('jusqu’au seuil : marque, Accepter grisé et sa raison reliée ; le panneau n’a rien de coché', async () => {
+		const view = await monter([loyer(1, '1499.97')]);
+		await rangee(view, 1).findByTestId('proposal-gap-mark');
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		expect(decrit(accepter(view))).toContain('1 ligne cochée porte « Écart à traiter »');
+		const panneau = await ouvrir(view, 1);
+		expect(view.queryByTestId('gap-panel')).toBeNull();
+		const radios = panneau.getAllByRole('radio') as HTMLInputElement[];
+		expect(radios.map((r) => r.checked)).toEqual([false, false]);
+		expect(document.activeElement).toBe(radios[0]);
+		const bouton = panneau.getByTestId('rent-rest-confirm') as HTMLButtonElement;
+		expect(bouton.disabled).toBe(true);
+		expect(decrit(bouton)).toContain('Que faire des 0.03 qui manquent ?');
+		expect(panneau.getAllByRole('button').map((b) => texte(b))).toEqual(['Annuler', 'Traiter l’écart']);
+	});
+
+	it.each(['Échap', 'Annuler'])('%s ferme le panneau sans réponse et rend le focus au bouton', async (geste) => {
+		const view = await monter([loyer(1, '1499.97')]);
+		const panneau = await ouvrir(view, 1);
+		await fireEvent.click(panneau.getByTestId('rent-rest-keep'));
+		if (geste === 'Échap') await fireEvent.keyDown(panneau.getByTestId('rent-rest-keep'), { key: 'Escape' });
+		else await fireEvent.click(panneau.getByTestId('rent-rest-cancel'));
+		await waitFor(() => expect(view.queryByTestId('rent-rest-panel')).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(rangee(view, 1).getByTestId('proposal-gap-treat')));
+	});
+
+	it('lot de deux loyers : une réponse chacun, gardé en `invoice`, abandonné au compte d’arrondi, sans perte', async () => {
+		const view = await monter([loyer(1, '1499.97'), loyer(2, '1499.96')]);
+		await repondre(view, 1, 'keep');
+		await waitFor(() => expect(document.activeElement).toBe(view.getAllByTestId('reconciliation-row')[0]));
+		await cocher(view, 1);
+		await cocher(view, 2);
+		expect(accepter(view).disabled, 'le second attend').toBe(true);
+		await repondre(view, 2, 'drop');
+		expect(texte(rangee(view, 1).getByTestId('proposal-gap-treated'))).toContain('il restera 0.03 à payer.');
+		expect(texte(rangee(view, 2).getByTestId('proposal-gap-treated'))).toBe(
+			'Écart de 0.04 au compte 6960 Différences d’arrondi.',
+		);
+		expect(accepter(view).disabled).toBe(false);
+		mockApi.acceptProposals.mockResolvedValue({
+			accepted: [1, 2].map((tx) => ({
+				bankTransactionId: tx,
+				invoiceId: 20 + tx,
+				supplierInvoiceId: null,
+				journalEntryId: 9,
+				score: { total: 1, amountScore: 0, referenceScore: 0, contactScore: 0 },
+			})),
+			failed: [],
+		} as AcceptResponse);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 21 },
+				{ type: 'invoice_group', bankTransactionId: 2, invoiceIds: [22], differenceAccountId: 6960 },
+			]),
+		);
+		await waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
+		expect(invoicesMock.writeOffInvoice).not.toHaveBeenCalled();
+	});
+
+	/** Garde le reste de la première ligne, puis accepte la seconde : la liste et les réglages se relisent. */
+	async function repondrePuisRelire(suite: P[]) {
+		const view = await monter([loyer(1, '1499.97'), loyer(3, '1500.00')], suite);
+		await repondre(view, 1, 'keep');
+		await cocher(view, 3);
+		await fireEvent.click(accepter(view));
+		await waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(view.getAllByTestId('reconciliation-row')).toHaveLength(1));
+		return view;
+	}
+
+	it('au rechargement, la réponse est gardée ; elle tombe et se dit si le dû change', async () => {
+		const view = await repondrePuisRelire([loyer(1, '1499.97')]);
+		await rangee(view, 1).findByTestId('proposal-gap-treated');
+		expect(rangee(view, 1).queryByTestId('proposal-review-lost')).toBeNull();
+		cleanup();
+		mockApi.getProposals.mockReset();
+		const autre = await repondrePuisRelire([loyer(1, '1499.97', { invoiceAmount: '1499.99' })]);
+		await rangee(autre, 1).findByTestId('proposal-gap-treat');
+		expect(rangee(autre, 1).getByTestId('proposal-review-lost')).toBeTruthy();
+		// Cocher la ligne ne lève pas la phrase : une réponse est encore attendue.
+		await cocher(autre, 1);
+		expect(rangee(autre, 1).getByTestId('proposal-review-lost')).toBeTruthy();
+		await repondre(autre, 1, 'keep');
+		expect(rangee(autre, 1).queryByTestId('proposal-review-lost')).toBeNull();
+	});
+
+	it('au rechargement, le seuil mis à 0 : la réponse tombe, le reste demeure dû, Accepter actif', async () => {
+		invoicesMock.getInvoiceSettings
+			.mockResolvedValueOnce(reglages())
+			.mockResolvedValue(reglages({ differenceRoundingThreshold: '0.00' }));
+		const view = await repondrePuisRelire([loyer(1, '1499.97')]);
+		await rangee(view, 1).findByTestId('proposal-rent-partial');
+		expect(rangee(view, 1).getByTestId('proposal-review-lost')).toBeTruthy();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(false);
+	});
+
+	it('liste des comptes pas encore lue, ou illisible : abandonner attend sans rien affirmer', async () => {
+		for (const cas of ['en cours', 'échec'] as const) {
+			vi.mocked(fetchAccountsMock).mockReset();
+			if (cas === 'échec') vi.mocked(fetchAccountsMock).mockRejectedValue(new Error('x'));
+			else vi.mocked(fetchAccountsMock).mockReturnValue(new Promise(() => {}));
+			invoicesMock.getInvoiceSettings.mockResolvedValue(reglages());
+			const view = await monter([loyer(1, '1499.97')]);
+			const panneau = await ouvrir(view, 1);
+			const abandonner = panneau.getByTestId('rent-rest-drop') as HTMLInputElement;
+			expect(abandonner.disabled, cas).toBe(true);
+			expect(abandonner.getAttribute('aria-describedby'), cas).toBeNull();
+			expect(panneau.queryByTestId('rent-rest-drop-hint'), cas).toBeNull();
+			expect((panneau.getByTestId('rent-rest-keep') as HTMLInputElement).disabled, cas).toBe(false);
+			view.unmount();
+		}
+	});
+
+	it('sans compte d’arrondi désigné : abandonner est grisé et dit pourquoi, garder reste offert', async () => {
+		invoicesMock.getInvoiceSettings.mockResolvedValue(reglages({ defaultRoundingAccountId: null }));
+		const view = await monter([loyer(1, '1499.97')]);
+		const panneau = await ouvrir(view, 1);
+		expect((panneau.getByTestId('rent-rest-drop') as HTMLInputElement).disabled).toBe(true);
+		expect(texte(panneau.getByTestId('rent-rest-drop-hint'))).toContain('Aucun compte de différences d’arrondi');
+		expect((panneau.getByTestId('rent-rest-keep') as HTMLInputElement).disabled).toBe(false);
+	});
+
+	it('réglages pas encore lus : Accepter attend sans rien annoncer ; illisibles : aucune question, Accepter actif', async () => {
+		let rejeter: (e: unknown) => void = () => {};
+		invoicesMock.getInvoiceSettings.mockReturnValue(new Promise((_, ko) => (rejeter = ko)));
+		const view = await monter([loyer(1, '1499.97')]);
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		expect(view.queryByTestId('reconciliation-gap-accept-blocked')).toBeNull();
+		expect(rangee(view, 1).queryByTestId('proposal-gap-mark')).toBeNull();
+		rejeter(new Error('illisible'));
+		await rangee(view, 1).findByTestId('proposal-rent-partial');
+		expect(rangee(view, 1).queryByTestId('proposal-gap-treat')).toBeNull();
+		await waitFor(() => expect(accepter(view).disabled).toBe(false));
+	});
+
+	it('rappel des abandons : montré sans rien griser, absent à zéro', async () => {
+		const view = await monter([loyer(1, '1499.97', { leaseAbandonedCount: 1 }), loyer(2, '1499.97')]);
+		const panneau = await ouvrir(view, 1);
+		expect(texte(panneau.getByTestId('rent-rest-history'))).toContain('sur douze mois : 1.');
+		await waitFor(() => expect((panneau.getByTestId('rent-rest-drop') as HTMLInputElement).disabled).toBe(false));
+		await fireEvent.click(panneau.getByTestId('rent-rest-cancel'));
+		await waitFor(() => expect(view.queryByTestId('rent-rest-panel')).toBeNull());
+		expect((await ouvrir(view, 2)).queryByTestId('rent-rest-history')).toBeNull();
+	});
+
+	it('loyers trop nombreux : une ligne à avis le dit aussi (réunion avec la Story 120-1)', async () => {
+		const view = await monter([{ ...designatedRow(1, 'paid', 'L-2026-0001'), rentsTruncated: true }]);
+		expect(rangee(view, 1).getByTestId('proposal-notice')).toBeTruthy();
+		expect(rangee(view, 1).getByTestId('proposal-rents-truncated')).toBeTruthy();
+	});
+
+	it('loyers trop nombreux : la ligne le dit, avec ou sans candidate ; une liste sans loyer ne lit pas les réglages', async () => {
+		const sans = { ...makeProposalWithoutCandidate(2), rentsTruncated: true };
+		const avec = { ...makeProposalWithCandidate(1, 21, 0.6), rentsTruncated: true };
+		const view = await monter([avec, sans, makeProposalWithCandidate(3, 23, 0.6)]);
+		for (const tx of [1, 2]) {
+			expect(texte(rangee(view, tx).getByTestId('proposal-rents-truncated')), `${tx}`).toContain(
+				'Cherchez le loyer par « Régler des factures… ».',
+			);
+		}
+		expect(rangee(view, 3).queryByTestId('proposal-rents-truncated')).toBeNull();
+		expect(invoicesMock.getInvoiceSettings).not.toHaveBeenCalled();
+	});
+});
+
+// Story 116-2b (#223, AC-1, AC-3, AC-6 à AC-9) — loyers ambigus et mois restant dus. Données inventées.
+describe('ReconciliationProposals — loyers ambigus (Story 116-2b)', () => {
+	type P = GetProposalsResponse['proposals'][number];
+	const INCERTAIN = { kind: 'choose', reason: 'rent_uncertain' } as const;
+	const VIEUX = { kind: 'confirm', reason: 'old_rent_unknown_payer' } as const;
+	const AUTRE_CLIENT = { kind: 'confirm', reason: 'rent_other_customer' } as const;
+
+	/** Les loyers de septembre à décembre 2026 de « Marc Rossi », du même bail. */
+	const ouverts = [9, 10, 11, 12].map((m) => ({
+		invoiceId: m,
+		invoiceNumber: `L-${m}`,
+		leaseId: 1,
+		unitLabel: 'Appartement 3',
+		buildingName: 'Les Tilleuls',
+		periodStart: `2026-${String(m).padStart(2, '0')}-01`,
+		periodEnd: `2026-${String(m).padStart(2, '0')}-28`,
+		amountDue: '1500.00',
+		dueDate: `2026-${String(m).padStart(2, '0')}-01`,
+	}));
+
+	/** Une ligne de 1500.00 payée le 28 décembre ; candidates : les loyers `mois`, puis `autres`. */
+	function ligne(tx: number, mois: number[], review: P['review'] = null, autres: ('voisin' | 'ordinaire')[] = []): P {
+		const p = makeProposalWithCandidate(tx, 0, 0.6, { invoiceAmount: '1500.00', invoiceTotalTtc: null });
+		const base = { ...p.candidates[0], invoiceAmount: '1500.00', contactName: 'Marc Rossi', contactId: 5 };
+		return {
+			...p,
+			transaction: { ...p.transaction, amount: '1500.00', bookingDate: '2026-12-28', valueDate: null, counterpartyName: 'Tiers' },
+			review,
+			candidates: [
+				...mois.map((m) => {
+					const r = ouverts.find((o) => o.invoiceId === m)!;
+					return {
+						...base,
+						invoiceId: m,
+						invoiceNumber: r.invoiceNumber,
+						invoiceDate: r.periodStart,
+						dueDate: r.dueDate,
+						leaseId: 1,
+						leaseKind: 'rent' as const,
+						leasePeriodStart: r.periodStart,
+						leasePeriodEnd: r.periodEnd,
+						openRents: ouverts,
+					};
+				}),
+				...autres.map((genre) =>
+					genre === 'ordinaire'
+						? { ...base, invoiceId: 91, invoiceNumber: 'F-91', leaseKind: null }
+						: {
+								...base,
+								invoiceId: 90,
+								invoiceNumber: 'L-90',
+								contactName: 'Anna Müller',
+								contactId: 6,
+								leaseId: 2,
+								leaseKind: 'rent' as const,
+								leasePeriodStart: '2026-12-01',
+								leasePeriodEnd: '2026-12-31',
+								openRents: [{ ...ouverts[3], invoiceId: 90, leaseId: 2, unitLabel: 'Studio' }],
+							},
+				),
+			],
+		};
+	}
+
+	async function monter(proposals: P[]) {
+		mockApi.getProposals.mockResolvedValue({ proposals, hasMore: false });
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+	type V = Awaited<ReturnType<typeof monter>>;
+	const rangee = (view: V, tx: number) =>
+		within(view.getAllByTestId('reconciliation-row').find((e) => e.dataset.txId === String(tx)) as HTMLElement);
+	const cocher = (view: V, tx: number) => fireEvent.click(rangee(view, tx).getByTestId('tx-checkbox'));
+	const accepter = (view: V) => view.getByTestId('reconciliation-accept-btn') as HTMLButtonElement;
+	const texte = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+	const lignesDe = (el: Element) => [...el.querySelectorAll('li')].map(texte);
+
+	async function ouvrir(view: V, tx: number, bouton: string) {
+		await fireEvent.click(rangee(view, tx).getByTestId(bouton));
+		const panneau = within(await view.findByTestId('invoice-choice-panel'));
+		return { panneau, radios: panneau.getAllByRole('radio') as HTMLInputElement[] };
+	}
+	async function choisir(view: V, tx: number, bouton: string, invoiceId: number) {
+		const { panneau, radios } = await ouvrir(view, tx, bouton);
+		await fireEvent.click(radios.find((r) => r.value === String(invoiceId))!);
+		await fireEvent.click(panneau.getByTestId('invoice-choice-confirm'));
+		await waitFor(() => expect(view.queryByTestId('invoice-choice-panel')).toBeNull());
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockApi.getProposals.mockReset();
+		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] } satisfies AcceptResponse);
+	});
+	afterEach(() => {
+		cleanup();
+	});
+
+	it('choix obligatoire : la phrase, rien de coché, aucun mois ; après, le mois réglé et ceux qui restent', async () => {
+		const view = await monter([ligne(1, [9, 12], INCERTAIN, ['voisin', 'ordinaire'])]);
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toBe(
+			'Plusieurs factures peuvent correspondre à ce paiement. Choisissez la bonne.',
+		);
+		expect(rangee(view, 1).queryByTestId('candidate-top-1')).toBeNull();
+		expect(rangee(view, 1).queryByTestId('proposal-rent-summary')).toBeNull();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		const { panneau, radios } = await ouvrir(view, 1, 'proposal-review-choose');
+		expect(radios.map((r) => r.checked)).toEqual([false, false, false, false]);
+		const options = panneau.getAllByRole('radio').map((r) => texte(r.closest('label')));
+		expect(options[0]).toMatch(
+			/^Anna Müller, Les Tilleuls, Studio, loyer du 01\.12\.2026 au 31\.12\.2026, facture L-90, 1.?500\.00 dû, échéance /,
+		);
+		await fireEvent.click(panneau.getByTestId('invoice-choice-cancel'));
+		await choisir(view, 1, 'proposal-review-choose', 12);
+		expect(texte(rangee(view, 1).getByTestId('proposal-rent-settles'))).toBe(
+			'Ce paiement réglera le loyer : 01.12.2026 – 28.12.2026.',
+		);
+		expect(lignesDe(rangee(view, 1).getByTestId('proposal-rent-overdue'))).toHaveLength(3);
+		expect(accepter(view).disabled).toBe(false);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 12 },
+			]),
+		);
+	});
+
+	it('choix facultatif : la ligne n’attend rien ; le proposé coché, ni autre client ni facture ordinaire', async () => {
+		const view = await monter([ligne(1, [9, 10, 12], null, ['voisin', 'ordinaire'])]);
+		const annonce = rangee(view, 1).getByTestId('proposal-rent-summary');
+		expect(texte(annonce)).toContain('Resteront dus, sans compter les autres paiements de cette liste :');
+		expect(lignesDe(annonce)[0]).toMatch(/^01\.10\.2026 – 28\.10\.2026 : 1.?500\.00, échéance 01\.10\.2026$/);
+		expect(texte(rangee(view, 1).getByTestId('proposal-rent-imputation'))).toBe(
+			'Kesh propose d’ordinaire le plus ancien loyer échu : vérifiez le mois proposé. Si le locataire a indiqué un autre loyer, choisissez-le.',
+		);
+		expect(rangee(view, 1).queryByTestId('proposal-review-other')).toBeNull();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(false);
+		const { radios } = await ouvrir(view, 1, 'proposal-rent-choose-other');
+		expect(radios.map((r) => [r.value, r.checked])).toEqual([
+			['9', true],
+			['10', false],
+			['12', false],
+		]);
+		await fireEvent.click(radios[2]);
+		expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId, 'rien avant le bouton').toBe('9');
+		await fireEvent.click(view.getByTestId('invoice-choice-confirm'));
+		await waitFor(() =>
+			expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId).toBe('12'),
+		);
+		expect(lignesDe(rangee(view, 1).getByTestId('proposal-rent-summary'))[0]).toContain('01.09.2026');
+		// Le bouton demeure celui des loyers : le choix se modifie, dans la même liste.
+		const encore = await ouvrir(view, 1, 'proposal-rent-choose-other');
+		expect(encore.radios.map((r) => r.checked)).toEqual([false, false, true]);
+	});
+
+	it('sans autre loyer candidat : les mois, mais ni bouton ni invitation à choisir', async () => {
+		const view = await monter([ligne(1, [9], null, ['ordinaire'])]);
+		expect(lignesDe(rangee(view, 1).getByTestId('proposal-rent-summary'))).toHaveLength(3);
+		expect(rangee(view, 1).queryByTestId('proposal-rent-choose-other')).toBeNull();
+		expect(texte(rangee(view, 1).getByTestId('proposal-rent-imputation'))).toBe(
+			'Kesh propose d’ordinaire le plus ancien loyer échu : vérifiez le mois proposé.',
+		);
+	});
+
+	it('ancien loyer, payeur inconnu : sa phrase et les deux noms, la case, puis Accepter', async () => {
+		const view = await monter([ligne(1, [9], VIEUX)]);
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toBe(
+			'Ce loyer est échu depuis plus de 30 jours et le payeur n’est pas reconnu. Banque : Tiers. Client : Marc Rossi.',
+		);
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-review-confirm'));
+		expect(accepter(view).disabled).toBe(false);
+	});
+
+	// Story 116-2c (#223, AC-6) — le payeur ressemble à un client étranger au bail.
+	it('payé par un autre client : ses trois noms, sa propre case ; Accepter grisé puis libéré', async () => {
+		const p = ligne(1, [9, 10], AUTRE_CLIENT);
+		p.payerCustomerName = 'Boris Savoy';
+		p.transaction.counterpartyName = 'Savoy Boris';
+		const view = await monter([p]);
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toBe(
+			'Le nom du payeur, « Savoy Boris », ressemble à celui de votre client Boris Savoy, qui n’est pas noté dans ce bail. Ce loyer est dû par Marc Rossi.',
+		);
+		const caseACocher = rangee(view, 1).getByTestId('proposal-review-confirm');
+		expect(texte(caseACocher.closest('label'))).toBe('Ce paiement règle bien ce loyer');
+		expect(rangee(view, 1).getByTestId('proposal-review-other')).toBeTruthy();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		await fireEvent.click(caseACocher);
+		expect(accepter(view).disabled).toBe(false);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 9 },
+			]),
+		);
+	});
+
+	it('les autres confirmations gardent « C’est bien ce client »', async () => {
+		const view = await monter([ligne(1, [9], VIEUX), ligne(2, [9], { kind: 'confirm', reason: 'doubtful_name' })]);
+		for (const tx of [1, 2]) {
+			expect(texte(rangee(view, tx).getByTestId('proposal-review-confirm').closest('label'))).toBe('C’est bien ce client');
+		}
+	});
+
+	it('deux lignes pour le même loyer : Accepter grisé, sa raison reliée ; un autre loyer sur l’une le rend', async () => {
+		const view = await monter([ligne(1, [9, 12]), ligne(2, [9, 12])]);
+		await cocher(view, 1);
+		expect(view.queryByTestId('reconciliation-rent-same-twice')).toBeNull();
+		await cocher(view, 2);
+		expect(accepter(view).disabled).toBe(true);
+		const phrase = view.getByTestId('reconciliation-rent-same-twice');
+		expect(texte(phrase)).toContain('sélectionnés pour Marc Rossi, loyer 01.09.2026 – 28.09.2026, dépassent ce qui reste dû.');
+		expect(accepter(view).getAttribute('aria-describedby')).toBe(phrase.id);
+		accepter(view).disabled = false;
+		await fireEvent.click(accepter(view));
+		await Promise.resolve();
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+		await choisir(view, 2, 'proposal-rent-choose-other', 12);
+		expect(view.queryByTestId('reconciliation-rent-same-twice')).toBeNull();
+		await waitFor(() => expect(accepter(view).disabled).toBe(false));
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 9 },
+				{ type: 'invoice', bankTransactionId: 2, invoiceId: 12 },
+			]),
+		);
+	});
+
+	it('deux locataires pour le même mois : chacun est nommé', async () => {
+		const voisin = (tx: number) => ligne(tx, [], null, ['voisin']);
+		const view = await monter([ligne(1, [12]), ligne(2, [12]), voisin(3), voisin(4)]);
+		for (const tx of [1, 2, 3, 4]) await cocher(view, tx);
+		const phrases = [...view.getByTestId('reconciliation-rent-same-twice').querySelectorAll('p')].map(texte);
+		expect(phrases.map((t) => t.slice(0, t.indexOf(' dépassent')))).toEqual([
+			'Les paiements sélectionnés pour Marc Rossi, loyer 01.12.2026 – 28.12.2026,',
+			'Les paiements sélectionnés pour Anna Müller, loyer 01.12.2026 – 28.12.2026,',
+		]);
 	});
 });
 
@@ -4176,5 +4941,255 @@ describe('ReconciliationProposals — un échec garde la liste (120-6a, #2279)',
 		const avis = await view.findByTestId('reconciliation-error');
 		expect(avis.textContent).toContain('Accès refusé.');
 		expect(within(avis).queryByRole('button')).toBeNull();
+	});
+});
+
+// Story 116-4b (#2278) — la liste se lit : tableau commun, textes à la ligne, couleurs du thème, vrais boutons.
+// Aucune règle de proposition, d'acceptation ou de confirmation n'est en cause ici.
+describe('ReconciliationProposals — une liste lisible (Story 116-4b, #2278)', () => {
+	type P = GetProposalsResponse['proposals'][number];
+	const PERDUE = { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 1, providerPostedCount: 1, journalEntryIds: [30] };
+
+	beforeEach(() => vi.clearAllMocks());
+	afterEach(() => cleanup());
+
+	async function monter(proposals: P[]) {
+		mockApi.getProposals.mockResolvedValue({ proposals, hasMore: false } satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+
+	/** Une ligne de chaque forme : facture, règle, facture fournisseur, avis, sans candidate, versement, choix à faire. */
+	function lignes(): P[] {
+		return [
+			makeProposalWithCandidate(1, 101, 1.0),
+			makeProposalWithCandidates(2, [ruleCandidate(7, 3000)]),
+			makeProposalWithCandidates(3, [supplierCandidate(77, 'ABC-1', 'Papeterie Exemple')]),
+			noticeRow(4, 'FF-LOT-1'),
+			makeProposalWithoutCandidate(5),
+			{ ...makeProposalWithCandidate(6, 106, 1.0), alreadyBooked: PERDUE },
+		];
+	}
+
+	const tons = (el: Element) => [...el.classList].filter((c) => c.startsWith('bg-badge-'));
+
+	it('AC 1 — le tableau est ui/table : chaque en-tête a scope="col" et un nom, colonne de sélection comprise', async () => {
+		const view = await monter(lignes());
+		const table = view.getByTestId('reconciliation-table');
+		expect(table.getAttribute('data-slot')).toBe('table');
+		const entetes = [...table.querySelectorAll('thead th')];
+		expect(entetes).toHaveLength(7);
+		for (const th of entetes) {
+			expect(th.getAttribute('scope')).toBe('col');
+			expect((th.textContent ?? '').trim()).not.toBe('');
+		}
+		expect(within(table).getByRole('columnheader', { name: 'Sélection' })).toBe(entetes[0]);
+	});
+
+	it('AC 2 — toute cellule passe à la ligne, sauf la case, la date, le montant et le score', async () => {
+		const view = await monter(lignes());
+		const rangees = view.getAllByTestId('reconciliation-row');
+		expect(rangees).toHaveLength(6);
+		const uneLigne = (td: Element) => td.classList.contains('whitespace-nowrap');
+		const aLaLigne = (td: Element) => td.classList.contains('whitespace-normal');
+		for (const tr of rangees) {
+			const cellules = [...tr.children];
+			// Case, date, montant : une ligne ; puis la contrepartie et ce qui suit.
+			expect(cellules.slice(1, 3).every(uneLigne)).toBe(true);
+			for (const td of cellules.slice(3)) {
+				const score = td.querySelector('[data-testid="score-badge"]') !== null;
+				expect(score ? uneLigne(td) : aLaLigne(td), td.textContent ?? '').toBe(true);
+			}
+		}
+		// Les lignes fusionnées des avis et des panneaux aussi.
+		fusionneeALaLigne(view.getByTestId('already-booked-row'));
+	});
+
+	/** La cellule fusionnée d'un avis ou d'un panneau : à la ligne, et un mot insécable s'y coupe. */
+	function fusionneeALaLigne(rangee: HTMLElement): void {
+		const cellule = rangee.querySelector('td[colspan="6"]')!;
+		expect([...cellule.classList]).toEqual(expect.arrayContaining(['whitespace-normal', '[overflow-wrap:anywhere]']));
+	}
+
+	it.each([
+		['d’écart', 'proposal-gap-treat', 'gap-panel-row'],
+		['de choix', 'proposal-review-choose', 'invoice-choice-row'],
+	])('panneau %s au-dessus d’un avis : seul l’avis garde son filet', async (_nom, geste, panneau) => {
+		invoicesMock.getInvoiceSettings.mockResolvedValue({
+			defaultRoundingAccountId: null,
+			defaultBankFeesAccountId: null,
+			defaultBadDebtAccountId: null,
+			differenceRoundingThreshold: '0.05',
+			groupSettlementMaxDifference: '5.00',
+		});
+		const base = makeProposalWithCandidates(1, [invoiceCandidate(21), invoiceCandidate(22)]);
+		const deja = { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 0, providerPostedCount: 0, journalEntryIds: [30] };
+		const view = await monter([
+			{
+				...base,
+				alreadyBooked: deja,
+				transaction: { ...base.transaction, amount: '99.97' },
+				// Le panneau de choix s'ouvre sur une ligne qui attend un choix ; celui d'écart, sur une ligne sans attente.
+				...(geste === 'proposal-review-choose' ? { review: { kind: 'choose', reason: 'several_customers' } } : {}),
+			} as P,
+		]);
+		await fireEvent.click(view.getByTestId(geste));
+		const rangees = [
+			view.getByTestId('reconciliation-row'),
+			await view.findByTestId(panneau),
+			view.getByTestId('already-booked-row'),
+		];
+		expect(rangees.map((tr) => tr.classList.contains('border-b-0'))).toEqual([true, true, false]);
+	});
+
+	it('AC 2 — le panneau d’écart ouvert sous la ligne passe à la ligne', async () => {
+		invoicesMock.getInvoiceSettings.mockResolvedValue({
+			defaultRoundingAccountId: null,
+			defaultBankFeesAccountId: null,
+			defaultBadDebtAccountId: null,
+			differenceRoundingThreshold: '0.05',
+			groupSettlementMaxDifference: '5.00',
+		});
+		const p = makeProposalWithCandidate(1, 101, 1.0);
+		const view = await monter([{ ...p, transaction: { ...p.transaction, amount: '99.97' } }]);
+		await fireEvent.click(view.getByTestId('proposal-gap-treat'));
+		fusionneeALaLigne(await view.findByTestId('gap-panel-row'));
+		// Le panneau se rattache à sa ligne.
+		expect(view.getByTestId('reconciliation-row').classList.contains('border-b-0')).toBe(true);
+	});
+
+	it('aucun filet entre une ligne et son avis ou son panneau ; le filet reste entre deux lignes', async () => {
+		const view = await monter(lignes());
+		const avis = view.getByTestId('already-booked-row');
+		const sansFilet = (tr: Element) => tr.classList.contains('border-b-0');
+		const rangees = view.getAllByTestId('reconciliation-row');
+		for (const tr of rangees) {
+			expect(sansFilet(tr), tr.textContent ?? '').toBe(tr.getAttribute('data-tx-id') === avis.getAttribute('data-tx-id'));
+		}
+		expect(sansFilet(avis)).toBe(false);
+	});
+
+	it('AC 2 — le panneau de choix ouvert sous la ligne passe à la ligne', async () => {
+		const p = makeProposalWithCandidates(1, [invoiceCandidate(21), invoiceCandidate(22)]);
+		const view = await monter([{ ...p, review: { kind: 'choose', reason: 'several_customers' } } as P]);
+		await fireEvent.click(view.getByTestId('proposal-review-choose'));
+		fusionneeALaLigne(await view.findByTestId('invoice-choice-row'));
+		// Le panneau ouvert se rattache à sa ligne.
+		expect(view.getByTestId('reconciliation-row').classList.contains('border-b-0')).toBe(true);
+	});
+
+	it('D5 — le conteneur du tableau ne coupe pas ce qui déborde', async () => {
+		const view = await monter(lignes());
+		const conteneur = view.getByTestId('reconciliation-table').parentElement!;
+		expect(conteneur.getAttribute('data-slot')).toBe('table-container');
+		expect(conteneur.parentElement!.className).toContain('[&>[data-slot=table-container]]:overflow-visible');
+	});
+
+	it('AC 3 — la liste vide est un EmptyState, au même texte', async () => {
+		mockApi.getProposals.mockResolvedValue({ proposals: [], hasMore: false } satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		const vide = await view.findByTestId('reconciliation-empty');
+		expect(vide.textContent?.trim()).toBe('Aucune transaction en attente de réconciliation.');
+		expect(vide.classList.contains('border-dashed')).toBe(true);
+	});
+
+	it('D1 — les pastilles Règle (info) et Facture fournisseur (warning) sont des StatusBadge', async () => {
+		const view = await monter(lignes());
+		const regle = view.getByTestId('candidate-rule-badge');
+		expect(regle.textContent).toBe('Règle');
+		expect(regle.getAttribute('data-rule-id')).toBe('7');
+		expect(tons(regle)).toEqual(['bg-badge-info']);
+		const fournisseur = view.getByTestId('candidate-supplier-invoice-badge');
+		expect(fournisseur.textContent).toBe('Facture fournisseur');
+		expect(tons(fournisseur)).toEqual(['bg-badge-warning']);
+	});
+
+	it('D1 — « déjà comptabilisée » est un Notice attention, qui garde son id et sa transaction', async () => {
+		const view = await monter(lignes());
+		const avis = view.getByTestId('already-booked-warning');
+		expect(avis.getAttribute('data-tone')).toBe('attention');
+		expect(avis.getAttribute('data-tx-id')).toBe('6');
+		expect(avis.id).not.toBe('');
+	});
+
+	it('D1 — réussite et échecs partiels prennent les jetons du thème', async () => {
+		mockApi.acceptProposals.mockResolvedValue({
+			accepted: [{ bankTransactionId: 1 }],
+			failed: [{ bankTransactionId: 2, errorCode: 'INVOICE_ALREADY_PAID', details: null }],
+		} as unknown as AcceptResponse);
+		const view = await monter([makeProposalWithCandidate(1, 101, 1.0), makeProposalWithCandidate(2, 102, 1.0)]);
+		for (const c of view.getAllByTestId('tx-checkbox')) await fireEvent.click(c);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		expect((await view.findByTestId('reconciliation-success')).classList.contains('text-success')).toBe(true);
+		const titre = within(view.getByTestId('reconciliation-failed')).getByRole('heading', { name: 'Échecs partiels' });
+		expect(titre.classList.contains('text-error')).toBe(true);
+	});
+
+	it('D1 — Accepter est un Button plein, Rejeter un Button en contour', async () => {
+		const view = await monter(lignes());
+		const accepter = view.getByTestId('reconciliation-accept-btn');
+		const rejeter = view.getByTestId('reconciliation-reject-btn');
+		expect(accepter.getAttribute('data-slot')).toBe('button');
+		expect(accepter.classList.contains('bg-primary')).toBe(true);
+		expect(rejeter.getAttribute('data-slot')).toBe('button');
+		expect(rejeter.classList.contains('border-input')).toBe(true);
+	});
+
+	it('AC 5 — les quatre gestes : Button à libellé, dans l’ordre, rangés dans la dernière cellule', async () => {
+		const view = await monter(lignes());
+		const derniere = view.getAllByTestId('reconciliation-row')[0].lastElementChild!;
+		const gestes = [...derniere.querySelectorAll('button')];
+		expect(gestes.map((b) => [b.getAttribute('data-testid'), b.textContent?.trim()])).toEqual([
+			['manual-match-button', 'Écriture manuelle'],
+			['split-button', 'Éclater'],
+			['link-settlement-button', 'Rattacher à une écriture existante'],
+			['group-settlement-button', 'Régler des factures…'],
+		]);
+		for (const b of gestes) {
+			// La forme du `Button` sans cadre (variante `link`, taille `xs` : `h-6`, cible de 24 px), `px-0` pour
+			// laisser la place au texte ; la bulle de « Régler des factures… » pose son propre `data-slot`.
+			expect([...b.classList]).toEqual(expect.arrayContaining(['group/button', 'h-6', 'px-0', 'text-primary', 'underline']));
+			expect(b.classList.contains('border-input')).toBe(false);
+			expect(b.getAttribute('data-tx-id')).toBe('1');
+		}
+		expect(new Set(gestes.map((b) => b.parentElement)).size).toBe(1);
+		expect([...gestes[0].parentElement!.classList]).toEqual(expect.arrayContaining(['flex', 'flex-wrap']));
+	});
+
+	/**
+	 * Les couleurs brutes d'un source `.svelte` : une classe de la palette de Tailwind (`text-red-700`), le blanc et
+	 * le noir (`text-white`), une valeur arbitraire (`bg-[#fff]`), une couleur en `style`. Angles morts : une classe
+	 * composée dans le script, une feuille de style.
+	 */
+	function couleursBrutes(source: string): string[] {
+		const nu = source.replace(/<!--[\s\S]*?-->/g, '');
+		const palette =
+			'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
+		return (
+			nu.match(
+				new RegExp(
+					`\\b[a-z]+(?:-[a-z]+)?-(?:(?:${palette})-\\d{2,3}|white|black)\\b|-\\[(?:#|rgb|hsl|oklch)[^\\]]*\\]|style="[^"]*color[^"]*"`,
+					'g',
+				),
+			) ?? []
+		);
+	}
+
+	it('sonde : la recherche voit chaque forme de couleur brute, et aucun jeton du thème', () => {
+		expect(
+			couleursBrutes(
+				'<p class="mb-2 text-green-700 hover:bg-amber-50 border-l-red-500">a</p><b class="text-white bg-[#fff]" style="color: red">b</b>',
+			),
+		).toEqual(['text-green-700', 'bg-amber-50', 'border-l-red-500', 'text-white', '-[#fff]', 'style="color: red"']);
+		expect(
+			couleursBrutes(
+				'<!-- text-red-700 --><p class="text-success bg-warning-soft whitespace-normal text-text-muted text-badge-warning-text">a</p>',
+			),
+		).toEqual([]);
+	});
+
+	it.each(['ReconciliationProposals.svelte', 'ScoreBadge.svelte'])('AC 4 — %s : aucune couleur brute', (fichier) => {
+		expect(couleursBrutes(readFileSync(join('src/lib/features/reconciliation', fichier), 'utf-8'))).toEqual([]);
 	});
 });

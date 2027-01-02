@@ -87,6 +87,9 @@ type PreviewOpts = {
 	fingerprint?: string;
 	warnings?: Partial<PreviewWarnings>;
 	ignored?: number;
+	sourceFormat?: string;
+	/** Un relevé sans aucune transaction. */
+	vide?: boolean;
 };
 
 /** Réponse d'aperçu synthétique ; `tag` marque la transaction (`tx-<tag>`). */
@@ -95,7 +98,7 @@ function previewResp(o: PreviewOpts = {}): BankImportPreviewResponse {
 	return {
 		fileHash: 'h'.repeat(64),
 		filename: 'releve.csv',
-		sourceFormat: profileId === null ? 'camt.053.001.04' : 'CSV',
+		sourceFormat: o.sourceFormat ?? (profileId === null ? 'camt.053.001.04' : 'CSV'),
 		selectedStatement: {
 			statementId: null,
 			accountIban: 'CH4431999123000889012',
@@ -110,7 +113,7 @@ function previewResp(o: PreviewOpts = {}): BankImportPreviewResponse {
 			accountIban: 'CH0000000000000000000',
 		})),
 		warnings: { duplicateLines: [], uncertainLegacyLines: [], ...o.warnings },
-		transactions: [
+		transactions: o.vide ? [] : [
 			{
 				bookingDate: '2026-01-01',
 				valueDate: null,
@@ -734,6 +737,64 @@ describe('BankImportUpload — refus 409 BANK_IMPORT_PREVIEW_STALE (Story 27-3, 
 	});
 });
 
+describe('BankImportUpload — opération importée autrement par une version antérieure', () => {
+	const doublon = (o: object) => ({ duplicateLines: [{ newIndex: 0, existingTransactionId: 9, key: 'k', ...o }] });
+
+	it('dit ce que la base en porte, et que « Importer quand même » la doublerait', async () => {
+		const { c } = await mount();
+		await previewWithA(c, { warnings: doublon({ previousReading: { lineCount: 3, amount: '-900.00' } }) });
+		expect(get(c, 'previous-reading').textContent?.trim()).toBe('Déjà dans Kesh : 3 lignes, -900.00 au total');
+		expect(get(c, 'warning-previous-reading').textContent).toContain('les compterait deux fois');
+		expect(get<HTMLInputElement>(c, 'confirm-duplicate-lines-skip').checked).toBe(true);
+	});
+
+	it("mène à l'import de la ligne déjà enregistrée, une fois chacun", async () => {
+		const liens = (c: HTMLElement, panneau: string) =>
+			[...get(c, panneau).querySelectorAll('a')].map((a) => [a.textContent!.trim(), a.getAttribute('href')]);
+		const lignes = (ids: (number | undefined)[]) =>
+			ids.map((existingImportId, i) => ({ newIndex: i, existingTransactionId: 9 + i, key: 'k', existingImportId }));
+		const { c } = await mount();
+		await previewWithA(c, {
+			warnings: { duplicateLines: lignes([12, 12, 14]), uncertainLegacyLines: lignes([12]) },
+		});
+		expect(liens(c, 'warning-duplicate-lines')).toEqual([
+			["Ouvrir l'import n° 12", '/bank-import/12'],
+			["Ouvrir l'import n° 14", '/bank-import/14'],
+		]);
+		expect(liens(c, 'warning-uncertain-legacy-lines')).toEqual([["Ouvrir l'import n° 12", '/bank-import/12']]);
+	});
+
+	it("s'ouvre dans un nouvel onglet : l'aperçu reste (fichier, doublon, ligne ressemblante, écartée)", async () => {
+		const ligne = { newIndex: 0, existingTransactionId: 9, key: 'k', existingImportId: 12 };
+		const ecartee = { line: 1, state: 'PDNG', date: null, bookingDate: null, amount: null, details: 'x', existingImportId: 12 };
+		const { c } = await mount();
+		await previewWithA(c, {
+			warnings: {
+				...DUPLICATE_FILE,
+				duplicateLines: [ligne],
+				uncertainLegacyLines: [ligne],
+				setAsideRows: { rows: [ecartee], total: 1, truncated: false },
+			},
+		});
+		const liens = [...c.querySelectorAll('a[href^="/bank-import/"]')].filter((a) => /\/\d+$/.test(a.getAttribute('href')!));
+		expect(liens).toHaveLength(4);
+		for (const a of liens) {
+			expect([a.getAttribute('target'), a.getAttribute('rel')]).toEqual(['_blank', 'noopener']);
+		}
+	});
+
+	it('une ligne : le singulier ; un doublon ordinaire : rien', async () => {
+		const un = await mount();
+		await previewWithA(un.c, { warnings: doublon({ previousReading: { lineCount: 1, amount: '-56.00' } }) });
+		expect(get(un.c, 'previous-reading').textContent?.trim()).toBe('Déjà dans Kesh : 1 ligne, -56.00');
+		cleanup();
+		const { c } = await mount();
+		await previewWithA(c, { warnings: doublon({}) });
+		expect(q(c, 'previous-reading')).toBeNull();
+		expect(q(c, 'warning-previous-reading')).toBeNull();
+	});
+});
+
 describe('Écran d’import — libellés traduits (Story 27-3, AC17)', () => {
 	const KEYS = [
 		'bank-import-labels-bank-account-placeholder',
@@ -916,6 +977,7 @@ describe('BankImportUpload — opérations écartées', () => {
 		expect(get(c, 'warning-set-aside-rows').textContent).toContain('1 opération annulée');
 		const cells = [...get(c, 'warning-set-aside-row').querySelectorAll('td')].map((td) => td.textContent!.trim());
 		expect(cells).toEqual(['3', 'PENDING', '—', '-80.00', 'Hôtel']);
+		expect(get(c, 'warning-set-aside-rows').querySelector('th')!.textContent!.trim()).toBe('Ligne');
 		expect(get<HTMLButtonElement>(c, 'bank-import-confirm').disabled).toBe(false);
 	});
 
@@ -954,6 +1016,14 @@ describe('BankImportUpload — opérations écartées', () => {
 		expect(get<HTMLButtonElement>(c, 'bank-import-confirm').disabled).toBe(false);
 	});
 
+	it('déjà importées, CAMT.053 : un groupe de deux lignes compte pour une écriture', async () => {
+		const { c } = await mount();
+		const warnings = aside(2);
+		for (const row of warnings.setAsideRows.rows) Object.assign(row, { line: 1, existingImportId: 7 });
+		await previewWithA(c, { sourceFormat: 'CAMT053_V04', warnings });
+		expect(get(c, 'warning-set-aside-existing').textContent).toContain('1 de ces opérations semble');
+	});
+
 	it('une colonne d’état non lue : le panneau la nomme et ne bloque pas', async () => {
 		const { c } = await mount();
 		await previewWithA(c, { warnings: { unreadStateColumns: [{ index: 3, title: 'State' }] } });
@@ -972,6 +1042,39 @@ describe('BankImportUpload — opérations écartées', () => {
 		const texte = get(c, 'warning-set-aside-rows').textContent;
 		expect(texte).toContain('7 opérations annulées');
 		expect(texte).toContain('Les 2 premières');
+	});
+
+	it('CAMT.053, liste tronquée : des écritures, non leurs lignes', async () => {
+		const { c } = await mount();
+		const warnings = aside(4, true);
+		for (const [i, line] of [1, 2, 2, 2].entries()) warnings.setAsideRows.rows[i].line = line;
+		await previewWithA(c, { sourceFormat: 'CAMT053_V08', warnings });
+		expect(get(c, 'warning-set-aside-rows').textContent).toContain('Les 2 premières');
+	});
+
+	it('CAMT.053 : l’état en clair, et un relevé sans écriture comptabilisée s’importe', async () => {
+		const { c } = await mount();
+		const warnings = aside(4);
+		for (const [i, state] of ['PDNG', 'INFO', 'FUTR', 'Propre'].entries()) warnings.setAsideRows.rows[i].state = state;
+		await previewWithA(c, { sourceFormat: 'CAMT053_V08', vide: true, warnings });
+		expect(get(c, 'warning-set-aside-rows').textContent).toContain("4 écritures que la banque n'a pas comptabilisées");
+		const periode = [...get(c, 'bank-import-preview').querySelectorAll('dt')].find((t) => t.textContent === 'Période');
+		expect(periode!.nextElementSibling!.textContent!.trim()).toMatch(/^\d\d\.\d\d\.\d{4} → \d\d\.\d\d\.\d{4}$/);
+		expect(get(c, 'warning-set-aside-rows').querySelector('th')!.textContent!.trim()).toBe('Écriture n°');
+		const etats = [...c.querySelectorAll('[data-testid="warning-set-aside-row"]')].map((l) =>
+			l.querySelectorAll('td')[1].textContent!.trim(),
+		);
+		expect(etats).toEqual(['En attente', 'Pour information', 'À venir', 'Propre']);
+		expect(get<HTMLButtonElement>(c, 'bank-import-confirm').disabled).toBe(false);
+		mockApi.createBankImport.mockResolvedValueOnce({
+			id: 9,
+			setAsideCount: 1,
+			sourceFormat: 'CAMT053_V08',
+		} as BankImportResponse);
+		await fireEvent.click(get(c, 'bank-import-confirm'));
+		await vi.waitFor(() =>
+			expect(get(c, 'bank-import-set-aside-done').textContent).toContain('1 écriture non comptabilisée'),
+		);
 	});
 
 	it('après l’import, le compte rendu dit combien ; un nouveau fichier l’efface', async () => {

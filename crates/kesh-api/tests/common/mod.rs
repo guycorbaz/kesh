@@ -367,6 +367,9 @@ pub mod faux_serveur_smtp;
 /// (Story 66-1a, AC9).
 pub mod sommes_de_controle;
 
+/// Le montage des tests des loyers : baux, factures préparées, validées (Story 80-5b).
+pub mod loyers;
+
 /// La TVA d'une société de test (Story 82-5a) : inscription, réglage d'année,
 /// jeu de codes, comptes de TVA désignés, défauts de compte, lecture des lignes
 /// codées.

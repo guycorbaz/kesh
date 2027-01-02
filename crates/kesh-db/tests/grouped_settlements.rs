@@ -242,15 +242,7 @@ async fn facture(
     project_id: Option<i64>,
 ) -> i64 {
     let s = &m.s;
-    let contact_id: i64 = sqlx::query_scalar(
-        "INSERT INTO contacts (company_id, contact_type, name, is_client) \
-         VALUES (?, 'Entreprise', ?, TRUE) RETURNING id",
-    )
-    .bind(s.company_id)
-    .bind(format!("Client {numero}"))
-    .fetch_one(pool)
-    .await
-    .expect("contact");
+    let contact_id = client(pool, m, numero).await;
     let inv = invoices::create(
         pool,
         Acteur::utilisateur(s.admin_user_id),
@@ -278,6 +270,72 @@ async fn facture(
     .await
     .expect("facture créée")
     .0;
+    comptabiliser(pool, m, inv.id, numero, amount, date).await;
+    inv.id
+}
+
+/// Le client neuf d'une facture du montage.
+async fn client(pool: &MySqlPool, m: &Montage, numero: &str) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client) \
+         VALUES (?, 'Entreprise', ?, TRUE) RETURNING id",
+    )
+    .bind(m.s.company_id)
+    .bind(format!("Client {numero}"))
+    .fetch_one(pool)
+    .await
+    .expect("contact")
+}
+
+/// La même facture que [`facture`], écrite **en SQL** : les seules colonnes du schéma
+/// d'avant la 43-1a. Le dépôt courant en écrit d'autres, venues de migrations
+/// postérieures ; la pièce doit naître comme elle naissait alors.
+async fn facture_d_avant(
+    pool: &MySqlPool,
+    m: &Montage,
+    numero: &str,
+    amount: Decimal,
+    date: NaiveDate,
+) -> i64 {
+    let contact_id = client(pool, m, numero).await;
+    let id = sqlx::query(
+        "INSERT INTO invoices (company_id, contact_id, status, date, due_date, total_amount) \
+         VALUES (?, ?, 'draft', ?, ?, ?)",
+    )
+    .bind(m.s.company_id)
+    .bind(contact_id)
+    .bind(date)
+    .bind(date)
+    .bind(amount)
+    .execute(pool)
+    .await
+    .expect("facture d'avant")
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO invoice_lines (invoice_id, position, description, quantity, unit_price, \
+         vat_rate, line_total, revenue_account_id) VALUES (?, 1, 'Prestation', 1, ?, 0, ?, ?)",
+    )
+    .bind(id)
+    .bind(amount)
+    .bind(amount)
+    .bind(m.s.accounts["3000"])
+    .execute(pool)
+    .await
+    .expect("ligne d'avant");
+    comptabiliser(pool, m, id, numero, amount, date).await;
+    id
+}
+
+/// Pose l'écriture de vente d'une facture du montage, et la valide sous `numero`.
+async fn comptabiliser(
+    pool: &MySqlPool,
+    m: &Montage,
+    invoice_id: i64,
+    numero: &str,
+    amount: Decimal,
+    date: NaiveDate,
+) {
+    let s = &m.s;
     // L'exercice qui couvre la date (le seed, ou un exercice posé par le test).
     let exercice: i64 = sqlx::query_scalar(
         "SELECT id FROM fiscal_years WHERE company_id = ? AND start_date <= ? AND end_date >= ? \
@@ -330,11 +388,10 @@ async fn facture(
     )
     .bind(je.entry.id)
     .bind(numero)
-    .bind(inv.id)
+    .bind(invoice_id)
     .execute(pool)
     .await
     .expect("validation de montage");
-    inv.id
 }
 
 /// Une transaction `pending` en CHF de `amount` sur le compte du montage.
@@ -1352,12 +1409,10 @@ async fn the_upgrade_keeps_unit_settlements_and_allows_a_group(pool: MySqlPool) 
     common::colonne_miroir(&pool, true).await;
 
     // Le peuplement, au schéma d'avant : une facture réglée par une écriture
-    // unitaire, une facture fournisseur payée. Story 49-1a : le dépôt de la
-    // facture écrit `line_type`, colonne d'une migration postérieure — posée le
-    // temps du semis, retirée avant la montée.
-    common::colonnes_types_de_ligne(&pool, true).await;
+    // unitaire, une facture fournisseur payée. La facture s'écrit en SQL, aux
+    // colonnes de l'époque ([`facture_d_avant`]).
     let m = monter(&pool).await;
-    let reglee = facture(&pool, &m, "AV-1", dec!(80.00), jour(5, 1), None).await;
+    let reglee = facture_d_avant(&pool, &m, "AV-1", dec!(80.00), jour(5, 1)).await;
     let reglement = journal_entries::create(
         &pool,
         m.s.fiscal_year_id,
@@ -1422,7 +1477,6 @@ async fn the_upgrade_keeps_unit_settlements_and_allows_a_group(pool: MySqlPool) 
     );
 
     // La montée.
-    common::colonnes_types_de_ligne(&pool, false).await;
     common::colonne_miroir(&pool, false).await;
     kesh_db::MIGRATOR.run(&pool).await.expect("montée");
 
@@ -3990,4 +4044,128 @@ async fn s1019b_rem2_a_single_invoice_without_account_is_judged_after_the_decomp
         Err(GroupRefusal::TooFew { count: 1 })
     );
     assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+}
+
+// ---------------------------------------------------------------------------
+// Story 116-1 (#223) — un groupe admet un loyer payé d'avance
+// ---------------------------------------------------------------------------
+
+#[path = "support/loyer.rs"]
+mod loyer;
+
+/// AC-6, M5 — un versement du 27 décembre règle décembre et janvier.
+#[sqlx::test(migrations = "./test-schema")]
+async fn groupe_decembre_et_janvier(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let janvier_2027 = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+    let decembre = facture(&pool, &m, "L-12", dec!(1500.00), jour(12, 1), None).await;
+    let janvier = facture(&pool, &m, "L-01", dec!(1500.00), janvier_2027, None).await;
+    for id in [decembre, janvier] {
+        loyer::en_loyer(&pool, id).await;
+    }
+    let bt = transaction(&pool, &m, dec!(3000.00), jour(12, 27)).await;
+    regler(&pool, &m, bt, &[decembre, janvier], None)
+        .await
+        .expect("décembre et janvier");
+    let dates: Vec<NaiveDate> =
+        sqlx::query_scalar("SELECT DISTINCT DATE(paid_at) FROM invoices WHERE id IN (?, ?)")
+            .bind(decembre)
+            .bind(janvier)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(dates, vec![jour(12, 27)]);
+}
+
+/// M2d — un loyer soumis à la TVA garde un jour, et le refus garde sa forme.
+#[sqlx::test(migrations = "./test-schema")]
+async fn groupe_refuse_un_loyer_imposable(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let janvier_2027 = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+    let decembre = facture(&pool, &m, "L-12", dec!(1500.00), jour(12, 1), None).await;
+    loyer::en_loyer(&pool, decembre).await;
+    let janvier = facture(&pool, &m, "L-01", dec!(1500.00), janvier_2027, None).await;
+    loyer::en_loyer_imposable(&pool, janvier).await;
+    let bt = transaction(&pool, &m, dec!(3000.00), jour(12, 22)).await;
+    let avant = empreinte(&pool).await;
+    assert!(matches!(
+        regler(&pool, &m, bt, &[decembre, janvier], None).await,
+        Err(GroupRefusal::PaymentBeforeInvoiceDate { piece, tolerance_days: 1 })
+            if piece.document == GroupedDocument::Invoice(janvier)
+    ));
+    assert_eq!(empreinte(&pool).await, avant);
+}
+
+/// La fiche et le rapprochement règlent ensemble le même loyer d'avance : un seul
+/// aboutit, et le loyer n'est jamais encaissé deux fois.
+///
+/// Ce test garde le verrou **existant** de la facture pour deux règlements
+/// désormais admis ; il ne prouve pas l'anticipation. Sans elle, les deux gestes
+/// sont refusés pour leur date et il rougit sur son montage, non sur un double
+/// encaissement (l'anticipation : `groupe_decembre_et_janvier`).
+#[sqlx::test(migrations = "./test-schema")]
+async fn deux_reglements_anticipes_du_meme_loyer(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let janvier_2027 = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+    let decembre = facture(&pool, &m, "L-12", dec!(1500.00), jour(12, 1), None).await;
+    let janvier = facture(&pool, &m, "L-01", dec!(1500.00), janvier_2027, None).await;
+    for id in [decembre, janvier] {
+        loyer::en_loyer(&pool, id).await;
+    }
+    let bt = transaction(&pool, &m, dec!(3000.00), jour(12, 27)).await;
+    let version: i32 = sqlx::query_scalar("SELECT version FROM invoices WHERE id = ?")
+        .bind(janvier)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let fiche = kesh_db::repositories::invoice_settlements_write::settle_invoice(
+        &pool,
+        Acteur::utilisateur(m.s.admin_user_id),
+        m.s.company_id,
+        janvier,
+        kesh_db::entities::SettlementChoice::InternalAccount {
+            account_id: m.s.accounts["1000"],
+        },
+        dec!(1500.00),
+        jour(12, 27),
+        version,
+    );
+    let (fiche, groupe) = tokio::join!(fiche, async {
+        // Un interblocage est une issue admise de la course : rien n'est écrit.
+        let mut tx = pool.begin().await.unwrap();
+        let out = grouped_settlements::settle_invoices_in_tx(
+            &mut tx,
+            m.s.company_id,
+            m.bank_account_id,
+            bt,
+            &[decembre, janvier],
+            None,
+            1,
+            acteur(&m),
+            jour(12, 28),
+        )
+        .await;
+        match out {
+            Ok(Ok(_)) => {
+                tx.commit().await.unwrap();
+                true
+            }
+            _ => {
+                tx.rollback().await.unwrap();
+                false
+            }
+        }
+    });
+    assert!(
+        fiche.is_ok() != groupe,
+        "un seul des deux aboutit : fiche {fiche:?}, groupe {groupe}"
+    );
+    assert_eq!(reste(&pool, janvier).await, Decimal::ZERO);
+    let n: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM invoice_settlements WHERE invoice_id = ?")
+            .bind(janvier)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(n, 1);
 }

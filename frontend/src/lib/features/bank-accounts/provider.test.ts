@@ -121,7 +121,7 @@ describe('provider — prédicats et filtre', () => {
 const SITES = [
 	'lib/features/bank-import/BankImportUpload.svelte',
 	'lib/features/bank-import/ManualStatementForm.svelte',
-	'lib/features/invoices/SettleInvoiceDialog.svelte',
+	'lib/features/invoices/SettleInvoicePanel.svelte',
 	'routes/(app)/reconciliation/+page.svelte',
 	'routes/(app)/supplier-invoices/[id]/+page.svelte',
 	'routes/(app)/payment-batches/+page.svelte',

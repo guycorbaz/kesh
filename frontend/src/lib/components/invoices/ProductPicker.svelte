@@ -31,14 +31,22 @@
 	import { i18nLocale } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { notifyError } from '$lib/shared/utils/notify';
+	import { estDateStockable } from '$lib/shared/utils/date-filtre';
+	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 	import { onMount } from 'svelte';
 
 	type Props = {
 		open: boolean;
 		onOpenChange: (o: boolean) => void;
 		onSelect: (p: ProductResponse) => void;
+		/**
+		 * La date de la facture (`AAAA-MM-JJ`) : le prix de chaque article est lu à cette date
+		 * (70-1b-2, E1). N'est envoyée au serveur que si elle est stockable ; vide ou incomplète,
+		 * le paramètre est omis et le serveur prend le jour de Zurich.
+		 */
+		priceDate?: string;
 	};
-	let { open, onOpenChange, onSelect }: Props = $props();
+	let { open, onOpenChange, onSelect, priceDate }: Props = $props();
 
 	let search = $state('');
 	let items = $state<ProductResponse[]>([]);
@@ -50,7 +58,12 @@
 		const s = ++seq;
 		loading = true;
 		try {
-			const r = await listProducts({ search: q, includeArchived: false, limit: 50 });
+			const r = await listProducts({
+				search: q,
+				includeArchived: false,
+				limit: 50,
+				...(estDateStockable(priceDate) ? { priceDate } : {})
+			});
 			if (s !== seq) return;
 			items = r.items;
 		} catch (err) {
@@ -63,6 +76,9 @@
 		}
 	}
 
+	// Dépendances de l'effet : `open`, et `priceDate` (lue de façon synchrone par `load`, avant son
+	// premier `await`). Si la date change sélecteur ouvert, la liste est relue à la nouvelle date
+	// (inatteignable aujourd'hui : le dialogue est modal).
 	$effect(() => {
 		if (open) {
 			load('');
@@ -117,6 +133,15 @@
 								<div class="text-xs text-text-muted">
 									{formatExactAmount(p.unitPrice)} CHF · {i18nMsg('invoice-vat-short', 'TVA')} {libelleTaux(p.vatRate, i18nLocale())}
 								</div>
+								<!-- 70-1b-2 (E1) : source unique de l'étiquette = la `priceDate` DE LA RÉPONSE ;
+								     absente, pas d'étiquette (jamais la date de la facture ni celle du poste). -->
+								{#if p.priceDate}
+									<div class="text-xs text-text-muted" data-testid="product-picker-price-date">
+										{i18nMsg('invoice-product-price-date', 'prix au { $date }', {
+											date: formatSwissDate(p.priceDate)
+										})}
+									</div>
+								{/if}
 							</button>
 						</li>
 					{/each}

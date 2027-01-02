@@ -103,6 +103,10 @@ pub enum CoreError {
         diff: Money,
     },
 
+    /// La somme des montants d'un relevé importé dépasse ce que le calcul sait tenir.
+    #[error("montants du relevé hors plage")]
+    BankImportAmountOutOfRange,
+
     /// La devise du relevé bancaire importé n'est pas supportée par
     /// cette version (seul CHF est accepté). Le rejet vit côté `kesh-core`
     /// pour conserver `kesh-import` agnostique du périmètre fonctionnel.
@@ -168,6 +172,7 @@ impl CoreError {
             Self::EntryTotalOutOfRange => "ENTRY_TOTAL_OUT_OF_RANGE",
             Self::SupplierInvoiceTotalOutOfRange => "SUPPLIER_INVOICE_TOTAL_OUT_OF_RANGE",
             Self::BankImportBalanceMismatch { .. } => "BANK_IMPORT_BALANCE_MISMATCH",
+            Self::BankImportAmountOutOfRange => "BANK_IMPORT_AMOUNT_OUT_OF_RANGE",
             Self::BankImportUnsupportedCurrency(_) => "BANK_IMPORT_UNSUPPORTED_CURRENCY",
             Self::BankImportUnknownVersion(_) => "BANK_IMPORT_UNKNOWN_VERSION",
             Self::FxValueOutOfRange { .. } => "FX_VALUE_OUT_OF_RANGE",

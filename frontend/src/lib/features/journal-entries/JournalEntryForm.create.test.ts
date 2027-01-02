@@ -166,6 +166,16 @@ describe('JournalEntryForm — montant ambigu (Story 36-3)', () => {
 		expect(createMock).not.toHaveBeenCalled();
 	});
 
+	// Story 80-3 (AC 12) — la coque émet aussi `kesh:save` sur Ctrl+S : la saisie d'une écriture garde
+	// son propre raccourci et n'écoute pas l'événement, sinon l'écriture partirait deux fois.
+	it('Ctrl+S, `kesh:save` émis en plus par la coque → un seul envoi', async () => {
+		await saisir('1.23', '1.23');
+		await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+		window.dispatchEvent(new CustomEvent('kesh:save'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(createMock).toHaveBeenCalledTimes(1);
+	});
+
 	// Revue P1 (A3) — sur une même ligne, un débit ambigu et un crédit illisible : seul le
 	// message ambigu s'affiche (prioritaire), et rien ne part.
 	it('même ligne : débit « 1.234 », crédit « 12’34 » → message ambigu seul', async () => {

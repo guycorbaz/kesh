@@ -2853,3 +2853,371 @@ async fn un_compte_interne_en_devise_est_refuse(pool: MySqlPool) {
         "rien d'écrit"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Story 116-1 (#223) — un loyer se règle jusqu'à un mois avant la date de sa facture
+// ---------------------------------------------------------------------------
+
+#[path = "support/loyer.rs"]
+mod loyer;
+use loyer::{en_loyer, en_loyer_exonere_code, en_loyer_imposable, lier_a_un_bail};
+
+/// Pose `paid_at` en SQL direct : seule la contrainte de la base juge.
+async fn poser_paid_at(pool: &MySqlPool, inv: i64, le: NaiveDate) -> Result<(), String> {
+    sqlx::query("UPDATE invoices SET paid_at = ? WHERE id = ?")
+        .bind(le)
+        .bind(inv)
+        .execute(pool)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+fn refus_de_la_contrainte(rendu: Result<(), String>) {
+    let err = rendu.expect_err("la contrainte devait refuser");
+    assert!(err.contains("chk_invoices_paid_at_after_date"), "{err}");
+}
+
+/// Règle par la caisse, à la version courante.
+async fn regler_le(
+    pool: &MySqlPool,
+    s: &SeededCompany,
+    inv: i64,
+    montant: Decimal,
+    le: NaiveDate,
+) -> Result<invoice_settlements_write::SettlementOutcome, DbError> {
+    settle_at_current_version(
+        pool,
+        s.admin_user_id,
+        s.company_id,
+        inv,
+        SettlementChoice::InternalAccount {
+            account_id: s.accounts["1000"],
+        },
+        montant,
+        le,
+    )
+    .await
+}
+
+/// Le refus « daté trop tôt », sans aucun règlement écrit.
+async fn exiger_trop_tot(pool: &MySqlPool, s: &SeededCompany, inv: i64, le: NaiveDate) {
+    let avant = empreinte_reglement(pool, inv).await;
+    let err = regler_le(pool, s, inv, dec!(100.00), le)
+        .await
+        .expect_err("règlement trop tôt");
+    assert!(
+        matches!(&err, DbError::InvalidInput(m) if m == "settledOnBeforeInvoiceDate"),
+        "le {le} : {err:?}"
+    );
+    assert_eq!(empreinte_reglement(pool, inv).await, avant);
+}
+
+/// AC-1 — la base admet un loyer payé un mois avant sa date, et pas un jour de plus.
+#[sqlx::test(migrations = "./test-schema")]
+async fn check_admet_un_loyer_un_mois_avant(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let inv = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 1, 1)).await;
+    en_loyer(&pool, inv).await;
+    poser_paid_at(&pool, inv, ymd(2026, 12, 1)).await.unwrap();
+    refus_de_la_contrainte(poser_paid_at(&pool, inv, ymd(2026, 11, 30)).await);
+}
+
+/// AC-1, M1 — `lease_kind` vide : la contrainte protège toujours la facture
+/// ordinaire. Écrite avec `=`, elle vaudrait NULL et laisserait tout passer.
+#[sqlx::test(migrations = "./test-schema")]
+async fn check_refuse_une_facture_ordinaire_deux_jours_avant(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let inv = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 1, 1)).await;
+    poser_paid_at(&pool, inv, ymd(2026, 12, 31)).await.unwrap();
+    refus_de_la_contrainte(poser_paid_at(&pool, inv, ymd(2026, 12, 30)).await);
+}
+
+/// AC-1, D2 — un décompte de charges garde le jour de tolérance.
+#[sqlx::test(migrations = "./test-schema")]
+async fn check_refuse_un_decompte_deux_jours_avant(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let inv = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 1, 1)).await;
+    lier_a_un_bail(&pool, inv, "statement").await;
+    refus_de_la_contrainte(poser_paid_at(&pool, inv, ymd(2026, 12, 30)).await);
+    exiger_trop_tot(&pool, &s, inv, ymd(2026, 12, 30)).await;
+}
+
+/// AC-7 — depuis la fiche : un mois passe, un jour de plus non.
+#[sqlx::test(migrations = "./test-schema")]
+async fn settle_loyer_un_mois_avant_puis_un_jour_de_trop(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let inv = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 3, 31)).await;
+    en_loyer(&pool, inv).await;
+    // Le mois est calendaire, ramené au dernier jour du mois court.
+    exiger_trop_tot(&pool, &s, inv, ymd(2027, 2, 27)).await;
+    regler_le(&pool, &s, inv, dec!(100.00), ymd(2027, 2, 28))
+        .await
+        .expect("un mois avant");
+}
+
+/// D4 — un loyer soumis à la TVA garde un jour, jugé sur le **code** de la ligne
+/// (son taux est nul ici) comme sur le taux seul.
+#[sqlx::test(migrations = "./test-schema")]
+async fn settle_loyer_imposable_garde_un_jour(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let par_code = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 1, 1)).await;
+    en_loyer_imposable(&pool, par_code).await;
+    exiger_trop_tot(&pool, &s, par_code, ymd(2026, 12, 30)).await;
+    regler_le(&pool, &s, par_code, dec!(100.00), ymd(2026, 12, 31))
+        .await
+        .expect("la veille passe");
+
+    // Une ligne sans code, au taux non nul.
+    let par_taux = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 2, 1)).await;
+    en_loyer(&pool, par_taux).await;
+    sqlx::query("UPDATE invoice_lines SET vat_rate = 8.10 WHERE invoice_id = ?")
+        .bind(par_taux)
+        .execute(&pool)
+        .await
+        .unwrap();
+    exiger_trop_tot(&pool, &s, par_taux, ymd(2027, 1, 30)).await;
+
+    // Le témoin : un code sans catégorie de taux ne soumet pas le loyer.
+    let exonere = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 3, 1)).await;
+    en_loyer_exonere_code(&pool, exonere).await;
+    regler_le(&pool, &s, exonere, dec!(100.00), ymd(2027, 2, 1))
+        .await
+        .expect("un loyer exonéré codé s'anticipe");
+}
+
+/// AC-7, M6 — une perte ne s'anticipe pas, loyer compris.
+#[sqlx::test(migrations = "./test-schema")]
+async fn perte_sur_loyer_garde_un_jour(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let inv = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 1, 1)).await;
+    en_loyer(&pool, inv).await;
+    let version = version_de(&pool, inv).await;
+    let err = invoice_settlements_write::write_off_invoice(
+        &pool,
+        Acteur::utilisateur(s.admin_user_id),
+        s.company_id,
+        inv,
+        kesh_db::entities::SettlementWriteOffNature::Discount,
+        ymd(2026, 12, 30),
+        version,
+    )
+    .await
+    .expect_err("une perte deux jours avant");
+    assert!(
+        matches!(&err, DbError::InvalidInput(m) if m == "settledOnBeforeInvoiceDate"),
+        "{err:?}"
+    );
+}
+
+/// Coupe l'exercice du montage au 31 décembre 2026 et ouvre 2027 ; rend son id.
+async fn deux_exercices(pool: &MySqlPool, s: &SeededCompany) -> i64 {
+    sqlx::query("UPDATE fiscal_years SET end_date = '2026-12-31' WHERE id = ?")
+        .bind(s.fiscal_year_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status) \
+         VALUES (?, '2027', '2027-01-01', '2027-12-31', 'Open')",
+    )
+    .bind(s.company_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+/// Un loyer du 1er janvier 2027, sa vente dans l'exercice 2027 ; rend la facture et
+/// l'exercice.
+async fn loyer_de_janvier(pool: &MySqlPool, s: &SeededCompany) -> (i64, i64) {
+    let inv = validated_invoice(pool, s, dec!(100.00), ymd(2027, 1, 1)).await;
+    en_loyer(pool, inv).await;
+    let ex_2027 = deux_exercices(pool, s).await;
+    sqlx::query(
+        "UPDATE journal_entries SET fiscal_year_id = ? \
+         WHERE id = (SELECT journal_entry_id FROM invoices WHERE id = ?)",
+    )
+    .bind(ex_2027)
+    .bind(inv)
+    .execute(pool)
+    .await
+    .unwrap();
+    (inv, ex_2027)
+}
+
+/// D3, M7 — payé le 27 décembre pour janvier : l'écriture porte la date du paiement,
+/// dans l'ancien exercice ; la vente reste dans le nouveau. Au 31 décembre le compte
+/// débiteurs est créditeur du loyer, et ce poste est ouvert ; au 1er janvier il est
+/// soldé.
+#[sqlx::test(migrations = "./test-schema")]
+async fn loyer_anticipe_a_cheval_sur_deux_exercices(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let (inv, ex_2027) = loyer_de_janvier(&pool, &s).await;
+    regler_le(&pool, &s, inv, dec!(100.00), ymd(2026, 12, 27))
+        .await
+        .expect("loyer de janvier payé en décembre");
+    let ecritures: Vec<(NaiveDate, i64)> = sqlx::query_as(
+        "SELECT entry_date, fiscal_year_id FROM journal_entries ORDER BY entry_date",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        ecritures,
+        vec![
+            (ymd(2026, 12, 27), s.fiscal_year_id),
+            (ymd(2027, 1, 1), ex_2027),
+        ],
+        "ni date déplacée, ni écriture transitoire"
+    );
+    assert!(relu(&pool, inv).await.1.is_some(), "la facture est soldée");
+    // Règlement et vente sont lettrés ensemble, par-dessus la clôture.
+    let cles: Vec<Option<i64>> = sqlx::query_scalar(
+        "SELECT lettering_key FROM journal_entry_lines WHERE account_id = ? ORDER BY id",
+    )
+    .bind(s.accounts["1100"])
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(cles.len(), 2);
+    assert!(cles[0].is_some() && cles[0] == cles[1], "{cles:?}");
+
+    let mut conn = pool.acquire().await.unwrap();
+    for (au, solde, ouverts) in [
+        (ymd(2026, 12, 31), dec!(-100.00), 1),
+        (ymd(2027, 1, 1), Decimal::ZERO, 0),
+    ] {
+        let vue = kesh_db::repositories::letterings::open_items(
+            &mut conn,
+            s.company_id,
+            s.accounts["1100"],
+            au,
+            50,
+            0,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            (vue.balance, vue.open_total, vue.total),
+            (solde, solde, ouverts),
+            "au {au}"
+        );
+    }
+    // Le produit n'est que dans le nouvel exercice : le résultat des deux est juste.
+    let produits: Vec<(i64, Decimal)> = sqlx::query_as(
+        "SELECT e.fiscal_year_id, SUM(l.credit - l.debit) FROM journal_entry_lines l \
+         JOIN journal_entries e ON e.id = l.entry_id \
+         WHERE l.account_id = ? GROUP BY e.fiscal_year_id",
+    )
+    .bind(s.accounts["3000"])
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(produits, vec![(ex_2027, dec!(100.0000))]);
+}
+
+/// L'exercice du **paiement** doit être ouvert.
+#[sqlx::test(migrations = "./test-schema")]
+async fn loyer_anticipe_exercice_clos_refuse(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let (inv, _) = loyer_de_janvier(&pool, &s).await;
+    sqlx::query("UPDATE fiscal_years SET status = 'Closed' WHERE id = ?")
+        .bind(s.fiscal_year_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let avant = empreinte_reglement(&pool, inv).await;
+    let err = regler_le(&pool, &s, inv, dec!(100.00), ymd(2026, 12, 27))
+        .await
+        .expect_err("exercice clos");
+    assert!(matches!(err, DbError::FiscalYearInvalid), "{err:?}");
+    assert_eq!(empreinte_reglement(&pool, inv).await, avant);
+}
+
+/// Le verrou de période se juge à la date du paiement.
+#[sqlx::test(migrations = "./test-schema")]
+async fn loyer_anticipe_periode_verrouillee_refuse(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let inv = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 1, 1)).await;
+    en_loyer(&pool, inv).await;
+    sqlx::query("UPDATE companies SET books_locked_through = '2026-12-27' WHERE id = ?")
+        .bind(s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let err = regler_le(&pool, &s, inv, dec!(100.00), ymd(2026, 12, 27))
+        .await
+        .expect_err("période verrouillée");
+    assert!(matches!(err, DbError::PeriodLocked { .. }), "{err:?}");
+    regler_le(&pool, &s, inv, dec!(100.00), ymd(2026, 12, 28))
+        .await
+        .expect("le lendemain du verrou");
+}
+
+/// Un compte gelé se juge à la date du paiement.
+#[sqlx::test(migrations = "./test-schema")]
+async fn loyer_anticipe_compte_gele_refuse(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let inv = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 1, 1)).await;
+    en_loyer(&pool, inv).await;
+    sqlx::query("UPDATE accounts SET frozen_full_through = '2026-12-27' WHERE id = ?")
+        .bind(s.accounts["1000"])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let err = regler_le(&pool, &s, inv, dec!(100.00), ymd(2026, 12, 27))
+        .await
+        .expect_err("compte gelé");
+    assert!(matches!(err, DbError::AccountFrozen { .. }), "{err:?}");
+}
+
+/// Un règlement partiel anticipé laisse la facture ouverte ; le solde la ferme.
+#[sqlx::test(migrations = "./test-schema")]
+async fn partiel_anticipe_puis_solde_pose_paid_at(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let inv = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 1, 1)).await;
+    en_loyer(&pool, inv).await;
+    regler_le(&pool, &s, inv, dec!(40.00), ymd(2026, 12, 5))
+        .await
+        .expect("partiel");
+    assert!(relu(&pool, inv).await.1.is_none());
+    regler_le(&pool, &s, inv, dec!(60.00), ymd(2026, 12, 27))
+        .await
+        .expect("solde");
+    assert_eq!(
+        relu(&pool, inv).await.1.map(|t| t.date()),
+        Some(ymd(2026, 12, 27))
+    );
+}
+
+/// L'annulation rend la facture à régler et contre-passe l'écriture ; le loyer se
+/// règle de nouveau d'avance.
+#[sqlx::test(migrations = "./test-schema")]
+async fn annuler_un_reglement_anticipe(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.expect("seed");
+    let inv = validated_invoice(&pool, &s, dec!(100.00), ymd(2027, 1, 1)).await;
+    en_loyer(&pool, inv).await;
+    regler_le(&pool, &s, inv, dec!(100.00), ymd(2026, 12, 27))
+        .await
+        .expect("règlement");
+    let sid = invoice_settlements::list_for_invoice(&pool, s.company_id, inv)
+        .await
+        .unwrap()[0]
+        .id;
+    invoice_settlements_write::cancel_settlement(
+        &pool,
+        Acteur::utilisateur(s.admin_user_id),
+        s.company_id,
+        inv,
+        sid,
+    )
+    .await
+    .expect("annulation");
+    assert!(relu(&pool, inv).await.1.is_none());
+    assert_eq!(solde(&pool, s.accounts["1000"]).await, Decimal::ZERO);
+    assert_eq!(solde(&pool, s.accounts["1100"]).await, dec!(100.00));
+    regler_le(&pool, &s, inv, dec!(100.00), ymd(2026, 12, 28))
+        .await
+        .expect("de nouveau d'avance");
+}

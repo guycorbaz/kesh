@@ -306,6 +306,8 @@ Les routes et les codes d'erreur sont au \href{https://github.com/guycorbaz/kesh
     créer des groupes du plan comptable en lot & \texttt{403 API\_KEY\_\allowbreak OPERATION\_\allowbreak FORBIDDEN} & passez par l'écran, ou rangez les comptes un par un avec la clé \\ % R4643
     poser les codes TVA par défaut en lot & \texttt{403 API\_KEY\_\allowbreak OPERATION\_\allowbreak FORBIDDEN} & passez par l'écran, ou posez-les compte par compte avec la clé~; les propositions se lisent \\ % R4644
     changer un mot de passe & \texttt{403 API\_KEY\_\allowbreak OPERATION\_\allowbreak FORBIDDEN} & faites réinitialiser le mot de passe (\S\ref{sec:gerer-utilisateurs}) \\ % R1879
+    ajouter un prix passé à un article & \texttt{403 PRODUCT\_\allowbreak PRICE\_\allowbreak PAST\_\allowbreak FORBIDDEN} & ouvrez une session d'\emph{Administrateur} \\ % R4730
+    changer par \texttt{PUT /products/\{id\}} le prix d'un article déjà fixé pour aujourd'hui, sauf le jour de sa création & \texttt{403 PRODUCT\_\allowbreak PRICE\_\allowbreak TODAY\_\allowbreak LOCKED} & remplacez ce prix par sa propre route, décrite au guide de l'API \\ % R4730
     télécharger les transactions d'un prestataire de paiement, ou suivre ce téléchargement & \texttt{403 API\_KEY\_\allowbreak OPERATION\_\allowbreak FORBIDDEN} & lancez-le à l'écran (\S\ref{sec:paypal-api}, \S\ref{sec:stripe-api}) \\ % R4645
     changer le compte analytique d'une facture dans une période close & \texttt{403 PROJECT\_\allowbreak REASSIGNMENT\_\allowbreak CLOSED\_\allowbreak PERIOD\_\allowbreak ADMIN\_ONLY} & ouvrez une session d'\emph{Administrateur} \\ % R4646
     changer le libellé ou le compte analytique d'une écriture dans une période close & \texttt{403 LINE\_\allowbreak ATTRIBUTES\_\allowbreak CLOSED\_\allowbreak PERIOD\_\allowbreak ADMIN\_ONLY} & ouvrez une session d'\emph{Administrateur} \\ % R4646
@@ -334,7 +336,7 @@ Une clé \texttt{read} ne change pas les livres. Ses demandes laissent pourtant 
 \begin{itemize}
     \item la date de dernière utilisation de la clé, même si Kesh refuse la demande~; % R4649
     \item une entrée au journal d'audit pour chaque rapport affiché ou exporté~; % R4650
-    \item le PDF d'une facture, que le premier téléchargement fige et inscrit au journal d'audit~; % R4651
+    \item le PDF d'une facture, que le premier téléchargement fige et inscrit au journal d'audit. Lire le PDF des loyers d'un mois, ou la liste de ce qu'il contient, fait de même pour chacune de ses factures~; % R4651
     \item une entrée au journal d'audit pour chaque téléchargement du fichier d'un lot de paiement. Le premier fige ce fichier et ferme l'annulation ordinaire du lot. % R4652
 \end{itemize}
 
@@ -376,9 +378,9 @@ Donnez ou changez un rôle selon la \S\ref{sec:gerer-utilisateurs}.
     \toprule
     \keshtableheader{Rôle} & \keshtableheader{Ce qu'il peut faire, en gros} \\
     \midrule
-    Admin & Tout ce que fait le Comptable. Il gère aussi les utilisateurs et règle la société~: coordonnées, facturation, TVA, rappels, modèles d'e-mail et multi-devises. Il fait les sauvegardes, l'export et l'import complets. Il règle le serveur MCP et la session, et choisit le mode Guidé ou Expert. Il rouvre un exercice clôturé ou un décompte de TVA déposé, déverrouille une période et lève le gel d'un compte. Il remet l'installation à zéro pour la production. Il supprime un brouillon de facture de client ou de fournisseur, annule un rappel envoyé, refige le PDF d'une facture et envoie l'e-mail d'essai. Il libère une facture d'un lot de paiement et annule un lot dont le fichier a été téléchargé. \\ % R1511
-    Comptable & Il tient les livres~: écritures, factures de clients et de fournisseurs, avoirs, contacts, comptes du plan comptable, et exercices, qu'il crée et clôt. Il fait les imports et les rapprochements bancaires, les lots de paiement et le lettrage. Il produit les rapports et les exports. \\ % R1512
-    Consultation & Il lit les écritures, les factures, les contacts et les rapports. Il ne modifie pas les livres. \\ % R1513
+    Admin & Tout ce que fait le Comptable. Il gère aussi les utilisateurs et règle la société~: coordonnées, facturation, TVA, rappels, modèles d'e-mail, multi-devises et réglage des loyers. Il ajoute à un article un prix daté du passé, et retire un prix. Il fait les sauvegardes, l'export et l'import complets. Il règle le serveur MCP et la session, et choisit le mode Guidé ou Expert. Il rouvre un exercice clôturé ou un décompte de TVA déposé, déverrouille une période et lève le gel d'un compte. Il remet l'installation à zéro pour la production. Il supprime un brouillon de facture de client ou de fournisseur, annule un rappel envoyé, refige le PDF d'une facture et envoie l'e-mail d'essai. Il libère une facture d'un lot de paiement et annule un lot dont le fichier a été téléchargé. \\ % R1511
+    Comptable & Il tient les livres~: écritures, factures de clients et de fournisseurs, avoirs, contacts, fiches de bail, immeubles et objets, comptes du plan comptable, et exercices, qu'il crée et clôt. Il ajoute aux articles des prix datés, à partir d'aujourd'hui, et remplace celui du jour. Il fait les imports et les rapprochements bancaires, les lots de paiement et le lettrage. Il produit les rapports et les exports. \\ % R1512
+    Consultation & Il lit les écritures, les factures, les contacts, les fiches de bail, les immeubles et leurs objets, et les rapports. Il ne modifie pas les livres. \\ % R1513
     \bottomrule
 \end{tabularx}
 
@@ -396,8 +398,8 @@ Rien à faire~: Kesh remplit le journal seul. Un Comptable ou un Administrateur 
 \keshregles
 
 \begin{itemize}
-    \item L'API de Kesh inscrit 202 des 210 routes à verbe mutant. Une route est une sorte de demande, et un verbe mutant désigne une demande qui peut écrire. % R1270
-    \item Trois autres ne s'inscrivent pas, par choix~: la déconnexion, le renouvellement de session et le signal d'activité. Les cinq dernières ne modifient rien. Le compte est donc 202 + 3 + 5 = 210. % R1270
+    \item L'API de Kesh inscrit 222 des 230 routes à verbe mutant. Une route est une sorte de demande, et un verbe mutant désigne une demande qui peut écrire. % R1270
+    \item Trois autres ne s'inscrivent pas, par choix~: la déconnexion, le renouvellement de session et le signal d'activité. Les cinq dernières ne modifient rien. Le compte est donc 222 + 3 + 5 = 230. % R1270
     \item La connexion ordinaire ne s'inscrit pas. Seule la connexion « rester connecté » le fait (\S\ref{sec:rester-connecte}). % R1270
     \item Un changement de mot de passe s'inscrit sous «~Mot de passe modifié~». % R1270
     \item Un jeton de session réutilisé s'inscrit sous «~Jeton de session réutilisé, sessions fermées~», avec leur nombre. L'entrée porte le nom du titulaire~: Kesh ne connaît pas l'auteur. % R1880

@@ -183,9 +183,6 @@ async function ecriture(ctx: APIRequestContext, factureId: number): Promise<Lign
 }
 
 test.afterEach(async ({ page }) => {
-	// Quitter l'application d'abord : une page encore en chargement (l'édition ouverte par le test 5)
-	// reçoit sinon un 401 dès les cookies effacés, et sa redirection interrompt le `goto('/login')`.
-	await page.goto('about:blank');
 	await clearAuthStorage(page);
 	await login(page);
 	const ctx = await authedApiContext(page);

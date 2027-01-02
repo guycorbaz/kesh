@@ -335,6 +335,8 @@ unzip -p <fichier>.keshbackup manifest.json | jq -r .keshVersion
     \item Une donnée que la sauvegarde ne connaît pas prend sa valeur par défaut. Par exemple, une sauvegarde d'avant le multi-devises rend une société sans devise étrangère. % R2456
     \item \keshAttention\ Une sauvegarde prise avant le dépôt d'un décompte de TVA, ou avant l'ajout d'une pièce à une écriture, les efface en base. N'importez donc qu'une sauvegarde postérieure, et gardez le dossier des documents. % R2457
     \item \keshAttention\ De même, une sauvegarde d'avant la 0.32.0 efface les activités, les taux nets et les acomptes de TVA. % R2457
+    \item \keshAttention\ De même encore, une sauvegarde d'avant la 0.34.0 efface les immeubles, les baux et le lien entre une facture et son bail, et décoche \emph{Gérer des loyers et des baux}. % R3364
+    \item Une sauvegarde d'avant la 0.34.0 ramène aussi chaque article à un seul prix, daté de sa création, et au type \emph{Autre}. Les prix annoncés depuis sont perdus. % R4726
     \item Le manuel de chaque version se trouve dans le dépôt de Kesh, au tag de cette version. % R2458
 \end{itemize}
 
@@ -929,7 +931,7 @@ Dans \keshpath{kesh-restore.cnf}, \texttt{user} et \texttt{password} sont ceux d
     \item Téléchargez les deux scripts, en session \texttt{root}~:
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.34.0
 curl -fsSLO "$DEPOT/scripts/synology/kesh-dump.sh"
 curl -fsSLO "$DEPOT/scripts/synology/kesh-restore.sh"
 chmod 700 kesh-dump.sh kesh-restore.sh
@@ -1208,7 +1210,7 @@ unzip -l "$COPIE/source.keshbackup" | grep -cE ' files/[^ ]+$'
     Notez le nombre de la dernière ligne~: c'est celui des pièces.
     \item Téléchargez les fichiers de Kesh. Remplacez d'abord le numéro de version par celui de la production~:
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.34.0
 curl -fsSL "$DEPOT/docker-compose.yml" -o "$COPIE/docker-compose.yml"
 curl -fsSL "$DEPOT/.env.example" -o "$COPIE/.env"
 grep -oE '\$\{?[A-Za-z_][A-Za-z0-9_]*' "$COPIE/docker-compose.yml" \

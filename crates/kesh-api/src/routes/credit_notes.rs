@@ -8,8 +8,8 @@
 use axum::Extension;
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::StatusCode;
+use axum::response::Response;
 use chrono::{NaiveDate, NaiveDateTime};
 use kesh_core::accounting::pied::Pied;
 use kesh_core::accounting::{PriceType, VatRounding};
@@ -29,7 +29,7 @@ use crate::routes::ListResponse;
 use crate::routes::invoice_email::resolve_language;
 use crate::routes::invoice_pdf_service::{
     CauseRefusPdf, TvaDuDocument, build_i18n, codes_de_mention, entete_de_la_societe, ligne_pdf,
-    map_qrbill_error, numero_tva_imprime, refus, sanitize_filename, split_lines,
+    map_qrbill_error, numero_tva_imprime, refus, reponse_pdf, sanitize_filename, split_lines,
 };
 use crate::routes::invoices::FooterResponse;
 
@@ -439,22 +439,7 @@ pub async fn get_credit_note_pdf(
         kesh_qrbill::generate_credit_note_pdf(&pdf_data, &i18n).map_err(map_qrbill_error)?;
 
     let filename = sanitize_filename(cn.credit_note_number.as_deref().unwrap_or("avoir"));
-    let disposition = format!("inline; filename=\"avoir-{filename}.pdf\"");
-
-    let mut resp = (StatusCode::OK, pdf_bytes).into_response();
-    resp.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/pdf"),
-    );
-    resp.headers_mut().insert(
-        header::CONTENT_DISPOSITION,
-        HeaderValue::from_str(&disposition).unwrap_or_else(|_| HeaderValue::from_static("inline")),
-    );
-    resp.headers_mut().insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    Ok(resp)
+    Ok(reponse_pdf(pdf_bytes, &format!("avoir-{filename}.pdf")))
 }
 
 #[cfg(test)]
@@ -487,6 +472,7 @@ mod tests {
             fx_gain_account_id: None,
             fx_loss_account_id: None,
             fx_transit_account_id: None,
+            manages_leases: false,
             version: 1,
             created_at: chrono::NaiveDateTime::default(),
             updated_at: chrono::NaiveDateTime::default(),

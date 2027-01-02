@@ -138,7 +138,6 @@ sudo ls -l backup/pre-upgrade/
 \noindent\textbf{Aucune version franchie ne porte de migration}
 
 \begin{keshetapes}
-    \item Un profil CSV qui lit la colonne \emph{frais} ou la colonne \emph{état} est illisible pour une version de Kesh qui ne connaît pas cette colonne. Un seul suffit~: aucun profil de la société ne s'affiche plus, et les imports par ce profil sont refusés. Avant de revenir à une telle version, videz ces colonnes dans tous les profils (\emph{Administration → Profils bancaires}).
     \item Dans \keshpath{docker-compose.yml}, remettez l'ancien numéro de version.
     \item Démarrez l'ancienne version. Ce que vous avez saisi depuis la mise à jour reste. % R2568
 \begin{lstlisting}[language=bash]
@@ -468,12 +467,12 @@ sudo docker compose exec -T mariadb sh -c 'mariadb --protocol=TCP \
 
 \keshconcept
 
-Chaque section « Passer à la… » dit ce qu'une version change pour vous et les gestes qu'elle demande. Elles couvrent les versions depuis la 0.23.1, de la plus récente à la plus ancienne. Pour partir d'une version antérieure à la 0.23.1, voir aussi \S\ref{sec:versions-anciennes}.
+Chaque section « Passer à la… » dit ce qu'une version change pour vous et les gestes qu'elle demande. Elles couvrent les versions depuis la 0.24.0, de la plus récente à la plus ancienne. Pour partir d'une version antérieure à la 0.24.0, voir aussi \S\ref{sec:versions-anciennes}.
 
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Trouvez la section de la version qui suit la vôtre. Si vous partez d'avant la 0.23.1, commencez par la sienne.
+    \item Trouvez la section de la version qui suit la vôtre. Si vous partez d'avant la 0.24.0, commencez par la sienne.
     \item Lisez-la, puis remontez de section en section jusqu'à la version que vous installez.
     \item Notez chaque geste, et s'il se fait avant ou après la mise à jour.
     \item Mettez à jour une seule fois, vers la version voulue (\S\ref{sec:mettre-a-jour}).
@@ -487,6 +486,73 @@ Chaque section « Passer à la… » dit ce qu'une version change pour vous et l
     \item Aucune version ci-dessous ne modifie une facture validée, un avoir ni un PDF déjà figé. % R2620
     \item Si un programme se sert de l'API, lisez l'avis en tête des notes de chaque version. Le détail est dans \texttt{docs/api-external.md}. Les sections ne donnent que l'essentiel. % R2621
 \end{itemize}
+
+\subsubsection{Passer à la 0.34.0}\label{sec:maj-0-34-0}
+\sloppy
+
+La 0.34.0 porte \textbf{six migrations}~: prenez les trois copies avant la mise à jour (\S\ref{sec:mettre-a-jour}). Elles ajoutent des tables et des colonnes, et élargissent une règle de la base. L'une écrit aussi, pour chaque article, une ligne dans l'historique des prix. Aucune ligne existante n'est réécrite.
+
+Si vous partez d'une version antérieure à la 0.33.0, lisez d'abord les sections suivantes. Derrière un proxy, la 0.33.0 demande un geste.
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Après la mise à jour}
+
+\begin{keshetapes}
+    \item Si la société gère des loyers, un administrateur coche \emph{Gérer des loyers et des baux}, dans \emph{Administration} → \emph{Paramètres}. Le groupe \emph{Loyers et baux} reste caché tant que la case n'est pas cochée (manuel utilisateur, \emph{Afficher le menu}).
+\end{keshetapes}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Vos relevés déjà importés}
+
+Jusqu'à la 0.33.0, Kesh lisait mal certains relevés. La mise à jour ne corrige pas les transactions déjà importées. Les marches sont au manuel utilisateur, chapitre \emph{Import bancaire}.
+
+\begin{itemize}
+    \item \textbf{Montants faux d'un CAMT.053.} Une opération en devise étrangère, ou un paiement groupé sans le montant de chaque détail, a pu entrer à un montant faux. Déposez de nouveau vos fichiers CAMT.053, sans confirmer. «~Déjà dans Kesh~», suivi d'un nombre de lignes et d'un montant, désigne une telle opération. Suivez \emph{Supprimer un import}.
+    \item \textbf{Montants faux sans cette marque.} L'aperçu ne marque pas une opération dont Kesh n'a qu'une partie~: il dit qu'elle «~ressemble à une ligne déjà importée~». Il peut aussi ne rien marquer si Kesh refuse maintenant le fichier ou annonce «~Devise non supportée~». Dans ces cas, comparez l'import au relevé de la banque. Si un montant est faux, suivez \emph{Supprimer un import}~; si le fichier est refusé ou dans une autre devise, demandez à votre comptable.
+    \item \textbf{Opérations en attente ou annulées.} Kesh les importait comme les autres, d'un CAMT.053 comme d'un CSV. Déposez de nouveau vos anciens fichiers, sans confirmer. Pour un CSV, réglez d'abord la colonne d'état du profil. Regardez les opérations que l'aperçu marque «~semble déjà importée~», et suivez \emph{Une opération en trop ou qui manque}. Kesh ne marque pas une opération en devise étrangère ou groupée, importée à un autre montant~: cherchez-la vous-même dans les imports du compte.
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{À savoir}
+
+\begin{itemize}
+    \item \keshAttention\ Une sauvegarde d'avant la 0.34.0 ne porte ni immeuble, ni bail, ni lien entre une facture et son bail. La restaurer efface ceux de l'installation. Elle ramène aussi chaque article à un seul prix et au type \emph{Autre}.
+    \item Chaque article reçoit un premier prix daté~: son prix actuel, au jour de sa création. Son type est \emph{Autre}. Le prix se change désormais dans la fenêtre \emph{Prix}, non dans la fiche de l'article (manuel utilisateur, \emph{Les prix datés d'un article}).
+    \item Une version antérieure refuse une sauvegarde prise après la mise à jour. Pour revenir à la vôtre, suivez le \S\ref{sec:revenir-version-precedente}.
+    \item Une fiche de bail lie un locataire et un objet d'un immeuble, avec la périodicité et l'historique du loyer. Deux baux d'un même objet ne se chevauchent pas. Ni le locataire ni l'objet ne se changent sur la fiche.
+    \item La fiche note aussi les cotitulaires, le conjoint, le garant et les occupants. La facture garde un seul destinataire.
+    \item La facture d'un loyer sans TVA se règle et se rapproche jusqu'à un mois avant sa date (manuel utilisateur, \emph{Un loyer payé d'avance}).
+    \item Au rapprochement, si le nom du payeur est douteux ou correspond à plusieurs clients, Kesh demande de confirmer le client ou de choisir la facture avant d'accepter. Il demande aussi de confirmer un loyer que paie un client étranger au bail (manuel utilisateur, \emph{Une ligne qui attend votre réponse}).
+    \item Import CSV~: si votre banque donne ses frais dans une colonne à part, ou l'état de chaque opération, réglez ces deux colonnes dans le profil bancaire. Sans réglage, les frais n'entrent pas et une opération annulée entre~; l'aperçu avertit le plus souvent (manuel utilisateur, \emph{Import bancaire}).
+    \item Cinq des six migrations sont datées de décembre 2026, avant deux migrations de la 0.32.0. Si vous venez de la 0.32.0, de la 0.33.0 ou de la 0.33.1, Kesh les applique quand même, après elles, sans autre effet.
+    \item Si vous défaites les migrations à la main, commencez par la dernière. Son retrait échoue, sans rien changer, s'il existe un loyer payé plus d'un jour avant la date de sa facture~: annulez d'abord ces règlements.
+    \item Si vous défaites les migrations à la main, videz aussi les colonnes \emph{frais} et \emph{état} de tous les profils CSV (\emph{Administration → Profils bancaires}), avant de revenir en arrière. Une version antérieure ne les connaît pas~: un seul profil qui en garde une, et plus aucun profil de la société ne s'affiche.
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Pour les intégrations}
+
+\begin{itemize}
+    \item \keshAttention\ Un CAMT.053 dont une écriture est dans une autre devise que le compte est refusé, \texttt{422 BANK\_\allowbreak IMPORT\_\allowbreak UNSUPPORTED\_\allowbreak CURRENCY}, au lieu d'être importé à un montant faux.
+    \item \keshAttention\ Un CAMT.053 de plus de 20~000 lignes est refusé, \texttt{422 BANK\_\allowbreak IMPORT\_\allowbreak TOO\_\allowbreak MANY\_\allowbreak LINES}. Demandez à la banque des relevés sur une période plus courte.
+    \item \keshAttention\ Chaque proposition de rapprochement porte \texttt{review}. S'il est posé, faites confirmer ou choisir la facture par l'utilisateur avant de l'accepter.
+    \item \keshAttention\ Une proposition peut être un loyer payé en moins, même sans \texttt{review}. Comparez \texttt{invoiceAmount} au paiement~: l'accepter laisse le reste dû.
+    \item \keshAttention\ Accepter une proposition, ou passer une écriture manuelle ou une répartition, est refusé si une écriture semblable existe et que la demande ne la nomme pas dans \texttt{acknowledgedEntryIds}. Le code est \texttt{RECONCILIATION\_\allowbreak POSSIBLY\_\allowbreak ALREADY\_\allowbreak BOOKED}~: dans \texttt{failed} pour \texttt{accept}, en \texttt{409} pour \texttt{manual} et \texttt{split}. Rien n'est enregistré. Montrez l'écriture à l'utilisateur avant de renvoyer la demande.
+    \item \keshAttention\ Ces trois routes, \texttt{accept}, \texttt{manual} et \texttt{split}, peuvent rendre \texttt{409 RECONCILIATION\_\allowbreak ACCOUNT\_\allowbreak LOCKED} quand le compte bancaire de la contrepartie est occupé, et plus seulement celui de la transaction. Pour \texttt{accept}, tout le lot est alors refusé et rien n'est écrit~: recommencez.
+    \item \texttt{link-entry} peut rendre le même code pour un autre compte que celui de la transaction, et \texttt{409 OPTIMISTIC\_\allowbreak LOCK\_\allowbreak CONFLICT}.
+    \item \texttt{RECONCILIATION\_\allowbreak RULE\_\allowbreak MASKED} retenait la règle d'affectation quand le paiement dépasse de cinq centimes au plus une facture que désigne sa référence ou le nom du payeur. C'est désormais aussi le cas quand la communication cite son numéro.
+    \item Import CSV~: les profils acceptent \texttt{columnMapping.fee} et \texttt{columnMapping.state}. Une ligne dont l'état est inconnu porte le code \texttt{UNKNOWN\_\allowbreak STATE}. Si toutes les opérations sont écartées, la réponse est \texttt{422 BANK\_\allowbreak CSV\_\allowbreak EMPTY\_\allowbreak FILE}.
+    \item Les notes \texttt{referenceScore} et \texttt{contactScore} peuvent valoir \texttt{0.5}. Un morceau de numéro ne vaut plus \texttt{1}.
+    \item Modifier un champ verrouillé d'un brouillon de loyer rend \texttt{409 LEASE\_\allowbreak INVOICE\_\allowbreak FIELD\_\allowbreak LOCKED}.
+    \item La valeur \texttt{lease} s'ajoute à \texttt{details.designation} du refus \texttt{ACCOUNT\_\allowbreak PARENT\_\allowbreak DESIGNATED} et à \texttt{details.site} du refus \texttt{ACCOUNT\_\allowbreak CURRENCY\_\allowbreak IN\_USE}.
+    \item \keshAttention\ \texttt{PUT /api/v1/\allowbreak products/\{id\}} écrit un prix daté du jour. Par cette route, une clé, ou un Comptable, ne remplace plus le prix déjà fixé pour aujourd'hui, sauf le jour de la création de l'article. Kesh répond \texttt{403 PRODUCT\_\allowbreak PRICE\_\allowbreak TODAY\_\allowbreak LOCKED} et n'enregistre rien. La route \texttt{PUT /api/v1/\allowbreak products/\{id\}/\allowbreak prices/\{priceId\}} remplace ce prix, pour une clé comme pour un Comptable.
+    \item Un article porte \texttt{priceDate} et \texttt{productType}. La société porte \texttt{managesLeases}. La facture porte \texttt{settlementAllowedFrom} et les champs de son bail, et ses lignes \texttt{leaseNature}.
+    \item À l'export, ces champs ajoutent des colonnes en fin de ligne. L'archive gagne \texttt{leases.csv}, \texttt{lease\_amounts.csv}, \texttt{lease\_parties.csv}, \texttt{buildings.csv}, \texttt{building\_units.csv} et \texttt{product\_prices.csv}.
+    \item Des routes neuves servent les baux et les loyers du mois (\texttt{/api/v1/\allowbreak leases}), les immeubles (\texttt{/api/v1/\allowbreak buildings}) et leurs objets (\texttt{/api/v1/\allowbreak building-units}).
+    \item \keshAttention\ Lire le PDF des loyers d'un mois, ou son sommaire, fige les PDF qui ne le sont pas encore, même avec une clé de lecture.
+\end{itemize}
+
+\fussy
 
 \subsubsection{Passer à la 0.33.1}\label{sec:maj-0-33-1}
 
@@ -819,19 +885,8 @@ La 0.24.0 porte \textbf{une migration}~: prenez les trois copies avant la mise �
 
 \fussy
 
-\subsubsection{Passer à la 0.23.1}\label{sec:maj-0-23-1}
-\sloppy
-
-La 0.23.1 ne porte \textbf{aucune migration} et ne demande aucun geste. % R2655
-
-\begin{itemize}
-    \item Le fichier d'un lot de paiement arrondit chaque montant au centime. Un lot créé avant garde son total, qui peut différer d'un fichier téléchargé de nouveau. L'écart est d'un demi-centime au plus par facture. % R2656
-\end{itemize}
-
-\fussy
-
 %%── 11 ──
-\subsection{Depuis une version antérieure à la 0.23.1}\label{sec:versions-anciennes}
+\subsection{Depuis une version antérieure à la 0.24.0}\label{sec:versions-anciennes}
 % Ces étiquettes sont citées par d'autres chapitres : les garder tant qu'ils les citent.
 \label{sec:maj-0-17-0}\label{sec:maj-0-17-4}\label{sec:maj-0-17-5}\label{sec:maj-0-17-6}\label{sec:maj-0-19-0}\label{sec:maj-0-20-0}
 
@@ -892,13 +947,13 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
     \\
     0.13.1, avec un profil CSV à deux colonnes, débit et crédit & Kesh suppose que votre banque écrit ses débits sans signe & Si elle les écrit avec un signe moins, comme UBS, réglez-le dans \emph{Administration → Profils bancaires}. Sans ce réglage, l'import est refusé. % R2680
     \\
-    0.13.1, avec un tel profil et des débits écrits avec un signe moins & les relevés déjà importés portent des dépenses comme des recettes & Supprimez ces imports, puis refaites-les une fois le profil réglé. % R2681
+    0.13.1, avec un tel profil et des débits écrits avec un signe moins & les relevés déjà importés portent des dépenses comme des recettes & Réglez le profil, puis suivez le manuel utilisateur, \emph{Supprimer un import}. % R2681
     \\
     0.13.2, avec un profil CSV & sans colonne \emph{Devise}, Kesh suppose un relevé en francs & Si votre fichier porte cette colonne, réglez-la dans \emph{Administration → Profils bancaires}. % R2682
     \\
-    0.13.2, avec un relevé CAMT.053 qui porte un paiement en monnaie étrangère & Kesh a pu enregistrer une devise fausse & Supprimez l'import, puis refaites-le. % R2683
+    0.13.2, avec un relevé CAMT.053 qui porte un paiement en monnaie étrangère & Kesh a pu enregistrer une devise fausse & Suivez le manuel utilisateur, \emph{Supprimer un import}. % R2683
     \\
-    0.13.2, avec le relevé CSV d'un compte en devise & Kesh l'a enregistré comme des francs & Supprimez l'import. Ne comptez pas le refaire~: Kesh n'importe que des francs et refusera ce relevé. % R2683
+    0.13.2, avec le relevé CSV d'un compte en devise & Kesh l'a enregistré comme des francs & Supprimez tous les imports de ce compte, si aucune transaction n'y est rapprochée~; sinon, demandez à votre comptable. La liste ne dit pas le compte d'un import~: au moindre doute, ne supprimez rien et demandez aussi. Ne les refaites pas~: Kesh n'importe que des francs. % R2683
     \\
     0.17.1 & Kesh lit des QR-factures qu'il manquait. Il ne relit pas seul les documents déjà importés & Si vous le voulez, faites relire ces documents (manuel utilisateur, \emph{Faire relire le QR d'un document}). % R2684
     \\
@@ -916,13 +971,14 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
     \\
     0.19.1 & à certains écrans, « 1.250 » était lu un franc vingt-cinq. Kesh refuse désormais ce montant & Relisez les prix des articles, le montant minimum, les frais de rappel, les soldes de départ et les factures saisis ainsi. % R2690
     \\
+    0.23.1, avec un lot de paiement déjà créé & le fichier d'un lot arrondit désormais chaque montant au centime. L'ancien lot garde son total & Si vous téléchargez de nouveau son fichier, son total peut différer, d'un demi-centime au plus par facture. % R2656
+    \\
 \end{keshrefus}}
 
 \keshregles
 
 \begin{itemize}
-    \item \keshAttention\ Avant de supprimer un import, vérifiez que vous avez encore le fichier de la banque. % R2691
-    \item Kesh ne corrige pas les transactions déjà importées. Un import ne se supprime que si aucune de ses transactions n'est rapprochée. Annulez d'abord ces rapprochements (manuel utilisateur, \emph{Supprimer un import}). % R2691
+    \item \keshAttention\ Kesh ne corrige pas les transactions déjà importées. Supprimer un import oblige souvent à refaire aussi les imports suivants~: lisez d'abord la marche au manuel utilisateur, \emph{Supprimer un import}. % R2691
     \item Un fichier \texttt{.keshbackup} d'avant la 0.16.0 ne s'importe pas dans la dernière version. Il se restaure dans la version qui l'a écrit, que vous mettez ensuite à jour. % R2693
     \item Une base, une copie ou un fichier \texttt{.keshbackup} d'avant la 0.17.4 contient des jetons de session lisibles. Gardez-les comme des secrets. % R2694
     \item Avant de remettre la 0.17.3 à la place de la 0.17.4, arrêtez Kesh et lancez \texttt{DELETE FROM refresh\_\allowbreak tokens;} dans sa base. Sinon, une copie de la base ouvrirait une session. % R2695
@@ -944,7 +1000,7 @@ Faites ces gestes à la place des étapes de la partie \emph{Mettre à jour} (\S
     \item Prenez la copie du compose et de \keshpath{.env} faite à la partie \emph{Sauvegarder}. % R2696
     \item Téléchargez le nouveau compose, et lui seul. Tapez ces lignes sans \texttt{sudo}, même sur Synology~: % R2696
 \begin{lstlisting}[language=bash]
-DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.33.1
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.34.0
 curl -fsSL "$DEPOT/docker-compose.yml" -o docker-compose.yml
 \end{lstlisting}
     Sur Synology, la seconde ligne devient~:

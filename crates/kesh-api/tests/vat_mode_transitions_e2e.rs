@@ -17,6 +17,7 @@ mod common;
 use std::sync::Arc;
 
 use common::horloge::HorlogeReglable;
+use common::loyers;
 use common::tva::*;
 use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_settings::{VatConsideration, VatPeriodicity};
@@ -9235,4 +9236,231 @@ async fn justificatifs_de_transition_apres_un_avoir(pool: MySqlPool) {
             [("creditNote".to_string(), r["id"].as_i64().unwrap())]
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// Les loyers (Epics 80 et 116, #223) : un vrai bail soumis à la TVA, ses factures
+// préparées et validées par les routes des loyers
+// ---------------------------------------------------------------------------
+
+/// Un bail mensuel de 1 500 francs, soumis à la TVA au taux normal, dès janvier 2026.
+async fn bail_soumis(m: &M) -> (loyers::M, i64) {
+    let l = loyers::monter_sur(&m.c.pool, m.c.clone()).await;
+    let mut champs = loyers::champs(&l, d(2026, 1, 1));
+    champs.vat_code_id = Some(m.normal);
+    let bail = loyers::bail(&l, "Local", champs).await;
+    (l, bail)
+}
+
+/// Le loyer du `mois` (`AAAA-MM`), préparé puis validé par le lot. Toujours :
+/// base 1 500, TVA 1 500 × 8,1 % = 121,50, total 1 621,50.
+async fn loyer_du_mois(m: &M, (l, bail): &(loyers::M, i64), mois: &str) -> i64 {
+    let id = loyers::facture_preparee(l, mois, *bail).await;
+    let v = version(m, id).await;
+    let (s, b) = post(
+        &m.c,
+        "/api/v1/leases/invoices/validate",
+        json!({ "invoices": [{ "invoiceId": id, "version": v }] }),
+    )
+    .await;
+    assert_eq!((s, &b["failed"]), (200, &json!([])), "{b}");
+    id
+}
+
+/// `(chiffre d'affaires imposable, impôt dû)` au formulaire d'un trimestre : le chiffre 299
+/// est le 200 moins les déductions, dont les diminutions (235).
+async fn declare(m: &M, annee: i32, trimestre: u32) -> (Decimal, Decimal) {
+    let (s, f) = get(
+        &m.c,
+        &format!("/api/v1/vat-periods/{annee}/{trimestre}/form"),
+    )
+    .await;
+    assert_eq!(s, 200, "{annee}/{trimestre} : {f}");
+    let imposable = f["figures"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["box"] == 299)
+        .map(|x| dec_de(&x["amount"]))
+        .unwrap_or_else(|| panic!("chiffre 299 absent : {f}"));
+    (imposable, dec_de(&f["totals"]["taxDue"]))
+}
+
+/// Le chiffre d'affaires imposable et l'impôt dû, sur les douze trimestres de 2026 à 2028.
+async fn declare_en_tout(m: &M) -> (Decimal, Decimal) {
+    let mut t = (Z, Z);
+    for (annee, trimestre) in TOUTES {
+        let (imposable, impot) = declare(m, annee, trimestre).await;
+        t = (t.0 + imposable, t.1 + impot);
+    }
+    t
+}
+
+/// La correction proposée pour la seule pièce ouverte, le loyer `id` :
+/// `(impôt, base)`, valeurs absolues.
+fn repris(v: &Value, id: i64) -> (Decimal, Decimal) {
+    let pieces = v["proposal"]["pieces"].as_array().unwrap();
+    assert_eq!(pieces.len(), 1, "{v}");
+    assert_eq!(pieces[0]["id"], id, "{v}");
+    let differee = pieces[0]["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["vat"]["role"] == "tax_deferred")
+        .unwrap_or_else(|| panic!("{v}"));
+    (
+        dec_de(&differee["debit"]) + dec_de(&differee["credit"]),
+        dec_de(&differee["vat"]["baseAmount"]).abs(),
+    )
+}
+
+/// Un loyer encore ouvert au passage **convenu → reçu**.
+///
+/// À la main. Loyer de décembre 2026 : base 1 500, TVA 121,50, total 1 621,50, déclaré en
+/// entier au T4 2026. Encaissé en décembre : 540,50, soit un tiers. Reste 1 081, dont TVA
+/// 121,50 × 2/3 = 81,00 sur une base de 1 500 × 2/3 = 1 000,00.
+/// Transition au 1.1.2027 : ces 81,00 et 1 000,00 sortent au T1 2027 (chiffre 235). Reste encaissé en
+/// avril : ils reviennent au T2 2027. En tout, 1 500 et 121,50, une seule fois.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_ouvert_convenu_vers_recu_declare_une_seule_fois(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let bail = bail_soumis(&m).await;
+    let id = loyer_du_mois(&m, &bail, "2026-12").await;
+    regle(&m, id, "540.50", "2026-12-20").await;
+    assert_eq!(declare(&m, 2026, 4).await, (dec!(1500), dec!(121.50)));
+
+    let v = transition(&m, 2027).await;
+    assert_eq!(v["proposal"]["totals"]["taxDue"], "-81.00", "{v}");
+    assert_eq!(repris(&v, id), (dec!(81.00), dec!(1000.00)));
+    transitionner(&m, 2027).await;
+    assert_eq!(
+        impose(&restes(&m, PieceRef::Invoice(id)).await, m.normal),
+        (dec!(81.00), dec!(1000.00))
+    );
+    // 121,50 dus à la facture, 81,00 mis en attente : reste 40,50, la part encaissée.
+    assert_eq!(solde(&m, m.c.tva_due).await, dec!(-40.50));
+    assert_eq!(solde(&m, m.dif).await, dec!(-81.00));
+
+    regle(&m, id, "1081.00", "2027-04-10").await;
+    assert!(restes(&m, PieceRef::Invoice(id)).await.est_nul());
+    assert_eq!(declare(&m, 2026, 4).await, (dec!(1500), dec!(121.50)));
+    assert_eq!(declare(&m, 2027, 1).await, (dec!(-1000), dec!(-81)));
+    assert_eq!(chiffre_235(&m, 2027).await, dec!(1000));
+    assert_eq!(declare(&m, 2027, 2).await, (dec!(1000), dec!(81)));
+    assert_eq!(declare_en_tout(&m).await, (dec!(1500), dec!(121.50)));
+    assert_eq!(solde(&m, m.c.tva_due).await, dec!(-121.50));
+    assert_eq!(solde(&m, m.dif).await, Z);
+    assert_eq!(solde(&m, m.c.seeded.accounts["1100"]).await, Z);
+}
+
+/// Un loyer encore ouvert au passage **reçu → convenu**.
+///
+/// À la main. Loyer de décembre 2027 : base 1 500, TVA 121,50, total 1 621,50, rien de
+/// déclaré à la facture. Encaissé en décembre : 540,50, un tiers, soit 500,00 et 40,50 au
+/// T4 2027. Transition au 1.1.2028 : le reste, 1 000,00 et 81,00, est dû au T1 2028.
+/// Encaissé en avril 2028 : deux lignes, la caisse et la créance, et rien au T2 2028.
+/// En tout, 1 500 et 121,50, une seule fois.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_ouvert_recu_vers_convenu_declare_une_seule_fois(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let bail = bail_soumis(&m).await;
+    let id = loyer_du_mois(&m, &bail, "2027-12").await;
+    assert_eq!(declare(&m, 2027, 4).await, (Z, Z));
+    regle(&m, id, "540.50", "2027-12-20").await;
+    assert_eq!(declare(&m, 2027, 4).await, (dec!(500), dec!(40.50)));
+
+    let v = transition(&m, 2028).await;
+    assert_eq!(v["proposal"]["totals"]["taxDue"], "81.00", "{v}");
+    assert_eq!(repris(&v, id), (dec!(81.00), dec!(1000.00)));
+    transitionner(&m, 2028).await;
+    assert!(restes(&m, PieceRef::Invoice(id)).await.est_nul());
+    assert_eq!(solde(&m, m.c.tva_due).await, dec!(-121.50));
+    assert_eq!(solde(&m, m.dif).await, Z);
+
+    let r = regle(&m, id, "1081.00", "2028-04-10").await;
+    assert_eq!(
+        lignes(&m, r["journalEntryId"].as_i64().unwrap()).await,
+        [
+            (m.c.seeded.accounts["1000"], dec!(1081.00), Z, None),
+            (m.c.seeded.accounts["1100"], Z, dec!(1081.00), None),
+        ]
+    );
+    assert_eq!(declare(&m, 2027, 4).await, (dec!(500), dec!(40.50)));
+    assert_eq!(declare(&m, 2028, 1).await, (dec!(1000), dec!(81)));
+    assert_eq!(declare(&m, 2028, 2).await, (Z, Z));
+    assert_eq!(declare_en_tout(&m).await, (dec!(1500), dec!(121.50)));
+    assert_eq!(solde(&m, m.c.tva_due).await, dec!(-121.50));
+    assert_eq!(solde(&m, m.c.seeded.accounts["1100"]).await, Z);
+}
+
+/// L'avoir sur un loyer soumis à la TVA, en contre-prestations reçues.
+///
+/// À la main, chaque loyer : créance 1 621,50, produit 1 500, TVA différée 121,50.
+/// - Mars 2027, jamais encaissé, avoir en avril : l'écriture de l'avoir inverse les trois
+///   montants ; tous les comptes reviennent à zéro, rien au T1 ni au T2 2027.
+/// - Juillet 2027, encaissé le 5 : le T3 porte 1 500 et 121,50, la TVA quitte l'attente.
+///   L'avoir est refusé, sans rien écrire : la TVA d'un loyer payé ne s'annule pas seule.
+///   Le règlement annulé, le T3 revient à zéro et les 121,50 en attente ; l'avoir de
+///   septembre passe alors, et tout revient à zéro.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn avoir_sur_un_loyer_en_contre_prestations_recues(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let bail = bail_soumis(&m).await;
+    let (creance, produit) = (m.c.seeded.accounts["1100"], bail.0.loyers);
+    let soldes = async || {
+        (
+            solde(&m, creance).await,
+            solde(&m, produit).await,
+            solde(&m, m.dif).await,
+            solde(&m, m.c.tva_due).await,
+        )
+    };
+    let facture = (dec!(1621.50), dec!(-1500.00), dec!(-121.50), Z);
+    let role = |r: &str| Some(r.to_string());
+    let miroir = |mut l: Vec<(i64, Decimal, Decimal, Option<String>)>| {
+        l.sort();
+        let mut attendu = vec![
+            (creance, Z, dec!(1621.50), None),
+            (produit, dec!(1500.00), Z, role("base_deferred")),
+            (m.dif, dec!(121.50), Z, role("tax_deferred")),
+        ];
+        attendu.sort();
+        assert_eq!(l, attendu);
+    };
+
+    // Avant l'encaissement.
+    let mars = loyer_du_mois(&m, &bail, "2027-03").await;
+    assert_eq!(soldes().await, facture);
+    let (s, a) = avoir(&m, mars, "2027-04-20").await;
+    assert_eq!(s, 201, "{a}");
+    assert_eq!(a["warnings"], json!([]), "{a}");
+    miroir(lignes(&m, a["journalEntryId"].as_i64().unwrap()).await);
+    assert_eq!(soldes().await, (Z, Z, Z, Z));
+    assert!(restes(&m, PieceRef::Invoice(mars)).await.est_nul());
+    assert_eq!(declare_en_tout(&m).await, (Z, Z));
+
+    // Après l'encaissement.
+    let juillet = loyer_du_mois(&m, &bail, "2027-07").await;
+    let r = regle(&m, juillet, "1621.50", "2027-07-05").await;
+    let encaisse = (Z, dec!(-1500.00), Z, dec!(-121.50));
+    assert_eq!(soldes().await, encaisse);
+    assert_eq!(declare(&m, 2027, 3).await, (dec!(1500), dec!(121.50)));
+    let avant = empreinte_des_livres(&m).await;
+    let (s, b) = avoir(&m, juillet, "2027-09-20").await;
+    assert_eq!(
+        (s, code_erreur(&b)),
+        (409, "CREDIT_NOTE_INVOICE_SETTLED"),
+        "{b}"
+    );
+    assert_eq!(empreinte_des_livres(&m).await, avant, "rien d'écrit");
+
+    let (s, b) = annuler_reglement(&m, juillet, &r["journalEntryId"]).await;
+    assert!(s == 200 || s == 201, "{b}");
+    assert_eq!(soldes().await, facture);
+    assert_eq!(declare(&m, 2027, 3).await, (Z, Z));
+    let (s, a) = avoir(&m, juillet, "2027-09-20").await;
+    assert_eq!(s, 201, "{a}");
+    miroir(lignes(&m, a["journalEntryId"].as_i64().unwrap()).await);
+    assert_eq!(soldes().await, (Z, Z, Z, Z));
+    assert_eq!(declare_en_tout(&m).await, (Z, Z));
 }

@@ -995,7 +995,7 @@
 				>
 					{i18nMsg(
 						'settings-invoicing-rounding-threshold-hint',
-						"Jusqu'à ce montant, Kesh propose le compte de différences d'arrondi pour l'écart d'un règlement par le relevé (Régler des factures…, ou une ligne marquée des propositions) ; au-delà, un autre traitement selon le cas — frais bancaires, perte sur débiteur — ou aucun compte (voir le manuel). Vous acceptez ou modifiez le compte proposé. De 0 à 1.00, au centime ; 0.05 par défaut. Le changer ne touche aucune écriture passée.",
+						"Jusqu'à ce montant, Kesh propose le compte de différences d'arrondi pour l'écart d'un règlement par le relevé (Régler des factures…, ou une ligne marquée des propositions) ; au-delà, un autre traitement selon le cas — frais bancaires, perte sur débiteur — ou aucun compte (voir le manuel). Vous acceptez ou modifiez le compte proposé. Un loyer payé en moins suit une autre règle (voir le manuel). De 0 à 1.00, au centime ; 0.05 par défaut. Le changer ne touche aucune écriture passée.",
 					)}
 				</p>
 			</div>

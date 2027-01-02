@@ -329,3 +329,27 @@ Les numéros R3724 à R3739, R3589 à R3599, R3634 à R3649, R3680 à R3689 et
 R3774 à R3799 restent libres. R3707 à R3709 servent depuis le 2026-12-29 à
 `comptes-prestataires.tex`, hors du décompte (réunion de la v0.33.0) : montant arrondi à zéro ; compte
 ordinaire déjà employé (R1476 du contributeur) ; identifiant PayPal en conflit (R1480).
+
+## Réunion des loyers et de la 0.33.0 (0.34.0, 2026-12-29)
+
+Hors du décompte ci-dessus. Les règles des loyers (R3300 à R3371, avec des trous) gardent leur numéro, au chapitre
+« Réconciliation bancaire ». Les numéros R3500 à R3507, employés des deux côtés, sont renumérotés du
+côté des loyers et des prix datés : R4722 à R4729. Les numéros libres suivants partent de R4743. R3492 est retirée (story 70-1b-4) et son numéro ne se réemploie pas.
+
+| Règle | Contenu | Chapitre |
+|---|---|---|
+| R4722 à R4725 | Prix datés : quatre refus de l'historique d'un article | `carnet-d-adresses.tex` |
+| R4726 | Une sauvegarde d'avant la 0.34.0 ramène un seul prix par article | `sauvegarde-et-restauration.tex` |
+| R4727 à R4729 | Prix datés et type d'article dans l'export CSV | `exports-de-souverainete.tex` |
+| R4730 | Prix passé, prix du jour : refus hors Administrateur connecté | `securite.tex` |
+| R4731 à R4733 | Glossaire : fiche de bail, immeuble, objet | `annexes.tex` |
+| R4734 | Limite : ni facture des charges, ni mois partiel | `annexes.tex` |
+| R4735 | Couleurs de la pastille du score | `reconciliation-bancaire.tex` |
+| R4736 | Tableau A : loyer payé en moins | `reconciliation-bancaire.tex` |
+| R4737 | Tableau A : loyer payé par quelqu'un d'autre | `reconciliation-bancaire.tex` |
+| R4738, R4739 | Tableau A : plusieurs loyers d'un virement, au montant exact ou en moins | `reconciliation-bancaire.tex` |
+| R4740 | Loyer déjà payé, un autre mois étant ouvert | `reconciliation-bancaire.tex` |
+| R4741, R4742 | Prix du jour remplacé : l'ancien montant au journal d'audit ; refus après minuit | `carnet-d-adresses.tex` |
+
+Preuve des lignes R4736 à R4740 : `crates/kesh-api/tests/gestes_de_rapprochement_e2e.rs`, tests
+`loyer_*` et `loyers_*`.

@@ -180,6 +180,36 @@ async fn find_in_dedup_window_returns_only_within_period(pool: MySqlPool) {
     assert_eq!(result[0].reference.as_deref(), Some("INSIDE"));
 }
 
+/// Les lignes se lisent par `id` croissant, non par date : ici, les dates vont à l'inverse.
+#[sqlx::test(migrations = "./test-schema")]
+async fn find_in_dedup_window_returns_rows_by_id(pool: MySqlPool) {
+    let company_id = create_test_company(&pool, "Acme").await;
+    let user_id = create_test_user(&pool, "alice", company_id).await;
+    let bank_id = create_test_bank_account(&pool, company_id, "CH4431999123000889012").await;
+    let autre_id = create_test_bank_account(&pool, company_id, "CH9300762011623852957").await;
+    let le = |jour| NaiveDate::from_ymd_opt(2026, 5, jour).unwrap();
+    // Un autre compte, assez fourni pour que l'index par date serve.
+    let autres = (0..300).map(|i| make_tx(company_id, autre_id, le(1 + i % 28), dec!(1), "X"));
+    let lignes = [20, 15, 10, 5].map(|j| make_tx(company_id, bank_id, le(j), dec!(2), "R"));
+    seed_import_with_txs(
+        &pool,
+        company_id,
+        autre_id,
+        user_id,
+        HASH_A,
+        autres.collect(),
+    )
+    .await;
+    seed_import_with_txs(&pool, company_id, bank_id, user_id, HASH_B, lignes.to_vec()).await;
+
+    let lues = bank_transactions::find_in_dedup_window(&pool, company_id, bank_id, le(1), le(31))
+        .await
+        .unwrap();
+    assert_eq!(lues.len(), 4);
+    assert!(lues.windows(2).all(|l| l[0].id < l[1].id));
+    assert_eq!(lues[0].booking_date, le(20));
+}
+
 #[sqlx::test(migrations = "./test-schema")]
 async fn find_in_dedup_window_scopes_by_company(pool: MySqlPool) {
     // T3.2#2 / AC #25 (KF-002 Pattern 1) — multi-tenant : transactions

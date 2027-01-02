@@ -37,3 +37,8 @@ export function hexWinAnsi(texte: string): string {
 export function tjDe(texte: string): string {
 	return `<${hexWinAnsi(texte)}> tj`;
 }
+
+/** Le nombre de pages d'un PDF de Kesh : ses objets `/Type /Page`, que `lopdf` écrit sans espace. */
+export function nombreDePages(pdf: Buffer): number {
+	return (pdf.toString('latin1').match(/\/Type\s*\/Page(?!s)/g) ?? []).length;
+}

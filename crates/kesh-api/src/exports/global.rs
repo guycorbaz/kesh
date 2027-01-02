@@ -73,12 +73,19 @@ use crate::exports::csv_tables::serialize_vat_return_settlement_cancellations_cs
 use crate::exports::csv_tables::serialize_vat_instalments_csv;
 // Story 41-3 — les pièces jointes aux écritures.
 use crate::exports::csv_tables::serialize_journal_entry_documents_csv;
+use crate::exports::csv_tables::{serialize_building_units_csv, serialize_buildings_csv};
+use crate::exports::csv_tables::{
+    serialize_lease_amounts_csv, serialize_lease_parties_csv, serialize_leases_csv,
+};
+// Story 70-1a — l'historique daté des prix des articles.
+use crate::exports::csv_tables::serialize_product_prices_csv;
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
 use kesh_db::entities::audit_log::AuditLogEntry;
 use kesh_db::entities::contact_person::ContactPerson;
 use kesh_db::entities::imported_supplier_invoice::ImportedSupplierInvoice;
 use kesh_db::entities::journal_entry_document::JournalEntryDocument;
+use kesh_db::entities::product_price::ProductPrice;
 use kesh_db::entities::vat_return::{
     VatReturnDocumentRecord, VatReturnLineRecord, VatReturnRecord,
     VatReturnSettlementCancellationRecord,
@@ -221,6 +228,17 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // Story 41-3 (#235) : la liste des pièces jointes aux écritures, à rattacher
     // comprises ; les fichiers restent dans la seule sauvegarde.
     "journal_entry_documents",
+    // Story 80-1a : les fiches de bail et l'historique daté de leur loyer.
+    "leases",
+    "lease_amounts",
+    // Story 116-3 : les personnes du bail.
+    "lease_parties",
+    // Story 80-4a : les immeubles et leurs objets, loués ou non.
+    "buildings",
+    "building_units",
+    // Story 70-1a (#1832) : l'historique daté des prix des articles — scopé
+    // par jointure sur `products` (la table n'a pas de `company_id`).
+    "product_prices",
 ];
 
 /// Les tables **délibérément absentes** de l'export, et pourquoi.
@@ -234,7 +252,7 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// vers une autre application n'a besoin que des données comptables ; seuls les
 /// backups de Kesh pour restaurer dans Kesh ont besoin de toutes les
 /// informations »*. Les quatorze ci-dessous sont **dans la sauvegarde**, qui porte
-/// les 57 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
+/// les 63 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
 /// 32-8a : + `mcp_sends` ; Story 32-10a-i : + `mcp_prompts`,
 /// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi ;
 /// Story tva1-1a : + `vat_codes`, `vat_code_equivalences`, exportées aussi ;
@@ -243,7 +261,11 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// exportées aussi ; Story tva4b-1 : + `vat_return_settlement_cancellations`,
 /// exportée aussi ; Story 86-1a : + `vat_activities`, `vat_net_rates`,
 /// exportées aussi ; Story 87-5a : + `vat_instalments`, exportée aussi ;
-/// Story 41-3 : + `journal_entry_documents`, exportée aussi).
+/// Story 41-3 : + `journal_entry_documents`, exportée aussi ;
+/// Story 80-1a : + `leases`, `lease_amounts`, exportées aussi ;
+/// Story 80-4a : + `buildings`, `building_units`, exportées aussi ; Story
+/// 116-3 : + `lease_parties`, exportée aussi ; Story 70-1a : + `product_prices`,
+/// exportée aussi).
 pub const TABLES_HORS_EXPORT: &[(&str, &str)] = &[
     (
         "invoice_number_sequences",
@@ -411,6 +433,7 @@ struct LignesLues {
     journal_entry_lines_rows: Vec<JournalEntryLine>,
     contacts_rows: Vec<Contact>,
     products_rows: Vec<Product>,
+    product_prices_rows: Vec<ProductPrice>,
     invoices_rows: Vec<Invoice>,
     invoice_lines_rows: Vec<InvoiceLine>,
     bank_accounts_rows: Vec<BankAccount>,
@@ -447,6 +470,11 @@ struct LignesLues {
     vat_return_settlement_cancellations_rows: Vec<VatReturnSettlementCancellationRecord>,
     vat_instalments_rows: Vec<kesh_db::entities::vat_instalment::VatInstalmentRecord>,
     journal_entry_documents_rows: Vec<JournalEntryDocument>,
+    leases_rows: Vec<kesh_db::entities::lease::Lease>,
+    lease_amounts_rows: Vec<kesh_db::entities::lease::LeaseAmount>,
+    lease_parties_rows: Vec<kesh_db::entities::lease::LeaseParty>,
+    buildings_rows: Vec<kesh_db::entities::building::Building>,
+    building_units_rows: Vec<kesh_db::entities::building::BuildingUnit>,
 }
 
 /// Cœur de la lecture : toutes les tables sauf la société, déjà lue par
@@ -497,6 +525,11 @@ async fn build_global_export_in(
     let products_rows = lire!(
         "products.csv",
         kesh_db::repositories::products::list_all_by_company(snap.conn(), company_id)
+    );
+    // Story 70-1a (#1832) : l'historique daté des prix, lu dans le même instantané.
+    let product_prices_rows = lire!(
+        "product_prices.csv",
+        kesh_db::repositories::products::list_all_prices_by_company(snap.conn(), company_id)
     );
     let invoices_rows = lire!(
         "invoices.csv",
@@ -696,6 +729,31 @@ async fn build_global_export_in(
             company_id
         )
     );
+    // Story 80-1a — fiches de bail (archivées comprises) et historique des
+    // montants, scopé par jointure sur `leases`.
+    let leases_rows = lire!(
+        "leases.csv",
+        kesh_db::repositories::leases::list_all_by_company(snap.conn(), company_id)
+    );
+    let lease_amounts_rows = lire!(
+        "lease_amounts.csv",
+        kesh_db::repositories::leases::list_all_amounts_by_company(snap.conn(), company_id)
+    );
+    // Story 116-3 — personnes des baux, scopées de même.
+    let lease_parties_rows = lire!(
+        "lease_parties.csv",
+        kesh_db::repositories::leases::list_all_parties_by_company(snap.conn(), company_id)
+    );
+    // Story 80-4a — immeubles et objets, archivés compris ; les objets, scopés
+    // par jointure sur `buildings`.
+    let buildings_rows = lire!(
+        "buildings.csv",
+        kesh_db::repositories::buildings::list_all_by_company(snap.conn(), company_id)
+    );
+    let building_units_rows = lire!(
+        "building_units.csv",
+        kesh_db::repositories::buildings::list_all_units_by_company(snap.conn(), company_id)
+    );
 
     Ok(LignesLues {
         company_rows,
@@ -705,6 +763,7 @@ async fn build_global_export_in(
         journal_entry_lines_rows,
         contacts_rows,
         products_rows,
+        product_prices_rows,
         invoices_rows,
         invoice_lines_rows,
         bank_accounts_rows,
@@ -741,6 +800,11 @@ async fn build_global_export_in(
         vat_return_settlement_cancellations_rows,
         vat_instalments_rows,
         journal_entry_documents_rows,
+        leases_rows,
+        lease_amounts_rows,
+        lease_parties_rows,
+        buildings_rows,
+        building_units_rows,
     })
 }
 
@@ -760,6 +824,7 @@ fn assembler_le_zip(
         journal_entry_lines_rows,
         contacts_rows,
         products_rows,
+        product_prices_rows,
         invoices_rows,
         invoice_lines_rows,
         bank_accounts_rows,
@@ -796,6 +861,11 @@ fn assembler_le_zip(
         vat_return_settlement_cancellations_rows,
         vat_instalments_rows,
         journal_entry_documents_rows,
+        leases_rows,
+        lease_amounts_rows,
+        lease_parties_rows,
+        buildings_rows,
+        building_units_rows,
     } = lu;
 
     // -------- 2 & 3 & 4. Serialize + SHA-256 + assemblage ordonné --------
@@ -996,6 +1066,28 @@ fn assembler_le_zip(
         "journal_entry_documents.csv",
         journal_entry_documents_rows,
         serialize_journal_entry_documents_csv
+    );
+    push_csv!("leases.csv", leases_rows, serialize_leases_csv);
+    push_csv!(
+        "lease_amounts.csv",
+        lease_amounts_rows,
+        serialize_lease_amounts_csv
+    );
+    push_csv!(
+        "lease_parties.csv",
+        lease_parties_rows,
+        serialize_lease_parties_csv
+    );
+    push_csv!("buildings.csv", buildings_rows, serialize_buildings_csv);
+    push_csv!(
+        "building_units.csv",
+        building_units_rows,
+        serialize_building_units_csv
+    );
+    push_csv!(
+        "product_prices.csv",
+        product_prices_rows,
+        serialize_product_prices_csv
     );
 
     // ⛔ **Le nombre est DÉRIVÉ, il ne s'écrit plus.** Il était codé en dur à

@@ -21,6 +21,10 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, k) => String(args[k] ?? '')) : fallback,
 }));
 
+// #2370 (D4) — le toast d'une fenêtre fermée sur un refus.
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('svelte-sonner', () => ({ toast: { error: toastError } }));
+
 // Story 19-5 — mock listProjects (chargé via $effect dans le composant).
 const listProjectsMock = vi.fn(async () => [] as unknown[]);
 vi.mock('$lib/features/projects/projects.api', () => ({
@@ -43,6 +47,7 @@ function makeProposal(amount: string = '-10700.00'): ReconciliationProposal {
 			amount,
 			currency: 'CHF',
 			counterpartyName: 'BATCH SALARIES',
+			details: '',
 		},
 		candidates: [],
 		notice: null,
@@ -123,6 +128,7 @@ describe('TransactionSplitModal', () => {
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 
 		// Au moins 2 lignes initialement (MIN_SPLITS).
@@ -147,6 +153,7 @@ describe('TransactionSplitModal', () => {
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		// Chaque ligne a son sélecteur projet.
 		await findByTestId('split-line-project-0');
@@ -162,6 +169,7 @@ describe('TransactionSplitModal', () => {
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		await findByTestId('split-row-0');
 		expect(queryByTestId('split-line-project-0')).toBeNull();
@@ -175,6 +183,7 @@ describe('TransactionSplitModal', () => {
 			proposal: makeProposal('-100.00'),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 
 		const submit = (await findByTestId('split-submit')) as HTMLButtonElement;
@@ -190,6 +199,7 @@ describe('TransactionSplitModal', () => {
 			proposal: makeProposal('-100.00'),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 
 		// Remplir un montant qui ne balance pas.
@@ -211,6 +221,7 @@ describe('TransactionSplitModal', () => {
 			proposal: makeProposal('-100.00'),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 
 		// Add une ligne.
@@ -242,15 +253,16 @@ describe('TransactionSplitModal — soumission rejetée (Story 28-2, B14)', () =
 		vi.restoreAllMocks();
 	});
 
-	async function soumettre(rejet: unknown) {
+	const cb = { onOpenChange: vi.fn(), onSuccess: vi.fn(), onStale: vi.fn() };
+
+	async function soumettre(rejet: unknown, proposal = makeProposal('-100.00')) {
 		mockApi.splitTransaction.mockRejectedValue(rejet);
 		const r = render(TransactionSplitModal, {
 			open: true,
-			onOpenChange: () => {},
 			bankAccountId: 17,
-			proposal: makeProposal('-100.00'),
+			proposal,
 			accounts: makeAccounts(),
-			onSuccess: () => {},
+			...cb,
 		});
 		await choisirCompte(r.findByTestId, 0, '5000');
 		await fireEvent.input(await r.findByTestId('split-amount-0'), { target: { value: '60' } });
@@ -274,6 +286,37 @@ describe('TransactionSplitModal — soumission rejetée (Story 28-2, B14)', () =
 	it('(ii) rejet 412 BANK_ACCOUNT_NOT_CONFIGURED → l’indication du compte non configuré (M26)', async () => {
 		const r = await soumettre({ code: 'BANK_ACCOUNT_NOT_CONFIGURED', message: 'm', status: 412 });
 		expect(await r.findByTestId('split-bank-not-configured')).toBeTruthy();
+		expect(cb.onStale).not.toHaveBeenCalled();
+		expect(cb.onOpenChange).not.toHaveBeenCalled();
+	});
+
+	// #2370 (D2, D4) — comme l'écriture manuelle.
+	it('(iii) rejet 409 RECONCILIATION_POSSIBLY_ALREADY_BOOKED → toast, fermeture, relecture ; les écritures vues sont envoyées', async () => {
+		const r = await soumettre(
+			{ code: 'RECONCILIATION_POSSIBLY_ALREADY_BOOKED', message: 'm', status: 409 },
+			{
+				...makeProposal('-100.00'),
+				alreadyBooked: {
+					settlementCount: 0,
+					entryCount: 1,
+					matchedElsewhereCount: 0,
+					providerPostedCount: 0,
+					journalEntryIds: [30],
+				},
+			},
+		);
+		await waitFor(() => expect(cb.onStale).toHaveBeenCalledTimes(1));
+		expect(mockApi.splitTransaction.mock.calls[0][4]).toEqual([30]);
+		expect(cb.onOpenChange.mock.calls).toEqual([[false]]);
+		expect(cb.onSuccess).not.toHaveBeenCalled();
+		expect(toastError).toHaveBeenCalledTimes(1);
+		expect(String(toastError.mock.calls[0][0])).toContain('Rien n’a été enregistré : une écriture qui ressemble');
+		expect(r.queryByTestId('split-error')).toBeNull();
+	});
+
+	it('(iv) une ligne sans écriture semblable n’envoie aucune liste', async () => {
+		await soumettre(new Error('boom'));
+		expect(mockApi.splitTransaction.mock.calls[0][4]).toEqual([]);
 	});
 });
 
@@ -287,6 +330,7 @@ describe('TransactionSplitModal — date en forme suisse (v0172, #880)', () => {
 			proposal: makeProposal(),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		const summary = await findByTestId('split-tx-summary');
 		expect(summary.textContent).toContain('31.05.2026');
@@ -302,6 +346,7 @@ describe('TransactionSplitModal — date en forme suisse (v0172, #880)', () => {
 			proposal: makeProposal('-1450.00'),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		const summary = await findByTestId('split-tx-summary');
 		expect(summary.textContent).toContain('-1’450.00');
@@ -346,6 +391,7 @@ describe('TransactionSplitModal — contreparties et avis (Story 34-3)', () => {
 			accounts: planDeTest(),
 			bankLedgerAccountId,
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 	}
 
@@ -645,6 +691,7 @@ describe('TransactionSplitModal — Éclater, montants et messages (Story 36-2)'
 			proposal: makeProposal(txAmount),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		await choisirCompte(r.findByTestId, 0, '5000');
 		await choisirCompte(r.findByTestId, 1, '5700');
@@ -777,6 +824,7 @@ describe('TransactionSplitModal — Éclater, montants et messages (Story 36-2)'
 			proposal: makeProposal('-100.00'),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		const message = await findByTestId('split-client-error');
 		expect(message.textContent?.trim()).toBe('Ligne 1 : compte requis');
@@ -842,6 +890,7 @@ describe('TransactionSplitModal — description sans maxlength (Story 71-2b, #13
 			proposal: makeProposal('-100.00'),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		const champ = await findByTestId('split-description-0');
 		expect(champ.hasAttribute('maxlength')).toBe(false);
@@ -855,6 +904,7 @@ describe('TransactionSplitModal — description sans maxlength (Story 71-2b, #13
 			proposal: makeProposal('-100.00'),
 			accounts: makeAccounts(),
 			onSuccess: () => {},
+			onStale: () => {},
 		});
 		await choisirCompte(findByTestId, 0, '5000');
 		await choisirCompte(findByTestId, 1, '5700');

@@ -108,7 +108,8 @@ where
     sqlx::query_as::<_, BankTransaction>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM bank_transactions \
          WHERE company_id = ? AND bank_account_id = ? \
-           AND booking_date BETWEEN ? AND ?"
+           AND booking_date BETWEEN ? AND ? \
+         ORDER BY id"
     )))
     .bind(company_id)
     .bind(bank_account_id)

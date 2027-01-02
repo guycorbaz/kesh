@@ -570,7 +570,7 @@ impl RowAccumulator {
                 }
                 self.push(row);
             }
-            RowState::SetAside(row) => self.set_aside.push(row),
+            RowState::SetAside(row) => self.set_aside.push(vec![row]),
             RowState::Unknown(e) => self.push_general(e),
         }
     }

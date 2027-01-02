@@ -664,8 +664,14 @@ async fn a_paid_invoice_moves_with_all_its_entries(pool: MySqlPool) {
             .is_some()
     );
     // Story 86-4a (AC-22) : la forme de la vente, rendue par le détail seul ;
-    // Story 86-4c (AC-20) : `saleVatIncluded`, même présence.
-    for champ in ["saleForm", "saleHasActivityCode", "saleVatIncluded"] {
+    // Story 86-4c (AC-20) : `saleVatIncluded`, même présence ;
+    // loyers (Epic 116) : `settlementAllowedFrom`, absent de la réponse du geste.
+    for champ in [
+        "saleForm",
+        "saleHasActivityCode",
+        "saleVatIncluded",
+        "settlementAllowedFrom",
+    ] {
         assert!(
             lu.as_object_mut().unwrap().remove(champ).is_some(),
             "{champ}"

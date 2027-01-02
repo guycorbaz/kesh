@@ -19,7 +19,7 @@ La page liste les transactions en attente d'un compte, avec au plus une proposit
     \item Pour les autres lignes, suivez le tableau (\S\ref{sec:quel-geste}).
 \end{keshetapes}
 
-\keshscreenshot{reconciliation-auto.png}{Propositions de réconciliation~: une ligne par transaction en attente, avec la proposition, son score et la case à cocher.}
+\keshscreenshot{reconciliation-auto.png}{Propositions de réconciliation~: une ligne par transaction, avec la communication du payeur, la proposition et son score.}
 
 \keshregles
 
@@ -31,9 +31,10 @@ La page liste les transactions en attente d'un compte, avec au plus une proposit
     \item Seuls l'\emph{Administrateur} et le \emph{Comptable} ouvrent cette page. La \emph{Consultation} ne la voit pas au menu~; l'adresse la mène à \emph{Relevés bancaires}. % R3503
     \item Un compte archivé ou un compte de prestataire (\S\ref{sec:comptes-paypal}) ne s'ouvre pas ici. % R3504
     \item Sur un compte bancaire clos, Kesh refuse d'accepter, de rejeter et d'écrire. Rouvrez d'abord le compte (\S\ref{sec:clore-compte-bancaire}). % R3505
-    \item Deux personnes ne traitent pas le même compte à la fois. Kesh dit qu'il est «~en cours de réconciliation par un autre utilisateur~»~; réessayez. % R3506
+    \item Deux personnes ne traitent pas le même compte à la fois. Kesh dit qu'un compte bancaire concerné «~est occupé par un autre traitement~»~; réessayez. % R3506
     \item Si la page n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R3507, R1746
     \item Une ligne porte une seule proposition. \emph{Accepter} accepte ce que l'écran montre. % R3508
+    \item La \textbf{communication} du payeur figure sous la contrepartie, coupée à deux lignes. Un clic l'ouvre en entier. % R2128
     \item Une entrée d'argent ne règle que des factures clients, une sortie que des factures fournisseurs. La transaction est en CHF et de montant non nul. % R3509
     \item Une carte de crédit ne règle aucune facture client (\S\ref{sec:ou-compte-propose}). % R3510
 \end{itemize}
@@ -52,13 +53,13 @@ Vérifiez la facture proposée, puis cochez la ligne et cliquez sur \emph{Accept
 
 \begin{itemize}
     \item La facture est validée, non payée et comptabilisée. % R3511
-    \item Le paiement tombe au plus 30 jours après la date, l'échéance ou le dernier rappel non annulé, la plus tardive des trois. Il tombe au plus tôt un jour avant la facture. % R3512
-    \item Kesh propose une facture quand le paiement égale son reste dû. Il la propose aussi quand le paiement est inférieur de 5 centimes au plus, si la référence ou le nom désigne la facture. Un paiement supérieur au reste dû n'est pas proposé, sauf le cas suivant. % R3513
+    \item Le paiement tombe au plus 30 jours après la date, l'échéance ou le dernier rappel non annulé, la plus tardive des trois. Il tombe au plus tôt un jour avant la facture. Un loyer établi depuis un bail suit d'autres dates (\S\ref{sec:facture-posterieure}, \S\ref{sec:loyer-ambigu}). % R3512
+    \item Kesh propose une facture quand le paiement égale son reste dû. Il la propose aussi quand le paiement est inférieur de 5 centimes au plus, si la référence ou le nom désigne la facture. Un paiement supérieur au reste dû n'est pas proposé, sauf le cas suivant. Un loyer payé en moins l'est toujours, s'il est désigné (\S\ref{sec:loyer-paye-en-moins}). % R3513
     \item Une facture est aussi proposée quand le paiement égale exactement son reste dû plus ses frais de rappel non encaissés. Un montant entre les deux ne l'est pas. % R3514
     \item Un paiement un peu inférieur porte la marque «~\emph{Écart à traiter}~» (\S\ref{sec:lignes-ecart}).
 \end{itemize}
 
-\textbf{Une facture datée après le paiement.}\label{sec:facture-posterieure} Une facture datée de plus d'un jour après le paiement n'est pas proposée. Elle n'est refusée à l'acceptation que si elle a été redatée entre-temps. % R3517
+\textbf{Une facture datée après le paiement.}\label{sec:facture-posterieure} Une facture datée de plus d'un jour après le paiement n'est pas proposée. Un loyer sans TVA fait exception~: il se règle jusqu'à un mois avant la date de sa facture (\S\ref{sec:loyer-paye-avance}). Une facture proposée n'est refusée à l'acceptation que si elle a été redatée entre-temps. % R3517
 
 \subsection{Les factures fournisseurs proposées}\label{sec:matching-fournisseur}
 
@@ -121,15 +122,17 @@ Rien à faire~: la ligne montre la proposition la mieux notée. Comparez-la avec
     \keshtableheader{Critère} & \keshtableheader{Ce qui compte} \\
     \midrule
     Montant, 50~\% & Exactement le reste dû au centime, ou ce reste plus les frais de rappel non encaissés. \\ % R3527
-    Référence d'une facture client, 40~\% & La référence QR, sinon le numéro de la facture contenu dans la référence. Quatre premiers caractères communs donnent la moitié. \\ % R3528
-    Référence d'une facture fournisseur & Elle égale la référence de paiement ou le numéro du fournisseur, sur six caractères au moins. Le numéro interne ne compte jamais. \\
-    Contact, 10~\% & Le nom de la contrepartie contient celui du tiers, ou l'inverse. \\
+    Référence d'une facture client, 40~\% & La référence QR, sinon le numéro complet de la facture, dans la référence ou dans la communication. Un morceau de numéro dans la référence donne la moitié (\S\ref{sec:numero-communication}). \\ % R3528
+    Référence d'une facture fournisseur & Elle égale la référence de paiement ou le numéro du fournisseur, sur six caractères au moins. Ni le numéro interne ni la communication ne comptent. \\
+    Client, 10~\% & Le nom du payeur est reconnu. Un nom douteux donne la moitié (\S\ref{sec:nom-du-payeur}). \\
+    Fournisseur, 10~\% & Le nom de la contrepartie contient celui du fournisseur, ou l'inverse, même à l'intérieur d'un mot. \\ % R2067
     \bottomrule
 \end{tabularx}
 
 \begin{itemize}
     \item La référence lue est celle du paiement, à défaut son identifiant de bout en bout, à défaut celui de la transaction.
-    \item À note égale, Kesh propose la facture échue la première, puis la plus ancienne. Si aucune n'est échue, celle qui échoit le plus tôt. % R3535
+    \item La pastille du score est verte dès 90~\%, jaune de 70 à 89~\%, rouge au-dessous. Le rouge ne signale pas une erreur~: la ressemblance est faible, vérifiez. La ligne s'accepte comme les autres. % R4735
+    \item À note égale, Kesh propose la facture échue la première, puis la plus ancienne. Si aucune n'est échue, celle qui échoit le plus tôt. Kesh vous fait parfois choisir (\S\ref{sec:ligne-en-attente}). % R3535
     \item Cet ordre suit la règle d'imputation de la loi, dans la mesure où Kesh la connaît. Une référence et un montant exacts priment.
 \end{itemize}
 
@@ -146,19 +149,211 @@ Vérifiez la facture désignée, puis acceptez la proposition.
 \keshregles
 
 \begin{itemize}
-    \item La référence QR désigne sa facture et elle seule, sauf une facture émise ailleurs avec la même référence. % R3530
+    \item La référence QR désigne sa facture et elle seule, sauf une facture émise ailleurs avec la même référence. Kesh ne lit alors pas la communication. % R3530
     \item Kesh la lit sans ses espaces. Elle reste reconnue sans QR-IBAN aujourd'hui, et sur le bulletin d'un rappel.
     \item Une référence d'un autre créancier ne désigne aucune facture de Kesh. Celle d'une autre installation de Kesh peut désigner la facture de même numéro. % R3531, R1600
     \item N'importez que les relevés de vos propres comptes.
     \item Une facture émise ailleurs est reconnue par sa référence d'origine citée en entier, six caractères au moins (\S\ref{sec:facture-emise-ailleurs}). % R3532
     \item Sinon, son numéro, de six caractères au moins, compte comme mot entier. Un numéro allongé d'un nom donne une note moindre. Vérifiez la proposition. % R1928
-    \item La référence classe les factures candidates~; elle n'en crée pas. Une facture hors des montants ou des dates reste écartée. % R3533
+    \item La référence classe les factures candidates~; elle n'en crée pas. Une facture hors des montants ou des dates reste écartée, sauf un loyer (\S\ref{sec:loyer-paye-en-moins}, \S\ref{sec:loyer-ambigu}). % R3533
     \item La référence d'une facture déjà payée peut laisser proposer une autre facture du même montant. Vérifiez. % R3534
 \end{itemize}
 
 \textbf{Un paiement qui porte la référence QR d'une de vos factures.}\label{sec:facture-designee-qr} Aucune règle d'affectation ne s'applique à ce crédit, quel que soit l'état de la facture. Une facture émise ailleurs est reconnue de même par la référence QR de son original. Si une autre facture est candidate, elle reste proposée. Sinon, la ligne nomme la facture désignée, dit son état et l'ouvre par un lien. Comparez alors son montant et sa date avec le paiement, puis suivez le tableau (\S\ref{sec:quel-geste}). % R3539, R2270
 
 La règle s'applique comme d'habitude à un débit, sur une carte de crédit et sans référence QR d'une facture.
+
+\subsection{Le numéro de facture dans la communication}\label{sec:numero-communication}
+
+\keshconcept
+
+Un client qui paie sans la référence QR écrit souvent le numéro de la facture dans la communication du virement. Kesh l'y cherche.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Demandez à vos clients d'écrire le \textbf{numéro complet} de la facture dans la communication.
+    \item Comparez la communication affichée avec la facture proposée, puis acceptez.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh cherche le numéro dans la référence, dans la communication et dans les identifiants de la banque. Un seul suffit pour la note entière. % R2122
+    \item Le numéro doit être complet et détaché. «~F-2026-0012-3~», «~F-2026-0012/2~» et «~AF-2026-0012~» ne citent pas la facture F-2026-0012. % R2123
+    \item Les majuscules, les espaces en trop et les points ne comptent pas. Un point entre le numéro et un chiffre compte~: «~F-2026-0012.2~» ne cite pas la facture. Si vous ajoutez une lettre après un point («~F-2026-0012.A~»), son paiement cite aussi la facture F-2026-0012. % R2123
+    \item Une communication peut citer plusieurs numéros, séparés par une espace ou une virgule. Kesh n'additionne pas les factures citées~: réglez-les ensemble (\S\ref{sec:reglement-groupe}). % R2124
+    \item Hors de la référence, le numéro doit porter au moins une lettre et six lettres ou chiffres (\S\ref{sec:numerotation-factures}). Un numéro plus simple n'est lu que dans la référence. Si elle manque, Kesh lit le premier identifiant de la banque. % R2125
+    \item Un morceau de numéro dans la référence donne la moitié de la note~: un numéro collé à d'autres caractères, ou quatre premiers caractères communs. % R2126
+    \item Un relevé CSV dont le profil n'a pas de colonne de détails ne donne aucune communication. % R2127
+    \item Une facture citée mais déjà payée, ou d'un autre montant, n'est pas proposée. Une autre facture du même montant peut l'être à sa place, par exemple si un ordre permanent garde un vieux numéro. % R2128
+\end{itemize}
+
+\subsection{Le nom du payeur}\label{sec:nom-du-payeur}
+
+\keshconcept
+
+Kesh compare le nom du payeur, tel que la banque l'écrit, à celui du client. Le nom est reconnu, douteux, ou ne compte pas. % R2060
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Écrivez sur la fiche du client son prénom et son nom, ou la raison sociale complète.
+    \item Vérifiez le nom affiché avant d'accepter.
+\end{keshetapes}
+
+\keshregles
+
+{\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}X}
+    \toprule
+    \keshtableheader{Le nom est} & \keshtableheader{Quand} \\
+    \midrule
+    Reconnu & L'un des deux noms contient l'autre, en mots entiers~: «~Peter Muster~» dans «~Herr Peter Muster~». \\ % R2061
+    Reconnu & Les deux noms ont les mêmes mots, dans un autre ordre ou avec d'autres accents~: «~Müller Anna~» et «~Anna Muller~». \\ % R2062
+    Douteux & Tous les mots du nom le plus court, deux au moins, sont dans l'autre~: «~Muller Anna~» et «~Anna Maria Müller~». \\ % R2063
+    Douteux & Un nom contient l'autre à l'intérieur d'un mot, ou la banque l'a coupé~: «~Anna Rossi~» dans «~Joanna Rossi~». \\ % R2074
+    Sans effet & Dans les autres cas~: «~Muller~» seul pour «~Anna Müller~». \\ % R2064
+    \bottomrule
+\end{tabularx}
+}
+
+\begin{itemize}
+    \item Les majuscules ne comptent pas. «~ü~», «~ue~» et «~u~» se valent, de même pour «~ä~» et «~ö~», et «~ß~» vaut «~ss~». «~Michael~» et «~Michal~» sont donc le même mot. % R2062
+    \item Un nom court est reconnu dans tout nom qui le contient~: «~Martin~» dans «~Martin Dupont~». % R2065
+    \item La forme juridique compte~: «~Muller Sarl~» est reconnu pour «~Müller Sàrl~», non pour «~Müller SA~». Écrivez-la comme la banque. % R2066
+\end{itemize}
+
+\subsection{Un loyer parmi plusieurs factures}\label{sec:loyer-ambigu}
+
+\keshconcept
+
+Un paiement peut convenir à un loyer et à une autre facture. Kesh vous fait alors choisir, plutôt que de solder la dette d'un autre. Ces règles valent pour les loyers établis depuis un bail (\S\ref{sec:factures-recurrentes}).
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Validez les loyers du mois avant de rapprocher.
+    \item Sur la ligne, cliquez sur \emph{Choisir la facture}.
+    \item Cochez la facture que le paiement règle, puis cliquez sur \emph{Choisir la facture}.
+    \item Cliquez sur \emph{Accepter}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh cherche la facture la mieux désignée~: par la référence QR ou le numéro complet, puis par un nom reconnu, puis par un nom douteux. À indice égal, un montant exact l'emporte. % R3325
+    \item La ligne fait choisir si un loyer est en jeu et que deux factures sont à égalité, ou que la première n'est pas la mieux désignée. La liste montre toutes les factures client possibles, avec la période de chaque loyer. % R3326
+    \item Des loyers du même bail à égalité ne font pas choisir. Kesh propose le plus ancien, ou celui dont la référence cite un morceau du numéro. % R3327
+    \item Un numéro complet désigne la dette, même si un autre client paie. % R3328
+    \item Un loyer reste proposé tant qu'il n'est pas soldé, sans la limite de 30 jours. Passé ce délai, si rien ne dit qui paie, la ligne demande de cocher \emph{C'est bien ce client}. Un rappel récent repousse ce délai. % R3329
+    \item Un vieux loyer impayé revient donc à chaque paiement inconnu du même montant, et retient la règle d'affectation. Si vous y renoncez, soldez-le (\S\ref{sec:solder-reste}). % R3330
+\end{itemize}
+
+\textbf{Exemple.} L'ancien locataire doit mars, 1500~francs. Le nouveau entre le 1\textsuperscript{er}~avril, au même loyer. Le 28~mars arrivent 1500~francs, sous un nom inconnu. Kesh montre les deux loyers, et vous choisissez avril.
+
+Si avril n'est pas encore validé, Kesh ne voit que mars. % R3331
+
+\subsection{Un loyer payé par quelqu'un d'autre}\label{sec:loyer-paye-par-un-autre}
+
+\keshconcept
+
+Un conjoint, un garant ou un autre client peut payer un loyer. Kesh compare le nom du payeur à ceux du bail, puis à ceux de vos autres clients. % R3439
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez les noms que montre la ligne.
+    \item Cochez \emph{Ce paiement règle bien ce loyer}, ou choisissez une autre facture.
+    \item Cliquez sur \emph{Accepter}.
+    \item Si cette personne paie souvent, notez-la dans le bail (\S\ref{sec:bail-personnes}).
+\end{keshetapes}
+
+\keshregles
+
+{\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.42\linewidth}>{\raggedright\arraybackslash}X}
+    \toprule
+    \keshtableheader{Qui paie} & \keshtableheader{Ce que Kesh demande} \\
+    \midrule
+    Une personne du bail est reconnue & Rien, sauf si un autre client a plus de mots communs avec le payeur. \\ % R3440 R3441
+    Une personne du bail et un autre client, à égalité & Une confirmation, si l'autre client est reconnu et que le payeur ne porte aucun nom du bail en entier. Sinon, rien. \\ % R3442 R3443
+    Le locataire a un nom douteux & \emph{C'est bien ce client}. \\ % R3444
+    Personne au bail, mais un autre client & \emph{Ce paiement règle bien ce loyer}. \\ % R3445 R3446
+    Personne que Kesh connaisse & Rien, sauf pour un vieux loyer (\S\ref{sec:loyer-ambigu}). \\ % R3445 R3329
+    \bottomrule
+\end{tabularx}
+}
+
+\begin{itemize}
+    \item Kesh ne regarde qui paie que si le montant est exact, et si ni la référence QR ni le numéro complet ne désigne le loyer. % R3439
+    \item Les personnes du bail sont le locataire et les \emph{Personnes du bail}, quel que soit leur rôle. Les autres clients ont la case \emph{Client} cochée, archivés compris. % R3439
+    \item Kesh ne distingue pas deux fiches de même nom. % R3443
+    \item La règle ne vaut ni pour un décompte de charges, ni pour une facture ordinaire. % R3447
+    \item Entre des loyers égaux de baux différents, Kesh fait choisir, même si une personne d'un bail paie. % R3448
+\end{itemize}
+
+\subsection{Un locataire qui doit plusieurs loyers}\label{sec:loyers-restants}
+
+\keshconcept
+
+La ligne dit quel loyer le paiement réglera, et lesquels resteront dus.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez la communication~: elle nomme parfois le mois.
+    \item Vérifiez le loyer proposé.
+    \item Pour un autre mois, cliquez sur \emph{Choisir un autre loyer} et cochez-le.
+    \item Cliquez sur \emph{Accepter}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Le locataire peut désigner le loyer qu'il paie. Sinon, le paiement va d'ordinaire au plus ancien loyer échu (art.~86 et 87~CO). Kesh ne lit pas le nom d'un mois. Vérifiez surtout si une mise en demeure est en cours. % R3332
+    \item La liste des loyers restants compte tous les baux du locataire, et le reste gardé d'un loyer payé en moins. Les loyers pas encore échus sont à part. Au-delà de six, la ligne donne le nombre et le total des autres. % R3333
+    \item Les frais de rappel, les autres factures et un loyer écrit à la main n'y figurent pas. % R3333
+    \item Chaque ligne se compte seule, sans les autres paiements de la page. % R3334
+    \item Si le loyer voulu manque à la liste, employez \emph{Régler des factures\ldots} (\S\ref{sec:reglement-groupe}). % R3335
+    \item Un loyer au montant exact passe devant un arriéré d'un autre montant. % R3336
+    \item Si des lignes cochées dépassent ensemble ce qu'un loyer doit, frais de rappel compris, \emph{Accepter} reste grisé. Choisissez un autre loyer, ou acceptez une ligne d'abord. Deux moitiés d'un loyer s'acceptent ensemble. % R3337
+\end{itemize}
+
+\textbf{Exemple.} Un locataire doit septembre à décembre. Fin décembre, il verse deux fois 1500~francs~: le loyer du mois et un arriéré. Les deux lignes proposent septembre. Vous choisissez décembre sur la ligne qu'il a désignée, puis vous acceptez les deux. % R3338
+
+\subsection{Un loyer payé en moins}\label{sec:loyer-paye-en-moins}
+
+\keshconcept
+
+Pour un loyer établi depuis un bail, ce qui manque reste dû, sauf si vous l'abandonnez. % R3313
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Vérifiez que le paiement règle bien ce loyer.
+    \item Si la ligne porte «~\emph{Écart à traiter}~», cliquez sur \emph{Traiter l'écart}.
+    \item Choisissez de garder la différence due, ou de l'abandonner.
+    \item Cliquez de nouveau sur \emph{Traiter l'écart}, au pied du panneau.
+    \item Cliquez sur \emph{Accepter}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh propose le loyer, quel que soit le montant qui manque, si la référence QR, le numéro complet ou le nom du locataire le désigne. % R3314
+    \item Le nom ne suffit pas si la référence QR du paiement est celle d'une autre facture~: un décompte de charges, ou un mois déjà payé. La ligne nomme alors cette facture. % R3314
+    \item Un loyer désigné passe avant une règle d'affectation. Si le locataire paie autre chose, n'acceptez pas~: suivez le tableau (\S\ref{sec:quel-geste}). % R3315
+    \item Une petite différence, dans la limite du seuil (\S\ref{sec:traitement-propose}), est votre choix à chaque fois. Abandonner solde la facture, par le compte de différences d'arrondi, sans correction de TVA. Sans ce compte, vous pouvez seulement garder. % R3316
+    \item Une différence plus grande reste due, sans question~: la ligne dit ce qui restera à payer. Il en va de même si le seuil est à 0, si l'écart dépasse le plafond, ou si Kesh ne peut pas lire les paramètres. % R3317
+    \item Chaque ligne a sa réponse. \emph{Modifier} la change jusqu'à l'acceptation. % R3318
+    \item Kesh rappelle combien de loyers de ce bail ont vu une différence abandonnée sur douze mois. Ce rappel ne bloque rien. % R3319
+    \item Si Kesh ne reconnaît pas le payeur, choisissez le loyer par \emph{Régler des factures\ldots} La fenêtre suit la même règle. % R3320
+    \item Quand un seul virement règle plusieurs factures, aucun reste ne peut être gardé (\S\ref{sec:quel-geste}, ligne~\ref{lig:loyers-plusieurs}). % R3321
+    \item Le reste gardé figure aux impayés et reçoit les rappels (\S\ref{sec:relances-user}). Pour y renoncer plus tard, soldez-le (\S\ref{sec:solder-reste}). Les frais de rappel non encaissés restent dus à part. % R3322
+    \item Kesh ne compare pas plus de 200 loyers ouverts supérieurs au paiement. Si rien ne désigne une facture, la ligne le dit et ne propose aucune règle. Cherchez le loyer par \emph{Régler des factures\ldots} % R3323
+    \item Une facture de loyer écrite à la main suit la règle des autres factures. % R3313
+\end{itemize}
 
 \subsection{Quand Kesh propose une règle}\label{sec:regles-masquees}
 
@@ -179,6 +374,7 @@ Acceptez la règle proposée si la transaction ne règle aucune facture.
     Crédit et débit & Une facture, un décompte ou un acompte de TVA est candidat. \\ % R3537
     Crédit & La référence ou le nom désigne une facture que le paiement dépasse de 5 centimes au plus. Ou le paiement couvre une partie de ses frais. \\
     Crédit & La référence QR désigne une de vos factures. \\
+    Crédit & Plus de 200 loyers ouverts dépassent le paiement, et rien ne désigne une facture. \\
     Débit & La référence ou le nom désigne une facture fournisseur à 5 centimes près. \\
     Débit & Un lot en cours sur ce compte contient une facture de ce montant. \\
     Débit & 200 factures fournisseurs ou plus sont à 5 centimes près. \\
@@ -219,7 +415,7 @@ Ces tableaux disent le geste à faire pour chaque ligne que vous ne pouvez pas a
     \keshligne{lig:une-a-une} & plusieurs factures réglées une à une \textbf{sur leurs fiches}, pour ce seul mouvement (par un lot~: lignes \ref{lig:lot-par-facture} à \ref{lig:lot-confirme}) & Annulez ces règlements sur les fiches, puis \emph{Régler des factures\ldots} Si une annulation est refusée, refaites les règlements déjà annulés (même date, même compte), puis demandez à votre comptable ou à votre fiduciaire. \\ % R2722
     \keshligne{lig:autre-compte} & un règlement ou un paiement enregistré par erreur sur un \textbf{autre compte}, bancaire ou caisse & Annulez-le sur la fiche, réglez de nouveau sur le bon compte, puis rattachez. Si l'annulation est refusée, passez au journal (\S\ref{sec:ecritures}) une écriture entre les deux comptes, puis rattachez-la. Argent sorti~: l'autre compte au débit, celui du relevé au crédit~; argent reçu~: l'inverse. Datez-la du mouvement, ou du jour si cette date est refusée. \\ % R2723
     \keshligne{lig:ecriture-autre-compte} & une \textbf{écriture saisie} par erreur \textbf{pour un autre montant}, ou sur un autre compte bancaire, quand aucune facture n'est en cause (sinon~: ligne \ref{lig:ecriture-a-la-place}) & \emph{Modifiez} l'écriture (\S\ref{sec:modifier-ecriture})~: son montant, ou le compte de la banque. Puis rattachez-la. Si Kesh le refuse et que \textbf{seul le compte} est faux, passez l'écriture que dit la ligne \ref{lig:autre-compte}. Si Kesh le refuse et que le montant est faux, \textbf{n'en passez aucune}~: demandez à votre comptable. \\ % R2724
-    \keshligne{lig:double-import} & la même transaction, importée deux fois & Vérifiez dans votre e-banking qu'il n'y a qu'un mouvement, puis \emph{Rejeter} la seconde. S'il y en a deux, ce sont deux paiements~: cherchez la facture de chacun (tableaux A à C). \\ % R2725
+    \keshligne{lig:double-import} & la même transaction, importée deux fois & Vérifiez dans votre e-banking qu'il n'y a qu'un mouvement, puis \emph{Rejeter} la ligne en trop (\S\ref{sec:operation-en-trop}). S'il y en a deux, ce sont deux paiements~: cherchez la facture de chacun (tableaux A à C). \\ % R2725
 \end{keshgestes}
 
 \Needspace{6\baselineskip}
@@ -228,15 +424,19 @@ Ces tableaux disent le geste à faire pour chaque ligne que vous ne pouvez pas a
 \begin{keshgestes}{Ce que montre votre relevé}
     \keshligne{lig:client-exact} & une facture encore ouverte, au montant exact & Vérifiez le numéro de la facture proposée, puis \emph{Accepter}. Si Kesh ne la propose pas~: ligne \ref{lig:client-fiche}. \\ % R2726
     \keshligne{lig:client-fiche} & une facture au montant exact que Kesh ne propose pas, ou une partie d'une facture, le reste étant encore dû & Réglez sur la fiche, pour le montant reçu, puis rattachez. Reste jamais payé~: \S\ref{sec:solder-reste}. \\ % R2727, R3541
-    \keshligne{lig:client-plusieurs} & plusieurs factures, ou une facture avec tout ou partie de ses frais de rappel & \emph{Régler des factures\ldots} (\S\ref{sec:reglement-groupe}). Si Kesh refuse l'écart~: ligne \ref{lig:client-trop}. \\ % R2728, R3542
+    \keshligne{lig:client-plusieurs} & plusieurs factures, ou une facture avec tout ou partie de ses frais de rappel & \emph{Régler des factures\ldots} (\S\ref{sec:reglement-groupe}). Si Kesh propose la facture avec tous ses frais, \emph{Accepter} suffit. Si Kesh refuse l'écart~: ligne \ref{lig:client-trop}. \\ % R2728, R3542
     \keshligne{lig:client-ecart} & une facture, à un petit écart près, en moins ou en trop, \textbf{que personne ne réclame} & \emph{Régler des factures\ldots} solde la facture~; choisissez au besoin le compte de l'écart. Au-delà de quelques centimes, ce qui manque passe en perte. Si la différence reste due~: par le client, ligne \ref{lig:client-fiche}~; par vous, ligne \ref{lig:client-trop}. \\ % R2729
-    \keshligne{lig:client-second} & un second paiement d'une facture, ou le paiement d'une facture annulée (si une nouvelle la remplace, c'est elle qu'il règle~: reprenez les tableaux pour elle) & \emph{Écriture manuelle} vers le 2030, jusqu'au remboursement. N'acceptez pas une autre facture du même montant. \\ % R2730, R3543
+    \keshligne{lig:loyer-moins} & un loyer établi depuis un bail, payé en \textbf{moins} & \emph{Accepter}~: ce qui manque reste dû. Pour une petite différence, \emph{Traiter l'écart} fait d'abord choisir de la garder due ou de l'abandonner. Si Kesh ne le propose pas~: \emph{Régler des factures\ldots}, avec cette seule facture. \\ % R4736
+    \keshligne{lig:loyer-tiers} & un loyer payé par \textbf{quelqu'un d'autre} que le locataire & Lisez les noms et la communication. Cochez la confirmation que la ligne demande, ou choisissez une autre facture, puis \emph{Accepter}. Si Kesh ne propose pas le loyer~: ligne \ref{lig:client-fiche}. \\ % R4737
+    \keshligne{lig:loyers-plusieurs} & \textbf{plusieurs loyers} payés par un seul virement & Au montant exact~: \emph{Régler des factures\ldots}, avec chacun de ces loyers. En moins, le reste étant encore dû~: ce geste les solderait tous, ou serait refusé. Suivez la ligne \ref{lig:client-trop}~: tout le montant vers le 2030, puis chaque loyer réglé par ce compte, le dernier pour ce qui y reste. \\ % R4738 R4739
+    \keshligne{lig:client-second} & un second paiement d'une facture, ou le paiement d'une facture annulée (si une nouvelle la remplace, c'est elle qu'il règle~: reprenez les tableaux pour elle) & \emph{Écriture manuelle} vers le 2030, jusqu'au remboursement. N'acceptez pas une autre facture du même montant (loyer~: voyez la liste sous le tableau). \\ % R2730, R3543
     \keshligne{lig:client-trop} & un paiement nettement trop élevé, reçu avant la facture, ou de plusieurs factures avec un écart que Kesh refuse & \emph{Écriture manuelle} de tout le montant vers le 2030. Réglez ensuite chaque facture par ce compte, au plus du montant reçu (Kesh ne le compare pas), et pas avant la date de la facture. Le surplus reste au 2030~: vous le devez au client. \\ % R2731, R2272
     \keshligne{lig:frais-seuls} & les seuls frais de rappel d'une facture déjà payée & \emph{Écriture manuelle} vers le compte de produit des frais de rappel. \\ % R2732
 \end{keshgestes}
 
 \begin{itemize}
     \item Ancienne référence, d'un ordre permanent par exemple~: suivez la facture réellement payée, et faites corriger la référence.
+    \item Loyer déjà payé, alors qu'un autre mois est ouvert~: le locataire paie d'ordinaire cet autre mois. Acceptez-le si Kesh le propose~; sinon, ligne \ref{lig:client-fiche}. % R4740
     \item Facture en brouillon~: validez-la. Reste soldé sans paiement~: \emph{Annuler le solde} (\S\ref{sec:annuler-reglement}). Puis relisez le tableau. % R3544
     \item En contre-prestations reçues, une facture réglée par le 2030 déclare sa TVA à la date de ce règlement~: celle du paiement, ou celle de la facture si elle est postérieure. % R3545
 \end{itemize}
@@ -306,7 +506,8 @@ Ces tableaux disent le geste à faire pour chaque ligne que vous ne pouvez pas a
 
 \begin{keshetapes}
     \item Décochez les lignes sans proposition.
-    \item Traitez les écarts des lignes cochées.
+    \item Répondez aux questions des lignes cochées (\S\ref{sec:ligne-en-attente}).
+    \item Traitez leurs écarts (\S\ref{sec:lignes-ecart}).
     \item Cliquez sur \emph{Accepter (N)}.
     \item Lisez le bilan et les \emph{Échecs partiels}.
 \end{keshetapes}
@@ -347,6 +548,45 @@ Les refus les plus courants~:
     un compte non imputable, ou un compte analytique archivé & aucune écriture ne peut le porter & corrigez la règle ou le compte \\
 \end{keshrefus}
 
+\subsection{Répondre à une ligne en attente}\label{sec:ligne-en-attente}
+
+\keshconcept
+
+Quand un doute subsiste sur le client ou sur la facture, Kesh ne tranche pas à votre place. La ligne demande de choisir ou de confirmer.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Comparez les noms, les montants et la communication.
+    \item Cochez la confirmation, ou cliquez sur \emph{Choisir la facture}.
+    \item Dans la liste, cochez une facture, puis cliquez sur \emph{Choisir la facture}.
+    \item Cliquez sur \emph{Accepter}.
+\end{keshetapes}
+
+\keshregles
+
+{\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.42\linewidth}>{\raggedright\arraybackslash}X}
+    \toprule
+    \keshtableheader{Le doute} & \keshtableheader{Ce que la ligne demande} \\
+    \midrule
+    Le nom du payeur est douteux (\S\ref{sec:nom-du-payeur}) & Cocher \emph{C'est bien ce client}, ou prendre une autre facture par \emph{Choisir une autre facture}. \\ % R2068
+    Le nom désigne plusieurs clients, qui ont chacun une facture possible & Choisir la facture, même si un seul montant est exact. Le numéro de client et la localité aident à distinguer des homonymes. \\ % R2069
+    Un loyer n'est pas la seule facture possible & Choisir la facture (\S\ref{sec:loyer-ambigu}). \\
+    Un loyer est payé par un autre client & Cocher \emph{Ce paiement règle bien ce loyer} (\S\ref{sec:loyer-paye-par-un-autre}). \\
+    Un loyer est ancien, et rien ne dit qui paie & Cocher \emph{C'est bien ce client} (\S\ref{sec:loyer-ambigu}). \\
+    \bottomrule
+\end{tabularx}
+}
+
+\begin{itemize}
+    \item Kesh ne demande rien quand la référence QR ou le numéro complet désigne la facture proposée. Si une autre facture est aussi bien désignée, et que l'une des deux est un loyer, vous choisissez. % R2070
+    \item Une ligne cochée sans réponse grise \emph{Accepter} pour tout le lot. Répondez, ou décochez-la. Les autres gestes restent offerts. % R2071
+    \item Votre réponse se modifie jusqu'à l'acceptation. Elle se perd si vous quittez la page. % R2072
+    \item Si la facture, son reste dû, ses frais de rappel ou les noms ont changé, la ligne dit que votre réponse n'est plus valable. Vérifiez, puis répondez de nouveau. % R2072
+    \item La confirmation revient à chaque paiement. Pour l'éviter, écrivez la fiche du client comme la banque, ou demandez-lui d'indiquer le numéro complet de la facture. % R2073
+\end{itemize}
+
 \subsection{Rejeter une transaction}\label{sec:rejeter-transaction}
 
 \keshconcept
@@ -374,7 +614,7 @@ Les refus les plus courants~:
 
 \keshconcept
 
-Une ligne dont le montant diffère de la facture proposée porte «~\emph{Écart à traiter}~». Elle montre le payé, le dû et l'écart.
+Une ligne dont le montant diffère de la facture proposée porte «~\emph{Écart à traiter}~». Elle montre le payé, le dû et l'écart. Un loyer payé en moins suit la \S\ref{sec:loyer-paye-en-moins}.
 
 \keshmiseenoeuvre
 
@@ -425,11 +665,17 @@ Ouvrez \emph{Rattacher à une écriture existante} sur la ligne, puis comparez l
 
 \begin{itemize}
     \item Sur une ligne signalée, \emph{Rattacher à une écriture existante} ne demande rien. Une relecture de la liste referme une confirmation ouverte. % R3571
+    \item Kesh revérifie au moment d'enregistrer. Si une écriture semblable est apparue depuis l'ouverture de la page, il n'enregistre rien pour cette ligne et le dit. Dans un lot, les autres lignes suivent leur cours. % R4744
+    \item La ligne revient avec l'avertissement. Rattachez-la, ou refaites le geste et confirmez. Une fenêtre ouverte se ferme~: votre saisie est à refaire. % R4745
+    \item Votre confirmation vaut pour les écritures que Kesh vous a signalées. S'il en apparaît une autre, il redemande. % R4746
+    \item \emph{Rejeter} n'est pas revérifié~: il ne passe aucune écriture. % R4747
+    \item Deux gestes enregistrés au même instant peuvent encore se croiser~: une écriture saisie au journal, ou un règlement saisi sur une fiche, pendant l'enregistrement. L'enregistrement dure un peu plus longtemps quand vous passez un écart en perte ou gardez un reste dû. % R4748
+    \item Deux personnes peuvent traiter au même instant les deux côtés d'un virement. Si la première écrit sur le compte de l'autre banque, la seconde attend quelques secondes, puis Kesh lui signale cette écriture. Si l'autre compte bancaire reste occupé, par un import par exemple, Kesh n'enregistre rien, pas même les autres lignes d'un lot~; réessayez. % R4749
     \item Le signal se fonde sur le montant, sans regarder la date. Un montant récurrent ou l'écriture d'ouverture le déclenchent. % R3572
     \item Un virement aux livres peut signaler plusieurs transactions du même montant~; une seule est son autre côté.
     \item Un mouvement passé sur un autre compte du grand livre n'est pas signalé, ni un virement de montants différents. Un compte clos n'affiche aucun avertissement.
     \item Deux comptes bancaires sur le même compte du grand livre sont indiscernables pour le signal du virement. Vérifiez date et libellé. % R3573
-    \item La réception d'un autre montant, ou passée avant l'acceptation du versement, n'est pas refusée. Acceptez d'abord le versement (\S\ref{sec:prestataire-une-fois}). % R3574, R1759
+    \item La réception d'un autre montant, ou passée avant l'acceptation du versement ou son rattachement, n'est pas refusée. Acceptez d'abord le versement (\S\ref{sec:prestataire-une-fois}). % R3574, R1759
     \item Une recette sans rapport, du montant exact d'un versement, est refusée aussi. Passez son écriture au journal, puis rattachez-la.
 \end{itemize}
 
@@ -531,6 +777,7 @@ Rattacher relie la transaction à une écriture déjà passée, sans rien écrir
     \item Une écriture se rattache si son mouvement sur le compte de la banque égale exactement la transaction, au centime et au signe. % R3620
     \item Elle ne doit être ni contre-passée, ni une contre-passation, ni rapprochée. La date ne compte pas.
     \item Exception~: l'écriture d'un virement, déjà rapprochée de l'autre compte et de sens contraire. Elle prend deux transactions au plus. % R3621
+    \item Kesh attend quelques secondes que l'autre compte bancaire de l'écriture soit libre. S'il reste occupé, il refuse~; réessayez. Si un autre de vos comptes bancaires vient à être touché par l'écriture pendant le rattachement (compte relié, ou écriture modifiée), Kesh dit «~Conflit de version~» et ne rattache rien~; recommencez. % R4743
     \item Rattacher n'écrit ni écriture, ni règlement, ni lettrage, et s'inscrit au journal d'audit. % R3623
     \item Un virement entre deux de vos comptes a une écriture et deux rattachements. Une écriture de règlement n'a pas d'autre côté. % R3625
     \item Une écriture d'un exercice clôturé se rattache. Son rapprochement ne s'annule qu'après réouverture, sauf un côté d'un virement double. % R3626
@@ -573,7 +820,7 @@ Pour défaire un rattachement, annulez le rapprochement (\S\ref{sec:annuler-rapp
     \item La transaction paie des factures à régler, d'une seule famille~: clients pour un crédit, fournisseurs validées pour un débit. % R3650
     \item La ligne est en CHF et de montant non nul. Seuls \emph{Comptable} et \emph{Administrateur} le font. % R3651
     \item La recherche lit le nom, ou le numéro (interne, du fournisseur, référence). Le champ est prérempli, aucune facture n'est choisie. % R3652
-    \item La liste ne montre aucune facture datée de plus d'un jour (clients) ou sept jours (fournisseurs) après la transaction. Si Kesh dit que d'autres factures correspondent, précisez la recherche.
+    \item La liste ne montre aucune facture datée de plus d'un jour (clients) ou sept jours (fournisseurs) après la transaction. Un loyer sans TVA y figure jusqu'à un mois plus tôt, et la fenêtre le dit. Si Kesh dit que d'autres factures correspondent, précisez la recherche.
     \item Un débit retenu par un lot en cours montre une liste vide, qui nomme le lot (\S\ref{sec:quel-geste}, tableau C). % R3653
     \item Une facture ajoutée se retire par \emph{Retirer}. Cinquante factures au plus. % R3654
     \item Tant qu'\emph{Enregistrer} est grisé, une phrase sous le pied dit pourquoi. % R3655, R1221
@@ -589,7 +836,7 @@ Pour défaire un rattachement, annulez le rapprochement (\S\ref{sec:annuler-rapp
     \item Au-delà du plafond, pour plusieurs factures, Kesh n'enregistre pas. Retirez ou ajoutez une facture.
     \item Une facture seule passe par ce geste si le relevé en diffère d'au moins un centime, dans le plafond. % R3660, R1226
     \item Elle passe aussi si ses frais de rappel absorbent l'écart, sans compte à choisir. Sans écart ni frais, acceptez-la dans les propositions. % R1220
-    \item La facture est soldée. Un règlement partiel se fait sur sa fiche (\S\ref{sec:reglement-client}). % R3661, R1222
+    \item La facture est soldée. Un règlement partiel se fait sur sa fiche (\S\ref{sec:reglement-client}). Un loyer seul, payé en moins, n'a ni cette limite ni ce plafond (\S\ref{sec:loyer-paye-en-moins}). % R3661, R1222
 \end{itemize}
 
 \textbf{Le traitement proposé.}\label{sec:traitement-propose} Kesh propose le compte de l'écart~; vous le gardez ou le changez. La ligne à écart suit la même règle (\S\ref{sec:lignes-ecart}).
@@ -602,6 +849,7 @@ Pour défaire un rattachement, annulez le rapprochement (\S\ref{sec:annuler-rapp
     Jusqu'au seuil (0.05 par défaut, réglable de 0 à 1 CHF) & Différences d'arrondi, sans correction de TVA. \\ % R3662, R1224
     Au-delà, un seul client a payé moins & La perte sur débiteur. \\ % R1223
     Au-delà, plusieurs clients ont payé moins, ou un client a payé plus & Aucun compte. \\
+    Plusieurs factures payées en moins, dont un loyer & Aucun compte, même sous le seuil. \\ % R3321
     Au-delà, fournisseur payé plus & Les frais bancaires. \\
     Au-delà, fournisseur payé moins & Aucun compte. \\
     \bottomrule
@@ -632,6 +880,7 @@ Pour défaire un rattachement, annulez le rapprochement (\S\ref{sec:annuler-rapp
 \end{keshrefus}
 
 \begin{itemize}
+    \item Pendant l'enregistrement, la fenêtre ne se ferme pas. Si elle attend encore après trois minutes, rechargez la page, puis vérifiez les règlements sur chaque fiche. % R3365
     \item Une transaction déjà traitée ferme la fenêtre et relit la liste. % R3674
     \item Une facture fournisseur réglée seule avec écart peut encore être annulée (\emph{Annuler la facture}). La ligne reste rapprochée d'une écriture sans facture. % R3675, R1228
     \item Annuler cette facture est refusé si un changement de mode de TVA l'a reprise. En contre-prestations reçues, annulez d'abord le rapprochement si son paiement a passé la TVA de la facture au décompte. La transaction reste alors à comptabiliser (\S\ref{sec:quel-geste}).
@@ -645,7 +894,7 @@ Pour défaire un rattachement, annulez le rapprochement (\S\ref{sec:annuler-rapp
 
 \keshconcept
 
-Une règle reconnaît une transaction qui revient, comme un loyer ou des frais, et propose un compte. Elle n'écrit jamais d'elle-même.
+Une règle reconnaît une transaction qui revient, comme des frais ou le loyer que vous payez, et propose un compte. Elle n'écrit jamais d'elle-même.
 
 \keshmiseenoeuvre
 

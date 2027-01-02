@@ -34,14 +34,15 @@ use sha2::{Digest, Sha256};
 
 use kesh_core::bank_imports::{
     self as core_bank_imports, BankImportDraft, BankTransactionDraft, DuplicateKey, DuplicateLine,
-    DuplicateLines, LegacyLine, LineTexts, SourceFormatTag, UncertainLegacyLine,
-    dedup_key_from_draft, dedup_key_scalar, detect_duplicate_lines_with_aliases,
+    DuplicateLines, GroupLabel, LegacyLine, LineTexts, PreviousReading, SourceFormatTag,
+    UncertainLegacyLine, dedup_key_from_draft, dedup_key_scalar, detect_already_imported_lines,
 };
 use kesh_db::entities::{
     BankImport, BankImportSourceFormat, NewAuditLogEntry, NewBankImport, NewBankTransaction,
 };
 use kesh_db::errors::{DbError, map_db_error};
 use kesh_db::repositories::{audit_log, bank_accounts, bank_imports, bank_transactions};
+use kesh_import::camt053::Groupe;
 use kesh_import::{
     CamtError, CsvError, CsvLineError, ImportedStatement, ParseCsvOutcome, parse_camt053,
     parse_csv_collect,
@@ -187,10 +188,10 @@ pub struct PreviewWarnings {
     /// Story 8-3 — transactions chevauchant un import précédent
     /// (clé composite `(date, amount, ref_normalized, account)`).
     pub duplicate_lines: Vec<DuplicateLineWarning>,
-    /// Story 33-2 (#915, C-e332-4) — lignes CAMT.053 dont la référence, lue comme en
-    /// 0.17.3, égale celle d'une ligne existante du même jour et du même montant,
-    /// sans en porter les textes. **Informatif** : elles s'importent, sans choix.
-    pub uncertain_legacy_lines: Vec<UncertainLegacyLine>,
+    /// Story 33-2 (#915, C-e332-4) — lignes qui ressemblent à une ligne existante du
+    /// même jour et du même montant, sans qu'on puisse dire si c'est la même
+    /// ([`UncertainLegacyLine`] dit les cas). **Informatif** : elles s'importent.
+    pub uncertain_legacy_lines: Vec<UncertainLineWarning>,
     /// Story 8-3 — lignes CSV invalides (parse partial mode).
     /// Overridable via `confirmPartialImport`.
     pub invalid_lines: Option<InvalidLinesPayload>,
@@ -269,7 +270,22 @@ pub struct DuplicateFilePayload {
 pub struct DuplicateLineWarning {
     pub new_index: usize,
     pub existing_transaction_id: i64,
+    /// L'import où se trouve la ligne existante.
+    pub existing_import_id: i64,
     pub key: String,
+    /// L'opération est en base avec un autre montant ou un autre découpage, lue par
+    /// une version antérieure ; omis pour un doublon ordinaire.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous_reading: Option<PreviousReading>,
+}
+
+/// Une [`UncertainLegacyLine`], et l'import où se trouve la ligne existante.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UncertainLineWarning {
+    pub new_index: usize,
+    pub existing_transaction_id: i64,
+    pub existing_import_id: i64,
 }
 
 #[derive(Serialize)]
@@ -280,7 +296,8 @@ pub struct InvalidLinesPayload {
     pub truncated: bool,
 }
 
-/// #2372 — cent lignes au plus ; `total` les compte toutes.
+/// #2372 — cent lignes au plus ; `total` compte toutes les opérations. Un groupe d'un
+/// CAMT.053 compte pour une, même s'il a plusieurs lignes dans `rows`.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetAsideRowsPayload {
@@ -367,7 +384,7 @@ pub struct BankImportResponse {
     pub transaction_count: i32,
     pub imported_at: chrono::NaiveDateTime,
     /// #2372 — opérations écartées pour leur état. Dans la réponse à la création
-    /// d'un import CSV qui en écarte, omis partout ailleurs : non enregistré,
+    /// d'un import qui en écarte, omis partout ailleurs : non enregistré,
     /// sauf à la trace d'audit (`rows_set_aside`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set_aside_count: Option<usize>,
@@ -974,6 +991,7 @@ fn map_camt_error(err: CamtError) -> AppError {
             kind: "INVALID_DATE",
             message: s,
         },
+        CamtError::TooManyLines(max) => AppError::BankImportTooManyLines { max },
     }
 }
 
@@ -1151,7 +1169,7 @@ pub async fn preview(
     );
     let stmts = parse_camt053(&fields.file_bytes).map_err(map_camt_error)?;
     let selection = select_statement_by_iban(stmts, target_iban)?;
-    let stmt = selection.selected;
+    let mut stmt = selection.selected;
 
     // Warnings non-bloquants — structurés (Story 8-3).
     let mut warnings = PreviewWarnings::default();
@@ -1182,6 +1200,13 @@ pub async fn preview(
     if let Some(currency) = unsupported_currency(&stmt)? {
         warnings.unsupported_currency = Some(UnsupportedCurrencyPayload { currency });
     }
+    warnings.set_aside_rows = set_aside_payload(
+        &state.pool,
+        current_user.company_id,
+        fields.bank_account_id,
+        &stmt,
+    )
+    .await?;
 
     // Story 8-3 — détection fichier déjà importé (FR43 partie 1).
     let existing_file =
@@ -1200,14 +1225,14 @@ pub async fn preview(
         // par la lecture de la 0.17.3 (hors du verrou du compte : l'aperçu
         // n'en prend pas). Story 33-2 (#922, C-e332-21) : si la relecture échoue,
         // l'aperçu suit l'ordre de la création, « déjà importé » d'abord.
-        let aliases = match legacy_0173_aliases(
+        let mut readings = match relire_comme_avant(
             &fields.file_bytes,
             target_iban,
             selection.position,
             &stmt.transactions,
             fields.bank_account_id,
         ) {
-            Ok(aliases) => aliases,
+            Ok(readings) => readings,
             Err(failure) => {
                 return Err(match existing_file {
                     Some(existing) => AppError::BankImportDuplicateFile {
@@ -1218,6 +1243,8 @@ pub async fn preview(
                 });
             }
         };
+        let account = (current_user.company_id, fields.bank_account_id);
+        accept_labels_of_imported_file(&state.pool, account, &file_hash, &mut readings).await?;
         let detected = compute_duplicate_lines_warnings(
             &state.pool,
             current_user.company_id,
@@ -1225,7 +1252,7 @@ pub async fn preview(
             stmt.period_from,
             stmt.period_to,
             &stmt.transactions,
-            &aliases,
+            &readings,
         )
         .await?;
         warnings.duplicate_lines = detected.duplicates;
@@ -1234,18 +1261,17 @@ pub async fn preview(
 
     let source_format = version_to_source_format(&stmt)?;
 
-    let preview_txs: Vec<PreviewTransaction> = stmt
-        .transactions
-        .iter()
+    let preview_txs: Vec<PreviewTransaction> = std::mem::take(&mut stmt.transactions)
+        .into_iter()
         .map(|tx| PreviewTransaction {
             booking_date: tx.booking_date,
             value_date: tx.value_date,
             amount: tx.amount,
-            currency: tx.currency.clone(),
-            reference: tx.reference.clone(),
-            details: tx.details.clone(),
-            counterparty_iban: tx.counterparty_iban.clone(),
-            counterparty_name: tx.counterparty_name.clone(),
+            currency: tx.currency,
+            reference: tx.reference,
+            details: tx.details,
+            counterparty_iban: tx.counterparty_iban,
+            counterparty_name: tx.counterparty_name,
         })
         .collect();
 
@@ -1347,14 +1373,19 @@ pub async fn create(
     // verrou nommé du compte, comme la saisie manuelle : deux envois
     // simultanés du même fichier ne se voient plus l'un l'autre absents.
     let (pool, user, form, account) = (&state.pool, &current_user, &fields, &bank_account);
-    create_under_account_lock(
+    let mut set_aside = 0;
+    let count = &mut set_aside;
+    let (status, Json(mut created)) = create_under_account_lock(
         &state.pool,
         current_user.company_id,
         bank_account.id,
         "import CAMT",
-        async move || create_camt_under_lock(pool, user, form, account, file_hash).await,
+        async move || create_camt_under_lock(pool, user, form, account, file_hash, count).await,
     )
-    .await
+    .await?;
+    // Le compte rendu dit combien d'écritures n'étaient pas comptabilisées.
+    created.set_aside_count = (set_aside > 0).then_some(set_aside);
+    Ok((status, Json(created)))
 }
 
 /// L'import CAMT proprement dit, **sous le verrou du compte** (#840) : sa
@@ -1368,6 +1399,7 @@ async fn create_camt_under_lock(
     fields: &MultipartFields,
     bank_account: &kesh_db::entities::BankAccount,
     file_hash: String,
+    set_aside: &mut usize,
 ) -> Result<BankImport, AppError> {
     // Story 8-3 — ouvre la transaction AVANT le check applicatif
     // duplicate file pour que le check + INSERT vivent dans la même tx
@@ -1440,6 +1472,11 @@ async fn create_camt_under_lock(
         Err(other) => return Err(AppError::Database(other.into_db_error_or_internal())),
     };
 
+    *set_aside = stmt.set_aside.total;
+    if *set_aside > 0 {
+        details_extra.insert("rows_set_aside".into(), serde_json::json!(*set_aside));
+    }
+
     let source_format = version_to_source_format(&stmt)?;
     let imported_at = chrono::Utc::now().naive_utc();
 
@@ -1459,25 +1496,28 @@ async fn create_camt_under_lock(
     // Story 8-3 — détection ligne-par-ligne (FR43 partie 2). On charge
     // la fenêtre dans la transaction ouverte (M1, Pass 1 review) et on
     // filtre les drafts selon `confirm_duplicate_lines`.
+    let (from, to) = dedup_window(draft.period_from, draft.period_to, &stmt.transactions);
     let existing = bank_transactions::find_in_dedup_window(
         &mut *tx,
         current_user.company_id,
         fields.bank_account_id,
-        draft.period_from,
-        draft.period_to,
+        from,
+        to,
     )
     .await?;
     // #819 — alias de la lecture de la 0.17.3, sous le verrou du compte (là où
     // le fichier est lu) : une ligne déjà importée reste reconnue. Story 33-2
     // (#922) : relecture impossible = refus, avant toute écriture, sans
     // confirmation possible ; la transaction s'annule en sortant.
-    let aliases = legacy_0173_aliases(
+    let mut readings = relire_comme_avant(
         &fields.file_bytes,
         target_iban,
         selection.position,
         &stmt.transactions,
         fields.bank_account_id,
     )?;
+    let account = (current_user.company_id, fields.bank_account_id);
+    accept_labels_of_imported_file(&mut *tx, account, &file_hash, &mut readings).await?;
     let DetectedLines {
         duplicates: duplicate_lines,
         uncertain,
@@ -1485,15 +1525,9 @@ async fn create_camt_under_lock(
         &stmt.transactions,
         fields.bank_account_id,
         &existing,
-        &aliases,
+        &readings,
     );
-    // Story 33-2 (#915, C-e332-4) — ces lignes s'importent ; la trace les compte.
-    if !uncertain.is_empty() {
-        details_extra.insert(
-            "uncertain_legacy_lines_imported".into(),
-            serde_json::json!(uncertain.len()),
-        );
-    }
+    note_uncertain_lines(&uncertain, &mut details_extra);
 
     // M5 (Pass 1 review) — invariant d'alignement positionnel :
     // `tx_drafts` (sortie `from_imported`) et `stmt.transactions`
@@ -1865,14 +1899,30 @@ pub(crate) fn duplicate_file_payload(existing: &BankImport) -> DuplicateFilePayl
     }
 }
 
+/// La fenêtre où chercher les doublons : la période du relevé, élargie aux lignes
+/// comptabilisées hors d'elle. Une banque peut dater une ligne d'un jour que la
+/// période annoncée ne couvre pas ; déjà importée, elle entrait une seconde fois.
+fn dedup_window(
+    period_from: chrono::NaiveDate,
+    period_to: chrono::NaiveDate,
+    lines: &[kesh_import::ImportedTransaction],
+) -> (chrono::NaiveDate, chrono::NaiveDate) {
+    lines
+        .iter()
+        .map(|t| t.booking_date)
+        .fold((period_from, period_to), |(from, to), d| {
+            (from.min(d), to.max(d))
+        })
+}
+
 /// Story 8-3 — calcule les warnings `duplicateLines` en chargeant la
 /// fenêtre `[period_from, period_to]` et en comparant via
-/// [`detect_duplicate_lines_with_aliases`]. Rend les doublons et les lignes
+/// [`detect_already_imported_lines`]. Rend les doublons et les lignes
 /// incertaines, listes vides si rien n'est détecté.
 ///
 /// Variante préview (utilise `&MySqlPool`). Pour `create`, voir la
-/// version transaction-bound dans le handler. `aliases` : ceux de
-/// [`legacy_0173_aliases`] en CAMT.053, vide en CSV.
+/// version transaction-bound dans le handler. `readings` : celles
+/// de [`relire_comme_avant`] en CAMT.053, vides en CSV.
 async fn compute_duplicate_lines_warnings(
     pool: &sqlx::MySqlPool,
     company_id: i64,
@@ -1880,21 +1930,17 @@ async fn compute_duplicate_lines_warnings(
     period_from: chrono::NaiveDate,
     period_to: chrono::NaiveDate,
     new_txs: &[kesh_import::ImportedTransaction],
-    aliases: &[Option<LegacyLine>],
+    readings: &OldReadings,
 ) -> Result<DetectedLines, AppError> {
-    let existing = bank_transactions::find_in_dedup_window(
-        pool,
-        company_id,
-        bank_account_id,
-        period_from,
-        period_to,
-    )
-    .await?;
+    let (from, to) = dedup_window(period_from, period_to, new_txs);
+    let existing =
+        bank_transactions::find_in_dedup_window(pool, company_id, bank_account_id, from, to)
+            .await?;
     Ok(detect_duplicate_lines_for_imported(
         new_txs,
         bank_account_id,
         &existing,
-        aliases,
+        readings,
     ))
 }
 
@@ -1960,6 +2006,20 @@ fn apply_duplicate_lines_filter(
         i32::MAX
     });
     (filtered, count)
+}
+
+/// Story 33-2 (#915, C-e332-4) — les lignes incertaines s'importent ; la trace les
+/// compte.
+fn note_uncertain_lines(
+    uncertain: &[UncertainLineWarning],
+    details_extra: &mut serde_json::Map<String, serde_json::Value>,
+) {
+    if !uncertain.is_empty() {
+        details_extra.insert(
+            "uncertain_legacy_lines_imported".into(),
+            serde_json::json!(uncertain.len()),
+        );
+    }
 }
 
 /// Story 8-3 §audit-log-actions — insère une **action canonique unique**
@@ -2080,7 +2140,7 @@ fn existing_dedup_key(t: &kesh_db::entities::BankTransaction) -> DuplicateKey {
 }
 
 /// Story 33-2 — les transactions existantes avec leurs textes, tels que les compare
-/// [`detect_duplicate_lines_with_aliases`].
+/// [`detect_already_imported_lines`].
 fn existing_keys_with_texts(
     existing: &[kesh_db::entities::BankTransaction],
 ) -> Vec<(i64, DuplicateKey, LineTexts)> {
@@ -2107,18 +2167,18 @@ fn existing_keys_with_texts(
 /// Résultat de la détection, sous sa forme sérialisable.
 struct DetectedLines {
     duplicates: Vec<DuplicateLineWarning>,
-    uncertain: Vec<UncertainLegacyLine>,
+    uncertain: Vec<UncertainLineWarning>,
 }
 
 /// Story 8-3 — wrapper qui mappe `&[ImportedTransaction]` → drafts +
 /// `&[BankTransaction]` → `(id, DuplicateKey, LineTexts)` puis appelle
-/// [`detect_duplicate_lines_with_aliases`]. Retourne les warnings sérialisables.
-/// `aliases` : ceux de [`legacy_0173_aliases`] en CAMT.053 (#819), vide en CSV.
+/// [`detect_already_imported_lines`]. Retourne les warnings sérialisables.
+/// `readings` : celles de [`relire_comme_avant`] en CAMT.053, vides en CSV.
 fn detect_duplicate_lines_for_imported(
     new_txs: &[kesh_import::ImportedTransaction],
     bank_account_id: i64,
     existing: &[kesh_db::entities::BankTransaction],
-    aliases: &[Option<LegacyLine>],
+    readings: &OldReadings,
 ) -> DetectedLines {
     let drafts: Vec<BankTransactionDraft> =
         new_txs.iter().map(BankTransactionDraft::from).collect();
@@ -2126,17 +2186,35 @@ fn detect_duplicate_lines_for_imported(
     let DuplicateLines {
         duplicates,
         uncertain,
-    } = detect_duplicate_lines_with_aliases(&drafts, bank_account_id, &existing_rows, aliases);
+    } = detect_already_imported_lines(
+        &drafts,
+        bank_account_id,
+        &existing_rows,
+        &readings.aliases,
+        &readings.former,
+        &readings.groups,
+    );
+    let imports: std::collections::HashMap<i64, i64> =
+        existing.iter().map(|t| (t.id, t.import_id)).collect();
     DetectedLines {
         duplicates: duplicates
             .into_iter()
             .map(|d: DuplicateLine| DuplicateLineWarning {
                 new_index: d.new_index,
                 existing_transaction_id: d.existing_transaction_id,
+                existing_import_id: imports[&d.existing_transaction_id],
                 key: d.key,
+                previous_reading: d.previous,
             })
             .collect(),
-        uncertain,
+        uncertain: uncertain
+            .into_iter()
+            .map(|u: UncertainLegacyLine| UncertainLineWarning {
+                new_index: u.new_index,
+                existing_transaction_id: u.existing_transaction_id,
+                existing_import_id: imports[&u.existing_transaction_id],
+            })
+            .collect(),
     }
 }
 
@@ -2216,12 +2294,108 @@ fn legacy_0173_aliases(
             let line = LegacyLine::from_draft(&BankTransactionDraft::from(old), bank_account_id);
             let new_key = dedup_key_from_draft(&BankTransactionDraft::from(new), bank_account_id);
             let old_key = line.key();
-            if old_key.booking_date != new_key.booking_date || old_key.amount != new_key.amount {
+            // Les montants du fichier : celui de l'ancienne clé est arrondi comme en base.
+            if old.booking_date != new.booking_date || old.amount != new.amount {
                 return Err(LegacyRereadFailure::Misaligned);
             }
             Ok((*old_key != new_key).then_some(line))
         })
         .collect()
+}
+
+/// Ce que les versions antérieures enregistraient d'un relevé CAMT.053, ligne à ligne ;
+/// vide en CSV. Cf. [`core_bank_imports::detect_already_imported_lines`].
+#[derive(Default)]
+struct OldReadings {
+    /// La référence lue par la 0.17.3 ([`legacy_0173_aliases`]).
+    aliases: Vec<Option<LegacyLine>>,
+    /// Les montants et le découpage de la 0.33.0 ([`former_0330_lines`]).
+    former: Vec<Vec<Vec<LegacyLine>>>,
+    /// Les lignes qui sont un groupe réduit à son total.
+    groups: Vec<Option<GroupLabel>>,
+}
+
+/// Par ligne du relevé, ses lectures de la 0.33.0, et si elle est un groupe.
+type FormerLines = (Vec<Vec<Vec<LegacyLine>>>, Vec<Option<GroupLabel>>);
+
+/// Les lignes que la 0.33.0 enregistrait de chaque ligne du relevé au rang
+/// `statement_position`, et celles qui sont un groupe. Le fichier vient d'être lu : une erreur ici n'arrive pas, et
+/// elle empêcherait de vérifier les doublons, d'où le même refus.
+fn former_0330_lines(
+    file_bytes: &[u8],
+    statement_position: usize,
+    bank_account_id: i64,
+) -> Result<FormerLines, LegacyRereadFailure> {
+    let mut statements = kesh_import::camt053::lignes_de_la_0330(file_bytes)
+        .map_err(|_| LegacyRereadFailure::Reading)?;
+    if statement_position >= statements.len() {
+        return Err(LegacyRereadFailure::Selection);
+    }
+    let line = |t: &kesh_import::ImportedTransaction| {
+        LegacyLine::from_draft(&BankTransactionDraft::from(t), bank_account_id)
+    };
+    let reading = |r: Vec<kesh_import::ImportedTransaction>| r.iter().map(line).collect::<Vec<_>>();
+    Ok(statements
+        .swap_remove(statement_position)
+        .into_iter()
+        .map(|line| {
+            let group = match line.groupe {
+                Groupe::Non => None,
+                Groupe::Entier => Some(GroupLabel::Whole),
+                Groupe::Coupe => Some(GroupLabel::Cut),
+            };
+            (line.lectures.into_iter().map(reading).collect(), group)
+        })
+        .unzip())
+}
+
+/// Le même fichier donne les mêmes libellés : s'il est déjà importé sur ce compte
+/// (`(company_id, bank_account_id)`), les textes d'un groupe suffisent, même coupés. Sa clé
+/// seule, non : l'import qui portait la ligne a pu être supprimé.
+async fn accept_labels_of_imported_file<'e, E>(
+    executor: E,
+    (company_id, bank_account_id): (i64, i64),
+    file_hash: &str,
+    readings: &mut OldReadings,
+) -> Result<(), AppError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    if bank_imports::is_file_imported_on_account(executor, company_id, bank_account_id, file_hash)
+        .await?
+    {
+        for group in readings.groups.iter_mut().flatten() {
+            *group = GroupLabel::Whole;
+        }
+    }
+    Ok(())
+}
+
+/// [`legacy_0173_aliases`] et [`former_0330_lines`] : deux relectures de tout le fichier.
+fn relire_comme_avant(
+    file_bytes: &[u8],
+    target_iban: &str,
+    statement_position: usize,
+    new_txs: &[kesh_import::ImportedTransaction],
+    bank_account_id: i64,
+) -> Result<OldReadings, LegacyRereadFailure> {
+    let aliases = legacy_0173_aliases(
+        file_bytes,
+        target_iban,
+        statement_position,
+        new_txs,
+        bank_account_id,
+    )?;
+    let (former, groups) = if new_txs.is_empty() {
+        Default::default()
+    } else {
+        former_0330_lines(file_bytes, statement_position, bank_account_id)?
+    };
+    Ok(OldReadings {
+        aliases,
+        former,
+        groups,
+    })
 }
 
 pub(crate) fn import_to_response(import: kesh_db::entities::BankImport) -> BankImportResponse {
@@ -2288,7 +2462,9 @@ fn db_profile_to_csv_profile(
 /// La recherche est celle des doublons (date, montant, référence, compte). Une
 /// opération **retenue** du fichier peut porter la même clé — un paiement refusé
 /// puis réussi, sans référence — : elle prend d'abord sa transaction, et seules
-/// celles qui restent sont rendues. Lecture seule.
+/// celles qui restent sont rendues. De plusieurs transactions de même clé, la plus
+/// ancienne (le plus petit `id`) sert d'abord, comme pour les doublons : d'ordinaire,
+/// l'opération retenue et l'opération écartée ne mènent pas à la même. Lecture seule.
 async fn set_aside_payload(
     pool: &sqlx::MySqlPool,
     company_id: i64,
@@ -2307,7 +2483,7 @@ async fn set_aside_payload(
         }
         _ => Vec::new(),
     };
-    let mut imports: std::collections::HashMap<DuplicateKey, Vec<i64>> =
+    let mut imports: std::collections::HashMap<DuplicateKey, std::collections::VecDeque<i64>> =
         std::collections::HashMap::new();
     // Rejetée au rapprochement : l'utilisateur l'a déjà mise de côté.
     for t in existing
@@ -2322,7 +2498,7 @@ async fn set_aside_payload(
             t.transaction_id.as_deref(),
             bank_account_id,
         );
-        imports.entry(key).or_default().push(t.import_id);
+        imports.entry(key).or_default().push_back(t.import_id);
     }
     for t in &stmt.transactions {
         let key = core_bank_imports::dedup_key_scalar(
@@ -2334,7 +2510,7 @@ async fn set_aside_payload(
             bank_account_id,
         );
         if let Some(ids) = imports.get_mut(&key) {
-            ids.pop();
+            ids.pop_front();
         }
     }
     let rows = aside
@@ -2350,7 +2526,7 @@ async fn set_aside_payload(
                     None,
                     bank_account_id,
                 );
-                imports.get_mut(&key)?.pop()
+                imports.get_mut(&key)?.pop_front()
             });
             SetAsideRowPayload {
                 line: r.line,
@@ -2366,7 +2542,7 @@ async fn set_aside_payload(
     Ok(Some(SetAsideRowsPayload {
         rows,
         total: aside.total,
-        truncated: aside.total > aside.rows.len(),
+        truncated: aside.truncated,
     }))
 }
 
@@ -2500,18 +2676,19 @@ async fn preview_csv(
     // Story 8-3 — détection ligne-par-ligne (FR43 partie 2). Skip si
     // pas de transactions valides (cas all-invalid CSV).
     if !stmt.transactions.is_empty() {
-        warnings.duplicate_lines = compute_duplicate_lines_warnings(
+        let detected = compute_duplicate_lines_warnings(
             &state.pool,
             company_id,
             fields.bank_account_id,
             stmt.period_from,
             stmt.period_to,
             &stmt.transactions,
-            // CSV : aucune lecture héritée, aucun alias (#819 ne touche que le CAMT).
-            &[],
+            // CSV : aucune lecture ancienne (#819 ne touche que le CAMT).
+            &OldReadings::default(),
         )
-        .await?
-        .duplicates;
+        .await?;
+        warnings.duplicate_lines = detected.duplicates;
+        warnings.uncertain_legacy_lines = detected.uncertain;
     }
 
     let preview_txs: Vec<PreviewTransaction> = stmt
@@ -2772,14 +2949,17 @@ async fn create_csv_under_lock(
         )
         .await?
     };
-    // CSV : aucun alias (#819 ne touche que le CAMT).
-    let duplicate_lines = detect_duplicate_lines_for_imported(
+    // CSV : aucune lecture ancienne (#819 ne touche que le CAMT).
+    let DetectedLines {
+        duplicates: duplicate_lines,
+        uncertain,
+    } = detect_duplicate_lines_for_imported(
         &stmt.transactions,
         fields.bank_account_id,
         &existing,
-        &[],
-    )
-    .duplicates;
+        &OldReadings::default(),
+    );
+    note_uncertain_lines(&uncertain, &mut details_extra);
 
     // M5 (Pass 1 review) — invariant d'alignement positionnel ; cf. CAMT path.
     debug_assert_eq!(

@@ -6,7 +6,7 @@
 //!   (`kesh_db::repositories::reconciliation_link::find_entry_candidates`), une
 //!   condition par test, chacun avec une écriture qui passerait sans elle ;
 //! - **AC-4** — le geste (`link_entry_in_tx`), par la route qui l'appelle sous
-//!   le verrou nommé du compte, et les courses T-race-1 à 3 ;
+//!   les verrous nommés des comptes, et les courses T-race-1 à 3 ;
 //! - **AC-5**, **AC-6**, **AC-8** — les routes `GET …/entry-candidates` et
 //!   `POST …/link-entry`, leurs refus, rôles, clés, étanchéité, et les suites
 //!   du rattachement ;
@@ -2207,7 +2207,7 @@ async fn s34_4_ac1_null_hors_chf_montant_nul_ou_sans_grand_livre(pool: MySqlPool
     assert_eq!(
         ctx.deja_comptabilisee(bank, chf).await,
         json!({ "settlementCount": 0, "entryCount": 0, "matchedElsewhereCount": 0,
-                "providerPostedCount": 0 })
+                "providerPostedCount": 0, "journalEntryIds": [] })
     );
 
     let sans_grand_livre = bank_accounts::create(
@@ -2274,7 +2274,7 @@ async fn s34_4_ac2_compte_relie_ailleurs_ne_fait_pas_rejeter(pool: MySqlPool) {
         assert_eq!(
             ctx.deja_comptabilisee(a, credit_a).await,
             json!({ "settlementCount": 0, "entryCount": 0, "matchedElsewhereCount": 0,
-                "providerPostedCount": 0 }),
+                "providerPostedCount": 0, "journalEntryIds": [] }),
             "C relié à {relien:?}"
         );
     }
@@ -2565,8 +2565,9 @@ async fn s34_4_ac8_la_lecture_par_page_egale_les_fonctions_du_dialogue(pool: MyS
     assert_eq!(transactions.len(), 50);
 
     let tolerance = dec("0.05");
+    let mut conn = pool.acquire().await.unwrap();
     let page = count_already_booked_for_page(
-        &pool,
+        &mut conn,
         ctx.company_id(),
         a,
         ctx.ledger,
@@ -2577,16 +2578,26 @@ async fn s34_4_ac8_la_lecture_par_page_egale_les_fonctions_du_dialogue(pool: MyS
     .await
     .unwrap();
     let (mut reglements, mut ecritures, mut ailleurs, mut absentes) = (0, 0, 0, 0);
+    let mut comparees = 0;
     for t in &transactions {
-        let attendu_reglements =
+        let liste_reglements =
             find_link_candidates(&pool, ctx.company_id(), t, ctx.ledger, tolerance)
                 .await
-                .unwrap()
-                .len();
-        let attendu_ecritures = find_entry_candidates(&pool, ctx.company_id(), t, ctx.ledger, CHF)
+                .unwrap();
+        let attendu_reglements = liste_reglements.len();
+        let liste_ecritures = find_entry_candidates(&pool, ctx.company_id(), t, ctx.ledger, CHF)
             .await
-            .unwrap()
-            .len();
+            .unwrap();
+        let attendu_ecritures = liste_ecritures.len();
+        // #2370 (AC-6) — les identifiants : l'union des deux listes, sans
+        // doublon et décroissante, tant qu'aucune n'atteint son plafond.
+        let mut attendu_ids: Vec<i64> = liste_reglements
+            .iter()
+            .map(|c| c.journal_entry_id)
+            .chain(liste_ecritures.iter().map(|e| e.journal_entry_id))
+            .collect();
+        attendu_ids.sort_unstable_by(|a, b| b.cmp(a));
+        attendu_ids.dedup();
         let attendu_ailleurs = find_matched_elsewhere(&pool, ctx.company_id(), t, ctx.ledger, CHF)
             .await
             .unwrap()
@@ -2608,6 +2619,17 @@ async fn s34_4_ac8_la_lecture_par_page_egale_les_fonctions_du_dialogue(pool: MyS
                     "transaction de {} {}",
                     t.amount,
                     t.currency
+                );
+                if attendu_reglements < 50 && attendu_ecritures < 50 {
+                    assert_eq!(n.journal_entry_ids, attendu_ids, "transaction {}", t.amount);
+                    comparees += usize::from(!attendu_ids.is_empty());
+                } else {
+                    assert_eq!(n.journal_entry_ids.len(), 50, "transaction {}", t.amount);
+                }
+                assert!(
+                    n.journal_entry_ids.is_sorted_by(|a, b| a > b),
+                    "décroissants, sans doublon : {:?}",
+                    n.journal_entry_ids
                 );
                 reglements += n.settlement_count;
                 ecritures += n.entry_count;
@@ -2675,6 +2697,7 @@ async fn s34_4_ac8_la_lecture_par_page_egale_les_fonctions_du_dialogue(pool: MyS
     );
     // Le jeu n'est pas vide : chaque nombre est exercé, et le plafond atteint.
     assert!(reglements > 0 && ecritures > 0 && ailleurs > 0 && absentes > 0);
+    assert!(comparees > 0, "au moins une liste d'identifiants comparée");
     let t999 = transactions
         .iter()
         .find(|t| t.amount == dec("999.00"))
@@ -2685,7 +2708,7 @@ async fn s34_4_ac8_la_lecture_par_page_egale_les_fonctions_du_dialogue(pool: MyS
             .iter()
             .find(|t| t.amount == dec(montant) && t.currency == "CHF")
             .unwrap();
-        page[&t.id]
+        page[&t.id].clone()
     };
     assert_eq!(de("555.00").settlement_count, 50, "plafond des règlements");
     assert_eq!(
@@ -3032,7 +3055,7 @@ async fn s34_11b_ac2_banque_puis_carte(pool: MySqlPool) {
     assert_eq!(
         ctx.deja_comptabilisee(carte, credit).await,
         json!({ "settlementCount": 0, "entryCount": 1, "matchedElsewhereCount": 1,
-                "providerPostedCount": 0 })
+                "providerPostedCount": 0, "journalEntryIds": [e] })
     );
 
     let (s, b) = ctx.rattacher(credit, e).await;
@@ -3848,8 +3871,9 @@ async fn s38_11c1_conversion_a_une_ecriture(pool: MySqlPool) {
         .await
         .unwrap()
         .expect("t₂");
+    let mut conn = pool.acquire().await.unwrap();
     let page = count_already_booked_for_page(
-        &pool,
+        &mut conn,
         ctx.company_id(),
         d.b,
         d.plan_eur,
@@ -4019,8 +4043,9 @@ async fn s38_11c1_la_lecture_par_page_eur_egale_les_fonctions_du_dialogue(pool: 
         );
     }
     let tolerance = dec("0.05");
+    let mut conn = pool.acquire().await.unwrap();
     let page = count_already_booked_for_page(
-        &pool,
+        &mut conn,
         ctx.company_id(),
         d.b,
         d.plan_eur,

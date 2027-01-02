@@ -27,7 +27,7 @@ Rien à faire~: chaque geste change l'état.
     \item Un brouillon n'apparaît pas dans les rapports. % R001
     \item Un brouillon n'a pas de numéro, sauf après une dévalidation~: il garde le sien et le reprend à la revalidation. % R002
     \item La validation passe l'écriture \emph{Débit 1100 Débiteurs / Crédit 3000 Ventes de marchandises} (comptes par défaut), plus \emph{2200 TVA due} s'il y a de la TVA. % R003
-    \item L'écran \emph{Modifier} d'une facture validée n'affiche pas le formulaire~: il dit que la facture ne se modifie qu'après dévalidation, si rien ne la retient. Il renvoie à la facture. Si la facture a été validée ailleurs pendant votre saisie, l'enregistrement est refusé, sous le message générique «~Transition d'état interdite~»~: rechargez-la. Les causes de refus de la dévalidation sont au tableau de la section «~Dévalider une facture~» (\S\ref{sec:suppression-facture}). % R004
+    \item L'écran \emph{Modifier} d'une facture validée n'affiche pas le formulaire~: il dit que la facture ne se modifie qu'après dévalidation, si rien ne la retient. Il renvoie à la facture. Si la facture a été validée ou annulée pendant votre saisie, l'enregistrement est refusé~: un avis dit que la facture n'est plus un brouillon, son lien l'ouvre dans un nouvel onglet, et le formulaire se fige. Les causes de refus de la dévalidation sont au tableau de la section «~Dévalider une facture~» (\S\ref{sec:suppression-facture}). % R004
     \item Validée, la colonne \emph{Compte de produit} montre le compte de chaque ligne, ou un tiret. % R005
     \item Sur un brouillon, une ligne sans compte affiche le compte par défaut suivi de \emph{(défaut)}. % R006
     \item Le compte est un lien vers son grand livre, sur l'exercice de la date de facture, lignes de l'écriture surlignées. Un brouillon l'ouvre sans surlignage. % R007 % R008
@@ -73,7 +73,7 @@ Rien à faire~: chaque geste change l'état.
     \item Si le texte d'un filtre de date est illisible, le filtre garde sa dernière date et le message «~Saisissez une date au format 04.12.2026.~» s'affiche sous le champ jusqu'à ce que vous le corrigiez. % R477
     \item \emph{Depuis} n'est comparé à \emph{Jusqu'à} (message «~La date « Depuis » doit être antérieure ou égale à « Jusqu'à »~») que si les deux dates sont lisibles. Tant que l'une des deux est illisible, des deux messages de date seul celui du format s'affiche, la liste ne se relance pas et reste filtrée par la dernière recherche valide~: le tri, la page, la recherche et les autres filtres ne s'appliquent pas non plus, la suppression d'un brouillon ne relit pas la liste, et l'adresse du navigateur garde l'ancienne valeur. La liste suit de nouveau dès que les deux dates sont lisibles. % R478
     \item \emph{Réinitialiser} n'apparaît pas quand le contact et les deux dates retenus sont vides, même si un champ est illisible~: le message de format reste jusqu'à ce que vous retapiez la date. Si vous supprimez la dernière facture de la dernière page pendant qu'un champ est illisible, la liste peut afficher «~Aucune facture.~»~: il suffit de corriger la date pour qu'elle revienne. % R479
-    \item Le même champ de date sert au \emph{Début} et à la \emph{Fin} d'un compte analytique (\S\ref{sec:analytique-creer})~; les autres écrans gardent pour l'instant le champ de date de leur navigateur~: la forme affichée y dépend de la langue du navigateur. % R1702
+    \item Le même champ de date sert au \emph{Début} et à la \emph{Fin} d'un compte analytique (\S\ref{sec:analytique-creer}) et aux dates de la fiche de bail (\S\ref{sec:bail-creer})~; les autres écrans gardent pour l'instant le champ de date de leur navigateur~: la forme affichée y dépend de la langue du navigateur. % R1702
 \end{itemize}
 
 %%── 2 ──
@@ -90,10 +90,10 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item Dans le champ \emph{Contact}, tapez le début du nom du client, puis choisissez-le dans la liste (clic ou \emph{Entrée}).
     \item Vérifiez les dates et les \emph{Conditions de paiement}.
     \item Au besoin, choisissez le \emph{Compte analytique (optionnel)}.
-    \item Ajoutez les lignes, puis cliquez sur \emph{Enregistrer}.
+    \item Ajoutez les lignes, puis cliquez sur \emph{Créer la facture}.
 \end{keshetapes}
 
-\keshscreenshot{facture-nouvelle.png}{Création d'une facture multi-lignes avec sélection du client.}  % TODO capture: form nouvelle facture
+\keshscreenshot{facture-nouvelle.png}{Nouvelle facture~: le client, les dates et deux lignes reprises du catalogue.}
 
 \noindent\emph{Exemple.} L'agence fictive \emph{ABC Web Sàrl}, sans TVA, facture à \emph{Boutique Pierre Exemple Sàrl} une refonte (CHF 4'500.00) et une maintenance (CHF 450.00). Validée, la facture reçoit le numéro \texttt{F-2026-0042} et l'écriture \emph{Débit 1100 Débiteurs / Crédit 3200 Prestations de services}.
 
@@ -127,8 +127,17 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item Un refus que Kesh explique (champ manquant, taux refusé) n'est pas une réponse perdue~: le formulaire reste modifiable. % R1826
     \item Création réussie, mais ouverture de la facture en échec (cas rare)~: la facture est créée et «~Facture créée~» s'affiche. % R1827
     \item \emph{Créer la facture} reste alors grisé~; \emph{Annuler} est la sortie, et la facture se retrouve dans la liste. % R1827
-    \item À la modification d'un brouillon, une réponse perdue s'annonce encore comme un échec. % R1828
-    \item Si la première modification a été écrite, un nouvel enregistrement ouvre l'avis de conflit de version~: rechargez la facture pour voir ce qui est enregistré~; vos modifications non enregistrées sont alors perdues. % R1829
+    \item À la modification d'un brouillon, une réponse perdue ne fige rien~: un avis dit que la modification est peut-être enregistrée, la saisie reste et \emph{Enregistrer} reste actif. Si Kesh a renvoyé un message d'erreur, il suit l'avis. % R1828
+    \item Enregistrez alors de nouveau, avant de changer autre chose. C'est sans risque~: une même modification ne s'écrit jamais deux fois. % R1828
+    \item Si la première modification n'était pas enregistrée, la seconde l'est, comme d'habitude. Si elle l'était, Kesh répond «~La facture porte déjà ces valeurs~: votre modification est enregistrée.~», avec un lien vers la facture, et fige le formulaire. % R1828
+    \item Une retouche faite avant de renvoyer ouvre la fenêtre \emph{Conflit de version}, si la première modification était enregistrée~: cliquez sur \emph{Recharger}, puis refaites la retouche. % R1828
+    \item La fenêtre s'ouvre aussi, et nomme la ligne, si Kesh a posé lui-même un code de TVA que votre saisie laissait vide. % R1828
+    \item Si la facture a été validée ou annulée avant votre second envoi, Kesh dit seulement qu'elle n'est plus un brouillon~: ouvrez-la par le lien pour voir si votre modification y est. % R1828
+    \item La fenêtre \emph{Conflit de version} s'ouvre quand la facture enregistrée a changé depuis que vous l'avez ouverte et diffère de votre saisie, que le changement vienne d'une autre personne ou de vous. % R1829
+    \item Elle nomme les champs qui diffèrent, sans leurs valeurs, et les lignes par leur rang (\emph{Lignes 2 et 5})~; si le nombre de lignes a changé, elle dit seulement \emph{Lignes}. Si Kesh n'a pas pu relire la facture, elle ne nomme rien. % R1829
+    \item \emph{Recharger} remplace votre saisie par la facture enregistrée. Pendant le rechargement, la fenêtre ne se ferme pas. % R1829
+    \item \emph{Annuler} garde votre saisie à l'écran, mais Kesh refuse de l'enregistrer tant que vous n'avez pas rechargé~: la modification d'une autre personne n'est jamais écrasée. % R1829
+    \item Pendant l'enregistrement d'une modification, les champs sont figés. Si vous passez à un autre écran de Kesh à ce moment-là, l'enregistrement continue, et un message vous en dit le résultat~; s'il annonce un conflit de version, ouvrez la facture pour voir si votre modification y est. % R1829
     \item La facture fournisseur porte la même forme d'avis (\S\ref{sec:regler-facture-fournisseur}). % R1830
 \end{itemize}
 
@@ -205,7 +214,7 @@ Une facture compte trois sortes de lignes. La \textbf{ligne libre} et la ligne \
 \keshregles
 
 \begin{itemize}
-    \item Chaque bouton ajoute sa ligne en fin de tableau. % R022
+    \item Chacun de ces trois boutons ajoute sa ligne en fin de tableau. Le bouton \emph{Prix du catalogue à cette date}, rangé à leur côté, n'en ajoute aucune~: il est décrit à part (\S\ref{sec:bouton-prix-catalogue}). % R022
     \item Le type d'une ligne ne change plus. Supprimez-la et ajoutez-en une autre. % R023
     \item Un commentaire vide bloque l'enregistrement~; le message nomme la ligne. % R024
     \item Une description compte 1000 caractères au plus, commentaire compris. % R025
@@ -277,6 +286,79 @@ Saisissez la date de la facture, puis le prix, par exemple \texttt{1'250.50}, pu
     la validation, taux hors de la date & un brouillon ancien porte un taux que la date de la facture n'admet pas & corrigez la ligne sur la page de modification, puis validez \\
 \end{keshrefus}
 
+%%── 5-bis ──
+\subsection{Le prix d'un article à la date de la facture}
+\label{sec:prix-date-facture}
+
+\keshconcept
+
+Une ligne reprise du catalogue prend le prix de l'article en vigueur à la date de la facture. Vous préparez en décembre une facture de janvier, au prix de janvier.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Saisissez la date de la facture.
+    \item Cliquez sur \emph{Depuis catalogue}.
+    \item Lisez, sous chaque article, le prix et la mention \emph{prix au} suivie de la date.
+    \item Cliquez sur l'article. La ligne reprend ce prix.
+\end{keshetapes}
+
+\noindent\emph{Exemple.} Un loyer coûte 1'000.00 jusqu'au 31 décembre, puis 1'100.00 dès le premier janvier. Une facture datée du 15 janvier reprend 1'100.00.
+
+\keshregles
+
+\begin{itemize}
+    \item Le prix repris est celui de la date de la facture au moment du choix de l'article. % R3449
+    \item Une date vide ou incomplète donne le prix du jour, à Zurich. La mention \emph{prix au} porte alors cette date. % R3450
+    \item Une facture datée d'avant le premier prix de l'article reprend ce premier prix. % R3451
+    \item Changer ensuite la date de la facture ne change aucun prix. % R3452
+    \item Pour recalculer à une autre date une ligne prise au catalogue pendant la saisie, cliquez sur \emph{Prix du catalogue à cette date} (\S\ref{sec:bouton-prix-catalogue}). Pour une autre ligne, retirez-la, puis reprenez l'article au catalogue. % R3453
+    \item Les lignes déjà enregistrées d'un brouillon rouvert gardent leur prix. % R3454
+    \item Une facture émise garde ses prix, comme un brouillon, quand le prix de l'article change. % R3455
+    \item Un article archivé n'est pas proposé par le sélecteur. % R3456
+    \item Un rappel reprend les lignes de la facture d'origine telles qu'elles sont enregistrées. Un changement de prix de l'article ensuite n'y change rien. % R3457
+\end{itemize}
+
+%%── 5-ter ──
+\subsection{Le bouton «~Prix du catalogue à cette date~»}
+\label{sec:bouton-prix-catalogue}
+
+\keshconcept
+
+Vous changez la date d'une facture dont les lignes viennent du catalogue. Les prix restent ceux de l'ancienne date. Le bouton \emph{Prix du catalogue à cette date} les relit au prix de la date affichée, d'un seul clic.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Reprenez les articles au catalogue, puis changez la date de la facture. Les prix ne bougent pas.
+    \item Sous le tableau, cliquez sur \emph{Prix du catalogue à cette date}.
+    \item Lisez le message près du bouton~: il dit combien de lignes ont changé.
+    \item Enregistrez la facture.
+\end{keshetapes}
+
+\noindent\emph{Exemple.} La facture est datée du 20 décembre : vous y reprenez un loyer à 1'000.00. Vous changez la date pour le 15 janvier. Le loyer coûte 1'100.00 dès le premier janvier. Le bouton met la ligne à 1'100.00 et le message dit «~1 ligne mise à jour au 15.01.2027~».
+
+\keshregles
+
+\begin{itemize}
+    \item Le bouton relit les prix à la date affichée au moment du clic. % R3458
+    \item Seules les lignes prises au catalogue pendant la saisie sont concernées, tant que vous n'avez pas retapé leur prix. Une ligne dont vous avez retapé le prix n'est pas touchée. % R3459
+    \item Le même montant écrit autrement (\texttt{1'000} pour \texttt{1000.00}) ne compte pas comme retapé. % R3460
+    \item Une ligne dont vous remettez le prix redevient concernée. Ce prix est le dernier que le catalogue a donné~: celui de la prise au catalogue, ou de la dernière mise à jour. % R3461
+    \item La description ne compte pas~: une ligne dont seule la description a changé est mise à jour. % R3462
+    \item Seul le prix change. La description, la quantité, le taux de TVA et le compte restent ceux de la ligne. % R3463
+    \item Le message dit combien de lignes ont changé, ou qu'aucune n'était à mettre à jour. Il reste affiché jusqu'au prochain clic sur le bouton ou jusqu'au rechargement de la facture, même si vous modifiez d'autres champs. % R3464
+    \item Le bouton est inactif quand la date est vide ou incomplète, ou quand aucune ligne n'est concernée. Il l'est aussi pendant une lecture, un enregistrement, un conflit de version ou un rechargement, et dès que la modification est enregistrée ou que la facture n'est plus un brouillon. % R3465
+    \item À la création, le bouton reste inactif après une réponse perdue du serveur. Il se réactive avec le reste du formulaire quand vous cliquez sur \emph{reprendre la saisie}. % R3466
+    \item Un article archivé depuis sa prise au catalogue est relu quand même. % R3467
+    \item Tout ou rien~: si la lecture échoue pour un seul article, aucune ligne ne change et un message le dit, dans la page. Ce message ne disparaît pas tout seul. % R3468
+    \item Le bouton ne retente pas la lecture. Si elle échoue, le formulaire se libère aussitôt~; cliquez de nouveau pour réessayer. % R3469
+    \item Pendant la lecture des prix, la facture ne se modifie pas. Les champs, les lignes et l'enregistrement sont inactifs et grisés, sauf \emph{Annuler} et les liens. Ils se réactivent à la réponse, réussie ou non. % R3470
+    \item Les lignes déjà enregistrées d'un brouillon rouvert, ou rechargées après un conflit de version, ne sont pas concernées. Corrigez-les à la main, ou reprenez l'article au catalogue. Une ligne prise au catalogue après la réouverture l'est. % R3471
+    \item Le bouton ne modifie que l'écran~: rien n'est écrit tant que vous n'enregistrez pas la facture. % R3472
+    \item La ligne reste une copie de l'article~: le bouton ne change que son prix (\S\ref{sec:lignes-facture}). % R3473
+\end{itemize}
+
 %%── 6 ──
 \subsection{Le compte de produit d'une ligne}
 
@@ -293,10 +375,10 @@ Choisissez le compte dans la colonne \emph{Compte de produit}. Videz le champ po
 
 \begin{itemize}
     \item Une ligne du catalogue reçoit une copie du compte de produit de l'article, s'il en porte un. Vous pouvez le changer. % R046
-    \item La copie a lieu une fois~: la ligne ne reste pas liée à l'article. % R047
+    \item La description, le taux et le compte sont copiés une fois~: la ligne ne reste pas liée à l'article. Seul le prix peut être relu, par le bouton \emph{Prix du catalogue à cette date} (\S\ref{sec:bouton-prix-catalogue}). % R047
     \item Un champ vidé suit le défaut de la société, non le compte de l'article. Il l'affiche suivi de \emph{(défaut société)}. % R048 % R049
     \item Dans l'écriture, les lignes sans compte se regroupent sur le compte par défaut. % R050
-    \item Le compte se modifie tant que la facture est un brouillon. La validation le fige. % R051
+    \item Le compte se modifie tant que la facture est un brouillon, sauf pour une facture de loyer préparée dans \emph{Loyers du mois} (\S\ref{sec:bail-lot}). La validation le fige. % R051
     \item Une ligne avec un taux de TVA fait aussi passer la TVA due au compte de TVA désigné. % R052
 \end{itemize}
 
@@ -407,7 +489,7 @@ Rien à faire~: Kesh répartit les lignes quand il produit le PDF. Imprimez-le e
     \item Le pied de TVA (\S\ref{sec:pied-mentions-pdf}), l'arrondi, le total, les conditions de paiement, les mentions et, pour un rappel, son bloc forment le bloc de fin. Il ne se coupe jamais~: il est sur la dernière page des lignes, \textbf{au-dessus de la section de paiement, jamais sur elle}. S'il n'y tient pas, il passe entier sur une page de plus. Un bloc de fin plus haut que la place qu'une page laisse au-dessus de la section (une vingtaine de taux de TVA avec plusieurs mentions et un rappel) s'imprime seul sur sa page, et la section de paiement occupe seule la dernière. Au-delà d'une trentaine de taux, cas qui ne se rencontre pas (la Suisse a trois taux en vigueur), le PDF ne peut pas être produit. % R1212
     \item L'arrondi seul fait paraître le pied (\emph{Net}, \emph{Brut} et ligne «~Arrondi~»), même sans TVA. % R055
     \item La section de paiement est en bas de la dernière page. Si la place y manque, elle occupe seule une page de plus, la dernière. Exemple~: une facture un peu plus longue qu'une page (au-delà de huit lignes imprimées sans TVA, de cinq avec un taux de TVA --- pied de trois lignes~: net, TVA, brut ---, et jusqu'à 26 lignes imprimées au plus, moins quand le pied est long) tient en une feuille pour ses lignes et ses totaux~; la section de paiement forme une seconde feuille. % R1213
-    \item Imprimez en recto seul~: la norme veut le verso de la section de paiement blanc. Kesh ne peut pas l'imposer. % R1214
+    \item Imprimez en recto seul~: la norme veut le verso de la section de paiement blanc. Kesh ne peut pas l'imposer. Les loyers d'un mois ont, pour leur PDF réuni, une case \emph{Recto verso} (\S\ref{sec:bail-pdf}). % R1214
     \item Une ligne chiffrée occupe autant de lignes imprimées que sa désignation en demande (87~mm de large, coupée entre deux mots, un mot trop long se coupe où il tient)~; une désignation sans rien d'imprimable en occupe une. Quantité, prix, TVA et total se placent sur la première ligne imprimée. % R056
     \item Le seul refus~: une ligne chiffrée ou un commentaire qui imprimerait 45 lignes ou plus (une page en offre 44). Cela n'arrive qu'à un texte fait de très nombreux sauts de ligne (par exemple un commentaire fait surtout de lignes vides) ou, pour une désignation, de mots très larges (capitales, «~@~») séparés par des espaces. Exemples~: «~x~», 43 sauts de ligne, «~x~» fait 44 lignes et tient~; «~x~», 44 sauts de ligne, «~x~» en fait 45 et se refuse. Kesh la refuse à la validation, sauf dans une facture émise ailleurs (\S\ref{sec:facture-emise-ailleurs}). Le message donne le numéro de la ligne et le début de son texte, ses lignes imprimées et celles d'une page, et vous invite à la raccourcir ou à répartir son texte sur plusieurs lignes de commentaire. % R057
     \item Refusée à la validation, la facture n'a ni numéro ni écriture, et reste un brouillon modifiable. % R058
@@ -757,6 +839,7 @@ Dans \emph{Administration} → \emph{Facturation}, saisissez le format des factu
     \item Le compteur est obligatoire~: la page refuse \texttt{F-\{YEAR\}}. Un format sans compteur déjà enregistré reste, avec un avertissement, sans bloquer les autres paramètres. % R148 % R149
     \item Le format des avoirs, par défaut \texttt{AV-\{YEAR\}-\{SEQ:04\}}, suit les mêmes règles. % R150
     \item Un nouveau format ne change pas les numéros attribués. % R151
+    \item Gardez dans le format au moins une lettre, et six lettres ou chiffres en tout~: le rapprochement ne reconnaît qu'un tel numéro dans la communication d'un virement (\S\ref{sec:numero-communication}). Le format par défaut convient. Évitez un mot suivi d'un compteur court~: la facture «~LOYER 1~» serait reconnue dans «~loyer 1 et 2~». % R2129
     \item L'aperçu du format prend l'année du jour, à l'heure de Zurich. Les numéros émis portent l'année de début de l'exercice~; les deux peuvent différer. % R1840
     \item Le compteur repart à 1 à chaque exercice. % R152
     \item Un numéro sert une fois dans la société, et Kesh n'impose que le compteur. Distinguez donc les exercices par \texttt{\{FY\}}, ou par \texttt{\{YEAR\}} s'ils ne commencent jamais la même année. % R153
@@ -1034,7 +1117,7 @@ Un modèle fixe, par langue, l'objet et le corps des e-mails de facture et de ra
     \item Kesh refuse un modèle à variable inconnue, ou à objet ou corps vide. % R246
     \item Un modèle déjà enregistré garde son texte. \emph{Restaurer le défaut} supprime votre texte, sans retour, pour ce modèle et cette langue (un niveau de rappel à la fois). Les rappels ont un modèle par niveau et un niveau \emph{Générique}. Restaurer un rappel de niveau 1 ou plus lui rend le Générique s'il est personnalisé, sinon le modèle fourni du niveau. Le bouton \emph{Restaurer le défaut} est grisé sur un niveau de rappel qui reprend le Générique personnalisé, avec la mention «~Ce niveau reprend le modèle générique~» (l'héritage s'explique au manuel d'administration, section \emph{Modèles d'e-mail}), et sur un niveau au modèle fourni, sans mention~: il n'y a rien à restaurer. % R456
     \item Le modèle par défaut du niveau 3 demande de payer dans les dix jours et se réserve des démarches de recouvrement. Il ne parle ni de mise en demeure ni de procédure. % R457
-    \item Une mise en demeure (pour un loyer, l'art.~257d CO) s'envoie hors de Kesh, en recommandé. Enregistrez-la ensuite par \emph{Rappel manuel} (\S\ref{sec:relances-user}). % R458
+    \item Une mise en demeure (pour un loyer, l'art.~257d CO) s'envoie hors de Kesh, par écrit~; un envoi recommandé en garde la preuve. Enregistrez-la ensuite par \emph{Rappel manuel} (\S\ref{sec:relances-user}). Pour la fiche d'un bail, voir \S\ref{sec:factures-recurrentes}. % R458
 \end{itemize}
 
 \begin{tabularx}{\linewidth}{lX}
@@ -1090,7 +1173,7 @@ L'échéancier liste vos factures avec leur échéance, leur total et leur reste
 \keshmiseenoeuvre
 Ouvrez \emph{Échéancier} et choisissez un filtre~: \emph{Toutes}, \emph{Impayées}, \emph{En retard} ou \emph{Payées}. \emph{Régler}, sur une ligne, enregistre un règlement.
 
-\keshscreenshot{facture-echeancier.png}{Échéancier des factures : impayées, en retard et payées.}  % TODO capture: page echeancier
+\keshscreenshot{facture-echeancier.png}{L'échéancier sous le filtre \emph{Impayées}~: les factures en retard sont surlignées.}
 
 \keshregles
 
@@ -1106,7 +1189,7 @@ Ouvrez \emph{Échéancier} et choisissez un filtre~: \emph{Toutes}, \emph{Impay�
     \item L'état de paiement se lit à une pastille~: \emph{Payée} verte, \emph{En retard} jaune, \emph{Partiellement payée} bleue, \emph{Impayée} grise. Le mot est toujours écrit. % R461
     \item Une facture réglée en partie garde la pastille \emph{Partiellement payée} après son échéance. Le fond orangé de sa ligne dit le retard. % R461
     \item La fiche d'une facture validée porte la même pastille. % R461
-    \item \emph{Régler} ouvre le dialogue de règlement, pré-rempli au reste dû, modifiable pour un acompte. % R262
+    \item \emph{Régler} ouvre, en haut de la page, le panneau de règlement, dont le titre porte le numéro et le client de la facture. Il est pré-rempli au reste dû, modifiable pour un acompte. Tant qu'il est ouvert, la recherche, les filtres, le tri, le changement de page, l'export et les autres boutons \emph{Régler} sont éteints (\S\ref{sec:reglement-client}). % R262
     \item Une facture aux rappels suspendus reste dans l'échéancier. % R264
     \item La même recherche que celle de la liste des factures s'applique à l'échéancier, à ses totaux du haut et à son export CSV. % R1533
     \item Si le contact d'un filtre ne peut pas être lu, la liste reste limitée à ses factures et un avis le dit, dans l'échéancier comme dans la liste des factures. \emph{Voir tous les contacts} retire ce filtre.
@@ -1123,9 +1206,9 @@ Un règlement enregistre une somme reçue du client contre sa facture, partielle
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Sur la fiche de la facture validée, cliquez sur \emph{Enregistrer un règlement}.
+    \item Sur la fiche de la facture validée, cliquez sur \emph{Enregistrer un règlement}. Un panneau s'ouvre en haut de la page.
     \item Choisissez le mode~: \emph{Virement bancaire} ou \emph{Espèces ou autre compte}.
-    \item Choisissez le compte, saisissez le montant et la date, puis confirmez.
+    \item Choisissez le compte, saisissez le montant et la date, puis cliquez sur \emph{Enregistrer le règlement}.
 \end{keshetapes}
 
 La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un virement déjà importé au règlement (\S\ref{sec:rattacher-reglement})~: sinon, il bloque la clôture du compte bancaire.
@@ -1136,15 +1219,23 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} enregistrent un règlement. % R265
     \item Le montant se lit comme celui d'une écriture (\texttt{1'250}), deux décimales au plus, zéros de fin non comptés (\texttt{10.0100} passe). % R266 % R267
     \item Un règlement partiel laisse la facture validée, avec son reste dû~; à zéro, elle est payée. % R271
-    \item Le dialogue affiche les frais de rappel non encaissés à côté du reste dû. Le montant peut aller jusqu'au reste dû plus ces frais. La part au-delà du reste dû va au compte de produit des frais de rappel~: le dialogue dit cette part et ce compte (\S\ref{sec:frais-de-rappel}). % R423
-    \item Sans compte de produit des frais désigné, le dialogue avertit dès que le montant dépasse le reste dû. L'\emph{Administrateur} y trouve un lien vers les réglages des rappels~; un autre rôle, la phrase qui le renvoie à lui. \emph{Enregistrer} reste actif~: le refus du serveur s'affiche dans le dialogue, saisie conservée. % R424
-    \item Une facture au total de plus de deux décimales se règle au reste dû arrondi au centime, que le dialogue propose. % R272
+    \item Tant que le panneau est ouvert, les autres boutons de la page qui changent la facture sont éteints~; les liens, les PDF et \emph{Relire} restent actifs. Enregistrez ou annulez pour les retrouver. % R3430
+    \item Les contrôles se font quand vous enregistrez. Un seul message à la fois s'affiche, sous le champ à corriger, et s'efface dès que vous changez ce champ. % R3431
+    \item Un refus du serveur s'affiche en tête du panneau, saisie conservée. Il s'efface dès que vous changez un champ. % R3438
+    \item Le montant se réécrit quand vous quittez le champ, avec l'apostrophe des milliers et deux décimales (\texttt{1'250.00}). Une saisie illisible, ambiguë ou à plus de deux décimales reste telle quelle. % R3432
+    \item Le \emph{Compte} se cherche par son numéro ou son nom~: tapez, puis choisissez dans la liste. Un texte sans choix ne compte pas~: le compte choisi auparavant reste. % R3433
+    \item Pendant l'enregistrement, le panneau ne se ferme pas. % R3434
+    \item Quitter la page avec une saisie changée, ou pendant l'enregistrement, demande confirmation. \emph{Annuler} et \emph{Échap} ferment sans question. % R3435
+    \item Quitter la page pendant l'enregistrement ne l'annule pas. S'il est refusé, si la facture a changé ou si son issue est inconnue, une notification le dit~; dans ces deux derniers cas, elle nomme la facture. Vérifiez ses règlements avant de ressaisir. % R3436
+    \item Le panneau affiche les frais de rappel non encaissés à côté du reste dû. Le montant peut aller jusqu'au reste dû plus ces frais. La part au-delà du reste dû va au compte de produit des frais de rappel~: le panneau dit cette part et ce compte (\S\ref{sec:frais-de-rappel}). Depuis l'échéancier, le panneau ne montre pas ces frais et n'accepte que le reste dû~: pour les encaisser, ouvrez la fiche de la facture. % R423
+    \item Sans compte de produit des frais désigné, le panneau avertit dès que le montant dépasse le reste dû. L'\emph{Administrateur} y trouve un lien vers les réglages des rappels~; un autre rôle, la phrase qui le renvoie à lui. \emph{Enregistrer le règlement} reste actif~: le refus du serveur s'affiche dans le panneau, saisie conservée. % R424
+    \item Une facture au total de plus de deux décimales se règle au reste dû arrondi au centime, que le panneau propose. % R272
     \item Payer 10.01 une facture de 10.0050 la solde~: l'écart, un demi-centime au plus, va au compte de différences d'arrondi. % R273
     \item Un règlement passé avant l'archivage d'un compte bancaire s'annule toujours~; celui d'un compte clos, après sa réouverture (\S\ref{sec:clore-compte-bancaire}). % R276
     \item Une carte de crédit ou un compte de prestataire de paiement n'est pas proposé comme compte bancaire. % R277
-    \item Si les comptes n'ont pas pu être lus, la fenêtre le dit~; \emph{Réessayer} les relit, votre saisie reste.
+    \item Si les comptes n'ont pas pu être lus, le panneau le dit~; \emph{Réessayer} les relit, votre saisie reste. Seul un compte choisi qui n'est plus dans la liste est à choisir de nouveau. % R3437
     \item Le compte débiteurs de la facture n'est pas proposé comme contrepartie s'il porte le rôle \emph{Créances clients}. Sans ce rôle, il l'est, mais refusé. % R279
-    \item Le dialogue refuse une date antérieure à la date de facture~: «~La date de règlement ne peut être antérieure à la date de facture~». Le rapprochement bancaire et l'API tolèrent un jour, pour une date de valeur. % R421
+    \item Le panneau refuse une date antérieure à la date de facture~: «~La date de règlement ne peut être antérieure à la date de facture~». Le rapprochement bancaire et l'API tolèrent un jour, pour une date de valeur. Un loyer sans TVA se règle partout jusqu'à un mois avant (\S\ref{sec:loyer-paye-avance}). % R421
 \end{itemize}
 
 \begin{keshrefus}
@@ -1153,7 +1244,7 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     un montant nul ou négatif, ou au-delà du reste dû plus les frais de rappel non encaissés & nul ou négatif, il ne règle rien~; au-delà, ce serait un trop-perçu & saisissez un montant positif, au plus le reste dû plus ces frais \\ % R270
     une part de frais de rappel sans compte de produit des frais utilisable (non désigné, inactif, non imputable, hors des produits, en devise) & la part de frais n'a pas de compte & un administrateur désigne un compte utilisable dans \emph{Paramètres} → \emph{Rappels débiteurs} \\ % R425
     l'écart d'arrondi, sans compte de différences d'arrondi & l'écart n'a pas de compte & faites désigner ce compte par un administrateur, dans \emph{Administration} → \emph{Facturation} (le message l'indique)~; un acompte passe toujours \\ % R274 % R1206
-    un compte bancaire archivé ou clos, que le dialogue ne propose pas & on n'encaisse plus sur un tel compte & choisissez un compte actif \\ % R275
+    un compte bancaire archivé ou clos, que le panneau ne propose pas & on n'encaisse plus sur un tel compte & choisissez un compte actif \\ % R275
     pour contrepartie le compte débiteurs, ou un compte bancaire qui lui est lié & l'écriture serait nulle & changez de contrepartie, ou reliez le compte bancaire à son compte de banque \\ % R278 % R280
     un compte de différences d'arrondi qui est le compte débiteurs, seulement s'il y a un écart d'arrondi & l'écart retomberait sur la créance elle-même & un administrateur en désigne un autre dans \emph{Administration} → \emph{Facturation} \\ % R281
     un compte interne inactif, non imputable ou hors francs & Kesh ne peut pas y passer l'écriture & choisissez un autre compte \\ % R282
@@ -1173,9 +1264,9 @@ Après la relecture de la facture, vérifiez la liste des règlements. Enregistr
 \keshregles
 
 \begin{itemize}
-    \item Refusé, le règlement n'écrit rien~; le dialogue se ferme et le dit. % R284
+    \item Refusé parce que la facture a changé, le règlement n'écrit rien~; le panneau se ferme et un avis le dit. % R284
     \item Un acompte légitime saisi dans un second onglet est aussi refusé si la facture a changé. Relancez-le après la relecture. % R285
-    \item Réponse perdue~: le dialogue dit l'issue inconnue~; la relecture montre le règlement s'il est passé. % R286
+    \item Réponse perdue~: le panneau se ferme et un avis dit l'issue inconnue~; la relecture montre le règlement s'il est passé. % R286
     \item Un clic après la relecture, comme une saisie dans une page rechargée ou un onglet ouvert après coup, est un nouveau règlement, accepté. % R287 % R289
     \item Avant une relecture réussie, le règlement reste indisponible~; \emph{Relire} relit la facture. % R288
     \item Après un délai dépassé, Kesh peut encore écrire le règlement. Attendez, relisez et vérifiez la liste avant de réessayer. % R290
@@ -1189,7 +1280,7 @@ Après la relecture de la facture, vérifiez la liste des règlements. Enregistr
 Solder le reste éteint le reste dû que le client ne paiera pas. Kesh le passe au compte d'une nature~: \emph{Escompte accordé}, \emph{Frais bancaires}, \emph{Perte sur débiteur} ou \emph{Reste d'arrondi}. La facture devient payée.
 
 \keshmiseenoeuvre
-Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifiez la \emph{Date du solde}, puis confirmez. Leurs comptes se désignent dans \emph{Administration} → \emph{Facturation}, section \emph{Solde du reste}. Depuis le relevé, la fenêtre \emph{Régler des factures\ldots} enchaîne aussi ce solde, en \emph{Perte sur débiteur}, pour une facture client seule payée en moins au-delà du seuil (\S\ref{sec:reglement-groupe}).
+Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifiez la \emph{Date du solde}, puis confirmez. Leurs comptes se désignent dans \emph{Administration} → \emph{Facturation}, section \emph{Solde du reste}. Depuis le relevé, la fenêtre \emph{Régler des factures\ldots} enchaîne aussi ce solde, en \emph{Perte sur débiteur}, pour une facture client seule payée en moins au-delà du seuil (\S\ref{sec:reglement-groupe}), sauf pour un loyer, dont le reste demeure dû (\S\ref{sec:loyer-paye-en-moins}).
 
 \keshregles
 
@@ -1216,7 +1307,7 @@ Sur la fiche, cliquez sur \emph{Solder le reste}, choisissez la nature, vérifie
     un compte de nature ou un compte d'arrondi qui est le compte débiteurs, quand le solde s'en sert & l'écriture serait nulle & rien ne s'écrit~: un administrateur désigne un autre compte dans \emph{Administration} → \emph{Facturation} \\ % R300 % R301
     un escompte ou une perte dont la TVA de la facture ne se retrouve pas sur son écriture de vente (écriture retouchée, ligne de TVA sur le compte débiteurs~; quand le solde s'écrit sans code, une vente codée dont la TVA est sur plusieurs comptes) --- message «~La TVA de cette facture ne se retrouve pas sur son écriture de vente~» & la correction de TVA n'a pas de compte à contre-passer & corrigez par une écriture manuelle \\ % R302 % R303 : règle réécrite par la 85-1 (le type du compte de TVA n'est plus contrôlé)
     un escompte ou une perte dont le compte de TVA de la vente est archivé & le solde contre-passe sur les comptes de la vente, que l'archivage ferme & réactivez le compte nommé dans le message (\S\ref{sec:avoir-compte-archive}) \\ % R1895 : refus \texttt{INACTIVE\_OR\_INVALID\_ACCOUNTS}
-    une date antérieure à la date de facture (l'API tolère un jour) & le solde ne précède pas la créance & corrigez la date \\ % R422
+    une date antérieure à la date de facture, loyer compris (l'API tolère un jour) & le solde ne précède pas la créance & corrigez la date \\ % R422
     un escompte ou une perte d'une facture codée, dans une année que le décompte compte, qui écrirait une ligne codée, daté d'une période de TVA déposée --- même si un code devenu inutilisable devait l'écrire sans code & la diminution changerait un décompte déposé & datez le solde dans une période ouverte \\
 \end{keshrefus}
 
@@ -1361,6 +1452,7 @@ Pour un lot, cochez les factures, puis \emph{Envoyer les rappels sélectionnés}
     \item Si la réponse de Kesh n'arrive pas pendant l'enregistrement d'un rappel manuel, ou si le serveur signale une panne, la fenêtre se ferme, votre saisie est perdue et un avis nomme la facture. Le rappel est peut-être enregistré~: ouvrez la fiche et lisez l'historique des rappels avant de recommencer. L'avis reste jusqu'à ce que vous quittiez la page, ou que vous enregistriez un rappel manuel pour cette facture.
     \item Le compte-rendu du lot donne le nombre de réussites, et chaque échec avec le numéro de la facture et son motif, le même qu'en envoi seul, sauf le délai, que seul le lot contrôle. % R339 % R340
     \item Le rappel PDF se produit à chaque envoi, sur les données du moment~: Kesh peut le refuser alors que la fiche montre le PDF figé. % R341
+    \item Les lignes du rappel sont celles de la facture d'origine, telles qu'elles sont enregistrées. Un changement de prix de l'article ensuite n'y change rien (\S\ref{sec:prix-date-facture}). % R3474
     \item Un rappel manuel peut sauter à un niveau élevé, comme le niveau 3. % R342
     \item La date d'un rappel manuel ne dépasse pas aujourd'hui, jour de Zurich~: un rappel daté d'aujourd'hui est accepté à toute heure, y compris entre minuit et 1\,h (2\,h en été). Le dialogue propose toutefois le jour de l'ordinateur, non celui de Zurich~: sur un poste réglé sur un fuseau en retard sur la Suisse, le jour de Zurich n'est pas offert entre minuit à Zurich et le passage du jour sur le poste, et un rappel daté du jour du poste peut s'y enregistrer au lendemain, jour de Zurich. % R1200 % R1201
     \item Un rappel daté du lendemain, ou d'un jour plus tard, est refusé et rien n'est enregistré~: ni rappel, ni changement de la facture. % R1202 % R1203
@@ -1401,7 +1493,7 @@ Si un règlement est arrivé entre-temps, fermez l'aperçu et rouvrez-le~: il re
     \item Il ne part qu'avec un rappel par e-mail. % R356
     \item La QR-facture porte le reste dû plus les frais de rappel non encaissés, cumulés d'un niveau à l'autre, ceux de ce rappel compris. Le texte, son total et la QR disent les mêmes frais~; la ligne des frais du PDF les dit compris dans le bulletin de versement. % R352
     \item Le rapprochement bancaire propose la facture contre un paiement du reste dû. Il la propose aussi contre le reste dû plus les frais non encaissés, au centime~: le montant du dernier rappel. Un montant entre les deux se règle depuis la fiche de la facture (\S\ref{sec:reglement-client}). % R353
-    \item Le paiement doit arriver au plus 30 jours après le dernier rappel, l'échéance ou la date de facture, la plus tardive. Un rappel annulé ne compte pas (\S\ref{sec:algorithme-matching}). % R354 % R355
+    \item Le paiement doit arriver au plus 30 jours après le dernier rappel, l'échéance ou la date de facture, la plus tardive. Un rappel annulé ne compte pas (\S\ref{sec:algorithme-matching}). Un loyer établi depuis un bail n'a pas cette limite (\S\ref{sec:loyer-ambigu}). % R354 % R355
 \end{itemize}
 
 \begin{keshnote}

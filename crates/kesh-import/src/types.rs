@@ -92,8 +92,8 @@ pub struct ImportedStatement {
     /// Identifiant du relevé (`<Id>` CAMT.053). `None` pour les CSV qui n'en
     /// fournissent pas.
     pub statement_id: Option<String>,
-    /// Opérations d'un CSV écartées pour leur état (#2372). Toujours vide pour
-    /// un CAMT.053.
+    /// Opérations écartées pour leur état : d'un CSV (#2372), ou écritures qu'un
+    /// CAMT.053 ne donne pas comme comptabilisées.
     #[serde(default, skip_serializing_if = "crate::SetAsideRows::is_empty")]
     pub set_aside: crate::SetAsideRows,
     /// IBAN du compte titulaire (chaîne brute, non validée).
@@ -149,6 +149,13 @@ impl ImportedStatement {
     /// vérification appartient à Story 8-1.
     pub fn sum_transactions(&self) -> Decimal {
         self.transactions.iter().map(|tx| tx.amount).sum()
+    }
+
+    /// [`Self::sum_transactions`], ou `None` si la somme dépasse ce qu'un [`Decimal`]
+    /// sait tenir.
+    pub fn checked_sum_transactions(&self) -> Option<Decimal> {
+        let mut amounts = self.transactions.iter().map(|tx| tx.amount);
+        amounts.try_fold(Decimal::ZERO, |sum, amount| sum.checked_add(amount))
     }
 }
 

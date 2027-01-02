@@ -96,7 +96,8 @@ const NOT_DONE: [&str; 33] = [
 /// Une opération écartée, telle que le fichier l'écrit.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetAsideRow {
-    /// Numéro de ligne du fichier, à partir de 1.
+    /// Numéro de ligne du CSV, ou rang de l'écriture dans un relevé CAMT.053, à
+    /// partir de 1.
     pub line: usize,
     pub state: String,
     /// Texte de la cellule date ; `None` si elle est vide.
@@ -111,12 +112,16 @@ pub struct SetAsideRow {
     pub reference: Option<String>,
 }
 
-/// Les opérations écartées d'un relevé : les [`MAX_SET_ASIDE_ROWS`] premières,
-/// et leur nombre.
+/// Les opérations écartées d'un relevé : les [`MAX_SET_ASIDE_ROWS`] premières lignes,
+/// et le nombre des opérations.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SetAsideRows {
     pub rows: Vec<SetAsideRow>,
+    /// Les lignes d'un CSV, ou les écritures d'un CAMT.053 : un groupe compte pour une,
+    /// même s'il a plusieurs lignes dans `rows`.
     pub total: usize,
+    /// Des lignes manquent dans `rows`.
+    pub truncated: bool,
 }
 
 impl SetAsideRows {
@@ -124,12 +129,23 @@ impl SetAsideRows {
         self.total == 0
     }
 
-    pub(super) fn push(&mut self, row: SetAsideRow) {
+    /// Ajoute une opération, d'une ligne ou de plusieurs.
+    pub(crate) fn push(&mut self, rows: Vec<SetAsideRow>) {
         self.total += 1;
-        if self.rows.len() < MAX_SET_ASIDE_ROWS {
-            self.rows.push(row);
-        }
+        let room = MAX_SET_ASIDE_ROWS - self.rows.len();
+        self.truncated |= rows.len() > room;
+        self.rows.extend(rows.into_iter().take(room));
     }
+}
+
+/// Un mot qui dit une opération annulée, refusée ou en attente.
+pub(crate) fn not_done(word: &str) -> bool {
+    NOT_DONE.contains(&folded(word).as_str())
+}
+
+/// L'état tel que l'aperçu le montre : 255 octets au plus, sans couper un caractère.
+pub(crate) fn shown_state(state: &str) -> String {
+    state[..state.floor_char_boundary(255)].to_string()
 }
 
 /// Ce que l'état d'une ligne décide.
@@ -155,7 +171,7 @@ pub(super) fn row_state(record: &csv::StringRecord, line: usize, profile: &CsvPr
         Some(s) if DONE.contains(&s) => RowState::Import,
         Some(s) if NOT_DONE.contains(&s) => RowState::SetAside(SetAsideRow {
             line,
-            state: state.unwrap_or_default().to_string(),
+            state: shown_state(state.unwrap_or_default()),
             date: cell(cm.date).map(String::from),
             booking_date: cell(cm.date)
                 .and_then(|d| NaiveDate::parse_from_str(d, &profile.date_format).ok())
@@ -296,6 +312,17 @@ mod tests {
                 },
             ]
         );
+    }
+
+    /// L'état se lit en entier, et se montre sur 255 octets au plus.
+    #[test]
+    fn the_shown_state_is_at_most_255_bytes() {
+        let long = format!("en{}attente", "\u{a0}".repeat(300));
+        let ParseCsvOutcome::AllValid(s) = read(&format!("2026-08-04,A,2.00,{long}\n"), Some(3))
+        else {
+            panic!("AllValid attendu")
+        };
+        assert_eq!(s.set_aside.rows[0].state, long[..254]);
     }
 
     /// Un état inconnu ou vide : ligne invalide, montrée, jamais importée seule.

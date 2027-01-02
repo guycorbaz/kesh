@@ -10,7 +10,7 @@ import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
 import type { DueDateItem, DueDatesResponse } from '$lib/features/invoices/invoices.types';
 
 vi.mock('$app/environment', () => ({ browser: true }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
 vi.mock('$app/state', () => ({
 	page: { params: {}, url: new URL('http://localhost/invoices/due-dates') }
 }));
@@ -49,6 +49,7 @@ vi.mock('$lib/features/contacts/contacts.api', () => ({
 }));
 
 import Page from './+page.svelte';
+import { choisirCompte } from '$lib/features/invoices/settle-panel.test-helper';
 import { page } from '$app/state';
 
 function item(partial: Partial<DueDateItem> = {}): DueDateItem {
@@ -183,7 +184,7 @@ describe('échéancier — erreur de chargement (105-4, #2117)', () => {
 		await fireEvent.change(await r.findByTestId('settle-type'), {
 			target: { value: 'internal_account' }
 		});
-		await fireEvent.change(await r.findByTestId('settle-account'), { target: { value: '1' } });
+		await choisirCompte();
 		await fireEvent.click(r.getByTestId('settle-confirm'));
 		await r.findByTestId('due-dates-settle-unknown-reread');
 		// Angle mort (c) : les deux avis s'affichent ensemble.

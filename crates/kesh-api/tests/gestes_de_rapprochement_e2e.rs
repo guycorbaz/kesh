@@ -16,6 +16,8 @@
 //! l'administrateur le disent (`admin`). Pré-requis : MariaDB démarré.
 
 mod common;
+#[path = "../../kesh-db/tests/support/loyer.rs"]
+mod loyer;
 
 use std::net::SocketAddr;
 use std::path::Path;
@@ -321,11 +323,16 @@ impl Ctx {
     }
 
     async fn contact(&self) -> i64 {
+        self.contact_de("Exemple SA").await
+    }
+
+    async fn contact_de(&self, nom: &str) -> i64 {
         sqlx::query_scalar(
             "INSERT INTO contacts (company_id, contact_type, name, address, is_client, is_supplier) \
-             VALUES (?, 'Entreprise', 'Exemple SA', 'Rue 2\n1000 Lausanne', TRUE, TRUE) RETURNING id",
+             VALUES (?, 'Entreprise', ?, 'Rue 2\n1000 Lausanne', TRUE, TRUE) RETURNING id",
         )
         .bind(self.company_id())
+        .bind(nom)
         .fetch_one(&self.pool)
         .await
         .unwrap()
@@ -333,11 +340,23 @@ impl Ctx {
 
     /// Une facture client de `total`, datée `le`, saisie et validée.
     async fn facture_client(&self, total: &str, le: &str) -> i64 {
+        let contact = self.contact().await;
+        self.facture_de(contact, total, le).await
+    }
+
+    /// Un loyer sans TVA de `total`, établi depuis un bail de `locataire`, daté `le`.
+    async fn loyer_de(&self, locataire: i64, total: &str, le: &str) -> i64 {
+        let id = self.facture_de(locataire, total, le).await;
+        loyer::en_loyer(&self.pool, id).await;
+        id
+    }
+
+    async fn facture_de(&self, contact: i64, total: &str, le: &str) -> i64 {
         let b = self
             .faire(
                 "/api/v1/invoices",
                 json!({
-                    "contactId": self.contact().await,
+                    "contactId": contact,
                     "date": le,
                     "dueDate": le,
                     "lines": [{ "description": "Conseil", "quantity": "1",
@@ -388,6 +407,11 @@ impl Ctx {
 
     /// Une ligne du relevé de `bank`, importée, en attente.
     async fn mouvement(&self, bank: i64, montant: &str, le: &str) -> i64 {
+        self.mouvement_de("Payeur inconnu", bank, montant, le).await
+    }
+
+    /// La même ligne, au nom de ce payeur.
+    async fn mouvement_de(&self, payeur: &str, bank: i64, montant: &str, le: &str) -> i64 {
         let jour = d(le);
         let cle = format!(
             "{bank}-{montant}-{le}-{}",
@@ -422,7 +446,7 @@ impl Ctx {
                 end_to_end_id: None,
                 transaction_id: None,
                 counterparty_iban: None,
-                counterparty_name: Some("Payeur inconnu".into()),
+                counterparty_name: Some(payeur.into()),
                 counterparty_email: None,
                 provider_type: None,
             }],
@@ -459,6 +483,9 @@ impl Ctx {
     }
 
     /// *Accepter* une proposition ; rend `(acceptée, refusée)`, l'une des deux `Null`.
+    ///
+    /// Ne confirme rien : une écriture semblable (#2370) fait refuser la proposition, et un
+    /// test qui n'en attend pas rougit ([`Self::accepter_en_confirmant`] sinon).
     async fn accepter(&self, proposition: Value) -> (Value, Value) {
         let (s, b) = self
             .post(
@@ -470,22 +497,34 @@ impl Ctx {
         (b["accepted"][0].clone(), b["failed"][0].clone())
     }
 
+    /// #2370 — le même geste, quand une écriture semblable existe : refusé une première fois,
+    /// avec les écritures que la ligne montre, puis confirmé. Rend l'issue du geste confirmé ;
+    /// rougit si le premier envoi n'est pas refusé pour cette raison.
+    async fn accepter_en_confirmant(&self, mut proposition: Value) -> (Value, Value) {
+        let (ok, refus) = self.accepter(proposition.clone()).await;
+        assert_refuse(
+            (ok, refus.clone()),
+            "RECONCILIATION_POSSIBLY_ALREADY_BOOKED",
+        );
+        let tx = proposition["bankTransactionId"].as_i64().unwrap();
+        let montrees = self.ligne(tx).await["alreadyBooked"]["journalEntryIds"].clone();
+        assert_eq!(refus["details"]["journalEntryIds"], montrees, "{refus}");
+        assert!(!montrees.as_array().unwrap().is_empty(), "{refus}");
+        proposition["acknowledgedEntryIds"] = montrees;
+        self.accepter(proposition).await
+    }
+
     async fn accepter_client(&self, tx: i64, facture: i64) -> (Value, Value) {
-        self.accepter(json!({ "type": "invoice", "bankTransactionId": tx, "invoiceId": facture }))
-            .await
+        self.accepter(une_client(tx, facture)).await
     }
 
     async fn accepter_fournisseur(&self, tx: i64, facture: i64) -> (Value, Value) {
-        self.accepter(json!({ "type": "supplier_invoice", "bankTransactionId": tx,
-                              "supplierInvoiceId": facture }))
-            .await
+        self.accepter(une_fournisseur(tx, facture)).await
     }
 
     /// *Régler des factures…* pour des factures clients.
     async fn grouper_clients(&self, tx: i64, ids: &[i64], ecart: Option<i64>) -> (Value, Value) {
-        self.accepter(json!({ "type": "invoice_group", "bankTransactionId": tx,
-                              "invoiceIds": ids, "differenceAccountId": ecart }))
-            .await
+        self.accepter(groupe_clients(tx, ids, ecart)).await
     }
 
     /// *Régler des factures…* pour des factures fournisseur.
@@ -495,11 +534,7 @@ impl Ctx {
         ids: &[i64],
         ecart: Option<i64>,
     ) -> (Value, Value) {
-        self.accepter(
-            json!({ "type": "supplier_invoice_group", "bankTransactionId": tx,
-                              "supplierInvoiceIds": ids, "differenceAccountId": ecart }),
-        )
-        .await
+        self.accepter(groupe_fournisseurs(tx, ids, ecart)).await
     }
 
     /// *Écriture manuelle* sur la ligne.
@@ -881,6 +916,25 @@ impl Ctx {
     /// La facture client est soldée, et aucune voie n'enregistre un second paiement :
     /// ni la fiche, ni une proposition, ni *Régler des factures…*
     async fn assert_client_solde(&self, facture: i64, total: &str) {
+        self.juger_client_solde(facture, total, false).await;
+    }
+
+    /// [`Self::assert_client_solde`], quand l'écriture du paiement, au montant `total`, n'est
+    /// pas rapprochée : elle ressemble au second paiement, que l'utilisateur confirme (#2370).
+    async fn assert_client_solde_non_rapproche(&self, facture: i64, total: &str) {
+        self.juger_client_solde(facture, total, true).await;
+    }
+
+    /// [`Self::accepter`], ou [`Self::accepter_en_confirmant`] si `semblable`.
+    async fn accepter_selon(&self, semblable: bool, proposition: Value) -> (Value, Value) {
+        if semblable {
+            self.accepter_en_confirmant(proposition).await
+        } else {
+            self.accepter(proposition).await
+        }
+    }
+
+    async fn juger_client_solde(&self, facture: i64, total: &str, semblable: bool) {
         self.assert_reste_du(facture, "0").await;
         let (s, b) = self
             .enregistrer_reglement(facture, virement(self.banque), "1.00", RELEVE_LE)
@@ -889,11 +943,13 @@ impl Ctx {
         let tx = self.mouvement(self.banque, total, RELEVE_LE).await;
         assert!(!self.proposees(tx, "invoiceId").await.contains(&facture));
         assert_motif(
-            self.accepter_client(tx, facture).await,
+            self.accepter_selon(semblable, une_client(tx, facture))
+                .await,
             "invoice_already_paid",
         );
         assert_motif(
-            self.grouper_clients(tx, &[facture], Some(self.frais)).await,
+            self.accepter_selon(semblable, groupe_clients(tx, &[facture], Some(self.frais)))
+                .await,
             "invoice_already_paid",
         );
     }
@@ -901,6 +957,16 @@ impl Ctx {
     /// La facture fournisseur est payée, et aucune voie ne la paie une seconde fois :
     /// ni la fiche, ni un lot, ni une proposition, ni *Régler des factures…*
     async fn assert_fournisseur_paye(&self, facture: i64, total: &str) {
+        self.juger_fournisseur_paye(facture, total, false).await;
+    }
+
+    /// [`Self::assert_fournisseur_paye`], quand l'écriture du paiement, au montant `total`,
+    /// n'est pas rapprochée (#2370).
+    async fn assert_fournisseur_paye_non_rapproche(&self, facture: i64, total: &str) {
+        self.juger_fournisseur_paye(facture, total, true).await;
+    }
+
+    async fn juger_fournisseur_paye(&self, facture: i64, total: &str, semblable: bool) {
         assert_eq!(self.statut_fournisseur(facture).await, "paid");
         let mut corps = virement(self.banque);
         corps["paymentDate"] = json!(RELEVE_LE);
@@ -920,15 +986,37 @@ impl Ctx {
                 .contains(&facture)
         );
         assert_motif(
-            self.accepter_fournisseur(tx, facture).await,
-            "supplier_invoice_not_open",
-        );
-        assert_motif(
-            self.grouper_fournisseurs(tx, &[facture], Some(self.frais))
+            self.accepter_selon(semblable, une_fournisseur(tx, facture))
                 .await,
             "supplier_invoice_not_open",
         );
+        assert_motif(
+            self.accepter_selon(
+                semblable,
+                groupe_fournisseurs(tx, &[facture], Some(self.frais)),
+            )
+            .await,
+            "supplier_invoice_not_open",
+        );
     }
+}
+
+fn une_client(tx: i64, facture: i64) -> Value {
+    json!({ "type": "invoice", "bankTransactionId": tx, "invoiceId": facture })
+}
+
+fn une_fournisseur(tx: i64, facture: i64) -> Value {
+    json!({ "type": "supplier_invoice", "bankTransactionId": tx, "supplierInvoiceId": facture })
+}
+
+fn groupe_clients(tx: i64, ids: &[i64], ecart: Option<i64>) -> Value {
+    json!({ "type": "invoice_group", "bankTransactionId": tx,
+            "invoiceIds": ids, "differenceAccountId": ecart })
+}
+
+fn groupe_fournisseurs(tx: i64, ids: &[i64], ecart: Option<i64>) -> Value {
+    json!({ "type": "supplier_invoice_group", "bankTransactionId": tx,
+            "supplierInvoiceIds": ids, "differenceAccountId": ecart })
 }
 
 /// *Virement bancaire*, sur ce compte bancaire.
@@ -982,22 +1070,27 @@ async fn client_montant_exact_propose(pool: MySqlPool) {
     c.assert_client_solde(f, "100.00").await;
 }
 
-/// Une facture et **tous** ses frais de rappel : *Régler des factures…* La facture est
-/// proposée, mais *Accepter* échoue quand ni la référence ni le nom du payeur ne la
-/// désignent : l'acceptation note le montant sans les frais, la proposition avec eux.
+/// Une facture et **tous** ses frais de rappel : *Régler des factures…*, ou *Accepter* si
+/// Kesh la propose — même quand ni la référence ni le nom du payeur ne la désignent :
+/// l'acceptation note le montant avec les frais, comme la proposition (Story 116-2b).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn client_facture_et_tous_les_frais_de_rappel(pool: MySqlPool) {
     let c = monter(&pool).await;
-    let f = c.facture_client("100.00", FACTURE_LE).await;
-    c.rappel(f, "20.00").await;
-    let tx = c.mouvement(c.banque, "120.00", RELEVE_LE).await;
-    assert_eq!(c.proposees(tx, "invoiceId").await, [f]);
-    assert_motif(c.accepter_client(tx, f).await, "score_zero_no_match");
-    assert_accepte(c.grouper_clients(tx, &[f], None).await);
-    c.assert_statut(tx, "reconciled").await;
-    c.assert_solde(c.banque_gl, "120.00").await;
-    c.assert_solde(c.produit_rappels, "-20.00").await;
-    c.assert_client_solde(f, "100.00").await;
+    for (accepter, banque, frais) in [(true, "120.00", "-20.00"), (false, "240.00", "-40.00")] {
+        let f = c.facture_client("100.00", FACTURE_LE).await;
+        c.rappel(f, "20.00").await;
+        let tx = c.mouvement(c.banque, "120.00", RELEVE_LE).await;
+        assert_eq!(c.proposees(tx, "invoiceId").await, [f]);
+        assert_accepte(if accepter {
+            c.accepter_client(tx, f).await
+        } else {
+            c.grouper_clients(tx, &[f], None).await
+        });
+        c.assert_statut(tx, "reconciled").await;
+        c.assert_solde(c.banque_gl, banque).await;
+        c.assert_solde(c.produit_rappels, frais).await;
+        c.assert_client_solde(f, "100.00").await;
+    }
 }
 
 /// La QR d'un rappel remplacé, à frais plus hauts : 110.00 reçus, 105.00 réclamés. La fiche
@@ -1227,6 +1320,198 @@ async fn client_paye_avant_la_facture(pool: MySqlPool) {
     c.assert_solde(c.banque_gl, "100.00").await;
     c.assert_solde(c.acomptes, "0").await;
     c.assert_reste_du(f, "0").await;
+}
+
+/// Un loyer payé en moins, au nom de son locataire : *Accepter*, et ce qui manque reste
+/// dû. Son complément s'accepte de même, et solde le loyer.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_paye_en_moins_reste_du(pool: MySqlPool) {
+    let c = monter(&pool).await;
+    let locataire = c.contact_de("Jeanne Duval").await;
+    let l = c.loyer_de(locataire, "1500.00", FACTURE_LE).await;
+    for (recu, reste) in [("1300.00", "200.00"), ("200.00", "0")] {
+        let tx = c
+            .mouvement_de("Jeanne Duval", c.banque, recu, RELEVE_LE)
+            .await;
+        assert_eq!(c.proposees(tx, "invoiceId").await, [l], "{recu}");
+        assert_accepte(c.accepter_client(tx, l).await);
+        c.assert_statut(tx, "reconciled").await;
+        c.assert_reste_du(l, reste).await;
+    }
+    c.assert_solde(c.banque_gl, "1500.00").await;
+    c.assert_client_solde(l, "1500.00").await;
+}
+
+/// Le même geste, sans raccourci : un vrai bail, saisi avec son immeuble et son objet, le
+/// loyer du mois préparé puis validé par lot, et le virement accepté.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_d_un_vrai_bail_paye_en_moins(pool: MySqlPool) {
+    let c = monter(&pool).await;
+    let locataire = c.contact_de("Jeanne Duval").await;
+    let loyers = compte(&pool, c.company_id(), "3400", "Loyers", "Revenue").await;
+    let immeuble = c
+        .faire("/api/v1/buildings", json!({ "name": "Lac 4" }))
+        .await["id"]
+        .clone();
+    let objet = c
+        .faire(
+            &format!("/api/v1/buildings/{immeuble}/units"),
+            json!({ "label": "Appartement 1" }),
+        )
+        .await["id"]
+        .clone();
+    let bail = c
+        .faire(
+            "/api/v1/leases",
+            json!({
+                "contactId": locataire, "unitId": objet, "startDate": "2026-01-01",
+                "rentAccountId": loyers,
+                "amounts": [{ "validFrom": "2026-01-01", "rentAmount": "1500.00" }]
+            }),
+        )
+        .await;
+    let lot = c
+        .faire(
+            "/api/v1/leases/invoices/prepare",
+            json!({ "month": "2026-06" }),
+        )
+        .await;
+    assert_eq!(lot["failed"], json!([]), "{lot}");
+    assert_eq!(lot["accepted"][0]["leaseId"], bail["id"], "{lot}");
+    let l = lot["accepted"][0]["invoiceId"].as_i64().unwrap();
+    let vue = c.lire(&format!("/api/v1/invoices/{l}")).await;
+    let lot = c
+        .faire(
+            "/api/v1/leases/invoices/validate",
+            json!({ "invoices": [{ "invoiceId": l, "version": vue["version"] }] }),
+        )
+        .await;
+    assert_eq!(lot["failed"], json!([]), "{lot}");
+    c.assert_reste_du(l, "1500.00").await;
+
+    let tx = c
+        .mouvement_de("Jeanne Duval", c.banque, "1300.00", RELEVE_LE)
+        .await;
+    assert_eq!(c.proposees(tx, "invoiceId").await, [l]);
+    assert_accepte(c.accepter_client(tx, l).await);
+    c.assert_statut(tx, "reconciled").await;
+    c.assert_solde(c.banque_gl, "1300.00").await;
+    c.assert_reste_du(l, "200.00").await;
+}
+
+/// Un loyer payé en moins que Kesh ne propose pas : *Régler des factures…*, avec cette
+/// seule facture, enregistre le montant reçu puis le rattache (`settleKeepingRest`). Le
+/// geste groupé du serveur, lui, solderait le loyer : la fenêtre ne l'envoie pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_paye_en_moins_non_propose(pool: MySqlPool) {
+    let c = monter(&pool).await;
+    let locataire = c.contact_de("Jeanne Duval").await;
+    let l = c.loyer_de(locataire, "1500.00", FACTURE_LE).await;
+    let tx = c.mouvement(c.banque, "1300.00", RELEVE_LE).await;
+    assert!(c.proposees(tx, "invoiceId").await.is_empty());
+    let e = c
+        .regler_client(l, virement(c.banque), "1300.00", RELEVE_LE)
+        .await;
+    c.rattacher_reglement(tx, e).await;
+    c.assert_statut(tx, "reconciled").await;
+    c.assert_solde(c.banque_gl, "1300.00").await;
+    c.assert_reste_du(l, "200.00").await;
+}
+
+/// Un loyer déjà payé, sur un autre compte de la société, un autre mois étant ouvert : le
+/// virement propose cet autre mois, qui s'accepte. Chaque banque porte ce qu'elle a reçu.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_deja_paye_un_autre_mois_ouvert(pool: MySqlPool) {
+    let c = monter(&pool).await;
+    let locataire = c.contact_de("Jeanne Duval").await;
+    let mai = c.loyer_de(locataire, "1500.00", "2026-05-01").await;
+    let juin = c.loyer_de(locataire, "1500.00", FACTURE_LE).await;
+    c.regler_client(mai, virement(c.epargne), "1500.00", RELEVE_LE)
+        .await;
+    let tx = c
+        .mouvement_de("Jeanne Duval", c.banque, "1500.00", RELEVE_LE)
+        .await;
+    assert_eq!(c.proposees(tx, "invoiceId").await, [juin]);
+    assert_accepte(c.accepter_client(tx, juin).await);
+    c.assert_statut(tx, "reconciled").await;
+    c.assert_solde(c.banque_gl, "1500.00").await;
+    c.assert_solde(c.epargne_gl, "1500.00").await;
+    c.assert_client_solde(mai, "1500.00").await;
+    c.assert_client_solde(juin, "1500.00").await;
+}
+
+/// Un loyer payé par un autre client : la ligne propose le loyer et demande de confirmer.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_paye_par_un_autre_client(pool: MySqlPool) {
+    let c = monter(&pool).await;
+    let locataire = c.contact_de("Jeanne Duval").await;
+    c.contact_de("Paul Martin").await;
+    let l = c.loyer_de(locataire, "1500.00", FACTURE_LE).await;
+    let tx = c
+        .mouvement_de("Paul Martin", c.banque, "1500.00", RELEVE_LE)
+        .await;
+    let ligne = c.ligne(tx).await;
+    assert_eq!(
+        ligne["review"],
+        json!({ "kind": "confirm", "reason": "rent_other_customer" }),
+        "{ligne}"
+    );
+    assert_eq!(c.proposees(tx, "invoiceId").await, [l]);
+    assert_accepte(c.accepter_client(tx, l).await);
+    c.assert_statut(tx, "reconciled").await;
+    c.assert_solde(c.banque_gl, "1500.00").await;
+    c.assert_client_solde(l, "1500.00").await;
+}
+
+/// Plusieurs loyers d'un seul virement, au montant exact : *Régler des factures…*
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyers_plusieurs_au_montant_exact(pool: MySqlPool) {
+    let c = monter(&pool).await;
+    let locataire = c.contact_de("Jeanne Duval").await;
+    let mai = c.loyer_de(locataire, "1500.00", "2026-05-01").await;
+    let juin = c.loyer_de(locataire, "1500.00", FACTURE_LE).await;
+    let tx = c
+        .mouvement_de("Jeanne Duval", c.banque, "3000.00", RELEVE_LE)
+        .await;
+    assert_accepte(c.grouper_clients(tx, &[mai, juin], None).await);
+    c.assert_statut(tx, "reconciled").await;
+    c.assert_solde(c.banque_gl, "3000.00").await;
+    c.assert_client_solde(mai, "1500.00").await;
+    c.assert_client_solde(juin, "1500.00").await;
+}
+
+/// Plusieurs loyers payés en moins par un seul virement, le reste étant dû : *Régler des
+/// factures…* les solderait tous ; le tout passe par le 2030, puis chaque loyer se règle
+/// par ce compte, le dernier pour ce qui y reste.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyers_plusieurs_payes_en_moins(pool: MySqlPool) {
+    let c = monter(&pool).await;
+    let locataire = c.contact_de("Jeanne Duval").await;
+    // Le geste déconseillé : cinq francs manquent, et plus rien n'est dû.
+    let mai = c.loyer_de(locataire, "1500.00", "2026-05-01").await;
+    let juin = c.loyer_de(locataire, "1500.00", FACTURE_LE).await;
+    let tx = c
+        .mouvement_de("Jeanne Duval", c.banque, "2995.00", RELEVE_LE)
+        .await;
+    assert_accepte(c.grouper_clients(tx, &[mai, juin], Some(c.frais)).await);
+    c.assert_reste_du(mai, "0").await;
+    c.assert_reste_du(juin, "0").await;
+    // Le geste du manuel : les cinq francs restent dus.
+    let mai = c.loyer_de(locataire, "1500.00", "2026-05-01").await;
+    let juin = c.loyer_de(locataire, "1500.00", FACTURE_LE).await;
+    let tx = c
+        .mouvement_de("Jeanne Duval", c.banque, "2995.00", RELEVE_LE)
+        .await;
+    c.ecriture_manuelle(c.banque, tx, c.acomptes).await;
+    c.regler_client(mai, compte_interne(c.acomptes), "1500.00", RELEVE_LE)
+        .await;
+    c.regler_client(juin, compte_interne(c.acomptes), "1495.00", RELEVE_LE)
+        .await;
+    c.assert_statut(tx, "reconciled").await;
+    c.assert_solde(c.banque_gl, "5990.00").await;
+    c.assert_solde(c.acomptes, "0").await;
+    c.assert_reste_du(mai, "0").await;
+    c.assert_reste_du(juin, "5.00").await;
 }
 
 /// Plusieurs factures d'un seul virement : *Régler des factures…*
@@ -2060,8 +2345,8 @@ async fn lot_confirme_debite_en_une_ligne_n_aboutit_pas(pool: MySqlPool) {
     c.rejeter(tx).await;
     c.assert_statut(tx, "rejetée").await;
     c.assert_solde(c.banque_gl, "-150.00").await;
-    c.assert_fournisseur_paye(a, "100.00").await;
-    c.assert_fournisseur_paye(b, "50.00").await;
+    c.assert_fournisseur_paye_non_rapproche(a, "100.00").await;
+    c.assert_fournisseur_paye_non_rapproche(b, "50.00").await;
 }
 
 /// Le même lot confirmé, dont la banque avait refusé une facture : le règlement de cette
@@ -2082,8 +2367,8 @@ async fn lot_confirme_debite_en_une_ligne_un_paiement_refuse(pool: MySqlPool) {
     c.rejeter(tx).await;
     c.assert_statut(tx, "rejetée").await;
     c.assert_solde(c.banque_gl, "-150.00").await;
-    c.assert_fournisseur_paye(a, "100.00").await;
-    c.assert_fournisseur_paye(b, "50.00").await;
+    c.assert_fournisseur_paye_non_rapproche(a, "100.00").await;
+    c.assert_fournisseur_paye_non_rapproche(b, "50.00").await;
     assert_eq!(c.statut_fournisseur(refusee).await, "open");
 
     // Le lot la retient encore : un administrateur la libère, puis elle repart.
@@ -2137,7 +2422,11 @@ async fn autres_factures_du_montant_d_un_lot_en_cours(pool: MySqlPool) {
         "RECONCILIATION_SUPPLIER_PAYMENT_HOLD",
     );
     c.confirmer_lot(lot, "2026-06-30").await;
-    assert_accepte(c.grouper_fournisseurs(tx, &[a, b], None).await);
+    // Le paiement du lot, 100.00 non rapproché, ressemble au débit (#2370).
+    assert_accepte(
+        c.accepter_en_confirmant(groupe_fournisseurs(tx, &[a, b], None))
+            .await,
+    );
     c.assert_statut(tx, "reconciled").await;
     c.assert_solde(c.banque_gl, "-200.00").await;
     c.assert_fournisseur_paye(a, "60.00").await;
@@ -2184,8 +2473,12 @@ async fn lot_jamais_depose_a_la_banque(pool: MySqlPool) {
             c.lot(&[du_lot]).await
         };
         let tx = c.mouvement(c.banque, "-100.00", "2026-11-20").await;
+        // Au second tour, le lot refait du premier (100.00, confirmé, non rapproché)
+        // ressemble au débit (#2370).
+        let semblable = telecharge;
         assert_refuse(
-            c.grouper_fournisseurs(tx, &[a, b], None).await,
+            c.accepter_selon(semblable, groupe_fournisseurs(tx, &[a, b], None))
+                .await,
             "RECONCILIATION_SUPPLIER_PAYMENT_HOLD",
         );
         if telecharge {
@@ -2193,7 +2486,10 @@ async fn lot_jamais_depose_a_la_banque(pool: MySqlPool) {
         } else {
             c.annuler_lot(lot).await;
         }
-        assert_accepte(c.grouper_fournisseurs(tx, &[a, b], None).await);
+        assert_accepte(
+            c.accepter_selon(semblable, groupe_fournisseurs(tx, &[a, b], None))
+                .await,
+        );
         c.assert_statut(tx, "reconciled").await;
         c.assert_fournisseur_paye(a, "60.00").await;
         assert_eq!(c.statut_fournisseur(du_lot).await, "open");
@@ -2624,7 +2920,7 @@ async fn factures_reglees_une_a_une_seconde_annulation_refusee(pool: MySqlPool) 
 
     c.regler_client(a, virement(c.banque), "100.00", RELEVE_LE)
         .await;
-    c.assert_client_solde(a, "100.00").await;
+    c.assert_client_solde_non_rapproche(a, "100.00").await;
     assert_eq!(c.solde_au(c.banque_gl, RELEVE_LE).await, dec("150.00"));
 }
 

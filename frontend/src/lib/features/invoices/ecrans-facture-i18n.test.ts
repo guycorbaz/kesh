@@ -53,7 +53,7 @@ const EN_DUR = [
 	'Fermer'
 ];
 const EN_DUR_ATTRIBUTS = [
-	'placeholder="ex: 30 jours net"',
+	'placeholder="ex. 30 jours net"',
 	'aria-label="Taux TVA"',
 	'placeholder="Rechercher un produit…"',
 	"'Enregistrer' : 'Créer la facture'"
@@ -66,6 +66,15 @@ const NEUVES = [
 	'invoice-form-lines-title',
 	'invoice-conflict-reload',
 	'invoice-conflict-form-body',
+	// Correctif 1828 : la réponse perdue à la modification.
+	'invoice-conflict-fields',
+	'invoice-conflict-line',
+	'invoice-conflict-lines',
+	'invoice-form-edit-lost-reply',
+	'invoice-form-edit-lost-reply-left',
+	'invoice-form-edit-already-saved',
+	'invoice-form-edit-not-draft',
+	'invoice-form-edit-notice-link',
 	'invoice-form-create-button',
 	'invoice-form-payment-terms-placeholder',
 	'invoice-line-vat-rate-label',

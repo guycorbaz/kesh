@@ -13,6 +13,8 @@
 //! change pas le plafond de l'écran. Aucun dépôt n'écrête : la borne de ce
 //! service est la **seule**.
 
+use std::collections::HashMap;
+
 use chrono::{NaiveDate, NaiveDateTime};
 use kesh_core::listing::SortDirection;
 use kesh_db::entities::Role;
@@ -371,6 +373,25 @@ pub async fn detail(
     })
 }
 
+/// Story 116-1 (AC-9) — parmi les factures `ids` d'une réponse, celles qui peuvent
+/// être réglées **avant** leur date, avec le premier jour admis : les loyers sans
+/// TVA, validés et non soldés (`reconciliation::rent_advance_dates`, une requête pour
+/// toute la page). Fonction à part : [`lister`], [`detail`] et [`echeances`], que
+/// l'outil MCP partage, ne sont pas modifiés.
+pub async fn reglables_d_avance(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    ids: &[i64],
+) -> Result<HashMap<i64, NaiveDate>, AppError> {
+    acces.exiger(EXIGENCE_DETAIL)?;
+    Ok(kesh_db::repositories::reconciliation::rent_advance_dates(
+        lecture.pool(),
+        acces.company_id(),
+        ids,
+    )
+    .await?)
+}
+
 /// Story 85-6b1 (AC-6) — la proposition de la case « autoliquidation par le
 /// preneur » d'une fiche lue par [`detail`] : pour un **brouillon**, calculée par
 /// le dépôt (`sale_documents_vat::proposition_d_un_brouillon` : contact du moment,
@@ -514,6 +535,11 @@ pub async fn detail_sans_fichier(
         // Story 85-6b1 : la case d'autoliquidation n'est pas exposée à l'agent
         // (service MCP non modifié, AC-6).
         reverse_charge: _,
+        // Story 80-5a : le lien au bail n'est pas exposé à l'agent.
+        lease_id: _,
+        lease_kind: _,
+        lease_period_start: _,
+        lease_period_end: _,
         version: _,
         created_at: _,
         updated_at: _,

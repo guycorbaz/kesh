@@ -14,9 +14,12 @@
 //! `DbError` par [`group_error_to_failed_proposal`] ; la route n'écrit aucune
 //! trace d'audit (D3 : le dépôt les écrit).
 
+use std::collections::HashMap;
+
 use axum::Json;
 use axum::extract::{Extension, Query, State};
 use chrono::NaiveDate;
+use kesh_db::entities::LeaseKind;
 use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::bank_transaction::BankTransaction;
 use kesh_db::errors::DbError;
@@ -44,9 +47,10 @@ use super::reconciliation::{
     AcceptedProposal, FailedProposal, SettlementDirection, account_frozen_failed_proposal,
     bank_account_of_transaction, classify_db_error_to_failed_proposal,
     counterparty_is_bank_ledger_failed_proposal, fx_failed_proposal,
-    later_fiscal_year_closed_failed_proposal, link_preflight, non_postable_failed_proposal,
-    payment_before_invoice_details, period_locked_failed_proposal, refuse_wrong_direction,
-    vat_freeze_failed_proposal, vat_line_failed_proposal, vat_transfer_account_failed_proposal,
+    later_fiscal_year_closed_failed_proposal, lease_abandoned_count, link_preflight,
+    non_postable_failed_proposal, payment_before_invoice_details, period_locked_failed_proposal,
+    refuse_wrong_direction, vat_freeze_failed_proposal, vat_line_failed_proposal,
+    vat_transfer_account_failed_proposal,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -845,6 +849,12 @@ pub enum GroupCandidateResponse {
         /// sans rappel) : la part d'un excédent du groupe qui irait au produit des
         /// frais de cette facture.
         unpaid_reminder_fees: String,
+        /// Story 116-2a (#223) — les champs de bail de `ReconciliationCandidate`,
+        /// de même sens ; `null` hors bail.
+        lease_kind: Option<LeaseKind>,
+        lease_period_start: Option<NaiveDate>,
+        lease_period_end: Option<NaiveDate>,
+        lease_abandoned_count: Option<i64>,
     },
     #[serde(rename_all = "camelCase")]
     SupplierInvoice {
@@ -863,7 +873,11 @@ pub enum GroupCandidateResponse {
 }
 
 impl GroupCandidateResponse {
-    fn from_candidate(family: CandidateFamily, c: GroupCandidate) -> Self {
+    fn from_candidate(
+        family: CandidateFamily,
+        c: GroupCandidate,
+        abandoned_by_lease: &HashMap<i64, i64>,
+    ) -> Self {
         let amount_due = fixed(amount_due_to_centime(c.amount_due), 2);
         let amount_due_raw = fixed(c.amount_due, 4);
         match family {
@@ -877,6 +891,14 @@ impl GroupCandidateResponse {
                 amount_due,
                 amount_due_raw,
                 unpaid_reminder_fees: fixed(c.unpaid_reminder_fees, 2),
+                lease_kind: c.lease_kind,
+                lease_period_start: c.lease_period_start,
+                lease_period_end: c.lease_period_end,
+                lease_abandoned_count: lease_abandoned_count(
+                    c.lease_kind,
+                    c.lease_id,
+                    abandoned_by_lease,
+                ),
             },
             CandidateFamily::Supplier => Self::SupplierInvoice {
                 id: c.id,
@@ -970,25 +992,25 @@ fn parse_exclude(raw: Option<&str>) -> Result<Vec<i64>, AppError> {
     Ok(ids)
 }
 
-/// La famille et la borne de date d'une transaction, ou `None` si aucune
+/// La famille et la fenêtre de dates d'une transaction, ou `None` si aucune
 /// facture ne peut la régler : montant nul, ou devise autre que CHF (la règle
 /// de `transaction_can_be_linked_to_entry` et de la proposition).
 ///
 /// Un **débit** cherche des factures fournisseur (D4), que le type
 /// `supplier_invoice_group` règle.
-fn family_of(t: &BankTransaction) -> Option<(CandidateFamily, NaiveDate)> {
+fn family_of(t: &BankTransaction) -> Option<(CandidateFamily, InvoiceDateWindow)> {
     if t.currency != "CHF" {
         return None;
     }
     if t.amount > Decimal::ZERO {
         Some((
             CandidateFamily::Client,
-            InvoiceDateWindow::for_transaction(t).latest_invoice_date,
+            InvoiceDateWindow::for_transaction(t),
         ))
     } else if t.amount < Decimal::ZERO {
         Some((
             CandidateFamily::Supplier,
-            InvoiceDateWindow::for_supplier_transaction(t).latest_invoice_date,
+            InvoiceDateWindow::for_supplier_transaction(t),
         ))
     } else {
         None
@@ -1052,7 +1074,7 @@ pub async fn get_group_candidates(
         has_more: false,
         held_by_payment_batch: None,
     };
-    let Some((family, latest_invoice_date)) = family_of(&t) else {
+    let Some((family, window)) = family_of(&t) else {
         return Ok(Json(response));
     };
     // Story 111-9 (#1033) — une carte de crédit ne règle aucune facture client :
@@ -1088,7 +1110,7 @@ pub async fn get_group_candidates(
         GroupCandidatesQuery {
             company_id,
             family,
-            latest_invoice_date,
+            window,
             q: params.q.as_deref(),
             exclude: &exclude,
         },
@@ -1103,9 +1125,31 @@ pub async fn get_group_candidates(
         CandidateFamily::Supplier => GroupDirection::Supplier,
     });
     response.has_more = truncated || found.scan_limit_reached;
+    // Story 116-2a (AC-10) — le rappel des abandons, pour les baux des loyers rendus.
+    let lease_ids: Vec<i64> = candidates
+        .iter()
+        .filter(|c| c.lease_kind == Some(LeaseKind::Rent))
+        .filter_map(|c| c.lease_id)
+        .collect();
+    let abandoned_by_lease = if lease_ids.is_empty() {
+        HashMap::new()
+    } else {
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
+        kesh_db::repositories::reconciliation::count_abandoned_rents_by_lease(
+            &mut conn,
+            company_id,
+            &lease_ids,
+            state.horloge.aujourd_hui(),
+        )
+        .await?
+    };
     response.candidates = candidates
         .into_iter()
-        .map(|c| GroupCandidateResponse::from_candidate(family, c))
+        .map(|c| GroupCandidateResponse::from_candidate(family, c, &abandoned_by_lease))
         .collect();
     Ok(Json(response))
 }

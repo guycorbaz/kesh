@@ -27,6 +27,7 @@ import {
 	invoiceVersionViaApi,
 	todayInZurich,
 } from './helpers/api-fixtures';
+import { intercepterUneFois } from './helpers/une-fois';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -362,10 +363,10 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 		const recus = async () => (await fetchSentEmails(page)).filter((e) => e.to === to).length;
 
 		// Une seule fois : le second envoi va au serveur.
-		await page.route(
+		await intercepterUneFois(
+			page,
 			'**/reminders/send',
 			(route) => route.fulfill({ status: 504, contentType: 'text/html', body: '<h1>504</h1>' }),
-			{ times: 1 },
 		);
 
 		await page.goto('/invoices/reminders');

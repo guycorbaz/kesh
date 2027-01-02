@@ -18,6 +18,7 @@ pub mod audit_labels;
 pub mod auth;
 pub mod auto_backup;
 pub mod config;
+pub mod contact_guard;
 pub mod dates_recues;
 pub mod demarrage;
 pub mod document_storage;
@@ -339,7 +340,7 @@ pub fn build_router_avec_registre(
     // KESH-ADMIN-ROUTES-BEGIN
     // ⚠️ Bloc borné — Story 22-4a (#167). Le test `admin_pat_denied_e2e` lit CE
     // fichier par `include_str!`, compte les constructeurs de méthode entre les
-    // deux marqueurs, et exige exactement 82 (113-1, les dix étapes de l'assistant de configuration : +10 ; 72 après la 106-1, numéros de client à corriger, unie par la fusion de l'Epic 106 : +1 ; 71 après la 84-4a, réouverture d'un décompte de TVA : +1 ; fusion de la v0.26.0, 96-6 : +1 ; fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
+    // deux marqueurs, et exige exactement 90 (89 avant la réunion des prix datés, 70-1c, le retrait d'un prix : +1 ; 83 avant la réunion des loyers et de la 0.32.0, qui unit les ajouts des deux ; 80-6, le réglage « Gérer des loyers et des baux » : +1 ; 82 après la 113-1, les dix étapes de l'assistant de configuration : +10 ; 72 après la 106-1, numéros de client à corriger, unie par la fusion de l'Epic 106 : +1 ; 71 après la 84-4a, réouverture d'un décompte de TVA : +1 ; fusion de la v0.26.0, 96-6 : +1 ; fusion de la v0.25.0, 89-1 : +2 ; 67 après la fusion des Epics 81 et 88 : 66 après la tva1-3, 61 après la tva1-1a, 58 après la 88-1a, 57 après la 66-1a, 56 après la 64-1, 55 avant elle). Toute route ajoutée ici sans son
     // couple dans la liste du test fait ROUGIR le test : c'est le rappel qui
     // manquait, et qui a laissé 16 routes sur 19 sans garde anti-PAT.
     // Ne pas déplacer ni reformuler les marqueurs sans ajuster le test.
@@ -610,6 +611,12 @@ pub fn build_router_avec_registre(
             "/api/v1/companies/current/currency-settings",
             put(routes::companies::update_currency_settings),
         )
+        // Story 80-6 (AC-8) : le réglage « Gérer des loyers et des baux », qui montre
+        // ou cache un groupe du menu. Administrateur en session seul.
+        .route(
+            "/api/v1/companies/current/leases-settings",
+            put(routes::companies::update_leases_settings),
+        )
         // Story v0190-nom-societe (#1097) : corriger le nom de la société, que
         // la QR-facture peut refuser après l'assistant.
         .route(
@@ -727,6 +734,14 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/admin/email-test",
             post(routes::email_test::send_test_email),
+        )
+        // Story 70-1c (#1832, DP18, F1) : retirer un prix daté de l'historique d'un
+        // article est réservé à l'Administrateur connecté, clé d'API exclue. Même chemin
+        // que le `PUT` de remplacement (`comptable_routes`, Story 70-1b-4), méthode
+        // disjointe : les deux MethodRouter fusionnent, chacun gardant ses gardes.
+        .route(
+            "/api/v1/products/{id}/prices/{price_id}",
+            delete(routes::products::remove_product_price),
         )
         // Story 89-1 (#1873, #1913, M-4, M-5) : libérer une facture d'un lot
         // téléchargé ou confirmé, annuler un lot téléchargé. Administrateur en
@@ -1054,6 +1069,73 @@ pub fn build_router_avec_registre(
         .route(
             "/api/v1/products/{id}/archive",
             put(routes::products::archive_product),
+        )
+        // Story 80-1a (#223) : écritures de la fiche de bail (Comptable+).
+        .route("/api/v1/leases", post(routes::leases::create_lease))
+        .route("/api/v1/leases/{id}", put(routes::leases::update_lease))
+        .route(
+            "/api/v1/leases/{id}/archive",
+            put(routes::leases::archive_lease),
+        )
+        .route(
+            "/api/v1/leases/{id}/reactivate",
+            put(routes::leases::reactivate_lease),
+        )
+        // Story 80-5a (#223) : les factures de loyer d'un mois (Comptable+).
+        .route(
+            "/api/v1/leases/invoices/prepare",
+            post(routes::lease_invoices::prepare_rent_invoices),
+        )
+        .route(
+            "/api/v1/leases/invoices/validate",
+            post(routes::lease_invoices::validate_rent_invoices),
+        )
+        // Story 80-4a (#223) : écritures des immeubles et de leurs objets
+        // (Comptable+), effacement compris.
+        .route(
+            "/api/v1/buildings",
+            post(routes::buildings::create_building),
+        )
+        .route(
+            "/api/v1/buildings/{id}",
+            put(routes::buildings::update_building).delete(routes::buildings::delete_building),
+        )
+        .route(
+            "/api/v1/buildings/{id}/archive",
+            put(routes::buildings::archive_building),
+        )
+        .route(
+            "/api/v1/buildings/{id}/reactivate",
+            put(routes::buildings::reactivate_building),
+        )
+        .route(
+            "/api/v1/buildings/{id}/units",
+            post(routes::buildings::create_unit),
+        )
+        .route(
+            "/api/v1/building-units/{id}",
+            put(routes::buildings::update_unit).delete(routes::buildings::delete_unit),
+        )
+        .route(
+            "/api/v1/building-units/{id}/archive",
+            put(routes::buildings::archive_unit),
+        )
+        .route(
+            "/api/v1/building-units/{id}/reactivate",
+            put(routes::buildings::reactivate_unit),
+        )
+        // Story 70-1a (#1832, F4) : ajout d'un prix daté. Story 70-1c (DP18) : une date
+        // passée est refusée à qui n'est pas un administrateur connecté ; le retrait,
+        // lui, est une route d'administration (`admin_routes`, ci-dessus).
+        .route(
+            "/api/v1/products/{id}/prices",
+            post(routes::products::add_product_price),
+        )
+        // Story 70-1b-4 (#1832, G1) : remplacer le prix daté d'aujourd'hui, ouvert au
+        // comptable et aux clés `read-write` ; toute autre entrée est refusée au dépôt.
+        .route(
+            "/api/v1/products/{id}/prices/{price_id}",
+            put(routes::products::replace_product_price),
         )
         // Story 5.1 : mutations factures brouillon (PUT Comptable+).
         // #219, restreint par #440 : le DELETE d'une facture — **brouillon
@@ -1661,6 +1743,40 @@ pub fn build_router_avec_registre(
         // Story 4.2 : lecture catalogue produits (tout rôle authentifié)
         .route("/api/v1/products", get(routes::products::list_products))
         .route("/api/v1/products/{id}", get(routes::products::get_product))
+        // Story 80-1a (#223) : lecture des fiches de bail (tout rôle authentifié).
+        .route("/api/v1/leases", get(routes::leases::list_leases))
+        .route("/api/v1/leases/{id}", get(routes::leases::get_lease))
+        // Story 80-5a-bis (#223) : l'état des loyers d'un mois (tout rôle).
+        .route(
+            "/api/v1/leases/invoices",
+            get(routes::lease_invoices::list_month_invoices),
+        )
+        // Story 80-5b (#223) : le PDF réuni des loyers d'un mois, son sommaire puis le
+        // fichier (tout rôle, comme le PDF d'une facture ; ⚠️ figent les PDF).
+        .route(
+            "/api/v1/leases/invoices/pdf/contents",
+            get(routes::lease_invoices_pdf::get_month_pdf_contents),
+        )
+        .route(
+            "/api/v1/leases/invoices/pdf",
+            get(routes::lease_invoices_pdf::get_month_pdf),
+        )
+        // Story 80-4a (#223) : lecture des immeubles et des objets (tout rôle).
+        .route("/api/v1/buildings", get(routes::buildings::list_buildings))
+        .route(
+            "/api/v1/buildings/{id}",
+            get(routes::buildings::get_building),
+        )
+        .route("/api/v1/building-units", get(routes::buildings::list_units))
+        // Story 70-1a (#1832, F7, F8) : l'historique des prix et les types.
+        .route(
+            "/api/v1/products/{id}/prices",
+            get(routes::products::list_product_prices),
+        )
+        .route(
+            "/api/v1/product-types",
+            get(routes::products::list_product_types),
+        )
         // Story 7.2 (KF-003) : lecture taux TVA configurés pour la company.
         .route("/api/v1/vat-rates", get(routes::vat::list_vat_rates))
         // Story tva1-1a (#394) : lecture des codes TVA (tout rôle, clés d'API comprises).

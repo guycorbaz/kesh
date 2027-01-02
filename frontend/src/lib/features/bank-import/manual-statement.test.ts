@@ -472,7 +472,7 @@ describe('describeManualError — les autres refus (AC-22)', () => {
 	});
 
 	it('409 RECONCILIATION_ACCOUNT_LOCKED (verrou du compte, v016-2a) : son message générique, aucune ligne', () => {
-		const message = 'Compte bancaire en cours de réconciliation par un autre utilisateur. Réessayez dans quelques secondes.';
+		const message = 'Un compte bancaire concerné par cette opération est occupé par un autre traitement. Réessayez dans quelques secondes.';
 		expect(
 			describeManualError(
 				{ status: 409, code: 'RECONCILIATION_ACCOUNT_LOCKED', message, details: { bankAccountId: 3, retryAfterSeconds: 5 } },

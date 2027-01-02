@@ -15,6 +15,7 @@ import {
 	enoughInvoices,
 	gapTreatment,
 	paymentDateOf,
+	settleKeepingRest,
 	settleWithLoss,
 	writeOffAfterPayment,
 	formatSignedUnits,
@@ -502,7 +503,9 @@ describe('traitement de l’écart et compte proposé (101-9b, AC16)', () => {
 
 describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 	const tx = { amount: '99.60', valueDate: '2026-03-05', bookingDate: '2026-03-04' };
-	const input = { bankAccountId: 11, bankTransactionId: 77, transaction: tx, invoiceId: 5, displayedAmountDue: '100.0000' };
+	const input = { bankAccountId: 11, bankTransactionId: 77, transaction: tx, invoiceId: 5, displayedAmountDue: '100.0000', seenEntryIds: [] as number[] };
+	/** #2370 — la lecture d'avant le paiement : rien de semblable. */
+	const AVANT = { similarEntryIds: [], candidates: [] };
 	const apiError = (status: number, code: string) => ({ status, code, message: `refus ${code}` });
 
 	beforeEach(() => {
@@ -512,6 +515,7 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 			.mockResolvedValueOnce({ amountDue: '0.40', version: 4 });
 		mocks.settleInvoice.mockResolvedValue({ journalEntryId: 900 });
 		mocks.getLinkCandidates.mockResolvedValue({
+			similarEntryIds: [],
 			candidates: [
 				{ settlementId: 1, journalEntryId: 111 },
 				{ settlementId: 2, journalEntryId: 900 },
@@ -526,7 +530,7 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 		expect(paymentDateOf({ valueDate: null, bookingDate: '2026-03-04' })).toBe('2026-03-04');
 	});
 
-	it('six appels dans l’ordre, version du second GET, candidate du journalEntryId, jamais accept', async () => {
+	it('sept appels dans l’ordre (les écritures semblables avant le paiement), version du second GET, candidate du journalEntryId, jamais accept', async () => {
 		const order: string[] = [];
 		mocks.getInvoice.mockReset();
 		mocks.getInvoice.mockImplementation(async () => {
@@ -536,11 +540,11 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 				: { amountDue: '0.40', version: 4 };
 		});
 		mocks.settleInvoice.mockImplementation(async () => (order.push('settle'), { journalEntryId: 900 }));
-		mocks.getLinkCandidates.mockImplementation(async () => (order.push('candidates'), { candidates: [{ settlementId: 1, journalEntryId: 111 }, { settlementId: 2, journalEntryId: 900 }] }));
+		mocks.getLinkCandidates.mockImplementation(async () => (order.push('candidates'), { similarEntryIds: [], candidates: [{ settlementId: 1, journalEntryId: 111 }, { settlementId: 2, journalEntryId: 900 }] }));
 		mocks.linkTransaction.mockImplementation(async () => (order.push('link'), {}));
 		mocks.writeOffInvoice.mockImplementation(async () => (order.push('writeoff'), { amount: '0.40' }));
 		expect(await settleWithLoss(input)).toEqual({ status: 'done' });
-		expect(order).toEqual(['get', 'settle', 'candidates', 'link', 'get', 'writeoff']);
+		expect(order).toEqual(['get', 'candidates', 'settle', 'candidates', 'link', 'get', 'writeoff']);
 		expect(mocks.settleInvoice).toHaveBeenCalledWith(5, {
 			settlementType: 'bank_transfer',
 			bankAccountId: 11,
@@ -595,10 +599,11 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 	])('étape 2 : %i %s → payment-refused, avec le message du serveur', async (status, code) => {
 		mocks.settleInvoice.mockRejectedValueOnce(apiError(status, code));
 		expect(await settleWithLoss(input)).toEqual({ status: 'payment-refused', reason: `refus ${code}` });
-		expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
+		expect(mocks.getLinkCandidates).toHaveBeenCalledTimes(1);
 	});
 
 	it.each(['getLinkCandidates', 'linkTransaction'] as const)('%s : 4xx structuré → link-failed, aucun solde', async (which) => {
+		mocks.getLinkCandidates.mockResolvedValueOnce(AVANT);
 		mocks[which].mockRejectedValueOnce(apiError(409, 'BANK_ACCOUNT_IS_PROVIDER'));
 		expect(await settleWithLoss(input)).toEqual({
 			status: 'link-failed',
@@ -627,7 +632,7 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 	])('étape 2 : %s → unconfirmed, aucun appel suivant', async (_n, err) => {
 		mocks.settleInvoice.mockRejectedValueOnce(err);
 		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
-		expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
+		expect(mocks.getLinkCandidates).toHaveBeenCalledTimes(1);
 		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
 	});
 
@@ -640,11 +645,12 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 			mocks.settleInvoice.mockRejectedValueOnce(err);
 			expect(await settleWithLoss(input)).toEqual({ status: 'payment-refused', reason: err.message });
 			expect(mocks.settleInvoice).toHaveBeenCalledTimes(1);
-			expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
+			expect(mocks.getLinkCandidates).toHaveBeenCalledTimes(1);
 			expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
 		});
 
 		it.each(['getLinkCandidates', 'linkTransaction'] as const)('%s → link-failed, aucun solde', async (which) => {
+			mocks.getLinkCandidates.mockResolvedValueOnce(AVANT);
 			mocks[which].mockRejectedValueOnce(err);
 			expect(await settleWithLoss(input)).toEqual({ status: 'link-failed', reason: err.message, remaining: '0.40' });
 			expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
@@ -663,16 +669,16 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 		mocks.settleInvoice.mockReset();
 		mocks.settleInvoice.mockResolvedValueOnce(rep);
 		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
-		expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
+		expect(mocks.getLinkCandidates).toHaveBeenCalledTimes(1);
 	});
 
 	it('étape 3 ou 4 : transaction déjà rapprochée (code, statut 404) → link-already-reconciled', async () => {
-		mocks.getLinkCandidates.mockRejectedValueOnce(apiError(404, 'RECONCILIATION_TRANSACTION_NOT_PENDING'));
+		mocks.getLinkCandidates.mockResolvedValueOnce(AVANT).mockRejectedValueOnce(apiError(404, 'RECONCILIATION_TRANSACTION_NOT_PENDING'));
 		expect(await settleWithLoss(input)).toEqual({ status: 'link-already-reconciled', remaining: '0.40' });
 		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
 		mocks.getInvoice.mockReset();
 		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 });
-		mocks.getLinkCandidates.mockResolvedValue({ candidates: [{ settlementId: 2, journalEntryId: 900 }] });
+		mocks.getLinkCandidates.mockResolvedValue({ similarEntryIds: [], candidates: [{ settlementId: 2, journalEntryId: 900 }] });
 		mocks.linkTransaction.mockRejectedValueOnce(apiError(404, 'RECONCILIATION_TRANSACTION_NOT_PENDING'));
 		expect(await settleWithLoss(input)).toEqual({ status: 'link-already-reconciled', remaining: '0.40' });
 	});
@@ -684,7 +690,7 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
 		mocks.getInvoice.mockReset();
 		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 });
-		mocks.getLinkCandidates.mockResolvedValue({ candidates: [{ settlementId: 1, journalEntryId: 111 }] });
+		mocks.getLinkCandidates.mockResolvedValue({ similarEntryIds: [], candidates: [{ settlementId: 1, journalEntryId: 111 }] });
 		expect(await settleWithLoss(input)).toMatchObject({ status: 'link-failed' });
 	});
 
@@ -699,6 +705,7 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 		['étape 6 502', 'writeOffInvoice', { status: 502, code: 'UNKNOWN_ERROR', message: 'x' }],
 		['étape 6 4xx sans code', 'writeOffInvoice', { status: 413, code: 'UNKNOWN_ERROR', message: 'x' }],
 	] as const)('%s → unconfirmed, ni link-failed ni write-off-failed', async (_n, which, err) => {
+		mocks.getLinkCandidates.mockResolvedValueOnce(AVANT);
 		mocks[which].mockRejectedValueOnce(err);
 		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
 		if (which === 'getLinkCandidates') expect(mocks.linkTransaction).not.toHaveBeenCalled();
@@ -718,7 +725,7 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 
 	it('étape 3 : 200 illisible → unconfirmed, aucun rattachement (M53)', async () => {
 		mocks.getLinkCandidates.mockReset();
-		mocks.getLinkCandidates.mockResolvedValueOnce(undefined);
+		mocks.getLinkCandidates.mockResolvedValueOnce(AVANT).mockResolvedValueOnce(undefined);
 		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
 		expect(mocks.linkTransaction).not.toHaveBeenCalled();
 	});
@@ -844,5 +851,161 @@ describe('reasonWithoutFinalPeriod (revue de code P2, L1)', () => {
 		expect(reasonWithoutFinalPeriod('...')).toBe('...');
 		expect(reasonWithoutFinalPeriod('.')).toBe('.');
 		expect(reasonWithoutFinalPeriod('refusé…')).toBe('refusé…');
+	});
+});
+
+// Story 116-2a (#223, AC-7 à AC-9) — un loyer payé en moins. Table écrite en dur.
+describe('un loyer payé en moins (116-2a)', () => {
+	const u = (s: string) => parseUnits(s) as bigint;
+	const loyer = (maxDifference: string | null = '5.00') => ({ leaseKind: 'rent', maxDifference });
+
+	it.each([
+		// écart, seuil, plafond, attendu pour un loyer, attendu pour une facture ordinaire
+		['-0.03', '0.05', '5.00', 'ask', 'account'],
+		['-0.05', '0.05', '5.00', 'ask', 'account'],
+		['-0.06', '0.05', '5.00', 'partial', 'loss'],
+		['-0.20', '0.50', '5.00', 'ask', 'account'],
+		['-0.03', '0.00', '5.00', 'partial', 'loss'],
+		['-100.00', '0.05', '5.00', 'partial', 'loss'],
+		['-0.20', '0.50', '0.10', 'partial', 'account'],
+		['-0.03', null, '5.00', 'partial', 'account'],
+		['-0.03', '0.05', null, 'partial', 'account'],
+	] as const)('écart %s, seuil %s, plafond %s : loyer %s, facture ordinaire %s', (gap, seuil, max, attendu, ordinaire) => {
+		expect(gapTreatment('client', u(gap), 1, seuil, loyer(max)).kind).toBe(attendu);
+		expect(gapTreatment('client', u(gap), 1, seuil, { leaseKind: null, maxDifference: max }).kind).toBe(ordinaire);
+	});
+
+	it('la règle ne vaut que pour un loyer, seul, payé en moins', () => {
+		expect(gapTreatment('client', u('-0.03'), 2, '0.05', loyer()).kind).toBe('account');
+		expect(gapTreatment('client', u('0.03'), 1, '0.05', loyer()).kind).toBe('account');
+		expect(gapTreatment('client', 0n, 1, '0.05', loyer()).kind).toBe('account');
+		// Un décompte de charges suit la règle d'une facture ordinaire.
+		expect(gapTreatment('client', u('-1.00'), 1, '0.05', { leaseKind: 'statement', maxDifference: '5.00' }).kind).toBe('loss');
+	});
+
+	it('à 100 francs d’écart, le reste dû ne connaît ni plafond, ni compte, ni arrondi', () => {
+		const dec = decompose('1400.00', ['1500.0040']);
+		expect(enoughInvoices(1, dec, '5.00', 'partial')).toBe(true);
+		expect(enoughInvoices(1, dec, '5.00', 'loss')).toBe(false);
+		const input: SubmitInput = {
+			count: 1,
+			decomposition: dec,
+			maxDifference: '5.00',
+			roundingDesignated: false,
+			differenceAccountId: null,
+			treatment: 'partial',
+		};
+		expect(submitBlocks(input)).toEqual([]);
+		expect(submitBlocks({ ...input, restSettingsPending: true })).toEqual(['rest-settings-pending']);
+	});
+
+	it('jusqu’au seuil : la réponse manque, puis garder passe, abandonner veut un compte', () => {
+		const input: SubmitInput = {
+			count: 1,
+			decomposition: decompose('1499.97', ['1500.00']),
+			maxDifference: '5.00',
+			roundingDesignated: true,
+			differenceAccountId: 6960,
+			treatment: 'ask',
+			restAnswer: null,
+		};
+		expect(submitBlocks(input)).toEqual(['rest-answer-required']);
+		expect(submitBlocks({ ...input, differenceAccountId: null, restAnswer: 'keep' })).toEqual([]);
+		expect(submitBlocks({ ...input, restAnswer: 'drop' })).toEqual([]);
+		expect(submitBlocks({ ...input, restAnswer: 'drop', differenceAccountId: null })).toEqual(['account-required']);
+	});
+
+	it('compte proposé : aucun pour plusieurs factures dont un loyer, payées en moins ; sinon l’arrondi', () => {
+		const designated = { roundingAccountId: 6960, bankFeesAccountId: 6940 };
+		const compte = (gap: string, severalWithRent: boolean) =>
+			prefillAccount('client', u(gap), designated, '0.05', ACCOUNTS, BANK, severalWithRent);
+		expect(compte('-0.03', true)).toBeNull();
+		expect(compte('-0.03', false)).toBe(6960);
+		expect(compte('0.03', true)).toBe(6960);
+	});
+
+	describe('settleKeepingRest', () => {
+		const input = {
+			bankAccountId: 11,
+			bankTransactionId: 77,
+			transaction: { amount: '1400.00', valueDate: '2026-03-05', bookingDate: '2026-03-04' },
+			invoiceId: 5,
+			displayedAmountDue: '1500.0000',
+			seenEntryIds: [] as number[],
+		};
+
+		beforeEach(() => {
+			for (const m of Object.values(mocks)) m.mockReset();
+			mocks.getInvoice.mockResolvedValue({ amountDue: '1500.00', version: 3 });
+			mocks.settleInvoice.mockResolvedValue({ journalEntryId: 900 });
+			mocks.getLinkCandidates.mockResolvedValue({ similarEntryIds: [], candidates: [{ settlementId: 2, journalEntryId: 900 }] });
+			mocks.linkTransaction.mockResolvedValue({ settlementId: 2 });
+		});
+
+		it('paiement puis rattachement, sans perte ; rend le reste dû', async () => {
+			expect(await settleKeepingRest(input)).toEqual({ status: 'done', remaining: '100.00' });
+			expect(mocks.settleInvoice).toHaveBeenCalledWith(5, {
+				settlementType: 'bank_transfer',
+				bankAccountId: 11,
+				amount: '1400.00',
+				settledOn: '2026-03-05',
+				version: 3,
+			});
+			expect(mocks.linkTransaction).toHaveBeenCalledWith(77, 2);
+			expect(mocks.getInvoice).toHaveBeenCalledTimes(1);
+			expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+		});
+
+		it.each([
+			[409, 'ACCOUNT_FROZEN'],
+			[400, 'FISCAL_YEAR_CLOSED'],
+			[409, 'VAT_PERIOD_FILED'],
+		])('refus avant écriture %i %s : la raison du serveur', async (status, code) => {
+			mocks.settleInvoice.mockRejectedValue({ status, code, message: `refus ${code}` });
+			expect(await settleKeepingRest(input)).toEqual({ status: 'payment-refused', reason: `refus ${code}` });
+			expect(mocks.getLinkCandidates).toHaveBeenCalledTimes(1);
+		});
+
+		it('rattachement refusé : link-failed, avec le reste', async () => {
+			mocks.linkTransaction.mockRejectedValue({ status: 409, code: 'X', message: 'refusé' });
+			expect(await settleKeepingRest(input)).toEqual({ status: 'link-failed', reason: 'refusé', remaining: '100.00' });
+		});
+
+		// #2370 (D5) — les écritures semblables se relisent AVANT le paiement.
+		describe('écriture semblable apparue depuis la lecture de la liste', () => {
+			const deja = (similarEntryIds: unknown) =>
+				mocks.getLinkCandidates.mockResolvedValueOnce({ similarEntryIds, candidates: [] });
+			const rienEcrit = () => {
+				expect(mocks.settleInvoice).not.toHaveBeenCalled();
+				expect(mocks.linkTransaction).not.toHaveBeenCalled();
+				expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+			};
+
+			it.each([
+				['reste gardé dû', settleKeepingRest],
+				['perte', settleWithLoss],
+			])('%s, identifiant non vu → already-booked, rien payé', async (_n, regler) => {
+				deja([31, 30]);
+				expect(await regler({ ...input, seenEntryIds: [30] })).toEqual({ status: 'already-booked' });
+				rienEcrit();
+			});
+
+			it('toutes vues, ou une vue qui a disparu → le paiement a lieu', async () => {
+				deja([31, 30]);
+				expect(await settleKeepingRest({ ...input, seenEntryIds: [30, 31] })).toMatchObject({ status: 'done' });
+				deja([31]);
+				expect(await settleKeepingRest({ ...input, seenEntryIds: [30, 31] })).toMatchObject({ status: 'done' });
+			});
+
+			it('lecture refusée → payment-refused ; sans réponse sûre ou illisible → unconfirmed ; rien payé', async () => {
+				mocks.getLinkCandidates.mockRejectedValueOnce({ status: 409, code: 'BANK_ACCOUNT_CLOSED', message: 'compte clos' });
+				expect(await settleKeepingRest(input)).toEqual({ status: 'payment-refused', reason: 'compte clos' });
+				mocks.getLinkCandidates.mockRejectedValueOnce({ status: 0, code: 'TIMEOUT', message: 'x' });
+				expect(await settleKeepingRest(input)).toEqual({ status: 'unconfirmed' });
+				deja(undefined);
+				expect(await settleKeepingRest(input)).toEqual({ status: 'unconfirmed' });
+				rienEcrit();
+			});
+		});
 	});
 });

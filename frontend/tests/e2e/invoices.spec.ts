@@ -9,6 +9,7 @@ import {
 	todayInZurich,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
+import { reglerParCompte } from './helpers/reglement';
 import {
 	afficherAncienNomLong,
 	nomDe120,
@@ -411,8 +412,7 @@ test.describe('Factures — suspension & historique sur la fiche (21-6c)', () =>
 		await page.getByTestId('dunning-pause-confirm').click();
 		await expect(page.getByTestId('invoice-paused-badge')).toBeVisible();
 		await page.getByTestId('settle-open').click();
-		await page.getByTestId('settle-type').selectOption('internal_account');
-		await page.getByTestId('settle-account').selectOption({ index: 1 });
+		await reglerParCompte(page);
 		await page.getByTestId('settle-confirm').click();
 		// Succès prouvé : le bouton de règlement s'efface (la facture est soldée).
 		// Son annulation se fait par contre-passation, depuis la ligne du

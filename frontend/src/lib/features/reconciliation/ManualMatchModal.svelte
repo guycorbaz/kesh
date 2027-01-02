@@ -19,8 +19,12 @@
   Gestion erreur 412 BANK_ACCOUNT_NOT_CONFIGURED : affiche un message
   + lien vers `/bank-accounts` pour configurer le journal_account_id
   manquant.
+
+  #2370 : une écriture semblable passée depuis la lecture de la ligne (409
+  RECONCILIATION_POSSIBLY_ALREADY_BOOKED) ferme la fenêtre après un toast, et fait relire la liste.
 -->
 <script lang="ts">
+	import { toast } from 'svelte-sonner';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -36,6 +40,8 @@
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
 	import type { ReconciliationProposal } from './reconciliation.types';
 	import { manualMatchTransaction } from './reconciliation.api';
+	import { seenEntryIds } from './already-booked';
+	import { failedProposalLabel } from './failed-proposal-label';
 	import { counterpartyAccounts, keepOfferedCounterparty } from './reconciliation-counterparties';
 	import CounterpartyClaimNotice from './CounterpartyClaimNotice.svelte';
 
@@ -54,6 +60,8 @@
 		 */
 		bankLedgerAccountId?: number | null;
 		onSuccess: () => void;
+		/** #2370 (D4) — la fenêtre s'est fermée sur un refus de la transaction : relire la liste. */
+		onStale: () => void;
 	};
 
 	let {
@@ -64,6 +72,7 @@
 		accounts,
 		bankLedgerAccountId = null,
 		onSuccess,
+		onStale,
 	}: Props = $props();
 
 	const MAX_DESCRIPTION_LEN = 200;
@@ -144,6 +153,7 @@
 				description || undefined,
 				valueDate || undefined,
 				projectId,
+				seenEntryIds(proposal),
 			);
 			onSuccess();
 			onOpenChange(false);
@@ -158,6 +168,11 @@
 			if (isApiError(e) && e.code === 'BANK_ACCOUNT_NOT_CONFIGURED') {
 				bankNotConfigured = true;
 				errorMsg = e.message;
+			} else if (isApiError(e) && e.code === 'RECONCILIATION_POSSIBLY_ALREADY_BOOKED') {
+				// #2370 (D4) — la ligne relue porte l'avertissement ; le geste se refait par la confirmation.
+				toast.error(failedProposalLabel(e.code, e.details));
+				onOpenChange(false);
+				onStale();
 			} else {
 				errorMsg = errorMessageOf(e);
 			}

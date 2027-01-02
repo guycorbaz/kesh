@@ -50,6 +50,7 @@ function proposal(
 			amount,
 			currency: 'CHF',
 			counterpartyName: 'Dubarde SàRL',
+			details: '',
 		},
 		candidates: [],
 		notice: null,
@@ -117,6 +118,7 @@ describe('LinkSettlementModal', () => {
 	it('charge les candidats de la transaction, sans présélection ; Rattacher grisé', async () => {
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
+			similarEntryIds: [],
 			candidates: [candidate(1, '0.00'), candidate(2, '0.03')],
 		});
 		const { findAllByTestId, getByTestId } = mount();
@@ -134,6 +136,7 @@ describe('LinkSettlementModal', () => {
 	it('choisir un candidat active Rattacher ; un écart nul n’affiche pas d’avertissement', async () => {
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
+			similarEntryIds: [],
 			candidates: [candidate(1, '0.00')],
 		});
 		const { findAllByTestId, getByTestId, queryByTestId } = mount();
@@ -146,6 +149,7 @@ describe('LinkSettlementModal', () => {
 	it('un candidat à écart non nul affiche l’avertissement avant confirmation', async () => {
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
+			similarEntryIds: [],
 			candidates: [candidate(1, '0.00'), candidate(2, '0.03')],
 		});
 		const { findAllByTestId, findByTestId } = mount();
@@ -157,7 +161,7 @@ describe('LinkSettlementModal', () => {
 	});
 
 	it('crédit, deux listes vides : le message dit d’enregistrer le règlement ou de saisir l’écriture (v017-3a, cas 1)', async () => {
-		mockApi.getLinkCandidates.mockResolvedValue({ bankTransactionId: 42, candidates: [] });
+		mockApi.getLinkCandidates.mockResolvedValue({ bankTransactionId: 42, similarEntryIds: [], candidates: [] });
 		const { findByTestId, getByTestId } = mount();
 		const empty = await findByTestId('link-empty');
 		expect(empty.textContent?.trim()).toBe(
@@ -182,6 +186,7 @@ describe('LinkSettlementModal', () => {
 	it('succès : appelle linkTransaction, puis onSuccess', async () => {
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
+			similarEntryIds: [],
 			candidates: [candidate(1, '0.00')],
 		});
 		mockApi.linkTransaction.mockResolvedValue({
@@ -200,6 +205,7 @@ describe('LinkSettlementModal', () => {
 	it('erreur : message lisible, la modal reste ouverte', async () => {
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
+			similarEntryIds: [],
 			candidates: [candidate(1, '0.00')],
 		});
 		mockApi.linkTransaction.mockRejectedValue({
@@ -219,9 +225,10 @@ describe('LinkSettlementModal', () => {
 		mockApi.getLinkCandidates
 			.mockResolvedValueOnce({
 				bankTransactionId: 42,
+				similarEntryIds: [],
 				candidates: [candidate(1, '0.00'), candidate(2, '0.00')],
 			})
-			.mockResolvedValueOnce({ bankTransactionId: 42, candidates: [candidate(2, '0.00')] });
+			.mockResolvedValueOnce({ bankTransactionId: 42, similarEntryIds: [], candidates: [candidate(2, '0.00')] });
 		mockApi.linkTransaction.mockRejectedValue({
 			code: 'RECONCILIATION_SETTLEMENT_NOT_LINKABLE',
 			message: 'Ce règlement ne peut pas être rattaché à cette transaction.',
@@ -246,8 +253,8 @@ describe('LinkSettlementModal', () => {
 		['RECONCILIATION_TRANSACTION_NOT_PENDING', 404, 'Transaction déjà réconciliée.'],
 	])('%s au rattachement : la liste est relue', async (code, status, message) => {
 		mockApi.getLinkCandidates
-			.mockResolvedValueOnce({ bankTransactionId: 42, candidates: [candidate(1, '0.00')] })
-			.mockResolvedValueOnce({ bankTransactionId: 42, candidates: [] });
+			.mockResolvedValueOnce({ bankTransactionId: 42, similarEntryIds: [], candidates: [candidate(1, '0.00')] })
+			.mockResolvedValueOnce({ bankTransactionId: 42, similarEntryIds: [], candidates: [] });
 		mockApi.linkTransaction.mockRejectedValue({ code, message, status });
 		const { findAllByTestId, getByTestId, findByTestId } = mount();
 		await fireEvent.click((await findAllByTestId('link-candidate-radio'))[0]);
@@ -260,6 +267,7 @@ describe('LinkSettlementModal', () => {
 	it('un autre refus ne relit pas la liste', async () => {
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
+			similarEntryIds: [],
 			candidates: [candidate(1, '0.00')],
 		});
 		mockApi.linkTransaction.mockRejectedValue({
@@ -276,7 +284,7 @@ describe('LinkSettlementModal', () => {
 
 	// Revue de code P1, A7 (C-29-8-39) : la date rappelée est celle d'où se comptent les jours.
 	it('le rappel montre la date de valeur, à défaut la date de comptabilisation', async () => {
-		mockApi.getLinkCandidates.mockResolvedValue({ bankTransactionId: 42, candidates: [] });
+		mockApi.getLinkCandidates.mockResolvedValue({ bankTransactionId: 42, similarEntryIds: [], candidates: [] });
 		const { getByTestId, rerender, onOpenChange, onSuccess } = mount();
 		const props = (p: ReconciliationProposal) => ({
 			open: true,
@@ -309,6 +317,7 @@ describe('LinkSettlementModal', () => {
 		type Lien = Awaited<ReturnType<typeof api.linkTransaction>>;
 		const reponse = (bankTransactionId: number, ids: number[]): Candidats => ({
 			bankTransactionId,
+			similarEntryIds: [],
 			candidates: ids.map((i) => candidate(i, '0.00')),
 		});
 		const lien: Lien = { bankTransactionId: 42, journalEntryId: 201, invoiceId: 9, settlementId: 1 };
@@ -423,7 +432,7 @@ describe('LinkSettlementModal — écritures existantes (Story v017-3a)', () => 
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mockApi.getLinkCandidates.mockResolvedValue({ bankTransactionId: 42, candidates: [] });
+		mockApi.getLinkCandidates.mockResolvedValue({ bankTransactionId: 42, similarEntryIds: [], candidates: [] });
 		mockApi.getEntryCandidates.mockResolvedValue({ bankTransactionId: 42, candidates: [] });
 	});
 
@@ -450,6 +459,7 @@ describe('LinkSettlementModal — écritures existantes (Story v017-3a)', () => 
 	it('un crédit : deux sections, aucune présélection ni dans l’une ni dans l’autre (M30), un seul choix', async () => {
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
+			similarEntryIds: [],
 			candidates: [candidate(1, '0.00')],
 		});
 		mockApi.getEntryCandidates.mockResolvedValue({ bankTransactionId: 42, candidates: [entry(7)] });
@@ -600,6 +610,7 @@ describe('LinkSettlementModal — écritures existantes (Story v017-3a)', () => 
 	it('409 RECONCILIATION_ENTRY_NOT_LINKABLE : les deux listes sont relues, le choix remis à vide (M23)', async () => {
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
+			similarEntryIds: [],
 			candidates: [candidate(1, '0.00')],
 		});
 		mockApi.getEntryCandidates
@@ -638,6 +649,7 @@ describe('LinkSettlementModal — écritures existantes (Story v017-3a)', () => 
 	it('crédit, écritures vides et règlements non vides : la section des écritures le dit (cas 3)', async () => {
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
+			similarEntryIds: [],
 			candidates: [candidate(1, '0.00')],
 		});
 		const { findByTestId, queryByTestId, findAllByTestId } = mount();
@@ -666,13 +678,14 @@ describe('LinkSettlementModal — écritures existantes (Story v017-3a)', () => 
 describe('LinkSettlementModal — dates en forme suisse (v0172, #880)', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mockApi.getLinkCandidates.mockResolvedValue({ bankTransactionId: 42, candidates: [] });
+		mockApi.getLinkCandidates.mockResolvedValue({ bankTransactionId: 42, similarEntryIds: [], candidates: [] });
 		mockApi.getEntryCandidates.mockResolvedValue({ bankTransactionId: 42, candidates: [] });
 	});
 
 	it('règlement candidat : 20.06.2026', async () => {
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
+			similarEntryIds: [],
 			candidates: [candidate(1, '0.00')],
 		});
 		const { findAllByTestId, getByTestId } = mount();
@@ -704,7 +717,7 @@ describe('LinkSettlementModal — dates en forme suisse (v0172, #880)', () => {
 describe('LinkSettlementModal — transaction seule, en devise (Story 38-11d, AC-5)', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mockApi.getLinkCandidates.mockResolvedValue({ bankTransactionId: 77, candidates: [] });
+		mockApi.getLinkCandidates.mockResolvedValue({ bankTransactionId: 77, similarEntryIds: [], candidates: [] });
 		mockApi.getEntryCandidates.mockResolvedValue({
 			bankTransactionId: 77,
 			candidates: [entry(5, null, null, '-12.40')],
@@ -720,6 +733,7 @@ describe('LinkSettlementModal — transaction seule, en devise (Story 38-11d, AC
 				amount: '25.00',
 				currency: 'EUR',
 				counterpartyName: 'Client fictif',
+				details: '',
 			},
 		};
 		const r = render(LinkSettlementModal, {
@@ -750,6 +764,7 @@ describe('LinkSettlementModal — montants à deux décimales (Story 71-2b, #102
 	it('rappel de la transaction, montant et écart du règlement, écriture : deux décimales', async () => {
 		mockApi.getLinkCandidates.mockResolvedValue({
 			bankTransactionId: 42,
+			similarEntryIds: [],
 			candidates: [{ ...candidate(1, '1234.5'), amount: '1450' }],
 		});
 		mockApi.getEntryCandidates.mockResolvedValue({

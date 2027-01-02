@@ -53,6 +53,7 @@ function proposition(amount: string): ReconciliationProposal {
 			amount,
 			currency: 'CHF',
 			counterpartyName: 'Atelier Vermeil',
+			details: '',
 		},
 		candidates: [],
 		notice: null,
@@ -103,6 +104,7 @@ const props = (amount: string) => ({
 	proposal: proposition(amount),
 	accounts: COMPTES,
 	onSuccess: () => {},
+	onStale: () => {},
 });
 
 describe('les deux fenêtres', () => {

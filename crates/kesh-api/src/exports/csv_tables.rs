@@ -35,6 +35,7 @@ use crate::errors::AppError;
 use kesh_db::entities::audit_log::AuditLogEntry;
 use kesh_db::entities::contact_person::ContactPerson;
 use kesh_db::entities::imported_supplier_invoice::ImportedSupplierInvoice;
+use kesh_db::entities::product_price::ProductPrice;
 use kesh_db::entities::{
     Account, BankAccount, BankImport, BankProfile, BankTransaction, Company,
     CompanyDunningSettings, CompanyInvoiceSettings, Contact, CreditNote, CreditNoteLine,
@@ -116,6 +117,12 @@ const DEC_18_2: usize = 2;
 const DEC_7_2: usize = 2;
 /// Échelle des colonnes `DECIMAL(5,2)` du schéma.
 const DEC_5_2: usize = 2;
+/// Échelle des colonnes `DECIMAL(4,2)` du schéma (taux de référence d'un bail,
+/// Story 80-1a).
+const DEC_4_2: usize = 2;
+/// Échelle de la surface (`DECIMAL(9,2)`) et du volume (`DECIMAL(10,2)`) d'un
+/// objet (Story 80-4a).
+const DEC_MESURE: usize = 2;
 /// Échelle des colonnes `DECIMAL(20,10)` du schéma.
 const DEC_20_10: usize = 10;
 
@@ -226,6 +233,9 @@ pub fn serialize_company_csv<W: Write>(rows: &[Company], writer: W) -> Result<()
         "version",
         "created_at",
         "updated_at",
+        // Story 80-6 (AC-11) : en DERNIÈRE position — un lecteur par rang garde
+        // toutes les colonnes d'avant à leur place.
+        "manages_leases",
     ])
     .map_err(|e| map_csv_err("company", e))?;
     for c in rows {
@@ -258,6 +268,7 @@ pub fn serialize_company_csv<W: Write>(rows: &[Company], writer: W) -> Result<()
             c.version.to_string(),
             fmt_dt(c.created_at),
             fmt_dt(c.updated_at),
+            fmt_bool(c.manages_leases),
         ])
         .map_err(|e| map_csv_err("company", e))?;
     }
@@ -584,6 +595,9 @@ pub fn serialize_products_csv<W: Write>(rows: &[Product], writer: W) -> Result<(
         // Story 85-2 : en fin de ligne, aucune colonne d'avant ne bouge.
         "vat_code_id",
         "price_type",
+        // Story 70-1a (#1832, F7) : en DERNIÈRE colonne, pour ne décaler aucune
+        // colonne existante.
+        "product_type",
     ])
     .map_err(|e| map_csv_err("products", e))?;
     for p in rows {
@@ -592,7 +606,9 @@ pub fn serialize_products_csv<W: Write>(rows: &[Product], writer: W) -> Result<(
             p.company_id.to_string(),
             txt(p.name.clone()),
             fmt_opt_str(&p.description),
-            fmt_decimal_scale(p.unit_price, DEC_19_4),
+            // Story 70-1a (F1) : le MIROIR, dernier prix daté (éventuellement
+            // futur) — le prix à une date se lit dans `product_prices.csv`.
+            fmt_decimal_scale(p.unit_price_mirror, DEC_19_4),
             fmt_decimal_scale(p.vat_rate, DEC_5_2),
             fmt_opt_i64(p.default_revenue_account_id),
             fmt_bool(p.active),
@@ -601,10 +617,35 @@ pub fn serialize_products_csv<W: Write>(rows: &[Product], writer: W) -> Result<(
             fmt_dt(p.updated_at),
             fmt_opt_i64(p.vat_code_id),
             p.price_type.as_str().to_string(),
+            txt(p.product_type.clone()),
         ])
         .map_err(|e| map_csv_err("products", e))?;
     }
     csv.flush().map_err(|e| map_flush_err("products", e))
+}
+
+/// Story 70-1a (#1832) — sérialise l'historique daté des prix des articles
+/// (archives comprises), une ligne par entrée.
+pub fn serialize_product_prices_csv<W: Write>(
+    rows: &[ProductPrice],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record(["id", "product_id", "valid_from", "unit_price", "created_at"])
+        .map_err(|e| map_csv_err("product_prices", e))?;
+    for e in rows {
+        csv.write_record([
+            e.id.to_string(),
+            e.product_id.to_string(),
+            fmt_date(e.valid_from),
+            fmt_decimal_scale(e.unit_price, DEC_19_4),
+            fmt_dt(e.created_at),
+        ])
+        .map_err(|e| map_csv_err("product_prices", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("product_prices", e))
 }
 
 /// Sérialise les en-têtes `Invoice` en CSV (drafts + validated + paid).
@@ -655,6 +696,11 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
         "external_total",
         "external_vat_total",
         "external_payment_reference",
+        // Story 80-5a : le lien au bail, en fin de ligne.
+        "lease_id",
+        "lease_kind",
+        "lease_period_start",
+        "lease_period_end",
     ])
     .map_err(|e| map_csv_err("invoices", e))?;
     for i in rows {
@@ -699,6 +745,13 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
             fmt_opt_decimal_scale(i.external_total, DEC_19_4),
             fmt_opt_decimal_scale(i.external_vat_total, DEC_19_4),
             fmt_opt_str(&i.external_payment_reference),
+            // Story 80-5a : vides hors d'une facture de bail.
+            fmt_opt_i64(i.lease_id),
+            i.lease_kind
+                .map(|k| k.as_str().to_string())
+                .unwrap_or_default(),
+            fmt_opt_date(i.lease_period_start),
+            fmt_opt_date(i.lease_period_end),
         ])
         .map_err(|e| map_csv_err("invoices", e))?;
     }
@@ -737,6 +790,8 @@ pub fn serialize_invoice_lines_csv<W: Write>(
         // Story 85-2 : après `line_type`, même règle (fin de ligne).
         "vat_code_id",
         "price_type",
+        // Story 80-5a : même règle (fin de ligne).
+        "lease_nature",
     ])
     .map_err(|e| map_csv_err("invoice_lines", e))?;
     for il in rows {
@@ -754,6 +809,9 @@ pub fn serialize_invoice_lines_csv<W: Write>(
             il.line_type.as_str().to_string(),
             fmt_opt_i64(il.vat_code_id),
             il.price_type.as_str().to_string(),
+            il.lease_nature
+                .map(|n| n.as_str().to_string())
+                .unwrap_or_default(),
         ])
         .map_err(|e| map_csv_err("invoice_lines", e))?;
     }
@@ -1615,6 +1673,223 @@ pub fn serialize_journal_entry_documents_csv<W: Write>(
     }
     csv.flush()
         .map_err(|e| map_flush_err("journal_entry_documents", e))
+}
+
+/// Sérialise les fiches de bail (Story 80-1a, `leases`), archivées comprises :
+/// garantie à deux décimales (`DECIMAL(19,2)`), taux de référence à
+/// deux (`DECIMAL(4,2)`) ; chaque cellule de **texte
+/// libre** passe par [`txt`] (une cellule `=1+1` ne sort pas en formule).
+pub fn serialize_leases_csv<W: Write>(
+    rows: &[kesh_db::entities::lease::Lease],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "contact_id",
+        "unit_id",
+        "start_date",
+        "fixed_term",
+        "end_date",
+        "due_terms",
+        "notice_months",
+        "termination_terms",
+        "reference_rate",
+        "cpi_at_signature",
+        "last_adjustment_date",
+        "deposit_held",
+        "deposit_amount",
+        "deposit_bank",
+        "deposit_date",
+        "remark",
+        "billing_months",
+        "billing_anchor_month",
+        "standing_order",
+        "rent_account_id",
+        "vat_code_id",
+        "family_home",
+        "joint_liability",
+        "active",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("leases", e))?;
+    for l in rows {
+        csv.write_record([
+            l.id.to_string(),
+            l.company_id.to_string(),
+            l.contact_id.to_string(),
+            l.unit_id.to_string(),
+            fmt_date(l.start_date),
+            fmt_bool(l.fixed_term),
+            fmt_opt_date(l.end_date),
+            fmt_opt_str(&l.due_terms),
+            l.notice_months.map(|n| n.to_string()).unwrap_or_default(),
+            fmt_opt_str(&l.termination_terms),
+            fmt_opt_decimal_scale(l.reference_rate, DEC_4_2),
+            fmt_opt_str(&l.cpi_at_signature),
+            fmt_opt_date(l.last_adjustment_date),
+            fmt_bool(l.deposit_held),
+            fmt_opt_decimal_scale(l.deposit_amount, DEC_19_2),
+            fmt_opt_str(&l.deposit_bank),
+            fmt_opt_date(l.deposit_date),
+            fmt_opt_str(&l.remark),
+            l.billing_months.to_string(),
+            l.billing_anchor_month.to_string(),
+            fmt_bool(l.standing_order),
+            l.rent_account_id.to_string(),
+            fmt_opt_i64(l.vat_code_id),
+            fmt_bool(l.family_home),
+            // Vide : la solidarité n'est pas renseignée.
+            l.joint_liability.map(fmt_bool).unwrap_or_default(),
+            fmt_bool(l.active),
+            l.version.to_string(),
+            fmt_dt(l.created_at),
+            fmt_dt(l.updated_at),
+        ])
+        .map_err(|e| map_csv_err("leases", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("leases", e))
+}
+
+/// Sérialise l'historique daté des montants (Story 80-4b, `lease_amounts`) :
+/// aucune cellule de texte libre ; loyer et charges à deux décimales
+/// (`DECIMAL(19,2)`).
+pub fn serialize_lease_amounts_csv<W: Write>(
+    rows: &[kesh_db::entities::lease::LeaseAmount],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "lease_id",
+        "valid_from",
+        "rent_amount",
+        "charges_regime",
+        "charges_amount",
+        "created_at",
+    ])
+    .map_err(|e| map_csv_err("lease_amounts", e))?;
+    for r in rows {
+        csv.write_record([
+            r.id.to_string(),
+            r.lease_id.to_string(),
+            fmt_date(r.valid_from),
+            fmt_decimal_scale(r.rent_amount, DEC_19_2),
+            r.charges_regime.clone(),
+            fmt_opt_decimal_scale(r.charges_amount, DEC_19_2),
+            fmt_dt(r.created_at),
+        ])
+        .map_err(|e| map_csv_err("lease_amounts", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("lease_amounts", e))
+}
+
+/// Sérialise les personnes du bail (Story 116-3, `lease_parties`) : le contact, dont
+/// le nom est dans `contacts.csv`, et son rôle (`tenant` : un cotitulaire).
+pub fn serialize_lease_parties_csv<W: Write>(
+    rows: &[kesh_db::entities::lease::LeaseParty],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record(["id", "lease_id", "contact_id", "role"])
+        .map_err(|e| map_csv_err("lease_parties", e))?;
+    for p in rows {
+        csv.write_record([
+            p.id.to_string(),
+            p.lease_id.to_string(),
+            p.contact_id.to_string(),
+            p.role.as_str().to_string(),
+        ])
+        .map_err(|e| map_csv_err("lease_parties", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("lease_parties", e))
+}
+
+/// Sérialise les immeubles (Story 80-4a, `buildings`), archivés compris ; nom et
+/// adresse, textes libres, ne sortent pas en formule ([`txt`]).
+pub fn serialize_buildings_csv<W: Write>(
+    rows: &[kesh_db::entities::building::Building],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "name",
+        "address",
+        "active",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("buildings", e))?;
+    for b in rows {
+        csv.write_record([
+            b.id.to_string(),
+            b.company_id.to_string(),
+            txt(b.name.clone()),
+            fmt_opt_str(&b.address),
+            fmt_bool(b.active),
+            b.version.to_string(),
+            fmt_dt(b.created_at),
+            fmt_dt(b.updated_at),
+        ])
+        .map_err(|e| map_csv_err("buildings", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("buildings", e))
+}
+
+/// Sérialise les objets des immeubles (Story 80-4a, `building_units`), archivés
+/// compris ; libellé et description, textes libres, ne sortent pas en formule.
+pub fn serialize_building_units_csv<W: Write>(
+    rows: &[kesh_db::entities::building::BuildingUnit],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "building_id",
+        "label",
+        "unit_usage",
+        "description",
+        "floor_area",
+        "volume",
+        "active",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("building_units", e))?;
+    for u in rows {
+        csv.write_record([
+            u.id.to_string(),
+            u.building_id.to_string(),
+            txt(u.label.clone()),
+            u.unit_usage.clone(),
+            fmt_opt_str(&u.description),
+            fmt_opt_decimal_scale(u.floor_area, DEC_MESURE),
+            fmt_opt_decimal_scale(u.volume, DEC_MESURE),
+            fmt_bool(u.active),
+            u.version.to_string(),
+            fmt_dt(u.created_at),
+            fmt_dt(u.updated_at),
+        ])
+        .map_err(|e| map_csv_err("building_units", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("building_units", e))
 }
 
 /// Sérialise les `DunningLevel` (Story 21-3, #231) — niveaux de rappel configurés.
@@ -2905,6 +3180,7 @@ mod tests {
             fx_gain_account_id: None,
             fx_loss_account_id: None,
             fx_transit_account_id: None,
+            manages_leases: false,
             version: 1,
             created_at: naive_dt(2026, 1, 1, 0, 0, 0),
             updated_at: naive_dt(2026, 1, 1, 0, 0, 0),
@@ -2982,6 +3258,10 @@ mod tests {
             supply_country: None,
             customer_vat_number: None,
             reverse_charge: None,
+            lease_id: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
             version: 3,
             created_at: naive_dt(2026, 6, 1, 8, 0, 0),
             updated_at: naive_dt(2026, 6, 15, 14, 0, 0),
@@ -3125,7 +3405,7 @@ mod tests {
     /// Garde anti-dérive (#262) : le header DOIT lister les colonnes de la struct
     /// `Invoice`, dans l'ordre — **toutes sauf une** : `pdf_storage_path`
     /// (Story 25-6-b), exemptée parce qu'elle se dérive de `pdf_sha256` et ne
-    /// désigne qu'un fichier du serveur. 32 colonnes sur 33 (Story 115-3b :
+    /// désigne qu'un fichier du serveur. 36 colonnes sur 37 (Stories 115-3b et 80-5a :
     /// recompté depuis la struct). Tout `ADD COLUMN` répercuté dans la
     /// struct force la mise à jour de l'export ET de ce test — symétrique de la
     /// discipline P5 (audit idempotence). Empêche qu'un champ (comme `emailed_*` /
@@ -3143,7 +3423,8 @@ mod tests {
              project_id;dunning_paused_at;dunning_paused_note;pdf_sha256;pdf_frozen_at;\
              pdf_language;version;created_at;updated_at;vat_rounding;supply_country;\
              customer_vat_number;reverse_charge;pdf_origin;external_request_sha256;\
-             external_total;external_vat_total;external_payment_reference"
+             external_total;external_vat_total;external_payment_reference;lease_id;lease_kind;\
+             lease_period_start;lease_period_end"
         );
     }
 
@@ -3166,7 +3447,8 @@ mod tests {
             (
                 "products",
                 entete(|b| serialize_products_csv(&[], b).unwrap()),
-                &["updated_at", "vat_code_id", "price_type"],
+                // Story 70-1a (reprise de main, v0.29.0) : `product_type` après les deux de la 85-4a.
+                &["updated_at", "vat_code_id", "price_type", "product_type"],
             ),
             (
                 "contacts",
@@ -3176,7 +3458,13 @@ mod tests {
             (
                 "invoice_lines",
                 entete(|b| serialize_invoice_lines_csv(&[], b).unwrap()),
-                &["created_at", "line_type", "vat_code_id", "price_type"],
+                &[
+                    "created_at",
+                    "line_type",
+                    "vat_code_id",
+                    "price_type",
+                    "lease_nature",
+                ],
             ),
             (
                 "credit_notes",
@@ -3229,6 +3517,10 @@ mod tests {
                     "external_total",
                     "external_vat_total",
                     "external_payment_reference",
+                    "lease_id",
+                    "lease_kind",
+                    "lease_period_start",
+                    "lease_period_end",
                 ],
             ),
             (
@@ -3296,7 +3588,7 @@ mod tests {
         );
         assert!(
             row.ends_with(&format!(
-                ";external;{};1234.5500;92.5000;RF18539007547034",
+                ";external;{};1234.5500;92.5000;RF18539007547034;;;;",
                 "cd".repeat(32)
             )),
             "origine du PDF ou facture émise ailleurs manquante: {row}"
@@ -3466,6 +3758,27 @@ mod tests {
         assert_eq!(cellule("currency"), "USD");
         assert_eq!(cellule("fx_gain_account_id"), "7");
         assert_eq!(cellule("fx_loss_account_id"), "8");
+    }
+
+    /// Story 80-6 (AC-11) — le réglage des loyers sort, en dernière colonne : les
+    /// autres gardent leur rang.
+    #[test]
+    fn serialize_company_csv_porte_le_reglage_des_loyers_en_derniere_colonne() {
+        for (reglage, attendu) in [(true, "true"), (false, "false")] {
+            let mut societe = sample_company();
+            societe.manages_leases = reglage;
+            let mut buf = Vec::new();
+            serialize_company_csv(&[societe], &mut buf).expect("serialize ok");
+            let text = std::str::from_utf8(&buf[3..]).unwrap();
+            let mut rdr = csv::ReaderBuilder::new()
+                .delimiter(b';')
+                .from_reader(text.as_bytes());
+            let en_tete: Vec<String> = rdr.headers().unwrap().iter().map(String::from).collect();
+            let fin = en_tete.len() - 1;
+            assert_eq!(&en_tete[fin - 1..], ["updated_at", "manages_leases"]);
+            let ligne = rdr.records().next().unwrap().unwrap();
+            assert_eq!(&ligne[fin], attendu);
+        }
     }
 
     /// Story 37-1 (AC-6) — le réglage multi-devises actif de la société, et le
@@ -3871,6 +4184,141 @@ mod tests {
         );
     }
 
+    /// Story 80-1a (AC-6) — la remarque d'un bail, texte libre saisi
+    /// par un comptable ou une clé d'écriture, ne sort pas en formule ; montants
+    /// et taux de référence à deux décimales.
+    #[test]
+    fn serialize_leases_csv_neutralise_la_remarque() {
+        let dt = NaiveDate::from_ymd_opt(2026, 6, 1)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        let l = kesh_db::entities::lease::Lease {
+            id: 1,
+            company_id: 1,
+            contact_id: 1,
+            unit_id: 12,
+            start_date: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
+            fixed_term: false,
+            end_date: None,
+            due_terms: None,
+            notice_months: Some(3),
+            termination_terms: None,
+            reference_rate: Some(Decimal::new(175, 2)),
+            cpi_at_signature: None,
+            last_adjustment_date: None,
+            deposit_held: true,
+            deposit_amount: Some(Decimal::new(4500, 0)),
+            deposit_bank: None,
+            deposit_date: None,
+            remark: Some("=1+1".into()),
+            billing_months: 3,
+            billing_anchor_month: 2,
+            standing_order: true,
+            rent_account_id: 1,
+            vat_code_id: Some(7),
+            family_home: true,
+            joint_liability: None,
+            active: true,
+            version: 1,
+            created_at: dt,
+            updated_at: dt,
+        };
+        let mut buf = Vec::new();
+        let solidaire = |joint_liability| kesh_db::entities::lease::Lease {
+            joint_liability,
+            ..l.clone()
+        };
+        serialize_leases_csv(
+            &[l.clone(), solidaire(Some(true)), solidaire(Some(false))],
+            &mut buf,
+        )
+        .expect("serialize ok");
+        let text = String::from_utf8(buf[3..].to_vec()).expect("utf8");
+        let ligne = text.lines().nth(1).expect("une ligne");
+        let cellules: Vec<&str> = ligne.split(';').collect();
+        assert_eq!(cellules[17], "'=1+1", "`remark` neutralisée : {ligne}");
+        assert_eq!(cellules[3], "12", "objet : {ligne}");
+        assert_eq!(
+            cellules[18..21],
+            ["3", "2", "true"],
+            "périodicité : {ligne}"
+        );
+        assert_eq!(cellules[10], "1.75", "taux de référence : {ligne}");
+        assert_eq!(cellules[22], "7", "code TVA, entier : {ligne}");
+        assert_eq!(cellules[23], "true", "logement de la famille : {ligne}");
+        // Story 116-3 — les trois états de la solidarité, « non renseigné » vide.
+        let solidarites: Vec<&str> = text
+            .lines()
+            .skip(1)
+            .map(|l| l.split(';').nth(24).expect("solidarité"))
+            .collect();
+        assert_eq!(solidarites, ["", "true", "false"]);
+        assert_eq!(
+            cellules[14], "4500.00",
+            "garantie à deux décimales : {ligne}"
+        );
+    }
+
+    /// Story 80-4a (AC-15) — les deux textes libres d'un immeuble ne sortent pas
+    /// en formule (mutation M9).
+    #[test]
+    fn serialize_buildings_csv_neutralise_nom_et_adresse() {
+        let dt = NaiveDate::from_ymd_opt(2026, 6, 1)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        let b = kesh_db::entities::building::Building {
+            id: 1,
+            company_id: 2,
+            name: "=1+1".into(),
+            address: Some("@SOMME".into()),
+            active: false,
+            version: 3,
+            created_at: dt,
+            updated_at: dt,
+        };
+        let mut buf = Vec::new();
+        serialize_buildings_csv(&[b], &mut buf).expect("serialize ok");
+        let text = String::from_utf8(buf[3..].to_vec()).expect("utf8");
+        let ligne = text.lines().nth(1).expect("une ligne");
+        let cellules: Vec<&str> = ligne.split(';').collect();
+        assert_eq!(cellules[2], "'=1+1", "nom : {ligne}");
+        assert_eq!(cellules[3], "'@SOMME", "adresse : {ligne}");
+    }
+
+    /// Story 80-4a (AC-15) — de même pour un objet ; mesures à deux décimales
+    /// (mutation M9).
+    #[test]
+    fn serialize_building_units_csv_neutralise_libelle_et_description() {
+        let dt = NaiveDate::from_ymd_opt(2026, 6, 1)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap();
+        let u = kesh_db::entities::building::BuildingUnit {
+            id: 1,
+            building_id: 2,
+            label: "=1+1".into(),
+            unit_usage: "annex".into(),
+            description: Some("+41".into()),
+            floor_area: Some(Decimal::new(855, 1)),
+            volume: None,
+            active: true,
+            version: 1,
+            created_at: dt,
+            updated_at: dt,
+        };
+        let mut buf = Vec::new();
+        serialize_building_units_csv(&[u], &mut buf).expect("serialize ok");
+        let text = String::from_utf8(buf[3..].to_vec()).expect("utf8");
+        let ligne = text.lines().nth(1).expect("une ligne");
+        let cellules: Vec<&str> = ligne.split(';').collect();
+        assert_eq!(cellules[2], "'=1+1", "libellé : {ligne}");
+        assert_eq!(cellules[3], "annex", "usage : {ligne}");
+        assert_eq!(cellules[4], "'+41", "description : {ligne}");
+        assert_eq!((cellules[5], cellules[6]), ("85.50", ""), "{ligne}");
+    }
+
     /// Une adresse « combinée » (type K) tient dans `creditor_line1` et
     /// `creditor_line2` : les deux colonnes sortent.
     #[test]
@@ -4128,6 +4576,25 @@ mod tests {
                 "journal_entry_documents",
                 entete(|w| serialize_journal_entry_documents_csv(&[], w)),
             ),
+            ("leases", entete(|w| serialize_leases_csv(&[], w))),
+            (
+                "lease_amounts",
+                entete(|w| serialize_lease_amounts_csv(&[], w)),
+            ),
+            (
+                "lease_parties",
+                entete(|w| serialize_lease_parties_csv(&[], w)),
+            ),
+            ("buildings", entete(|w| serialize_buildings_csv(&[], w))),
+            (
+                "building_units",
+                entete(|w| serialize_building_units_csv(&[], w)),
+            ),
+            // Story 70-1a (#1832).
+            (
+                "product_prices",
+                entete(|w| serialize_product_prices_csv(&[], w)),
+            ),
         ];
         // ⛔ Contre le REGISTRE, pas contre un nombre (revue P3) : une table
         // ajoutée demain à `TABLES_EXPORTEES` sans entrer ici échapperait,
@@ -4206,6 +4673,11 @@ mod tests {
             "invoices",
             "pdf_storage_path",
             "chemin du PDF figé sous `KESH_DOCUMENTS_DIR` (Story 25-6-b) : dérivé de `pdf_sha256` (exporté, `{sha256}.pdf`), il ne désigne qu'un fichier du serveur — les fichiers ne sont pas dans ce CSV",
+        ),
+        (
+            "invoices",
+            "lease_rent_key",
+            "colonne GÉNÉRÉE (unicité du loyer d'un bail par période, Story 80-5a) : recalculée de `lease_kind` et `lease_period_start`, exportés",
         ),
         (
             "accounts",

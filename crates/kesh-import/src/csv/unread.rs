@@ -32,9 +32,18 @@ impl UnreadColumnWatch {
 
     /// Regarde une ligne ; `counts` juge une cellule, sans ses espaces de bord.
     pub(super) fn observe(&mut self, record: &csv::StringRecord, counts: impl Fn(&str) -> bool) {
-        for (column, seen) in self.columns.iter_mut().filter(|(_, seen)| !seen) {
+        for (column, seen) in self.within(record).iter_mut().filter(|(_, seen)| !seen) {
             *seen = record.get(column.index).is_some_and(|c| counts(c.trim()));
         }
+    }
+
+    /// Les colonnes que cette ligne porte : elles sont rangées par numéro, et une ligne
+    /// courte s'arrête avant les suivantes.
+    fn within(&mut self, record: &csv::StringRecord) -> &mut [(UnreadColumn, bool)] {
+        let end = self
+            .columns
+            .partition_point(|(column, _)| column.index < record.len());
+        &mut self.columns[..end]
     }
 
     /// Les colonnes qui ont porté au moins une cellule qui compte.
@@ -87,4 +96,27 @@ pub(super) fn fold(s: &str) -> String {
             other => other,
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une ligne ne fait regarder que les colonnes qu'elle porte ; une colonne absente
+    /// d'une ligne courte se voit encore à une ligne suivante.
+    #[test]
+    fn a_short_row_only_looks_at_its_own_columns() {
+        let titles = csv::StringRecord::from(vec!["Fee"; 1000]);
+        let mut watch = UnreadColumnWatch::new(Some(&titles), &[1], |_| true);
+        let short = csv::StringRecord::from(vec!["", "x", "1"]);
+        let full = csv::StringRecord::from(vec!["1"; 1000]);
+        assert_eq!(watch.within(&short).len(), 2, "les colonnes 0 et 2");
+        assert_eq!(watch.within(&full).len(), 999);
+
+        watch.observe(&short, |cell| cell == "1");
+        watch.observe(&full, |cell| cell == "1");
+        watch.observe(&short, |cell| cell == "1");
+        let seen: Vec<usize> = watch.into_columns().iter().map(|c| c.index).collect();
+        assert_eq!(seen, [vec![0], (2..1000).collect()].concat());
+    }
 }

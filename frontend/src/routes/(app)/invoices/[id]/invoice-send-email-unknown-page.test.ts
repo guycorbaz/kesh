@@ -15,7 +15,7 @@ import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
 import type { InvoiceResponse } from '$lib/features/invoices/invoices.types';
 
 vi.mock('$app/environment', () => ({ browser: true }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
 vi.mock('$app/state', () => ({
 	page: { params: { id: '5' }, url: new URL('http://localhost/invoices/5') },
 }));
@@ -78,6 +78,7 @@ vi.mock('$lib/features/vat-settings/vat-settings.api', async (importOriginal) =>
 }));
 
 import Page from './+page.svelte';
+import { choisirCompte } from '$lib/features/invoices/settle-panel.test-helper';
 import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 
@@ -461,7 +462,7 @@ describe('fiche facture — un règlement saisi pendant une relecture (118-7, re
 		mode: champ('settle-type').value,
 		compte: champ('settle-account')?.value,
 	});
-	const SAISIE = { montant: '40.00', date: '2026-03-04', mode: 'internal_account', compte: '7' };
+	const SAISIE = { montant: '40.00', date: '2026-03-04', mode: 'internal_account', compte: '1000 — Caisse' };
 
 	/** Retient la prochaine lecture de la facture ; rend de quoi la rendre. */
 	function retenir() {
@@ -479,8 +480,7 @@ describe('fiche facture — un règlement saisi pendant une relecture (118-7, re
 		await fireEvent.input(champ('settle-amount'), { target: { value: '40.00' } });
 		await fireEvent.input(champ('settle-date'), { target: { value: '2026-03-04' } });
 		await fireEvent.change(champ('settle-type'), { target: { value: 'internal_account' } });
-		await waitFor(() => expect(champ('settle-account')).not.toBeNull());
-		await fireEvent.change(champ('settle-account'), { target: { value: '7' } });
+		await choisirCompte();
 		expect(saisie()).toEqual(SAISIE);
 	}
 	/** La réponse de l'envoi : le serveur n'y calcule ni le réglé, ni le reste dû, ni les frais. */
@@ -524,10 +524,13 @@ describe('fiche facture — un règlement saisi pendant une relecture (118-7, re
 		const rendre = retenir();
 		await fireEvent.click(bouton('send-email-outcome-unknown-reread')!);
 		await saisir();
-		expect(bouton('settle-confirm')?.disabled).toBe(false);
 		rendre({ ...facture(null), amountSettled: '70.00', amountDue: '30.00' });
-		await waitFor(() => expect(bouton('settle-confirm')?.disabled).toBe(true));
-		expect(document.body.textContent).toContain('Le montant dépasse ce qui reste dû');
+		await waitFor(() => expect(document.body.textContent).toContain('70.00'));
+		expect(document.body.textContent).not.toContain('Le montant dépasse ce qui reste dû');
+		await fireEvent.click(bouton('settle-confirm')!);
+		await waitFor(() =>
+			expect(document.body.textContent).toContain('Le montant dépasse ce qui reste dû'),
+		);
 		expect(saisie()).toEqual(SAISIE);
 	});
 
@@ -588,7 +591,10 @@ describe('fiche facture — un règlement saisi pendant une relecture (118-7, re
 		await fireEvent.click(bouton('send-email-outcome-unknown-reread')!);
 		await saisir();
 		rendre({ ...facture(null), id: 6, amountDue: '55.00' });
-		await waitFor(() => expect(champ('settle-amount').value).toBe('55.00'));
+		// Story 116-4a (AC-9) : le panneau se ferme ; rouvert, il part de la facture affichée.
+		await waitFor(() => expect(champ('settle-amount')).toBeNull());
+		await ouvrirReglement();
+		expect(champ('settle-amount').value).toBe('55.00');
 		expect(champ('settle-type').value).toBe('bank_transfer');
 	});
 });

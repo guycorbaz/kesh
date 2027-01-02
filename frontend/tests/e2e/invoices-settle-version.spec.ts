@@ -6,12 +6,13 @@ import {
   disposeContextSafe,
 } from "./helpers/test-state";
 import { invoiceVersionViaApi, settleByApi, todayInZurich } from "./helpers/api-fixtures";
+import { reglerParCompte } from "./helpers/reglement";
 
 /**
  * Story 34-5 (#951) — un second envoi du même règlement sans relecture n'écrit pas un
  * second règlement. `POST /invoices/{id}/settlements` porte la version de la facture ; une
  * version périmée rend `409 OPTIMISTIC_LOCK_CONFLICT`, sans rien écrire, et l'écran
- * ferme le dialogue, relit, et dit que le règlement n'a pas été enregistré.
+ * ferme le panneau, relit, et dit que le règlement n'a pas été enregistré.
  *
  * Seul un E2E voit la version traverser la frontière HTTP : Vitest teste le corps
  * construit, les tests Rust le contrôle du serveur.
@@ -80,8 +81,7 @@ async function settlementCount(page: import("@playwright/test").Page, id: number
 
 async function fillAndConfirm(page: import("@playwright/test").Page, amount: string) {
   await page.locator("#settle-amount").fill(amount);
-  await page.getByTestId("settle-type").selectOption("internal_account");
-  await page.getByTestId("settle-account").selectOption({ index: 1 });
+  await reglerParCompte(page);
   await page.getByTestId("settle-confirm").click();
 }
 
@@ -122,7 +122,7 @@ test("fiche facture : un règlement passé ailleurs pendant la saisie rend l'avi
   await page.goto(`/invoices/${id}`);
   await page.getByTestId("settle-open").click();
 
-  // Pendant que le dialogue est ouvert, un règlement passe par l'API.
+  // Pendant que le panneau est ouvert, un règlement passe par l'API.
   const ctx = await authedApiContext(page);
   try {
     const res = await settleByApi(ctx, id, "50.00", await invoiceVersionViaApi(ctx, id));

@@ -542,6 +542,11 @@ const ALLOWLIST_INSTANTS: Entree[] = [
 		motif: "`timeZone: 'UTC'` sur un mois",
 	},
 	{
+		fichier: 'lib/features/leases/lease-helpers.ts',
+		fragment: "{ month: 'long', timeZone: 'UTC' }",
+		motif: "`timeZone: 'UTC'` sur un mois : le nom du mois, l'année ne compte pas",
+	},
+	{
 		fichier: 'lib/features/exchange-rates/exchange-rates-grid.ts',
 		fragment: "{ month: 'short', year: 'numeric', timeZone: 'UTC' }",
 		motif: "`timeZone: 'UTC'` sur un mois",

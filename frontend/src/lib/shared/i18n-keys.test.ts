@@ -41,6 +41,7 @@ import {
 	NOT_CODED_REASON_LABELS,
 	UNCOUNTED_LINE_LABELS,
 } from '$lib/features/invoices/invoice-warnings';
+import { LEASE_BATCH_LABELS } from '$lib/features/leases/lease-batch-labels';
 import {
 	VAT_RECODING_REASON_LABELS,
 	VAT_RECODING_REFUSAL_LABELS,
@@ -2009,6 +2010,11 @@ const ATTENDU = {
 	// Story 115-4 (#1609) : + 50, la facture émise ailleurs (formulaire, brouillon, fiche, liste), relevé par la garde = **6473** ; + 1, la proposition du nom de fichier, + 1, la TVA au-dessus du total, + 4, les annonces et le PDF reçu entre-temps = **6479** ; + 22, les
 	// messages d'`InvoiceForm.svelte` restés en français, relevé par la garde (« expected 6501 to be 6479 ») = **6501**.
 	// Story 41-7 (#235) : + 11, l'aperçu PDF (neuf clés neuves, un second site de *Chargement* et de *Télécharger*), relevé par la garde = **6512**.
+	// Story 80-1b (fiche de bail, écran) : **4314 → 4417** (+103 sites d'appel, `features/leases/` et `routes/(app)/leases/`, la ligne de menu comprise), relevés par la garde (« expected 4417 to be 4314 »). `sitesNonResolus` **31 → 32** : le libellé du taux de TVA de `LeaseForm.svelte` passe par la clé dynamique du patron de l'article (`i18nMsg(opt.labelKey, opt.fallback)`, clés `product-vat-*`) — **angle mort assumé**, comme celui de `products/+page.svelte`.
+	// Story 80-1b, remédiation de la revue P1 (2026-12-10) : **4417 → 4423** (+6 sites : les refus « préavis non entier », « garantie négative » et « taux illisibles », l'avis des taux de TVA de la fiche et de la liste, l'avis de la liste), relevés par la garde (« expected 4423 to be 4417 »).
+	// Reprise de main (v0.29.0) dans epic/80-baux-loyers (2026-12-24) : les deux côtés gardés ; 5736 + (4423 − 4314) = **5845**, relevé par la garde (Vitest vert le 2026-12-24).
+	// Story 80-1c (code TVA du bail) : **5845 → 5846** (+1 : le taux, son sélecteur, ses avis et ses refus sortent ; le champ du code, ses deux aides, les cinq avertissements, la ligne « TVA comprise » et la marque de la liste entrent), relevé par la garde (« expected 5846 to be 5845 »). `sitesNonResolus` **34 → 33** : la clé dynamique du libellé du taux de `LeaseForm.svelte` disparaît avec le sélecteur.
+	// Story 80-1d (baux à la charte, 2026-12-25) : **5846 → 5848** (+2 : sortent la fenêtre d'archivage (titre, texte, Annuler, Enregistrement…, Archiver), le bouton du bandeau et « Valeur illisible » ; entrent les messages de format (montant, taux, date), « Créer le bail », *Réessayer* de la liste, la bulle d'*Archiver* désactivé, ce second *Archiver*, *Recharger* de l'avis et le libellé du compte du loyer passé en nom accessible), relevé par la garde (« expected 5848 to be 5846 »).
 	// Story 114-3 (#1845) : **5738**, relevé par la garde (« expected 5738 to be 5736 ») — les deux textes du refus de dévalidation sous un exercice clôturé.
 	// Story 114-4 : **5824**, relevé par la garde (« expected 5824 to be 5736 ») — profil bancaire CSV
 	// (séparateurs, encodage, légendes des colonnes, erreur), page Utilisateurs (balisage et messages
@@ -2050,8 +2056,29 @@ const ATTENDU = {
 	// de la TVA ; **6638** ici, relevé par la garde.
 	// Réunion de la v0.31.0 (avec #2297 et #2309) et des Epics 41, 86, 87 et 115 : les deux côtés gardés ;
 	// **6684**, relevé par la garde (« expected 6684 to be +0 »), soit 5838 + 46 + 800.
-	// Relecture de l'Epic 115 : + 3, la limite de longueur, l'envoi du PDF dit dans le dialogue, l'original manquant
-	// lu par la Consultation ; relevé par la garde (« expected 6641 to be 6638 ») = **6641** sur sa branche, **6687** ici.
+	// Reprise de main (Epic 114) dans epic/80-baux-loyers (2026-12-26) : les deux côtés gardés ; 5848 + (5838 − 5736) = **5950**, relevé par la garde.
+	// Story 80-6, lot A (menu « Loyers et baux ») : **5950 → 5949** (−1 : le titre de section de la liste des baux, retiré ; les entrées du menu passent par `i18nKey`), relevé par la garde.
+	// Story 80-4c (immeubles et objets) : **5949 → 6045** (+96 : la liste, la fiche, le panneau de l'objet et les fenêtres de `features/buildings`), relevé par la garde (« expected 6045 to be 5949 »).
+	// Story 80-4c-bis (fiche et liste de bail) : **6045 → 6091** (+46 : objet, périodicité, charges, filtres de la liste, liens entre objet et bail, moins les champs retirés), relevé par la garde (« expected 6091 to be 6045 »).
+	// **6102** (Story 80-6, lot B, 2026-12-27) : 6091 + 11, la section « Loyers et baux » des Paramètres
+	// (dix dans le composant, son titre dans la page).
+	// Story 116-5 (#223) : **5950 → 5951** — la communication du virement (`TransactionDetails.svelte`), relevé par la garde.
+	// Story 116-6 (#223) : **5951 → 5963** — la ligne en attente d'un geste (`ReconciliationProposals.svelte`, 8) et le panneau de choix (`InvoiceChoicePanel.svelte`, 4), relevé par la garde.
+	// Réunion de l'Epic 116 dans story/80-lot-loyers (2026-12-27) : les deux côtés gardés ; 6102 + (5963 − 5950) = **6115**.
+	// Story 116-3 (2026-12-27) : dix-huit appels à `LeaseForm.svelte`, quatre rôles à `partyRoleLabel` ; 6115 + 22 = **6137**.
+	// Story 80-5c (loyers du mois) : **6115 → 6206** (+91 : l'écran, son compte rendu, la note et la remarque du brouillon), relevé par la garde (« expected 6206 to be 6115 »).
+	// Story 80-5c, revue passe 1 : **6206 → 6209** (+3 : bouton sans brouillon, cause du PDF éteint, relecture en échec), relevé par la garde (« expected 6209 to be 6206 »).
+	// Story 80-5c, revue passe 2 : **6209 → 6212** (+3 : aucun brouillon préparé, aucune facture validée, facture annulée), relevé par la garde (« expected 6212 to be 6209 »).
+	// Réunion des loyers (116-3 et 80-5c, 2026-12-27) : les deux côtés gardés ; **6234**, vérifié par la garde.
+	// Story 80-7 (recto verso des loyers) : **6234 → 6237** (+3 : la case, son indication, le texte d'étape), relevé par la garde (« expected 6237 to be 6234 »).
+	// Réunion des loyers (Epics 80 et 116) et de la v0.32.0 (2026-12-28) : les deux côtés gardés ;
+	// 6684 + (6234 − 5838) = **7080**, vérifié par la garde ; avec la 80-7, **7083**.
+	// Lot de corrections de l'Epic 115 : + 3, comme sur la branche de la 0.32.0 (6684 → 6687) ; **7086**, vérifié par la garde.
+	// Story 116-1 (#223) : **7086 → 7088** — la phrase et l'erreur d'un loyer réglé d'avance (`SettleInvoiceDialog.svelte`), relevé par la garde.
+	// Story 116-2a (#223) : **7088 → 7102** — la question d'un loyer payé en moins (`RentRestQuestion.svelte`, 6), son panneau
+	// (`RentRestPanel.svelte`, 2), la fenêtre (3), la liste (2) et la phrase du reste (`proposal-gap.ts`, 1), relevé par la garde.
+	// Story 116-2b (#223) : **7103 → 7116** — les loyers ambigus : la liste (12) et l'option d'un loyer (`InvoiceChoicePanel.svelte`, 1).
+	// — Côté 0.32.0, à partir de 6687 (Epic 120) :
 	// Story 120-7c : **6688**. Deux sites de moins (l'aperçu retiré de la page d'une écriture), trois de plus
 	// (l'import du dossier dit de garder le fichier déposé) ; relevé par `findCallSites` hors de la garde.
 	// Story 120-5a : **6686** — − 2 sites (le champ de recherche retiré), + 1 (`nav-bank-statements`).
@@ -2066,6 +2093,24 @@ const ATTENDU = {
 	// d'un rappel manuel sans réponse et son *Relire* (#2274, clé existante).
 	// Réunion des quatorze stories de l'Epic 120 : 6687 + 47 = **6734**, relevé par la garde ; les appels du code montent d'autant.
 	// Story 120-1 : + 1 = **6735** — le texte explicatif sous l'avis d'une facture désignée par la référence QR.
+	// Réunion des loyers (Epics 80 et 116) et de la 0.32.0 : les deux côtés gardés ; 7116 + (6735 − 6687) = **7164**, relevé par la garde.
+	// Story 80-3 (#2236) : **7164 → 7165** — le retour de la fiche d'un bail (clé existante `leases-notfound-back`), relevé par la garde.
+	// Story 80-3, revue passe 1 (L2) : **7165 → 7166** — *Réessayer* sur la fiche d'un bail illisible (clé existante `leases-list-retry`).
+	// Correctif 1828 : **7164 → 7177** — `InvoiceForm.svelte` : les trois avis d'une modification et leur lien (4), les
+	// champs que nomme la fenêtre de conflit (10), moins « Erreur inattendue », devenue inatteignable ; relevé par la garde.
+	// Correctif 1828, passe 1 : + 1 = **7178** — la réponse perdue après le départ de la page ; relevé par la garde.
+	// Réunion de la 80-3 et du correctif 1828 : 7166 + 14 = **7180**, relevé par la garde.
+	// Story 116-4a (#2277) : **7166 → 7169** — le panneau de règlement : la phrase des boutons éteints,
+	// « Enregistrement… » et le second emploi du libellé *Compte*. Relevé par la garde.
+	// Revue P1 : **7169 → 7171** — les deux notifications de la page quittée pendant l’envoi.
+	// Réunion de la 116-4a : 7180 + 5 = **7185**, relevé par la garde.
+	// Story 116-4b (#2278) : + 1 — le nom de la colonne de sélection des propositions = **7165**, relevé par la garde.
+	// Réunion de la 116-4b : 7185 + 1 = **7186**, relevé par la garde.
+	// Story 116-2c (#223) : 7186 + 2 = **7188** — la phrase et la case du loyer payé par un autre client.
+	// Prix datés (Epic 70, #1832) réunis aux loyers : la fiche d'un article, le dialogue « Prix », l'étiquette « prix au
+	// <date> » et le bouton « Prix du catalogue à cette date » ; relevé par la garde.
+	// Recette 0.34.0 : 7240 − 1 = **7239**, relevé par la garde — + 1 (la note d'un bail archivé pour qui lit seulement),
+	// − 1 (l'aide d'impression, inatteignable), − 1 (« Brouillon » répété au sous-titre d'une facture).
 	// Story 121-3 : 5879 + 17 = **5896** — destination non admise, enregistrée ou choisie (+ 2, #1543), quatorze catégories Stripe et
 	// le remboursement en devise (+ 15, #1537), lignes d'un paiement par carte Wise (+ 1, #1624), le lien « Comptes
 	// bancaires » réuni en une fonction (− 1, #1545).
@@ -2076,11 +2121,20 @@ const ATTENDU = {
 	// Reprise de la 0.32.0 dans l'Epic 121 : les deux côtés gardés ; **6759**, relevé par la garde (« expected 6759 to be 1 »), soit 6734 + 25.
 	// + 1, le conflit de version à l'acceptation d'une revue (#1541) = **6760**.
 	// Reprise de la 120-10 dans l'Epic 121 : les deux côtés gardés, 6760 + 1 = **6761**, relevé par la garde.
+	// Réunion des loyers (0.34.0) et de la 0.33.0 : les deux côtés gardés ; 7239 + (6761 − 6735) = **7265**, relevé par la garde.
+	// + 1, le refus d'une écriture semblable (#2370) = **7266**, relevé par la garde.
+	// Story 70-1b-4 (#1832) : 7265 + 7 = **7272** — « Remplacer » (la ligne et le panneau), le titre du panneau,
+	// « Nouveau prix », « Annuler », « Prix remplacé », le conflit au remplacement ; relevé par la garde.
+	// Réunion des deux (#2370 et 70-1b-4) : 7265 + 1 + 7 = **7273**, relevé par la garde.
 	// #2371 : + 5 = **6766**, relevé par la garde — la colonne Frais du profil et l'avertissement de l'aperçu.
 	// #2372 : + 12 = **6778**, relevé par la garde — la colonne État, les opérations écartées et leur compte rendu.
 	// #2372, reprise : + 5 = **6783**, relevé par la garde — colonne d'état non lue, opération qui semble déjà importée.
 	// #2371, relecture : + 1 = **6784**, relevé par la garde — des frais tous négatifs.
-	sitesTotal: 6784,
+	// Réunion des loyers (0.34.0) et de l'import CSV (#2371, #2372) : 7273 + (6784 − 6761) = **7296**, relevé par la garde.
+	// Opération importée autrement par une version antérieure : + 3 = **7299**.
+	// Écritures CAMT.053 non comptabilisées : + 7 = **7306**.
+	// Rang de l'écriture d'un CAMT.053 à l'aperçu : + 1 = **7307**.
+	sitesTotal: 7307,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2090,6 +2144,8 @@ const ATTENDU = {
 	// soldes d'ouverture). Famille close (`account-role-*`, quatorze rôles de `ACCOUNT_ROLES`),
 	// réemployée sans clé neuve (fiche 87-1b, AC-1) ; une clé littérale y violerait la règle de
 	// propriété des clés (`account-` hors de `features/vat-settings/`).
+	// Story 80-1b : **33 → 34** à la reprise de main (v0.29.0) — l'ensemble ouvert de la fiche de bail (31 → 32 sur la branche de l'Epic 80).
+	// Story 80-1c : **34 → 33** — l'ensemble ouvert de la fiche de bail (le libellé du taux) disparaît avec le sélecteur de taux.
 	sitesNonResolus: 34,
 	relais: 6,
 	// Story 26-1 (#620, AC3-bis) : **10 → 11** — `lib/features/bank-import/
@@ -2139,14 +2195,18 @@ const ATTENDU = {
 	// Story 86-2 (AC-12) : **33 → 35** — `lib/features/vat-activities/vat-activities-labels.ts`, deux
 	// tables closes, un site chacune : `vat-activities-refusal-` et `vat-activities-warning-`.
 	// Story 86-3 : **35 → 36** — `vatActivityWarningText`, second site de `vat-activities-warning-`.
-	sitesGabarit: 36,
+	// Story 80-5c : **33 → 34** — la table des loyers du mois (`lease-batch-labels.ts`).
+	// Réunion des loyers et de la v0.32.0 : les deux côtés gardés, **37**.
+	// Story 70-1b-1 (#1832) : + 1, `product-type-` (`routes/(app)/products/+page.svelte`), le type d'article : **38**.
+	sitesGabarit: 38,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;
 
 /**
- * Les 34 préfixes dynamiques et leurs valeurs, **écrites en dur**.
+ * Les 35 préfixes dynamiques et leurs valeurs, **écrites en dur**.
  *
+ * (Story 70-1b-1, #1832 : + 1, `product-type-`, les six types d'article.)
  * (Story 86-2 : 32 → 34, avec `vat-activities-refusal-` et `vat-activities-warning-` — les refus et
  * les avertissements de l'écran des activités TVA ; recompté sur la table le 2026-12-18 — le « 29 »
  * écrit ici avant cette story était déjà en retard de trois entrées.)
@@ -2315,6 +2375,15 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	],
 	// Story 85-7b (AC-12) : les lignes qu'une année non servie ne compte pas, par forme.
 	'invoices-uncounted-': ['acquisition', 'vat-only'],
+	// Story 80-5c (AC-11) — les refus et les avertissements des loyers du mois.
+	'leases-code-': [
+		'period-already-invoiced', 'period-overlap', 'tenant-archived', 'charges-regime-not-available',
+		'vat-year-not-set', 'vat-multi-month-unsupported', 'vat-code-not-found', 'vat-code-inactive',
+		'vat-code-not-registered', 'vat-code-not-valid-for-method', 'vat-rate-missing-at-date', 'vat-code-required',
+		'vat-status-to-confirm', 'invoice-not-found', 'invoice-not-from-lease', 'invoice-set-aside', 'optimistic-lock-conflict',
+		'illegal-state-transition', 'fiscal-year-invalid', 'database-error', 'tenant-address-incomplete',
+		'other-invoice-in-period'
+	],
 	// Story 81-1c (AC-13) : 235 ajouté, 383 retiré (le chiffre de la dette d'une acquisition se
 	// déduit du taux ; celui de sa déduction, 400 ou 405, a déjà son libellé — Story 83-4a).
 	// Story 81-6 (AC-2) : 200 retiré (total que le décompte calcule, chiffre d'aucun code).
@@ -2405,7 +2474,11 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 	],
 	'vat-activities-warning-': [
 		'net-rate-method-mismatch', 'share-above-threshold', 'net-rate-lapsed', 'net-rate-changed-after-filing'
-	]
+	],
+	// Story 70-1b-1 (#1832) — `routes/(app)/products/+page.svelte`, `typeLabel` : les six codes de
+	// `kesh_core::products::ProductType::ALL`. Un code hors des six se lit « Autre (type non
+	// reconnu) » (`product-form-type-unknown`, hors de ce préfixe).
+	'product-type-': ['goods', 'service', 'rent', 'subscription', 'membership', 'other']
 };
 
 /**
@@ -2504,6 +2577,8 @@ const CARDINALITES: Record<string, number> = {
 	'invoices-not-coded-': Object.keys(NOT_CODED_REASON_LABELS).length,
 	// Story 85-7b (AC-12) : LUE depuis la production, comme les précédentes.
 	'invoices-uncounted-': Object.keys(UNCOUNTED_LINE_LABELS).length,
+	// Story 80-5c (AC-11) : LUE depuis la production, comme les précédentes.
+	'leases-code-': Object.keys(LEASE_BATCH_LABELS).length,
 	// Story 82-3c (AC-8) : LUES depuis la production, comme les précédentes.
 	'vat-recoding-refusal-': Object.keys(VAT_RECODING_REFUSAL_LABELS).length,
 	'vat-recoding-reason-': Object.keys(VAT_RECODING_REASON_LABELS).length,
@@ -2524,7 +2599,9 @@ const CARDINALITES: Record<string, number> = {
 	'vat-returns-documents-': Object.keys(VAT_DOCUMENT_WARNING_LABELS).length,
 	// Story 86-2 (AC-12) : LUES depuis la production, comme les précédentes.
 	'vat-activities-refusal-': Object.keys(VAT_ACTIVITIES_REFUSAL_LABELS).length,
-	'vat-activities-warning-': Object.keys(VAT_ACTIVITIES_WARNING_LABELS).length
+	'vat-activities-warning-': Object.keys(VAT_ACTIVITIES_WARNING_LABELS).length,
+	// Story 70-1b-1 : les six types d'article, écrits en dur comme `reminders-error-`.
+	'product-type-': 6
 };
 
 /**
@@ -2563,7 +2640,11 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		// Story 32-10b (refs #723, 2026-10-27) — l'écran des prompts du serveur MCP.
 		'admin-mcp-prompts',
 		// Story 83-2b (AC-1) — l'écran Mensuel → Décompte TVA.
-		'vat-form'
+		'vat-form',
+		// Story 80-6, lot A (refs #223) — le groupe « Loyers et baux » et son entrée « Baux » ;
+		// Story 80-4c — son entrée « Immeubles ».
+		// Story 80-5c — son entrée « Loyers du mois ».
+		'loyers-baux', 'leases', 'leases-month', 'buildings'
 	],
 	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets (Story 83-6 :
 	// l'onglet TVA retiré, sa clé de libellé avec lui)
@@ -2599,7 +2680,10 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 };
 
 /**
- * Les 30 sites de gabarit, **confrontés et non produits**.
+ * Les 34 sites de gabarit, **confrontés et non produits**.
+ *
+ * (Story 70-1b-1, #1832, reprise de main v0.29.0 dans l'Epic 70 : 33 → 34, le libellé du type
+ * d'article de `routes/(app)/products/+page.svelte`.)
  *
  * (Story 84-6b : 28 → 30, les deux tables de `vat-return-documents.ts`.)
  *
@@ -2648,6 +2732,8 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/invoices/invoice-warnings.ts  invoices-warning-',
 	'lib/features/invoices/invoice-warnings.ts  invoices-not-coded-',
 	'lib/features/invoices/invoice-warnings.ts  invoices-uncounted-',
+	// Story 80-5c (AC-11) — la table des loyers du mois.
+	'lib/features/leases/lease-batch-labels.ts  leases-code-',
 	// Story 82-3c (AC-8) — un site de gabarit par table close de l'écran du recodage.
 	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-refusal-',
 	'lib/features/vat-recoding/vat-recoding.ts  vat-recoding-reason-',
@@ -2667,7 +2753,8 @@ const SITES_GABARIT_ATTENDUS: readonly string[] = [
 	'lib/features/vat-returns/vat-return-documents.ts  vat-returns-documents-',
 	// Story 86-2 (AC-12) — les deux tables de l'écran des activités.
 	'lib/features/vat-activities/vat-activities-labels.ts  vat-activities-refusal-',
-	'lib/features/vat-activities/vat-activities-labels.ts  vat-activities-warning-'
+	'lib/features/vat-activities/vat-activities-labels.ts  vat-activities-warning-',
+	'routes/(app)/products/+page.svelte  product-type-'
 ];
 
 /**
@@ -2872,7 +2959,7 @@ describe('garde i18n — les clés demandées existent au catalogue', () => {
 		}
 	});
 
-	it('les 27 préfixes dynamiques sont déclarés, et leurs 28 sites confrontés', () => {
+	it('les 30 préfixes dynamiques sont déclarés, et leurs 34 sites confrontés', () => {
 		expect([...new Set(releve.gabarits)].sort()).toEqual([...SITES_GABARIT_ATTENDUS].sort());
 		expect(releve.gabarits.length).toBe(ATTENDU.sitesGabarit);
 		const prefixesVus = new Set(releve.gabarits.map((g) => g.split('  ')[1]));

@@ -46,6 +46,7 @@ const EXEMPTIONS: Record<string, [number, string]> = {
 	'lib/features/invoices/ExternalInvoiceFields.svelte': [1, 'le nom propose le numéro et le total, il ne s’affiche pas'],
 	'lib/features/journal-entries/AttachPieceDialog.svelte': [1, 'passé à `pieceGoneMessage`, qui l’isole'],
 	'lib/features/journal-entries/DeletePieceDialog.svelte': [1, 'passé à `pieceGoneMessage`, qui l’isole'],
+	'lib/features/products/ProductPricesDialog.svelte': [2, 'homonyme : `archive` y dit que l’article est archivé'],
 	'lib/features/reports/entry-documents.ts': [
 		17,
 		'nom et libellé d’un justificatif, TVA comprise : isolés par la visionneuse et la liste des pièces',

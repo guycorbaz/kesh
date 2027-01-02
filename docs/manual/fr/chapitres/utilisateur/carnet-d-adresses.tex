@@ -288,7 +288,7 @@ Le \emph{Catalogue} réunit les biens et les services que vous vendez souvent. U
 
 \begin{keshetapes}
     \item Ouvrez \emph{Quotidien} → \emph{Catalogue}, puis cliquez sur \emph{Nouveau produit}.
-    \item Saisissez le \emph{Nom} et le \emph{Prix unitaire}.
+    \item Saisissez le \emph{Nom}, choisissez le \emph{Type}, puis saisissez le \emph{Prix unitaire}.
     \item Choisissez le \emph{Code TVA}, si votre société est inscrite à la TVA, ou le \emph{Taux TVA}.
     \item Choisissez au besoin le \emph{Compte de produit}, puis cliquez sur \emph{Créer}.
 \end{keshetapes}
@@ -298,8 +298,13 @@ Le \emph{Catalogue} réunit les biens et les services que vous vendez souvent. U
 \keshregles
 
 \begin{itemize}
-    \item Le rôle \emph{Consultation} lit le \emph{Catalogue}, sans les boutons de saisie. % R1750
+    \item Le rôle \emph{Consultation} lit le \emph{Catalogue} et ouvre la fenêtre \emph{Prix}. Il ne voit aucun bouton de saisie. % R1750
     \item Le nom est celui qui paraît sur les factures. La description est facultative. % R053
+    \item Le \emph{Type} classe l'article~: \emph{Marchandise}, \emph{Prestation de service}, \emph{Loyer}, \emph{Abonnement}, \emph{Cotisation} ou \emph{Autre}. Il vaut \emph{Autre} tant que vous ne le changez pas. % R3475
+    \item Le type ne change aucun compte et ne règle aucune facture. Un article de type \emph{Loyer} n'est pas une fiche de bail, et les loyers du mois n'en lisent pas le prix (\S\ref{sec:bail-creer}). % R3476
+    \item À la création, le type \emph{Loyer} propose le taux de 0~\% et affiche un avis. Kesh ne propose ce taux que s'il est actif, et si vous n'avez pas déjà choisi un taux. % R3477
+    \item Revenir à un autre type ne remet pas l'ancien taux. % R3478
+    \item Le \emph{Prix unitaire} est le premier prix de l'article. Les suivants se saisissent dans la fenêtre \emph{Prix} (\S\ref{sec:prix-dates-article}). % R3479
     \item Le prix se lit comme le montant d'une écriture (\S\ref{sec:montant-ecriture})~: point ou virgule, quatre décimales au plus, apostrophe des milliers. Un prix qui porte une fraction de centime s'affiche avec ses quatre décimales. % R054
     \item Le prix d'un article est hors taxe. La fiche le rappelle~: «~Prix saisis hors taxe (HT)~». % R055
     \item Le sélecteur propose les taux actifs et non échus de la société. Ils se règlent dans \emph{Paramètres} → \emph{Taux de TVA} (\S\ref{sec:prix-taux-ligne}). % R056
@@ -311,6 +316,7 @@ Le \emph{Catalogue} réunit les biens et les services que vous vendez souvent. U
     \item Le \emph{Compte de produit} est le compte qui reçoit la vente, par exemple 3200 \emph{Prestations de services}. La ligne de facture le reprend, et vous pouvez l'y changer. % R062
     \item Laissé vide, il laisse la ligne suivre le compte de produit par défaut de la société. % R063
     \item Dans la liste, le taux s'écrit à la forme de la langue (\emph{8,1~\%}). Une société inscrite à la TVA y voit une colonne \emph{Code TVA}, avec \emph{---} sans code. % R064
+    \item La liste montre aussi le type de l'article et son prix d'aujourd'hui. % R3480
 \end{itemize}
 
 \begin{keshrefus}
@@ -327,7 +333,7 @@ Le \emph{Catalogue} réunit les biens et les services que vous vendez souvent. U
 
 \keshconcept
 
-Un article se corrige à tout moment. Les factures déjà établies ne changent pas. Un article qui ne se vend plus s'archive.
+Un article se corrige à tout moment, sauf son prix, qui a sa propre fenêtre (\S\ref{sec:prix-dates-article}). Les factures déjà établies ne changent pas. Un article qui ne se vend plus s'archive.
 
 \keshmiseenoeuvre
 
@@ -342,16 +348,69 @@ Pour le retirer, cliquez sur \emph{Archiver}, puis confirmez.
 
 \begin{itemize}
     \item Les champs et les refus sont ceux de la création (\S\ref{sec:catalogue-produits}). % R070
+    \item Le panneau montre le prix en vigueur aujourd'hui, sans le modifier. % R3481
+    \item Changer le type ne change jamais le taux de TVA. % R3482
+    \item Un type que Kesh ne connaît pas se lit \emph{Autre (type non reconnu)}. Il reste tel quel tant que vous n'en choisissez pas un autre. % R3483
+    \item Kesh relit l'article à l'ouverture du panneau, puis avant d'enregistrer. Si la lecture échoue à l'ouverture, le panneau ne s'ouvre pas. Avant d'enregistrer, votre saisie reste~: réessayez. % R3484
     \item Une notification dit si Kesh a remplacé le taux par celui du code, ou si le code n'a pas de taux ce jour. % R071
     \item Un article actif dont le taux est désactivé ou échu porte la marque \emph{Taux désactivé}. Ouvrez-le et choisissez un taux actif. % R072
     \item Pour un tel article sans code TVA, le champ \emph{Taux TVA} s'ouvre vide, sous un avis qui nomme l'ancien taux. Kesh ne choisit pas à votre place. % R073
     \item Kesh juge un taux par sa valeur~: un autre taux actif de même valeur suffit. % R074
-    \item L'archivage est définitif à l'écran. \emph{Inclure archivés} montre l'article, sans le bouton \emph{Modifier} ni la marque. % R075
+    \item L'archivage est définitif à l'écran. \emph{Inclure archivés} montre l'article, sans les boutons \emph{Modifier} et \emph{Prix}, ni la marque. % R075
 \end{itemize}
 
 \begin{keshrefus}
     un taux désactivé ou échu, même inchangé & il ne s'applique plus, et une ligne de facture le refuserait (\S\ref{sec:prix-taux-ligne}) & choisissez un taux actif \\ % R076
-    un article modifié par quelqu'un d'autre depuis son ouverture & vous écraseriez sa modification & cliquez sur \emph{Recharger}, puis refaites la vôtre~: contrairement à un contact, votre saisie est perdue \\ % R077
+    un article modifié par quelqu'un d'autre depuis son ouverture & vous écraseriez sa modification & le panneau montre l'article relu. Refaites votre modification~: contrairement à un contact, votre saisie est perdue \\ % R077
+    un article dont le prix en vigueur a changé pendant la saisie, par exemple à minuit & le panneau montrait un prix dépassé & vérifiez le prix à jour, puis recommencez \\ % R3485
+    un article archivé pendant la saisie & un article archivé ne se modifie plus & cliquez sur \emph{Annuler} \\ % R3486
+\end{keshrefus}
+
+%%── 10-bis ──
+\subsection{Les prix datés d'un article}\label{sec:prix-dates-article}
+
+\keshconcept
+
+Un article a un historique de prix. Chaque prix porte la date à partir de laquelle il vaut. Vous annoncez ainsi un nouveau prix à l'avance, sans changer le prix d'aujourd'hui.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Sur la ligne de l'article, cliquez sur \emph{Prix}.
+    \item Sous \emph{Ajouter un prix}, saisissez la date de début et le montant.
+    \item Cliquez sur \emph{Ajouter}. Le prix entre au tableau, et la date et le montant se vident.
+\end{keshetapes}
+
+\noindent\emph{Exemple.} Un abonnement coûte 50.00. Vous ajoutez en novembre un prix de 55.00 au premier janvier. Les factures de décembre reprennent 50.00, celles de janvier 55.00.
+
+Pour corriger le prix daté d'aujourd'hui, cliquez sur \emph{Remplacer}, saisissez le nouveau prix, puis confirmez.
+
+Un autre prix se corrige par un administrateur~: il le retire par \emph{Retirer}, puis ajoute le bon à la même date. Si c'est le seul prix, il en ajoute d'abord un à une autre date.
+
+\keshregles
+
+\begin{itemize}
+    \item Le prix à une date est le plus récent des prix déjà en vigueur ce jour-là. Avant le premier prix, c'est ce premier prix qui vaut. % R3487
+    \item «~Aujourd'hui~» est le jour civil en Suisse, non celui de votre ordinateur. % R3488
+    \item La marque \emph{En vigueur} désigne le prix du jour. Une ligne au-dessus du tableau annonce le prochain prix, s'il y en a un. % R3489
+    \item Le Comptable ajoute un prix à partir d'aujourd'hui ou d'une date future, et remplace le prix daté d'aujourd'hui. % R3490
+    \item L'Administrateur ajoute aussi un prix à une date passée, et lui seul retire un prix. % R3491
+    \item Une clé d'API agit comme un Comptable, même créée par un Administrateur. % R3493
+    \item Retirer le prix en vigueur remet le précédent. S'il n'y en a pas, le plus ancien des prix restants s'applique. % R3494
+    \item Un changement de prix ne touche aucune facture enregistrée, même en brouillon (\S\ref{sec:prix-date-facture}). % R3495
+    \item Le journal d'audit inscrit chaque prix ajouté, remplacé ou retiré. % R3496
+    \item L'historique ne garde pas le prix remplacé, même si une facture du jour le porte déjà~: son montant se lit au journal d'audit. % R4741
+    \item Si la lecture des prix échoue, la fenêtre le dit et n'offre aucun geste. Fermez-la, puis rouvrez-la. % R3497
+\end{itemize}
+
+\begin{keshrefus}
+    une date passée, saisie par un Comptable & les prix passés ne se réécrivent pas sans l'administrateur & demandez-lui d'ajouter ce prix \\ % R3498
+    une date qui porte déjà un prix & un jour n'a qu'un prix & choisissez une autre date, ou corrigez l'ancien prix \\ % R3499
+    de retirer le seul prix de l'article & un article a toujours un prix & ajoutez d'abord un prix à une autre date \\ % R4722
+    un montant illisible, ambigu, négatif ou supérieur à un milliard & la règle est celle du prix à la création (\S\ref{sec:catalogue-produits}) & corrigez-le sous le champ~; votre saisie reste \\ % R4723
+    un article modifié par quelqu'un d'autre depuis l'ouverture de la fenêtre & vous agiriez sur un historique que vous n'avez pas vu & vérifiez le tableau relu, puis recommencez \\ % R4724
+    de remplacer un prix resté affiché après minuit & il n'est plus daté d'aujourd'hui & ajoutez un prix à une date libre \\ % R4742
+    un article archivé entre-temps & ses prix ne se modifient plus & fermez la fenêtre \\ % R4725
 \end{keshrefus}
 
 %%── 11 ──

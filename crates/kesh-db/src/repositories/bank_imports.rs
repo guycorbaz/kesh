@@ -328,6 +328,31 @@ where
     .map_err(map_db_error)
 }
 
+/// Ce fichier est-il déjà importé **sur ce compte** ? Un même fichier peut porter les
+/// relevés de plusieurs comptes, importés un à un.
+pub async fn is_file_imported_on_account<'e, E>(
+    executor: E,
+    company_id: i64,
+    bank_account_id: i64,
+    file_hash: &str,
+) -> Result<bool, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let found: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM bank_imports \
+         WHERE company_id = ? AND bank_account_id = ? AND file_hash = ? \
+         LIMIT 1",
+    )
+    .bind(company_id)
+    .bind(bank_account_id)
+    .bind(file_hash)
+    .fetch_optional(executor)
+    .await
+    .map_err(map_db_error)?;
+    Ok(found.is_some())
+}
+
 /// Récupère un import par id, scopé multi-tenant. Renvoie `None` si
 /// l'import n'existe pas OU appartient à une autre company (KF-002
 /// pattern : pas de leak d'existence cross-tenant).

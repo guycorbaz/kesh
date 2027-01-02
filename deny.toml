@@ -18,7 +18,7 @@ unmaintained = "none"
 yanked = "warn"
 ignore = [
     # lopdf 0.31.0, par printpdf 0.7 — #791
-    { id = "RUSTSEC-2026-0187", reason = "non atteint : lopdf ne sert qu'à écrire les PDF de Kesh (printpdf) ; Kesh n'analyse jamais un PDF reçu avec lopdf — #791" },
+    { id = "RUSTSEC-2026-0187", reason = "non atteint : lopdf écrit les PDF de Kesh (printpdf) et ne relit que ceux-là, pour les réunir ; Kesh n'analyse jamais un PDF reçu avec lopdf — #791" },
     # url 2.5.8 — issue à ouvrir (montée vers url ≥ 2.5.9)
     { id = "RUSTSEC-2026-0592", reason = "non atteint : seul util::origine_canonique appelle Url::origin, après avoir refusé tout schéma autre que http(s) (un blob: n'y arrive pas) ; reqwest, lettre et sqlx ne l'appellent pas — issue à ouvrir" },
 ]

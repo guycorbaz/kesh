@@ -6,6 +6,7 @@ import {
   disposeContextSafe,
 } from "./helpers/test-state";
 import { todayInZurich } from "./helpers/api-fixtures";
+import { reglerParCompte } from "./helpers/reglement";
 
 /**
  * Revue P1 de la Story 33-6 (E-4 = A-4) : la réponse d'un règlement coupée APRÈS
@@ -80,8 +81,7 @@ async function cutResponseAfterWrite(page: import("@playwright/test").Page, id: 
 }
 
 async function fillAndConfirm(page: import("@playwright/test").Page) {
-  await page.getByTestId("settle-type").selectOption("internal_account");
-  await page.getByTestId("settle-account").selectOption({ index: 1 });
+  await reglerParCompte(page);
   await page.getByTestId("settle-confirm").click();
 }
 

@@ -226,6 +226,10 @@ use Raison::{AdminSansCle, Definition, Fixture, Mcp, PreAuth, Restauration, Syst
 /// 5 `PreAuth`, 3 `Definition`, 2 `Systeme`, 2 `Mcp`, 1 `Restauration`,
 /// 1 `Fixture`) et **59 sites** (recomptés depuis le tableau ; `semer` de
 /// `kesh-seed` porte les dix appels de la fixture).
+///
+/// Puis à la reprise de main (v0.29.0) dans l'Epic 70 : `products::remove_price`
+/// (Story 70-1c, `admin_routes`) entre en `AdminSansCle`, `products::add_price`
+/// reçoit l'acteur — **45 entrées** (31 `AdminSansCle`) et **60 sites**.
 #[rustfmt::skip]
 const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
     // ── kesh-api ────────────────────────────────────────────────────────────
@@ -307,6 +311,8 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`unlock_company_books`, `require_not_pat`"),
     ("crates/kesh-db/src/repositories/companies.rs", "update_currency_settings", User, 1, AdminSansCle,
         "`update_currency_settings`, `require_not_pat` — Story 37-1"),
+    ("crates/kesh-db/src/repositories/companies.rs", "update_leases_settings", User, 1, AdminSansCle,
+        "`update_leases_settings`, `require_not_pat` — Story 80-6"),
     ("crates/kesh-db/src/repositories/company_dunning_settings.rs", "update", User, 1, AdminSansCle,
         "`update_dunning_settings`, `require_not_pat`"),
     ("crates/kesh-db/src/repositories/company_invoice_settings.rs", "update", User, 1, AdminSansCle,
@@ -315,6 +321,10 @@ const SITES: &[(&str, &str, Motif, usize, Raison, &str)] = &[
         "`update_session_settings`, `require_not_pat` ; deux sites : `admin.session_settings_updated` et, à la coupure de la fonction « rester connecté », `admin.remember_device_disabled` (2067a)"),
     ("crates/kesh-db/src/repositories/invoices.rs", "delete", User, 1, AdminSansCle,
         "`delete_invoice`, `require_not_pat`"),
+    // Story 70-1c (#1832, F1) : le retrait d'un prix daté est une route d'administration
+    // (`admin_routes`, `require_not_pat`) ; l'ajout reçoit l'acteur (reprise de main v0.29.0).
+    ("crates/kesh-db/src/repositories/products.rs", "remove_price", User, 1, AdminSansCle,
+        "`remove_product_price` (`admin_routes`, `DELETE /api/v1/products/{id}/prices/{price_id}`, `require_not_pat`)"),
     ("crates/kesh-db/src/repositories/supplier_invoices.rs", "delete_draft_in_tx", User, 2, AdminSansCle,
         "`delete_supplier_invoice`, `require_not_pat`"),
     // ── kesh-seed ───────────────────────────────────────────────────────────
@@ -396,6 +406,11 @@ const REFERENCES: &[(&str, &str, &[Reference])] = &[
         &[("crates/kesh-api/src/routes/companies.rs", "update_currency_settings", 2),
           (LIB, ROUTEUR, 1)]),
     ("routes::companies::update_currency_settings", "crates/kesh-api/src/routes/companies.rs", &[(LIB, ROUTEUR, 1)]),
+    // De même : l'appel, le libellé du rejeu, et le routeur (handler du même nom).
+    ("companies::update_leases_settings", "crates/kesh-db/src/repositories/companies.rs",
+        &[("crates/kesh-api/src/routes/companies.rs", "update_leases_settings", 2),
+          (LIB, ROUTEUR, 1)]),
+    ("routes::companies::update_leases_settings", "crates/kesh-api/src/routes/companies.rs", &[(LIB, ROUTEUR, 1)]),
     ("company_dunning_settings::update", "crates/kesh-db/src/repositories/company_dunning_settings.rs",
         &[("crates/kesh-api/src/routes/company_dunning_settings.rs", "update_dunning_settings", 1)]),
     ("routes::company_dunning_settings::update_dunning_settings", "crates/kesh-api/src/routes/company_dunning_settings.rs", &[(LIB, ROUTEUR, 1)]),
@@ -409,6 +424,9 @@ const REFERENCES: &[(&str, &str, &[Reference])] = &[
     ("invoices::delete", "crates/kesh-db/src/repositories/invoices.rs",
         &[("crates/kesh-api/src/routes/invoices.rs", "delete_invoice", 1)]),
     ("routes::invoices::delete_invoice", "crates/kesh-api/src/routes/invoices.rs", &[(LIB, ROUTEUR, 1)]),
+    ("products::remove_price", "crates/kesh-db/src/repositories/products.rs",
+        &[("crates/kesh-api/src/routes/products.rs", "remove_product_price", 1)]),
+    ("routes::products::remove_product_price", "crates/kesh-api/src/routes/products.rs", &[(LIB, ROUTEUR, 1)]),
     ("supplier_invoices::delete_draft_in_tx", "crates/kesh-db/src/repositories/supplier_invoices.rs",
         &[("crates/kesh-db/src/repositories/supplier_invoices.rs", "delete_draft", 1)]),
     ("supplier_invoices::delete_draft", "crates/kesh-db/src/repositories/supplier_invoices.rs",

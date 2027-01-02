@@ -20,8 +20,12 @@
   reçu du parent ; le filtre des classes 5, 6 et 7 l'écartait jusque-là par
   accident). Règle partagée : `counterpartyAccounts`. Un compte au rôle
   débiteurs ou créanciers appelle un avis sous sa ligne (AC-4).
+
+  #2370 : une écriture semblable passée depuis la lecture de la ligne (409
+  RECONCILIATION_POSSIBLY_ALREADY_BOOKED) ferme la fenêtre après un toast, et fait relire la liste.
 -->
 <script lang="ts">
+	import { toast } from 'svelte-sonner';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -37,6 +41,8 @@
 	import type { ProjectResponse } from '$lib/features/projects/projects.types';
 	import type { ReconciliationProposal, SplitProposalLine } from './reconciliation.types';
 	import { splitTransaction } from './reconciliation.api';
+	import { seenEntryIds } from './already-booked';
+	import { failedProposalLabel } from './failed-proposal-label';
 	import {
 		claimNoticeRole,
 		counterpartyAccounts,
@@ -60,6 +66,8 @@
 		 */
 		bankLedgerAccountId?: number | null;
 		onSuccess: () => void;
+		/** #2370 (D4) — la fenêtre s'est fermée sur un refus de la transaction : relire la liste. */
+		onStale: () => void;
 	};
 
 	let {
@@ -70,6 +78,7 @@
 		accounts,
 		bankLedgerAccountId = null,
 		onSuccess,
+		onStale,
 	}: Props = $props();
 
 	const MIN_SPLITS = 2;
@@ -338,6 +347,7 @@
 				proposal.bankTransactionId,
 				splitInputs,
 				valueDate || undefined,
+				seenEntryIds(proposal),
 			);
 			onSuccess();
 			onOpenChange(false);
@@ -345,6 +355,11 @@
 			if (isApiError(e) && e.code === 'BANK_ACCOUNT_NOT_CONFIGURED') {
 				bankNotConfigured = true;
 				errorMsg = e.message;
+			} else if (isApiError(e) && e.code === 'RECONCILIATION_POSSIBLY_ALREADY_BOOKED') {
+				// #2370 (D4) — comme dans l'écriture manuelle : la ligne relue porte l'avertissement.
+				toast.error(failedProposalLabel(e.code, e.details));
+				onOpenChange(false);
+				onStale();
 			} else {
 				errorMsg = errorMessageOf(e);
 			}

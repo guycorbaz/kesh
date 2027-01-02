@@ -149,6 +149,12 @@ impl From<CandidateRow> for LinkCandidate {
 /// Paramètres, dans l'ordre : compte du grand livre actuel, `company_id`,
 /// `t.bank_account_id`. Partagé par [`candidates_sql`] et la lecture par page
 /// de la Story 34-4 ([`count_already_booked_for_page`]) : un seul texte.
+///
+/// #2370 — `contacts` n'y figure pas : le nom du client, que seul le dialogue
+/// montre, se lit dans [`candidates_sql`]. La lecture par page se fait aussi au
+/// moment d'écrire, dans la transaction du geste, et n'a que faire d'une table
+/// de plus (`invoices.contact_id` est obligatoire et sous clé étrangère : la
+/// jointure n'écartait aucun règlement).
 const LINKABLE_SETTLEMENTS: &str = "FROM invoice_settlements s \
      JOIN (SELECT l.entry_id, SUM(l.debit) - SUM(l.credit) AS movement \
              FROM journal_entry_lines l \
@@ -156,7 +162,6 @@ const LINKABLE_SETTLEMENTS: &str = "FROM invoice_settlements s \
             GROUP BY l.entry_id \
            HAVING SUM(l.debit) - SUM(l.credit) > 0) m ON m.entry_id = s.journal_entry_id \
      JOIN invoices i ON i.id = s.invoice_id \
-     JOIN contacts c ON c.id = i.contact_id \
      WHERE s.company_id = ? \
        AND s.settlement_type = 'bank_transfer' \
        AND s.settlement_bank_account_id = ? \
@@ -183,7 +188,8 @@ const LINKABLE_SETTLEMENTS: &str = "FROM invoice_settlements s \
 fn candidates_sql(one: bool) -> String {
     format!(
         "SELECT s.id AS settlement_id, s.invoice_id, i.invoice_number, \
-                c.name AS contact_name, s.settled_on, s.journal_entry_id, \
+                (SELECT c.name FROM contacts c WHERE c.id = i.contact_id) AS contact_name, \
+                s.settled_on, s.journal_entry_id, \
                 m.movement AS amount, \
                 ? - m.movement AS gap, \
                 CAST(ABS(DATEDIFF(s.settled_on, ?)) AS SIGNED) AS days_apart \
@@ -1180,13 +1186,15 @@ async fn bank_ledger_of(
 ///
 /// ⛔ **Sous le verrou nommé du compte**, après la relecture de `t` et avant
 /// toute écriture : le verrou sérialise le geste avec l'acceptation d'un
-/// versement Stripe vers ce compte et avec le rattachement ; la vue de la
-/// transaction est prise après son acquisition. L'acceptation d'un prestataire
-/// prend aussi le verrou du compte de sa contrepartie (#1851) et ne le rend
-/// qu'après son commit : passée la première, elle est vue ici. Lectures
-/// ordinaires, non verrouillantes. La route appelante rend de même son verrou
-/// après son commit (`with_account_lock_past_commit`) : passée la première,
-/// l'acceptation qui attendait la voit.
+/// versement Stripe vers ce compte et avec la route `…/link-entry`, des deux
+/// côtés de l'écriture ; la vue de la transaction est prise après son
+/// acquisition. L'acceptation d'un prestataire (sauf son genre `link_entry`,
+/// qui ne verrouille que le compte du prestataire) prend aussi le verrou du
+/// compte de sa contrepartie (#1851) et ne le rend qu'après son commit :
+/// passée la première, elle est vue ici. La route appelante rend de même son
+/// verrou après son commit (`with_account_lock_past_commit`) : passée la
+/// première, l'acceptation qui attendait la voit. Lectures ordinaires, non
+/// verrouillantes.
 pub async fn refuse_if_posted_by_provider(
     conn: &mut sqlx::MySqlConnection,
     company_id: i64,
@@ -1265,8 +1273,9 @@ pub async fn find_posted_by_provider_for_lot(
 }
 
 /// Ce qui, aux livres, ressemble déjà à une transaction (Story 34-4, AC-1).
-/// Chaque nombre vaut au plus 50.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Chaque nombre vaut au plus 50, et la liste compte au plus
+/// [`SIMILAR_ENTRIES_LIMIT`] écritures.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AlreadyBookedCounts {
     /// La longueur de [`find_link_candidates`] — la section des règlements du
     /// dialogue *Rattacher à une écriture existante*.
@@ -1281,7 +1290,18 @@ pub struct AlreadyBookedCounts {
     /// Positif si et seulement si la réconciliation générique refuse d'écrire
     /// la transaction.
     pub provider_posted_count: usize,
+    /// #2370 — les écritures que comptent `settlement_count` et `entry_count`,
+    /// réunies **sans doublon** (un règlement groupé a plusieurs lignes pour une
+    /// écriture), **par identifiant décroissant**, [`SIMILAR_ENTRIES_LIMIT`] au
+    /// plus. Une écriture neuve a le plus grand identifiant : le plafond ne la
+    /// cache jamais. Vide si et seulement si les deux nombres sont nuls.
+    pub journal_entry_ids: Vec<i64>,
 }
+
+/// #2370 — le plafond d'[`AlreadyBookedCounts::journal_entry_ids`], et celui de
+/// la liste qu'une demande renvoie pour dire ce qu'elle a vu
+/// (`acknowledgedEntryIds`).
+pub const SIMILAR_ENTRIES_LIMIT: usize = 50;
 
 /// Compte, pour **chaque transaction d'une page** d'un même compte bancaire, ce
 /// que le dialogue de rattachement proposerait et ce qui semble l'autre côté
@@ -1300,6 +1320,10 @@ pub struct AlreadyBookedCounts {
 /// d'où une seule colonne par écriture —, et `matched_elsewhere_count` compte
 /// les candidates **et** rapprochées.
 ///
+/// #2370 — la **même** lecture sert au signal de l'écran et au contrôle fait au
+/// moment d'écrire ([`similar_entries_for_lot`], [`refuse_if_possibly_booked`]) :
+/// elle reçoit une connexion, pour se faire dans la transaction du geste.
+///
 /// **Pourquoi par page** (AC-8) : trois lectures par transaction coûtaient,
 /// mesuré, ≈ 18,5 s pour 500 transactions sur un historique de 20 000
 /// écritures (chacune agrège toutes les lignes du compte du grand livre) ; deux
@@ -1315,7 +1339,7 @@ pub struct AlreadyBookedCounts {
 /// nul, [`transaction_can_be_linked_to_entry`]). Lectures ordinaires, sans
 /// verrou ; rien n'est écrit. Une erreur remonte.
 pub async fn count_already_booked_for_page(
-    pool: &sqlx::MySqlPool,
+    conn: &mut sqlx::MySqlConnection,
     company_id: i64,
     bank_account_id: i64,
     bank_ledger_account_id: i64,
@@ -1335,14 +1359,15 @@ pub async fn count_already_booked_for_page(
     }
 
     // Les règlements rattachables du compte (conditions 2 et 3, `M > 0`) : leur
-    // seul `M` ; la condition 4 (`0 ≤ t.amount − M ≤ tolérance`) passe en Rust.
-    let settlements: Vec<Decimal> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT m.movement {LINKABLE_SETTLEMENTS}"
+    // écriture et leur `M` ; la condition 4 (`0 ≤ t.amount − M ≤ tolérance`)
+    // passe en Rust.
+    let settlements: Vec<(i64, Decimal)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT s.journal_entry_id, m.movement {LINKABLE_SETTLEMENTS}"
     )))
     .bind(bank_ledger_account_id)
     .bind(company_id)
     .bind(bank_account_id)
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await
     .map_err(map_db_error)?;
 
@@ -1350,7 +1375,7 @@ pub async fn count_already_booked_for_page(
     // (conditions 2, 3, 5, 6), avec la condition 4 de la liste (Story 34-11b :
     // `linkable_side`) et le lien existant (`HAS_LINK`), chacune en colonne.
     let entries = page_entry_rows(
-        pool,
+        &mut *conn,
         company_id,
         bank_account_id,
         bank_ledger_account_id,
@@ -1362,20 +1387,27 @@ pub async fn count_already_booked_for_page(
 
     let cap = |n: usize, limit: i64| n.min(limit as usize);
     for t in linkable {
-        let settlement_count = if transaction_can_be_linked(t) {
+        // Les écritures des règlements retenus : une par ligne de règlement.
+        let mut journal_entry_ids: Vec<i64> = if transaction_can_be_linked(t) {
             settlements
                 .iter()
-                .filter(|m| {
-                    let gap = t.amount - **m;
+                .filter(|(_, m)| {
+                    let gap = t.amount - *m;
                     gap >= Decimal::ZERO && gap <= amount_tolerance
                 })
-                .count()
+                .map(|(entry_id, _)| *entry_id)
+                .collect()
         } else {
-            0
+            Vec::new()
         };
+        let settlement_count = journal_entry_ids.len();
         let candidates = entries
             .iter()
             .filter(|r| r.movement == t.amount && r.candidate);
+        journal_entry_ids.extend(candidates.clone().map(|r| r.entry_id));
+        journal_entry_ids.sort_unstable_by(|a, b| b.cmp(a));
+        journal_entry_ids.dedup();
+        journal_entry_ids.truncate(SIMILAR_ENTRIES_LIMIT);
         let entry_count = candidates.clone().count();
         let matched_elsewhere_count = candidates.clone().filter(|r| r.linked).count();
         let provider_posted_count = candidates.filter(|r| r.posted_by_provider()).count();
@@ -1386,10 +1418,122 @@ pub async fn count_already_booked_for_page(
                 entry_count: cap(entry_count, ENTRY_CANDIDATES_LIMIT),
                 matched_elsewhere_count: cap(matched_elsewhere_count, ENTRY_CANDIDATES_LIMIT),
                 provider_posted_count: cap(provider_posted_count, ENTRY_CANDIDATES_LIMIT),
+                journal_entry_ids,
             },
         );
     }
     Ok(counts)
+}
+
+/// #2370 — les écritures semblables à **une** transaction :
+/// [`AlreadyBookedCounts::journal_entry_ids`], la liste que la page de
+/// réconciliation a montrée, lue maintenant. Vide si rien ne lui ressemble ou
+/// si elle n'a rien à quoi se rattacher. Lectures ordinaires.
+pub async fn similar_entries(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_ledger_account_id: i64,
+    t: &BankTransaction,
+    amount_tolerance: Decimal,
+) -> Result<Vec<i64>, DbError> {
+    let currency = bank_ledger_currency(&mut *conn, company_id, bank_ledger_account_id).await?;
+    let mut counts = count_already_booked_for_page(
+        conn,
+        company_id,
+        t.bank_account_id,
+        bank_ledger_account_id,
+        &currency,
+        std::slice::from_ref(t),
+        amount_tolerance,
+    )
+    .await?;
+    Ok(counts
+        .remove(&t.id)
+        .map(|c| c.journal_entry_ids)
+        .unwrap_or_default())
+}
+
+/// #2370 — les écritures semblables à chaque transaction d'un **lot**
+/// d'acceptation, en deux lectures ([`count_already_booked_for_page`]) : pour
+/// chacune de `transactions` (toutes du compte `bank_account_id`, déjà filtrées
+/// `pending` par l'appelant), la liste de [`similar_entries`]. Une transaction
+/// sans écriture semblable est absente ; un compte sans compte du grand livre
+/// rend une table vide.
+///
+/// Une seule lecture, avant la boucle, vaut pour tout le lot : une écriture que
+/// le lot passe est rapprochée d'une transaction **de ce compte**, elle n'est
+/// donc rattachable à aucune autre ([`LINKABLE_SETTLEMENTS`],
+/// [`linkable_side`]). Sous les verrous nommés du compte **et** des comptes
+/// bancaires des contreparties (#2378) ; lectures ordinaires.
+pub async fn similar_entries_for_lot(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_account_id: i64,
+    transactions: &[BankTransaction],
+    amount_tolerance: Decimal,
+) -> Result<std::collections::HashMap<i64, Vec<i64>>, DbError> {
+    let Some((ledger, currency)) = bank_ledger_of(conn, company_id, bank_account_id).await? else {
+        return Ok(std::collections::HashMap::new());
+    };
+    Ok(count_already_booked_for_page(
+        conn,
+        company_id,
+        bank_account_id,
+        ledger,
+        &currency,
+        transactions,
+        amount_tolerance,
+    )
+    .await?
+    .into_iter()
+    .filter(|(_, c)| !c.journal_entry_ids.is_empty())
+    .map(|(id, c)| (id, c.journal_entry_ids))
+    .collect())
+}
+
+/// #2370 — reste-t-il, parmi les écritures semblables du moment, une écriture
+/// que la demande ne nomme pas ? Une différence d'ensembles : un identifiant de
+/// `seen` inconnu, d'une autre société ou qui ne ressemble plus est sans effet.
+pub fn has_unseen_entry(similar: &[i64], seen: &[i64]) -> bool {
+    similar.iter().any(|id| !seen.contains(id))
+}
+
+/// #2370 — la garde des routes unitaires (`POST /reconciliation/manual`,
+/// `/split`) : `t` est refusée s'il existe une écriture semblable que `seen` ne
+/// nomme pas ([`similar_entries`], [`has_unseen_entry`]) —
+/// `DbError::BankTransactionPossiblyBooked`, avec la liste **complète** du
+/// moment, celles déjà vues comprises.
+///
+/// ⛔ **Sous les verrous nommés du compte et de tout compte bancaire lié à la
+/// contrepartie** (#2378 : le geste qui passe au même instant l'autre côté du
+/// virement attend, puis voit l'écriture), après la relecture de `t` et après
+/// [`refuse_if_posted_by_provider`], qui prime parce que son refus ne se
+/// confirme pas ; avant toute écriture. Lectures ordinaires : une écriture
+/// passée au journal, ou un règlement saisi sur une fiche, ne prend pas ces
+/// verrous, et peut encore naître entre cette lecture et le commit.
+pub async fn refuse_if_possibly_booked(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_ledger_account_id: i64,
+    t: &BankTransaction,
+    seen: &[i64],
+    amount_tolerance: Decimal,
+) -> Result<(), DbError> {
+    let similar = similar_entries(
+        conn,
+        company_id,
+        bank_ledger_account_id,
+        t,
+        amount_tolerance,
+    )
+    .await?;
+    if has_unseen_entry(&similar, seen) {
+        return Err(DbError::BankTransactionPossiblyBooked {
+            bank_transaction_id: t.id,
+            journal_entry_ids: similar,
+        });
+    }
+    Ok(())
 }
 
 /// Le prologue commun des lectures par page ([`count_already_booked_for_page`],
@@ -1966,14 +2110,43 @@ pub async fn lock_entries_for_update(
     Ok(found)
 }
 
+/// Les comptes bancaires de la société liés au compte du grand livre d'une
+/// ligne de l'écriture `journal_entry_id`, clos et archivés compris, triés par
+/// identifiant : ceux dont le rattachement prend le verrou nommé, en plus de
+/// celui de la transaction. Plusieurs comptes bancaires peuvent partager un
+/// compte du grand livre : tous sont rendus. Vide si l'écriture est absente ou
+/// d'une autre société. Deux lectures ordinaires.
+///
+/// ⛔ Dans la transaction du rattachement, **jamais avant**
+/// [`link_entry_in_tx`] (voir son corollaire).
+pub async fn bank_accounts_of_entry(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    journal_entry_id: i64,
+) -> Result<Vec<i64>, DbError> {
+    let ledgers: Vec<i64> = sqlx::query_scalar(
+        "SELECT DISTINCT jel.account_id FROM journal_entry_lines jel \
+         JOIN journal_entries je ON je.id = jel.entry_id \
+         WHERE je.id = ? AND je.company_id = ?",
+    )
+    .bind(journal_entry_id)
+    .bind(company_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    super::provider_review::bank_accounts_on_ledgers(conn, company_id, &ledgers).await
+}
+
 /// Rattache la transaction à l'écriture désignée, **dans une transaction
-/// fournie**, sous le verrou nommé du compte que tient l'appelant
-/// (`with_account_lock_past_commit`). Sans `BEGIN` ni `COMMIT`.
+/// fournie**, sous les verrous nommés que tient l'appelant
+/// (`with_account_locks_past_commit`) : celui du compte de la transaction et,
+/// pour la route `…/link-entry`, ceux des comptes bancaires de l'écriture
+/// ([`bank_accounts_of_entry`]). Sans `BEGIN` ni `COMMIT`.
 ///
 /// # Ordre des verrous (lock-order), imposé
 ///
-/// verrou nommé (appelant) → `bank_transactions` (`t`) → `journal_entries`
-/// (`je`) : **deux verrous de ligne par clé primaire, rien d'autre** ; puis la
+/// verrous nommés (appelant, identifiants croissants) → `bank_transactions`
+/// (`t`) → `journal_entries` (`je`) : **deux verrous de ligne par clé primaire, rien d'autre** ; puis la
 /// première lecture ordinaire, `bank_accounts::ensure_open_in_tx`, qui fait
 /// naître la vue — **après** le dernier verrou. L'étape 4.2 verrouille
 /// l'écriture **désignée par le corps**, candidate ou non : le refus
@@ -1989,14 +2162,16 @@ pub async fn lock_entries_for_update(
 ///
 /// # Qui sérialise : le verrou de ligne de `je`
 ///
-/// - le verrou nommé n'assure qu'une **exclusion mutuelle pendant les
-///   instructions** : `with_account_lock_past_commit` le rend juste
-///   **après** le commit de la route ;
-/// - deux rattachements de la même écriture — du même compte, ou de deux
-///   comptes bancaires partageant le compte du grand livre (fiche, AC-2.12) —
-///   se croisent sur la ligne de `je` : le second attend à l'étape 4.2 que le
-///   premier **commite** ; sa vue naît après l'attente, à l'étape 4.3 ;
-///   l'étape 4.4 voit donc le `matched_entry_id` commité par le premier : refus,
+/// - les verrous nommés assurent une **exclusion mutuelle entre les gestes qui
+///   tiennent un même compte** : `with_account_locks_past_commit` les rend
+///   juste **après** le commit de la route ;
+/// - deux rattachements de la même écriture par la route — du même compte, des
+///   deux côtés d'un virement, ou de deux comptes bancaires partageant le
+///   compte du grand livre (fiche, AC-2.12) — se croisent d'abord sur ces
+///   verrous nommés. La ligne de `je` reste la garde, celle qui ne dépend pas
+///   des liens des comptes bancaires : un second rattachement attend à
+///   l'étape 4.2 que le premier **commite** ; sa vue naît après l'attente, à
+///   l'étape 4.3 ; l'étape 4.4 voit donc le `matched_entry_id` commité par le premier : refus,
 ///   rien d'écrit. Le rattachement à un règlement ([`link_in_tx`]) prend lui
 ///   aussi `je` `FOR UPDATE` avant sa première lecture ordinaire : même
 ///   sérialisation ;

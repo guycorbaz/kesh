@@ -6,7 +6,7 @@
 
   ⚠️ **Le reste et la version se lisent dans `amountDue` / la facture du parent,
   au moment de la confirmation** — jamais dans une copie faite à l'ouverture
-  (le patron `SettleInvoiceDialog` ne se resynchronise qu'à l'ouverture) : après
+  (`SettleInvoicePanel`, lui, ne lit la facture qu'à son ouverture) : après
   un 409 de version, le parent relit la facture, le dialogue reste ouvert et la
   tentative suivante part avec la version relue. Seule la SAISIE (nature, date)
   est réinitialisée à l'ouverture.

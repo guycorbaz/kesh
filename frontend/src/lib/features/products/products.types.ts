@@ -32,6 +32,12 @@ export interface ProductResponse {
 	 * Toujours **présent** dans la réponse, jamais omis.
 	 */
 	defaultRevenueAccountId: number | null;
+	/** Code du type d'article (`goods`, `service`, `rent`, `subscription`, `membership`, `other`) ;
+	 *  une chaîne : un code hors des six se rend tel quel et s'affiche « type non reconnu ». */
+	productType: string;
+	/** La date **demandée** (`?priceDate=`, par défaut le jour de Zurich) à laquelle `unitPrice`
+	 *  est le prix en vigueur (`AAAA-MM-JJ`). */
+	priceDate: string;
 	/**
 	 * Story 85-4b (AC-12) — le code TVA de l'article (85-4a), `null` sans code. Il **propose** le
 	 * code d'une ligne de facture (rang « article »), jamais recopié par l'écran.
@@ -48,6 +54,35 @@ export interface ProductResponse {
 	 * `VAT_RATE_MISSING_AT_DATE`. Absent d'un `GET`.
 	 */
 	warnings?: DocumentWarning[];
+}
+
+/** Une entrée de l'historique des prix d'un article (`GET …/{id}/prices`, par date croissante). */
+export interface ProductPriceEntry {
+	id: number;
+	/** Premier jour de validité (`AAAA-MM-JJ`). */
+	validFrom: string;
+	/** Montant en string décimal (ex: `"1500.0000"`). */
+	unitPrice: string;
+}
+
+/** Un type d'article proposé par le serveur (`GET /api/v1/product-types`). */
+export interface ProductTypeInfo {
+	code: string;
+	/** Taux de TVA proposé à la création (`"0"` pour un loyer), `null` quand aucun n'est proposé. */
+	proposedVatRate: string | null;
+}
+
+export interface AddProductPriceRequest {
+	validFrom: string;
+	unitPrice: string;
+	version: number;
+}
+
+/** Remplacement du prix daté d'aujourd'hui (`PUT …/{id}/prices/{priceId}`, Story 70-1b-4). */
+export interface ReplaceProductPriceRequest {
+	unitPrice: string;
+	/** La version de l'**article**. */
+	version: number;
 }
 
 export interface CreateProductRequest {
@@ -67,6 +102,11 @@ export interface CreateProductRequest {
 	 */
 	defaultRevenueAccountId: number | null;
 	/**
+	 * Facultatif, contre la convention du fichier : absent = `other` à la création, inchangé à la
+	 * modification ; un code inconnu doit pouvoir être **omis** (le serveur le refuse en 400).
+	 */
+	productType?: string;
+	/**
 	 * Story 85-4b (AC-12) — ⚠️ **non optionnel**, sur le modèle de `defaultRevenueAccountId` : le
 	 * `PUT` remplace tout, et omettre la clé **efface** le code (85-4a, AC-1).
 	 */
@@ -82,6 +122,8 @@ export interface UpdateProductRequest {
 	vatRate: string;
 	/** Cf. `CreateProductRequest` — non optionnel, et pour la même raison. */
 	defaultRevenueAccountId: number | null;
+	/** Facultatif : absent = inchangé (cf. `CreateProductRequest.productType`). */
+	productType?: string;
 	/** Cf. `CreateProductRequest` — non optionnel (remplacement complet). */
 	vatCodeId: number | null;
 	priceType: TypeDePrix;
@@ -99,6 +141,11 @@ export interface ListProductsQuery {
 	sortDirection?: SortDirection;
 	limit?: number;
 	offset?: number;
+	/**
+	 * `AAAA-MM-JJ` : la date à laquelle chaque `unitPrice` est lu ; absent, le serveur prend le
+	 * jour de Zurich. L'appelant n'envoie qu'une date stockable (`estDateStockable`).
+	 */
+	priceDate?: string;
 }
 
 /** Enveloppe paginée générique (miroir backend `ListResponse<T>`). */

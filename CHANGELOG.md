@@ -10,6 +10,105 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
+## [0.34.0] — 2027-01-02
+
+**Les loyers : immeubles, baux, factures du mois, et leur encaissement. Les articles : des prix datés.**
+
+⚠️ **Avant la mise à jour, une sauvegarde complète est obligatoire** : la base, un `.keshbackup` et le dossier des documents. La 0.34.0 porte **six migrations**. Elles ajoutent des tables et des colonnes, et élargissent une règle de la base. L'une écrit une ligne par article : son premier prix daté. Aucune ligne existante n'est réécrite ; `kesh_version_min_required` reste à 0.17.6. L'image précédente ne démarre plus sur une base migrée : le retour passe par cette sauvegarde, et ce qui a été saisi depuis est perdu. Une sauvegarde prise en 0.34.0 est refusée par les versions antérieures. Restaurer une sauvegarde plus ancienne efface les immeubles et les baux, et ramène chaque article à un seul prix, au type *Autre*.
+
+Si vous venez d'une version antérieure à la 0.33.0, lisez aussi les notes des versions franchies : derrière un proxy, la 0.33.0 demande un geste.
+
+⚠️ **Si vous importez des relevés CAMT.053, contrôlez ceux qui sont déjà dans Kesh.** Jusqu'à la 0.33.0, une opération en devise étrangère ou un paiement groupé a pu entrer à un montant faux, et une opération en attente ou annulée entrait comme les autres. La mise à jour ne corrige pas ces transactions. Le manuel d'administration, « Passer à la 0.34.0 », dit comment les trouver, et le manuel utilisateur, chapitre *Import bancaire*, comment les corriger ([#2382](https://github.com/guycorbaz/kesh/issues/2382)).
+
+⚠️ **Pour les intégrateurs de l'API : des réponses changent**, sous `/api/v1`. Le détail est dans `docs/api-external.md`.
+
+- **Rapprochement, n'acceptez plus `candidates[0]` les yeux fermés.** Chaque proposition porte `review` : s'il est posé, faites confirmer ou choisir la facture par l'utilisateur.
+- **Un loyer payé en moins peut être proposé**, même sans `review`. L'accepter enregistre un règlement partiel : comparez d'abord `invoiceAmount` au montant reçu.
+- **« Déjà comptabilisée »** : `POST /reconciliation/accept`, `/manual` et `/split` refusent d'écrire quand une écriture semblable existe et que la demande ne la nomme pas dans `acknowledgedEntryIds` : `RECONCILIATION_POSSIBLY_ALREADY_BOOKED`, dans `failed[]` pour `accept`, en `409` pour les deux autres. Pour confirmer, renvoyez `details.journalEntryIds`. Ajouts : `alreadyBooked.journalEntryIds`, `similarEntryIds` dans `…/link-candidates` (#2370).
+- **Compte occupé** : ces trois routes peuvent rendre `409 RECONCILIATION_ACCOUNT_LOCKED` pour le compte bancaire de la contrepartie, et plus seulement pour celui de la transaction ; pour `accept`, tout le lot est alors refusé et rien n'est écrit (#2378).
+- **Remplacer un prix** : `PUT /products/{id}/prices/{priceId}` remplace le prix du jour ; code neuf `409 PRODUCT_PRICE_NOT_TODAY` (#1832).
+- **Rattacher à une écriture** : `link-entry` peut rendre `409 RECONCILIATION_ACCOUNT_LOCKED` pour un autre compte que celui de la transaction, et `409 OPTIMISTIC_LOCK_CONFLICT` (#2369).
+- **`referenceScore`** d'une facture client vaut `1` seulement pour la référence QR, le numéro complet ou la référence de paiement d'une facture émise par un autre outil ; un morceau de numéro, qui valait `1`, vaut `0.5`.
+- **`contactScore`** d'une facture client peut valoir `0.5`, pour un nom douteux.
+- **`RECONCILIATION_RULE_MASKED`** : la règle d'affectation est retenue quand le paiement dépasse de cinq centimes au plus une facture que désigne sa référence ou le nom du payeur. C'est désormais aussi le cas quand la communication cite son numéro.
+- **Brouillon d'un loyer** : modifier un champ verrouillé rend `409 LEASE_INVOICE_FIELD_LOCKED`.
+- **Valeur `lease`** ajoutée à `details.designation` (`ACCOUNT_PARENT_DESIGNATED`) et à `details.site` (`ACCOUNT_CURRENCY_IN_USE`).
+- **Prix d'un article** : `PUT /products/{id}` écrit un prix daté du jour. Une clé, même d'un administrateur, ou un comptable ne remplace plus le prix déjà fixé pour aujourd'hui : `403 PRODUCT_PRICE_TODAY_LOCKED`, et rien n'est enregistré, sauf le jour de la création de l'article. `unitPrice` se lit au jour, ou à `priceDate`.
+- **Articles, ajouts** : routes `GET` et `POST /products/{id}/prices`, `DELETE /products/{id}/prices/{priceId}` (administrateur connecté seulement), `GET /product-types` ; champs `priceDate` et `productType`. À l'export, `product_prices.csv`, et `product_type` en fin de ligne de `products.csv`, dont `unit_price` donne le dernier prix daté, parfois futur.
+- **Import CSV, ajouts** : `columnMapping.fee` et `columnMapping.state` aux profils bancaires ; à l'aperçu, `warnings.unreadFeeColumns`, `unreadStateColumns`, `setAsideRows` et `allFeesNegative` ; à la création, `setAsideCount` ; code de ligne `UNKNOWN_STATE`. Si toutes les opérations sont écartées : `422 BANK_CSV_EMPTY_FILE`, `details.reason` à `all_rows_set_aside`.
+- **Relevé CAMT.053 refusé** : `422 BANK_IMPORT_UNSUPPORTED_CURRENCY` si une écriture est dans une autre devise que le compte, au lieu d'un montant pris pour des francs ; `422 BANK_IMPORT_TOO_MANY_LINES`, code neuf, au-delà de 20 000 lignes par fichier, `details.max` ; `400 BANK_IMPORT_MISSING_FIELD` si une écriture sans signe ne permet pas de savoir si l'argent entre ou sort ([#2382](https://github.com/guycorbaz/kesh/issues/2382)).
+- **Doublons d'un import** : `warnings.uncertainLegacyLines` sert à plus de cas, et vaut aussi pour un CSV. Ajouts : `existingImportId` et, pour un CAMT.053, `previousReading` (#2382).
+- **Routes ajoutées** : `/leases`, `/leases/invoices` (état, préparation, validation, PDF du mois), `/buildings`, `/building-units`, `PUT /companies/current/leases-settings`. ⚠️ Lire le PDF des loyers du mois, ou son sommaire, fige les PDF qui ne le sont pas encore, même avec une clé de lecture.
+- **Champs ajoutés** : aux factures, `settlementAllowedFrom`, `leaseId`, `leaseKind`, `leasePeriodStart`, `leasePeriodEnd` ; à leurs lignes, `leaseNature` ; à la société, `managesLeases` ; à la transaction bancaire d'une proposition, `details`; aux propositions, `rentsTruncated`, `payerCustomerName`, et aux candidates `leaseId`, `leaseKind`, `leasePeriodStart`, `leasePeriodEnd`, `openRents`, `leaseAbandonedCount`, `dueDate`, `contactId`, `clientNumber`, `contactCity`. L'archive CSV gagne cinq fichiers et des colonnes en fin de ligne.
+
+### Ajouté
+
+**Loyers et baux** (#223)
+
+- **Pour commencer** : un administrateur coche *Gérer des loyers et des baux* dans *Administration → Paramètres*. Le menu *Loyers et baux* paraît alors. Décocher la case le cache, sans rien effacer.
+- **Immeubles et objets** : inscrivez vos immeubles et ce que vous y louez, prêtez ou occupez.
+- **La fiche de bail** lie un locataire et un objet : loyer et son historique, facturation par mois, trimestre, semestre ou année, charges comprises ou au décompte, ordre permanent, code TVA, garantie, préavis. Kesh refuse deux baux du même objet aux mêmes dates.
+- **Les personnes du bail** : cotitulaires, conjoint, garant, occupants. La facture garde un seul destinataire.
+- **Les loyers du mois** : un écran prépare les brouillons, montre le total, les valide ensemble et les réunit en un PDF à imprimer, en recto ou en recto verso. Le PDF d'un autre outil, joint à un loyer, n'y entre pas : l'écran nomme la facture, à imprimer depuis sa fiche. Un loyer qui semble déjà facturé à la main reste de côté. Chaque refus est nommé, avec sa cause.
+
+**Encaisser les loyers**
+
+- **Un loyer se paie d'avance** : jusqu'à un mois avant la date de sa facture, si elle est validée et sans TVA.
+- **Un loyer payé en moins** est proposé en paiement partiel ; le reste demeure dû. Pour quelques centimes, Kesh vous demande de garder la différence ou de l'abandonner.
+- **Quel mois est payé ?** La ligne dit quel loyer sera réglé et lesquels resteront dus. Vous pouvez en choisir un autre.
+- **Quand Kesh hésite, il demande** : plusieurs factures possibles, un vieux loyer au payeur inconnu, ou un loyer payé par un autre client.
+- **Un loyer impayé reste proposé** au rapprochement tant qu'il n'est pas soldé.
+
+**Articles : prix datés et type** (#1832)
+
+- **Un nouveau prix s'annonce d'avance** : la fenêtre *Prix* d'un article tient l'historique de ses prix, chacun avec sa date de début. À la mise à jour, chaque article garde son prix, daté de sa création.
+- **La facture prend le prix de sa date** : un article repris du catalogue vient au prix en vigueur ce jour-là, et le sélecteur le dit. Changer la date ensuite ne change rien : le bouton *Prix du catalogue à cette date* relit les prix, au clic.
+- **Un type par article** : marchandise, prestation de service, loyer, abonnement, cotisation ou autre. À la création, *Loyer* propose la TVA à 0 %.
+- **Les factures enregistrées ne changent jamais** quand un prix change, brouillons compris.
+
+**Import de relevés CSV**
+
+- **Frais donnés à part** : un profil bancaire peut lire la colonne des frais. Chaque frais devient une transaction de plus, retranchée du compte. L'aperçu avertit quand une colonne semble contenir des frais que le profil ne lit pas, et quand tous les frais sont négatifs. Un relevé déjà importé sans ses frais se complète en le redéposant ; si vous les aviez ajoutés vous-même, lisez d'abord le manuel, *Régler la colonne des frais* ([#2371](https://github.com/guycorbaz/kesh/issues/2371)).
+- **État des opérations** : un profil peut lire la colonne d'état. Une opération annulée, refusée ou en attente est montrée à l'aperçu et ne s'importe pas. Un état que Kesh ne connaît pas est signalé, et rien n'entre sans votre confirmation. Une opération annulée qui semble déjà importée est marquée ; le manuel dit comment la retirer ([#2372](https://github.com/guycorbaz/kesh/issues/2372)).
+
+### Modifié
+
+- **Le prix d'un article** ne se change plus dans sa fiche, mais dans la fenêtre *Prix*. Un comptable ajoute un prix à partir d'aujourd'hui ; seul un administrateur ajoute un prix passé ou retire un prix.
+- **Le prix du jour se corrige** par le bouton *Remplacer* de la fenêtre *Prix*, pour l'administrateur et le comptable. Les factures déjà établies gardent leur prix (#1855).
+- **Le catalogue** montre le type et le prix du jour, avec ses quatre décimales s'il en a.
+- **Rapprochement** : Kesh reconnaît le numéro complet d'une facture dans la communication du virement, et affiche cette communication. Dans une communication, il doit compter au moins six lettres ou chiffres, dont une lettre. Un morceau de numéro ne suffit plus.
+- **Nom du payeur** : reconnu dans un autre ordre ou sans accents. S'il est douteux ou correspond à plusieurs clients, Kesh demande. Un nom contenu à l'intérieur d'un autre mot n'est plus reconnu d'office.
+- **Enregistrer un règlement** s'ouvre dans la page, et non plus dans une fenêtre ; chaque erreur s'affiche sous son champ (#2277).
+- **Rôle Consultation** : *Nouvelle écriture* n'est plus proposé à qui ne peut pas écrire (#2340).
+- **Liste des propositions** : les textes longs passent à la ligne (#2278).
+
+### Corrigé
+
+- **Un article modifié entre-temps par quelqu'un d'autre** : le formulaire reste ouvert, montre l'article relu et dit que rien n'a été enregistré (#1371).
+- **Le prix d'un article** ne se rouvre plus sous une forme tronquée ou rallongée (#881).
+- **Modification d'une facture client** : si la connexion coupe, Kesh ne dit plus que l'enregistrement a échoué. Enregistrez de nouveau : il vous dit si votre modification y est déjà (#1828).
+- Un paiement égal au reste dû plus les frais de rappel, d'un payeur inconnu, n'est plus refusé après avoir été proposé.
+- **Rapprochement** : pendant le rattachement d'un versement Stripe, PayPal ou Wise à une écriture, Kesh acceptait encore d'écrire sa réception à la banque. Ce second geste attend désormais la fin du rattachement, puis il est refusé. Si la réception est écrite la première, elle n'est pas refusée ([#2369](https://github.com/guycorbaz/kesh/issues/2369)).
+- **« Déjà comptabilisée » se revérifie au moment d'enregistrer** : une écriture passée après l'ouverture de la page pouvait être comptée deux fois, sans avertissement. Kesh n'enregistre plus rien dans ce cas et vous demande de confirmer. Si une fenêtre de saisie était ouverte, elle se ferme et la saisie est à refaire ([#2370](https://github.com/guycorbaz/kesh/issues/2370)).
+- **Virement entre deux de vos comptes** : quand deux personnes comptabilisaient ses deux côtés au même instant, Kesh pouvait passer deux écritures sans rien dire. La seconde attend désormais la première, puis Kesh signale l'écriture et vous demande de confirmer. Si l'autre compte reste occupé, Kesh n'enregistre rien et vous demande de recommencer ([#2378](https://github.com/guycorbaz/kesh/issues/2378)).
+
+**Import de relevés CAMT.053** ([#2382](https://github.com/guycorbaz/kesh/issues/2382))
+
+- **Montants justes** pour les paiements groupés et les opérations en devise étrangère. Un groupe sans montant par détail ne compte plus son total plusieurs fois. Une opération en devise étrangère, ou dont la banque a retenu des frais, prend le montant en francs porté au compte.
+- **Seules les opérations comptabilisées s'importent.** Les autres sont montrées à l'aperçu.
+- **Deux paiements égaux ne se confondent plus** : une transaction enregistrée n'écarte qu'une ligne du fichier, pour un CSV aussi. L'argent rendu le jour même d'un paiement n'est plus pris pour ce paiement. En cas de doute, la ligne s'importe et l'aperçu le signale.
+- **La contrepartie** n'est plus le titulaire du compte quand la banque nomme les deux parties.
+- **Une opération déjà importée à un montant faux** est d'ordinaire reconnue, et l'aperçu le dit. Kesh ne la corrige pas.
+- **L'aperçu** donne un lien vers l'import où se trouve une ligne déjà enregistrée, et montre la période d'un relevé sans transaction. Une date avec fuseau se lit.
+- **Kesh refuse des relevés qu'il acceptait** : une écriture dans une autre devise que le compte, une écriture dont on ne sait pas si l'argent entre ou sort, ou plus de 20 000 lignes. Avant de supprimer un import pour le refaire, suivez le manuel, *Supprimer un import*.
+- **Supprimer un import** : Kesh ne conseille plus d'annuler des rapprochements pour y arriver. Un règlement pouvait être retiré, et la facture payée deux fois.
+
+### Limites
+
+- Kesh ne facture pas encore les charges.
+- Kesh ne calcule pas un mois partiel : les mois d'entrée et de sortie sont facturés entiers. Corrigez le brouillon avant de le valider.
+- Une facture de plusieurs mois n'est pas préparée pour un bail qui porte un code TVA.
+
 ## [0.33.1] — 2027-01-02
 
 **Une mise à jour de sécurité, sans changement à l'usage.** **Aucune migration.** Remplacer l'image suffit. Retour possible à la 0.33.0 en remettant l'image précédente. Si vous venez d'une version antérieure à la 0.33.0, lisez aussi ses notes, ci-dessous.

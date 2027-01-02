@@ -73,7 +73,6 @@ const H1_A_LA_MAIN: Record<string, number> = {
 	'routes/(app)/journal-entries/conversion/+page.svelte': 1,
 	'routes/(app)/payment-batches/+page.svelte': 1,
 	'routes/(app)/payment-batches/[id]/+page.svelte': 1,
-	'routes/(app)/products/+page.svelte': 1,
 	'routes/(app)/reconciliation/+page.svelte': 1,
 	'routes/(app)/reconciliation/rules/+page.svelte': 1,
 	'routes/(app)/reports/+page.svelte': 1,
