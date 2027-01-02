@@ -1,7 +1,7 @@
 # API externe de Kesh — clés d'accès PAT
 
 > Public : développeurs et intégrateurs qui relient un programme à Kesh (script, agent IA, tableau de bord, logiciel tiers).
-> Ce guide décrit la v0.33.0. La version de votre installation se lit dans la réponse de `GET /health`, champ `version`.
+> Ce guide décrit la v0.33.1. La version de votre installation se lit dans la réponse de `GET /health`, champ `version`.
 
 Un programme accède à Kesh par son API HTTP, avec une **clé d'API** (PAT, *Personal Access Token*). La clé remplace le nom d'utilisateur et le mot de passe. Elle ouvre les données d'une seule société, en lecture ou en lecture et écriture.
 
